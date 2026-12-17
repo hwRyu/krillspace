@@ -220,6 +220,15 @@ const toolText = (r: unknown) => JSON.parse((r as { content: { text: string }[] 
 const toolTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 /** 작은 창(빠른 메모·파일 찾기·AI 질의·일정 추가): 앱이 미리 만들어 둔 것이든 방금 만든 것이든 주소 끝(#이름)으로 찾는다 */
+// 기본 업무가 쓸 플러그인에 더한다(설치하거나 켜기만 해서는 업무에 붙지 않는다)
+async function useOnDefault(page: Page, id: string): Promise<void> {
+  const cfg = (await page.evaluate(() => window.krillspace.invoke('ai.config', {}, 'e2e'))) as { ok: true; value: { projects: { id: string; plugins?: string[] }[] } }
+  const cur = cfg.value.projects.find((x) => x.id === 'default')?.plugins ?? []
+  if (cur.includes(id)) return
+  const r = (await page.evaluate((plugins) => window.krillspace.invoke('ai.saveProject', { id: 'default', plugins }, 'e2e'), [...cur, id])) as { ok: boolean }
+  assert.ok(r.ok, `기본 업무에 ${id} 더하기`)
+}
+
 const smallWindowOf = (app: Awaited<ReturnType<typeof electron.launch>>, hash: string) => until(`작은 창 ${hash}`, () => app.windows().find((w) => w.url().endsWith(`#${hash}`)))
 
 async function launch(o: { notes?: boolean } = {}) {
@@ -452,6 +461,25 @@ async function main() {
   await page.click('[data-testid=note-table] th:has-text("이름")')
   await until('표의 원문 표시', async () => (await editorText(page)).includes('| --- |'))
   await page.waitForSelector('.state-saved')
+
+  step('mermaid: ```mermaid 블록을 그림으로 그리고, 틀린 글은 까닭을 보이며, 누르면 원문을 연다')
+  const mermaidSample = ['mermaid 확인', '', '```mermaid', 'graph TD', '  가[시작] --> 나[끝]', '```', '', '```mermaid', 'graph TD', '  A[닫지 않음', '```', '', '끝 줄'].join('\n')
+  const mermaidNote = (await page.evaluate((content) => window.krillspace.invoke('note.create', { title: 'mermaid 확인', content }, 'e2e'), mermaidSample)) as { ok: true; value: { id: string } }
+  assert.ok(mermaidNote.ok)
+  await page.click('.notes li:visible:has-text("mermaid 확인")')
+  await page.waitForSelector('[data-testid=note-mermaid][data-state=ready] svg', { timeout: 30_000 })
+  await page.waitForSelector('[data-testid=note-mermaid][data-state=error]')
+  assert.equal(await page.locator('[data-testid=note-mermaid]').count(), 2)
+  assert.ok((await page.locator('[data-testid=note-mermaid][data-state=ready] svg').textContent())!.includes('시작'), '그림에 노드 글자가 있다')
+  assert.match((await page.textContent('[data-testid=note-mermaid][data-state=error]'))!, /그림을 그리지 못했습니다/)
+  assert.equal(await page.locator('[data-testid=note-mermaid] script').count(), 0)
+  assert.ok(!(await editorText(page)).includes('graph TD'), '그림이 된 블록의 원문은 가려진다')
+  await page.screenshot({ path: join(shots, '4-mermaid.png') })
+  // 그림을 누르면 그 블록의 원문이 보인다(다른 블록은 그림 그대로)
+  await page.click('[data-testid=note-mermaid][data-state=ready]')
+  await until('mermaid 원문 표시', async () => (await editorText(page)).includes('가[시작] --> 나[끝]'))
+  assert.equal(await page.locator('[data-testid=note-mermaid]').count(), 1)
+  assert.equal(file('mermaid 확인.md'), mermaidSample, '보기만으로는 파일이 바뀌지 않는다')
 
   step('노트 링크를 걸면 역참조가 보인다')
   const notes = (await page.evaluate(() => window.krillspace.invoke('note.list', {}, 'e2e'))) as { ok: true; value: { id: string; title: string }[] }
@@ -1645,6 +1673,8 @@ async function main() {
   await page.click('[data-testid=app-settings]')
   await page.click('[data-testid=settings-tab-plugins]')
   await page.waitForSelector('[data-testid=settings-body]:has-text("설치한 플러그인이 없습니다")')
+  // 기본 제공 플러그인 목록이 길어도 뒤 칸은 스크롤되지 않는다(설정 창 안에서만 스크롤)
+  assert.ok(await page.evaluate(() => { const o = document.querySelector('[data-testid=settings]')!.parentElement!; return o.scrollHeight <= o.clientHeight }), '설정 창 뒤 칸이 길어지지 않는다')
   // 개발자 모드가 꺼져 있으면 서명 없는 플러그인은 보여 주기만 하고 설치하지 못한다
   await pickFolder(join(fixtures, 'hello'))
   await page.click('[data-testid=plugin-pick]')
@@ -1681,6 +1711,10 @@ async function main() {
   await page.screenshot({ path: join(shots, '27b-plugin-issues.png') })
   await restoreDialog()
 
+  // 설치만 해서는 어느 업무에도 붙지 않는다(업무의 AI에게 도구가 없다). 기본 업무에서 고르면 모든 업무에 쓰인다
+  assert.ok(!(await agent.listTools()).tools.some((t) => t.name === 'plugin_counter_count'), '설치만 한 플러그인의 도구는 AI에게 없다')
+  assert.equal((await value<{ projects: { id: string; plugins?: string[] }[] }>(page, 'ai.config')).projects.find((x) => x.id === 'default')!.plugins, undefined)
+  await value(page, 'ai.saveProject', { id: 'default', plugins: ['counter'] })
   // 코드 플러그인의 명령은 AI 도구가 된다. 읽기 권한만 있으니 승인 없이 돈다
   await until('플러그인 도구', async () => (await agent.listTools()).tools.some((t) => t.name === 'plugin_counter_count'))
   const counted = toolText(await agent.callTool({ name: 'plugin_counter_count', arguments: {} })) as { n: number; node: string; denied: string; net: string; source: string; project?: string }
@@ -1754,7 +1788,15 @@ async function main() {
   await goTab(page, 'work')
   await page.waitForSelector('[data-testid=work-view]')
   const todayWasOpen = (await page.locator('[data-testid=work-today]').count()) > 0
-  // 아무도 고르지 않았으면 켜진 플러그인을 모두 쓴다: 업무 탭이 바로 있다. 누르면 가운데를 다 쓰고, 플러그인은 어느 업무인지 받는다
+  // 설치만 해서는 업무에 붙지 않는다: 업무 탭도 왼쪽 목록에도 없다. 기본 업무에서 고르면 모든 업무에 쓰인다
+  await page.waitForSelector('[data-testid=project-plugins] [data-testid=project-plugin-counter]')
+  assert.equal(await page.locator('[data-testid=work-tab-plugin-sidekick], [data-testid=project-plugin-sidekick]').count(), 0, '설치만 한 플러그인은 업무에 저절로 붙지 않는다')
+  await page.click('[data-testid=project-plugins-pick]')
+  await page.waitForSelector('[data-testid=plugin-choose]')
+  assert.equal(await page.locator('[data-testid=plugin-choose-reset]').count(), 0, '기본 업무에는 "모두 쓰기"가 없다')
+  await page.click('[data-testid=plugin-choose-sidekick]')
+  await page.click('[data-testid=plugin-choose-save]')
+  // 업무 탭이 생긴다. 누르면 가운데를 다 쓰고, 플러그인은 어느 업무인지 받는다
   await page.click('[data-testid=work-tab-plugin-sidekick]')
   const tabFrame = page.frameLocator('[data-testid=work-plugin] [data-testid=plugin-panel]:not([hidden]) [data-testid=plugin-frame]')
   await until('업무 탭 화면', async () => (await tabFrame.locator('#where').textContent()) === 'Project tab · project default')
@@ -1808,18 +1850,27 @@ async function main() {
   await until('다른 업무의 탭 화면', async () => (await tabFrame.locator('#where').textContent()) === `Project tab · project ${tabProject.slice(0, 8)}`)
   await page.waitForSelector('[data-testid=work-today] [data-testid=plugin-panel][data-state=ready]')
   await page.screenshot({ path: join(shots, '28c-work-side-panel.png') })
-  // 그 업무가 쓸 플러그인을 고른다: 빼면 탭과 옆 칸 아이콘이 없어지고, "기본 업무와 같게"면 돌아온다
+  // 그 업무가 쓸 플러그인을 고른다. 기본 업무에서 고른 것은 체크된 채 잠겨 있다
   await page.click('[data-testid=project-plugins-pick]')
   await page.waitForSelector('[data-testid=plugin-choose]')
   await page.screenshot({ path: join(shots, '28e-project-plugin-pick.png') })
-  await page.click('[data-testid=plugin-choose-sidekick]')
-  await page.click('[data-testid=plugin-choose-save]')
+  assert.ok((await page.isChecked('[data-testid=plugin-choose-sidekick]')) && (await page.isDisabled('[data-testid=plugin-choose-sidekick]')), '기본 업무에서 고른 것은 잠겨 있다')
+  await page.click('[data-testid=plugin-choose-close]')
+  // 기본 업무에서 빼면 이 업무에서도 탭과 옆 칸 아이콘이 없어진다
+  await value(page, 'ai.saveProject', { id: 'default', plugins: ['counter'] })
   await page.waitForSelector('[data-testid=work-tab-plugin-sidekick]', { state: 'detached' })
   assert.equal(await page.locator('[data-testid=work-side-sidekick]').count(), 0)
   assert.equal(await page.getAttribute('[data-testid=work-tab-chat]', 'aria-selected'), 'true', '보던 탭이 없어지면 대화로')
-  assert.ok(!(await value<{ projects: { id: string; plugins?: string[] }[] }>(page, 'ai.config')).projects.find((x) => x.id === tabProject)!.plugins!.includes('sidekick'))
+  // 이 업무에서만 고르면 돌아오고, "기본 업무와 같게"면 다시 없어진다
+  await page.click('[data-testid=project-plugins-pick]')
+  await page.click('[data-testid=plugin-choose-sidekick]')
+  await page.click('[data-testid=plugin-choose-save]')
+  await page.waitForSelector('[data-testid=work-tab-plugin-sidekick]')
+  assert.ok((await value<{ projects: { id: string; plugins?: string[] }[] }>(page, 'ai.config')).projects.find((x) => x.id === tabProject)!.plugins!.includes('sidekick'))
   await page.click('[data-testid=project-plugins-pick]')
   await page.click('[data-testid=plugin-choose-reset]')
+  await page.waitForSelector('[data-testid=work-tab-plugin-sidekick]', { state: 'detached' })
+  await value(page, 'ai.saveProject', { id: 'default', plugins: ['counter', 'sidekick'] })
   await page.waitForSelector('[data-testid=work-tab-plugin-sidekick]')
   // 옆 칸은 한 번에 하나: 오늘을 누르면 오늘로 바뀐다
   await page.click('[data-testid=work-today-toggle]')
@@ -1919,6 +1970,7 @@ async function main() {
   await gcalItem.locator('[data-testid=plugin-enable]').click()
   await gcalItem.locator('[data-testid=plugin-state]:has-text("실행 중")').waitFor({ timeout: 20000 })
   await page.screenshot({ path: join(shots, '29-builtin-plugins.png') })
+  await useOnDefault(page, 'gcal')
   await until('일정 도구', async () => (await agent.listTools()).tools.some((t) => t.name === 'plugin_gcal_events'))
   assert.deepEqual(toolText(await agent.callTool({ name: 'plugin_gcal_status', arguments: {} })), { provider: 'Google Calendar', configured: false, signedIn: false, timeZone: toolTimeZone() })
   const notSigned = await agent.callTool({ name: 'plugin_gcal_events', arguments: {} })
@@ -3215,6 +3267,7 @@ async function main() {
   const dlItem = page.locator('[data-testid=plugin-builtins] [data-testid=plugin-item]', { hasText: 'Schedule & Deadlines' })
   await dlItem.locator('[data-testid=plugin-enable]').click()
   await until('일정·마감을 켬', async () => (await value<{ id: string; active: boolean }[]>(page, 'plugin.list')).some((x) => x.id === 'deadlines' && x.active))
+  await useOnDefault(page, 'deadlines')
   await page.keyboard.press('Escape')
   await value(page, 'ai.setCurrent', { project: tagProject })
   await goTab(page, 'work')
@@ -3304,6 +3357,7 @@ async function main() {
   await at.locator('[data-testid=at-site]').fill('e2e-acme')
   await at.locator('[data-testid=at-site-save]').click()
   await until('회사 주소 저장', async () => (await at.locator('[data-testid=at-site]').inputValue()) === 'e2e-acme.atlassian.net')
+  await useOnDefault(page, 'atlassian')
   await until('Atlassian 도구', async () => (await agent.listTools()).tools.some((t) => t.name === 'plugin_atlassian_status'))
   assert.deepEqual(toolText(await agent.callTool({ name: 'plugin_atlassian_status', arguments: {} })), { provider: 'Atlassian', site: 'https://e2e-acme.atlassian.net', keySet: false, signedIn: false, name: '' })
   await page.screenshot({ path: join(shots, '29c-atlassian-setup.png') })

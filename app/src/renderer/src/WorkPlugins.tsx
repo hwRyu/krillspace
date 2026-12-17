@@ -420,7 +420,7 @@ export function ProjectPluginList({ config, project, plugins, onError, folded = 
           lockedNote={t('Chosen on the Default project')}
           chosen={used.map((p) => p.id)}
           onSave={(ids) => save(ids)}
-          {...(cur?.plugins !== undefined ? { onReset: () => save(null), resetLabel: isDef ? t('Use every plugin') : t('Same as the Default project') } : {})}
+          {...(!isDef && cur?.plugins !== undefined ? { onReset: () => save(null), resetLabel: t('Same as the Default project') } : {})}
           onClose={() => setPicking(false)}
         />
       )}

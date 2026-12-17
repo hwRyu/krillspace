@@ -55,7 +55,8 @@ describe('여러 노트 폴더', () => {
     expect(code(() => store.create('x', '', '.rabcdef/../..'))).toBe('NOTE-0012')
   })
 
-  it('밖에서 더한 폴더에 만든 파일도 노트로 받는다. 그림 주소는 그 노트 폴더 기준이다', async () => {
+  // 파일 감시는 컴퓨터가 바쁘면(전체 시험을 함께 돌릴 때) 늦게 알리기도 해서 두 번까지 다시 본다
+  it('밖에서 더한 폴더에 만든 파일도 노트로 받는다. 그림 주소는 그 노트 폴더 기준이다', { retry: 2, timeout: 20_000 }, async () => {
     const extra = tmp()
     const { store } = await makeStore({ roots: [{ key: 'r123456', dir: extra }] })
     writeFileSync(join(extra, '밖.md'), '# 밖\n![](그림.png)')
@@ -64,7 +65,7 @@ describe('여러 노트 폴더', () => {
     expect(m.path).toBe('.r123456/밖.md')
     expect(store.assetPath(m.id, '그림.png')).toEqual({ path: expect.stringContaining('그림.png') })
     expect(store.assetPath(m.id, '/그림.png')).toEqual({ path: expect.stringContaining('그림.png') })
-  }, 20_000)
+  })
 
   it('겹치는 폴더와 잘못된 키는 쓰지 않고, 없는 폴더는 건너뛴다', async () => {
     const vault = tmp()

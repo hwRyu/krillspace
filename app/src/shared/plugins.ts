@@ -362,10 +362,10 @@ export function isWorkPlugin(p: { places: PluginPlaces; ai?: PluginAiInfo; comma
 /**
  * 업무가 쓰는 플러그인(ID). all은 켜져 있는 것 모두.
  * 기본 업무가 고른 것(def)은 모든 업무에 쓰이고, 다른 업무는 그 위에 더 고른다(own).
- * 아직 고르지 않았으면(undefined): 기본 업무는 켜진 것 모두, 다른 업무는 기본 업무의 것(기본 업무도 안 골랐으면 켜진 것 모두)
+ * 아직 고르지 않았으면(undefined) 아무것도 쓰지 않는다. 설정에서 플러그인을 켜거나 설치해도 업무에 저절로 붙지 않고, 사용자가 업무에서 고른다(0.2.14부터. 그 전에는 켜진 것 모두였다)
  */
 export function projectPlugins(all: string[], def: string[] | undefined, own: string[] | undefined, isDefault: boolean): string[] {
-  const base = def ?? (isDefault || own === undefined ? all : [])
+  const base = def ?? []
   const ids = isDefault || own === undefined ? base : [...base, ...own.filter((x) => !base.includes(x))]
   return ids.filter((x) => all.includes(x))
 }

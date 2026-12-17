@@ -12,9 +12,9 @@ import { makeLogger, tmp } from './helpers'
 
 describe('업무가 쓰는 플러그인', () => {
   const all = ['a', 'b', 'c']
-  it('아무도 고르지 않았으면 켜진 것 모두', () => {
-    expect(projectPlugins(all, undefined, undefined, true)).toEqual(all)
-    expect(projectPlugins(all, undefined, undefined, false)).toEqual(all)
+  it('아무도 고르지 않았으면 쓰는 것이 없다(켜거나 설치해도 업무에 저절로 붙지 않는다)', () => {
+    expect(projectPlugins(all, undefined, undefined, true)).toEqual([])
+    expect(projectPlugins(all, undefined, undefined, false)).toEqual([])
   })
   it('기본 업무가 고른 것은 모든 업무에 쓰이고, 다른 업무는 그 위에 더한다', () => {
     expect(projectPlugins(all, ['a'], undefined, true)).toEqual(['a'])

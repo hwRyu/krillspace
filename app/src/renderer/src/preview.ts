@@ -10,6 +10,7 @@
 //   코드 블록  고정폭 글꼴과 배경, 첫 줄 오른쪽에 종류(언어) 고르기와 복사 단추. 미리보기를 꺼도 붙는다(codeBlocks)
 //   구분선     --- 를 선으로 보인다
 //   표         | 칸 | 칸 | 표를 표 모양으로 그린다(커서가 표 안에 들어가면 원문). 줄을 넘는 꾸밈이라 ViewPlugin이 아니라 StateField(tables)가 만든다
+//   mermaid    ```mermaid 코드 블록을 그림으로 그린다(커서가 블록에 닿거나 그림을 누르면 원문). 라이브러리는 처음 그릴 때 읽고, 노트의 글로 스크립트가 돌지 않게 strict로 그린다(mermaid.ts)
 
 import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from '@codemirror/state'
@@ -18,6 +19,7 @@ import { t } from '../../shared/i18n'
 import { codeBlockAt } from '../../shared/codeblock'
 import { CODE_LANGS, codeLangOf } from './codelang'
 import { iconSvg } from './Icon'
+import { mermaidBlocks } from './mermaid'
 
 /** 노트의 그림 주소를 화면이 그릴 주소로 바꾼다(file.embed). url이 없으면 problem이 까닭 */
 export type ImageLoader = (src: string) => Promise<{ url?: string; problem?: string }>
@@ -757,6 +759,7 @@ export function livePreview(opts: { image?: ImageLoader } = {}): Extension {
   return [
     plugin(new ImageCache(opts.image)),
     tables,
+    mermaidBlocks(),
     style,
     // 조합이 끝나면 꾸밈을 다시 만든다
     EditorView.domEventHandlers({

@@ -233,6 +233,8 @@ select.ghost:hover { background-color: var(--hover); }
 .dialog .settings-nav button.on { background: var(--bg); border-color: var(--border); color: var(--text); font-weight: 600; }
 .dialog .settings-nav button.settings-close { margin: auto 0 0; }
 .settings-body { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 24px 22px; font-size: 13px; }
+/* 안의 절대 위치 요소(아이콘 단추의 숨은 이름 .sr-only 등)가 창 안에서 자리를 잡게 한다. 없으면 뒤 칸(.overlay)이 그만큼 길어져 스크롤된다 */
+.dialog.settings, .settings-body { position: relative; }
 .settings-body h3:first-child { margin-top: 8px; }
 .settings-body .dialog-row { font-size: 13px; flex-wrap: wrap; }
 .settings-body .check { margin: 6px 0; }
