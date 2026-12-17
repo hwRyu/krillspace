@@ -2414,3 +2414,7 @@ button.link.pick-tag { border: 0; cursor: pointer; }
 .show-panel.full-view { z-index: 35; }
 .work-shows.full-view { padding: 8px 12px; }
 .icon-btn.on[data-testid$='-full'] { color: var(--accent); }
+/* 더 보기 메뉴(MoreMenu.tsx): 아이콘 + 이름 */
+.more-menu { min-width: 220px; }
+.more-menu button { display: flex; align-items: center; gap: 10px; }
+.more-menu button svg { flex: none; width: 16px; height: 16px; color: var(--faint); }

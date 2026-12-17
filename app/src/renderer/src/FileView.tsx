@@ -10,6 +10,7 @@ import { formatSize, KIND_LABEL } from './FilesPane'
 import { IconButton } from './Icon'
 import { FullButton } from './fullview'
 import { showInFiles, showInNotes } from './showIn'
+import { MoreMenu } from './MoreMenu'
 
 interface Props {
   id: string
@@ -79,6 +80,7 @@ export function FileView(props: Props) {
   const act = (p: Promise<unknown>) => p.catch(props.onError)
   // MD 파일 안 찾기(돋보기 단추)
   const md = useRef<EditorHandle>(null)
+  const leaveFull = () => props.full?.full && props.full.onToggle()
   const linkInto = async (then: (markdown: string) => void | Promise<void>) => {
     try {
       await then((await cmd('file.link', { id: props.id })).markdown)
@@ -101,32 +103,31 @@ export function FileView(props: Props) {
         <div className="preview-actions">
           {file && (
             <>
-              {props.onImport && file.kind === 'markdown' && !file.note && !file.truncated && (
-                <button data-testid="file-import" onClick={() => props.onImport!(file.name, file.text ?? '')}>
-                  {t('Copy into notes')}
-                </button>
-              )}
-              {props.onInsert && (
-                <IconButton
-                  icon="noteAdd"
-                  data-testid="file-insert"
-                  label={props.insertTitle ? t('Insert a link into "{title}"', { title: props.insertTitle }) : t('Insert into note')}
-                  onClick={() =>
-                    void linkInto((md) => {
-                      props.onInsert!(md)
-                      props.flash(t('Inserted a link into the note'))
-                    })
-                  }
-                />
-              )}
-              {props.full && <FullButton full={props.full.full} onToggle={props.full.onToggle} testid="file-full" />}
-              {file.note && <IconButton icon="notes" label={t('Show in the Notes tab')} data-testid="file-in-notes" onClick={() => (props.full?.full && props.full.onToggle(), showInNotes(file.note!))} />}
-              {props.inFiles && <IconButton icon="files" label={t('Show in the Files tab')} data-testid="file-in-files" onClick={() => (props.full?.full && props.full.onToggle(), showInFiles({ file: props.id }))} />}
+              {/* 자주 쓰는 것만 늘어놓고 나머지는 맨 오른쪽 "더 보기" 메뉴에 */}
               {file.kind === 'markdown' && <IconButton icon="search" label={t('Find in this file')} data-testid="file-find" onClick={() => md.current?.toggleFind()} />}
-              <IconButton icon="link" label={t('Copy link')} onClick={() => void linkInto((md) => navigator.clipboard.writeText(md).then(() => props.flash(t('Copied the link'))))} />
-              {isMac && file.kind !== 'folder' && <IconButton icon="eye" label={t('Quick Look')} onClick={() => void act(cmd('file.quickLook', { id: props.id }))} />}
-              <IconButton icon="folderOpen" label={t('Show in folder')} onClick={() => void act(cmd('file.reveal', { id: props.id }))} />
+              {props.full && <FullButton full={props.full.full} onToggle={props.full.onToggle} testid="file-full" />}
               <IconButton icon="external" label={t('Open')} data-testid="file-open" onClick={() => void act(cmd('file.open', { id: props.id }))} />
+              <MoreMenu
+                testid="file-more"
+                items={[
+                  file.note && { icon: 'notes', label: t('Show in the Notes tab'), testid: 'file-in-notes', onClick: () => (leaveFull(), showInNotes(file.note!)) },
+                  props.inFiles && { icon: 'files', label: t('Show in the Files tab'), testid: 'file-in-files', onClick: () => (leaveFull(), showInFiles({ file: props.id })) },
+                  props.onInsert && {
+                    icon: 'noteAdd',
+                    label: props.insertTitle ? t('Insert a link into "{title}"', { title: props.insertTitle }) : t('Insert into note'),
+                    testid: 'file-insert',
+                    onClick: () =>
+                      void linkInto((md) => {
+                        props.onInsert!(md)
+                        props.flash(t('Inserted a link into the note'))
+                      }),
+                  },
+                  props.onImport && file.kind === 'markdown' && !file.note && !file.truncated && { icon: 'copy', label: t('Copy into notes'), testid: 'file-import', onClick: () => props.onImport!(file.name, file.text ?? '') },
+                  { icon: 'link', label: t('Copy link'), testid: 'file-copy-link', onClick: () => void linkInto((md) => navigator.clipboard.writeText(md).then(() => props.flash(t('Copied the link')))) },
+                  isMac && file.kind !== 'folder' && { icon: 'eye', label: t('Quick Look'), testid: 'file-quicklook', onClick: () => void act(cmd('file.quickLook', { id: props.id })) },
+                  { icon: 'folderOpen', label: isMac ? t('Show in Finder') : t('Show in File Explorer'), testid: 'file-reveal', onClick: () => void act(cmd('file.reveal', { id: props.id })) },
+                ]}
+              />
             </>
           )}
         </div>

@@ -834,7 +834,12 @@ async function main() {
 
   step('미리보기에서 노트에 링크를 넣는다. 노트에는 경로가 아니라 파일 ID가 들어간다')
   await openPreview('견적 도면.png')
-  await page.click('[data-testid=file-insert]') // 마지막에 본 노트 탭에 넣는다
+  // 자주 쓰는 단추(찾기·전체 화면·열기)만 늘어놓고 나머지는 맨 오른쪽 "더 보기" 메뉴에 있다
+  await page.click('[data-testid=file-more]')
+  await page.waitForSelector('[data-testid=file-more-menu] [data-testid=file-reveal]')
+  await page.screenshot({ path: join(shots, '19b-file-more-menu.png') })
+  await page.click('[data-testid=file-more-menu] [data-testid=file-insert]') // 마지막에 본 노트 탭에 넣는다
+  await page.waitForSelector('[data-testid=file-more-menu]', { state: 'detached' })
   const linked = await until('노트에 파일 링크 저장', () => /\[견적 도면\.png\]\((krillspace:\/\/file\/f[0-9a-f]{16})\)/.exec(file(name) ?? '')?.[1])
   assert.ok(!(file(name) ?? '').includes(filesDir), '노트 본문에 경로가 없다')
   const fileId = linked.split('/').pop()!
@@ -3172,6 +3177,12 @@ async function main() {
   await page.waitForSelector('[data-testid=tab-files][aria-selected=true]')
   await page.waitForSelector('[data-testid=file-row][aria-selected=true]:has-text("e2e 되돌리기")')
   await page.screenshot({ path: join(shots, '43f4-note-in-files.png') })
+  // 노트 파일의 미리보기: 더 보기 메뉴에 "노트 탭에서 보기"가 있다. Esc로 닫는다
+  await page.click('[data-testid=files-preview-pane] [data-testid=file-more]')
+  await page.waitForSelector('[data-testid=file-more-menu] [data-testid=file-in-notes]')
+  await page.screenshot({ path: join(shots, '43f5-note-file-more.png') })
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('[data-testid=file-more-menu]', { state: 'detached' })
   await goTab(page, 'work')
   // 닫으면 하나 남고, 다 닫으면 아이콘도 없어진다
   await page.click('[data-testid=work-show-tab]:has-text("e2e 정리") >> xpath=.. >> [data-testid=work-show-tab-close]')
