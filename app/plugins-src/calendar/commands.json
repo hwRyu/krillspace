@@ -1,0 +1,100 @@
+[
+  {
+    "name": "status",
+    "title": "Connection status",
+    "readOnly": true,
+    "help": "이 일정 서비스에 연결할 준비가 됐는지(configured)와 로그인했는지(signedIn), 이 컴퓨터의 시간대를 돌려준다.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
+    "name": "calendars",
+    "title": "Calendar list",
+    "readOnly": true,
+    "help": "로그인한 계정의 캘린더 목록(id, name, primary, canWrite). events의 calendar 인자에 id를 넣는다.",
+    "inputSchema": { "type": "object", "properties": {} }
+  },
+  {
+    "name": "events",
+    "title": "Read events",
+    "readOnly": true,
+    "help": "기간의 일정을 시작 순으로 돌려준다. 기본은 오늘부터 7일, 한 번에 62일까지. 시각은 UTC ISO(종일 일정은 YYYY-MM-DD, end는 다음 날로 끝을 포함하지 않음). 취소된 일정은 includeCancelled가 true일 때만.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": { "type": "string", "description": "시작(YYYY-MM-DD면 이 컴퓨터 시간대의 그날 0시, 또는 ISO 시각)" },
+        "to": { "type": "string", "description": "끝(포함하지 않음). 없으면 from + days" },
+        "days": { "type": "integer", "minimum": 1, "maximum": 62, "description": "to가 없을 때 읽을 날 수(기본 7)" },
+        "query": { "type": "string", "description": "제목·장소·주최·참석자에서 찾을 글" },
+        "calendar": { "type": "string", "description": "읽을 캘린더 id. 없으면 화면에서 고른 캘린더" },
+        "includeCancelled": { "type": "boolean" }
+      }
+    }
+  },
+  {
+    "name": "createEvent",
+    "title": "Create event",
+    "readOnly": false,
+    "help": "기본 캘린더에 일정을 만든다. start·end는 ISO 시각(시간대가 없으면 이 컴퓨터 시간대). 종일이면 allDay: true와 start: YYYY-MM-DD. 참석자에게 초대 메일을 보내려면 notify: true(Outlook은 참석자가 있으면 반드시 notify: true).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 300 },
+        "start": { "type": "string" },
+        "end": { "type": "string", "description": "없으면 시작부터 30분(종일이면 하루)" },
+        "allDay": { "type": "boolean" },
+        "location": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 8000 },
+        "attendees": { "type": "array", "items": { "type": "string" }, "maxItems": 50, "description": "참석자 전자 우편 주소" },
+        "notify": { "type": "boolean", "description": "참석자에게 초대 메일을 보냄" }
+      },
+      "required": ["title", "start"]
+    }
+  },
+  {
+    "name": "tasks",
+    "title": "Read tasks",
+    "readOnly": true,
+    "help": "이 서비스의 할 일(Google Tasks 또는 Microsoft To Do)을 목록마다 읽는다. done이 true면 끝낸 할 일도 준다. id는 '목록~할 일' 모양이고 updateTask에 그대로 넣는다. 앱의 할 일 목록은 tasks_list로 모아 보는 것이 낫다.",
+    "inputSchema": { "type": "object", "properties": { "done": { "type": "boolean", "description": "끝낸 할 일도 받음" } } }
+  },
+  {
+    "name": "createTask",
+    "title": "Add task",
+    "readOnly": false,
+    "help": "기본 목록에 할 일을 만든다. due는 YYYY-MM-DD, link(할 일이 나온 곳)는 메모 끝에 붙는다.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 500 },
+        "due": { "type": "string", "description": "YYYY-MM-DD" },
+        "notes": { "type": "string", "maxLength": 8000 },
+        "link": { "type": "string", "maxLength": 2000 }
+      },
+      "required": ["title"]
+    }
+  },
+  {
+    "name": "updateTask",
+    "title": "Update task",
+    "readOnly": false,
+    "help": "할 일을 고친다: 끝냄(done), 제목, 기한(due: YYYY-MM-DD, null이면 지움), 메모(null이면 지움). 주지 않은 것은 그대로. id는 tasks가 준 것.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 2048 },
+        "done": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 500 },
+        "due": { "type": ["string", "null"], "description": "YYYY-MM-DD, null이면 지움" },
+        "notes": { "type": ["string", "null"], "maxLength": 8000 }
+      },
+      "required": ["id"]
+    }
+  },
+  {
+    "name": "files",
+    "title": "Search files",
+    "readOnly": true,
+    "help": "이 서비스의 클라우드 파일(Google Drive 또는 OneDrive)을 이름과 내용으로 찾는다. 사용자가 이 플러그인의 설정에서 파일 찾기를 켰을 때만 결과가 있다(off가 true면 꺼져 있음). link는 파일을 여는 https 주소.",
+    "inputSchema": { "type": "object", "properties": { "query": { "type": "string", "maxLength": 200 }, "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }, "required": ["query"] }
+  }
+]

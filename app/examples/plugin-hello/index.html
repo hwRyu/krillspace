@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hello</title>
+    <link rel="stylesheet" href="hello.css" />
+  </head>
+  <body>
+    <h1 id="greeting">Hello</h1>
+    <p id="where" class="faint"></p>
+    <p>Notes on this device: <strong id="count">…</strong></p>
+    <button id="ask" type="button" hidden>Ask the AI about my notes</button>
+
+    <section id="setup" hidden>
+      <h2>Settings</h2>
+      <label>
+        Greeting
+        <input id="text" maxlength="40" autocomplete="off" />
+      </label>
+      <button id="save" type="button">Save</button>
+    </section>
+
+    <p id="status" role="status"></p>
+    <script src="hello.js"></script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "spec": 2,
+  "id": "db",
+  "name": "Databases",
+  "version": "1.1.0",
+  "description": "Browse and query MSSQL, MySQL/MariaDB and PostgreSQL databases. Only queries run (temporary tables and procedures you check are the exceptions). The AI beside it can look up objects and run queries for you.",
+  "author": "Krillspace",
+  "permissions": [],
+  "app": { "title": "Databases", "entry": "index.html", "icon": "database" },
+  "projectSettings": { "title": "Databases", "entry": "project.html" }
+}

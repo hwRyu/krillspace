@@ -1,0 +1,10 @@
+{
+  "spec": 2,
+  "id": "requests",
+  "name": "Request Board",
+  "version": "1.0.0",
+  "description": "A channel tab that gathers the channel's requests (form messages with response buttons): which are waiting, which are done, and which are waiting for you. Click one to jump to its message.",
+  "author": "Krillspace",
+  "permissions": ["chat.read"],
+  "channelTab": { "title": "Requests", "entry": "index.html" }
+}

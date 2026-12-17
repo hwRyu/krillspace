@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  --text: #1f2328;
+  --muted: #6b7280;
+  --border: #e3e3df;
+  --bg: #ffffff;
+  --hover: #f3f3f0;
+  --accent: #3b6fd8;
+  --danger: #c4372f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6e6e3;
+    --muted: #9a9a96;
+    --border: #34343a;
+    --bg: #1c1c20;
+    --hover: #26262b;
+    --accent: #6c97ef;
+    --danger: #ef6c62;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 18px 26px 40px; font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; color: var(--text); background: var(--bg); }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--border); background: var(--bg); border-radius: 7px; padding: 3px 10px; }
+button:hover { background: var(--hover); }
+button.strong { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.link { border: none; background: none; color: var(--accent); padding: 2px 4px; }
+input { border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; background: var(--bg); }
+.faint { color: var(--muted); }
+.grow { flex: 1; }
+header, nav, .row, .buttons { display: flex; align-items: center; gap: 8px; }
+header { margin-bottom: 14px; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 14px; margin: 16px 0 6px; }
+form { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.field { display: flex; flex-direction: column; gap: 3px; }
+.check { display: flex; align-items: center; gap: 6px; }
+ol { padding-left: 20px; color: var(--muted); }
+ol li { margin: 3px 0; }
+.title { flex: 1; font-weight: 500; overflow-wrap: anywhere; }
+.empty { color: var(--muted); }
+/* 목록이 길어도 알림 줄은 늘 보이게 창 아래에 붙인다 */
+#status { position: sticky; bottom: 0; min-height: 1.5em; margin: 0; padding: 6px 0; color: var(--muted); font-size: 13px; background: var(--bg); }
+#status:empty { padding: 0; }
+#status.error { color: var(--danger); }
+.list { display: flex; flex-direction: column; }
+.item { padding: 6px 4px; border-radius: 7px; }
+.item:hover { background: var(--hover); }
+.item-head { display: flex; align-items: baseline; gap: 8px; }
+.kind { flex: none; min-width: 26px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.tag { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; }
+.meta { margin-left: 34px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+
+.row label { color: var(--muted); }
+#site { flex: 1; max-width: 320px; }

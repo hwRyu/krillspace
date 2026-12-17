@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Schedule</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="widget">
+    <header>
+      <div id="deadlines" class="chips" data-testid="dl-deadlines"></div>
+      <button id="add" type="button" class="icon" title="Add events to this project" aria-label="Add events to this project" data-testid="dl-add" hidden>+</button>
+      <button id="reload" type="button" class="icon" title="Reload" aria-label="Reload">⟳</button>
+    </header>
+    <section id="adding" class="adding" hidden data-testid="dl-adding">
+      <div class="label">
+        <span>Events in the next two weeks that are not in any project</span>
+        <button id="adding-close" type="button" class="icon" title="Close" aria-label="Close">×</button>
+      </div>
+      <div id="adding-list"></div>
+    </section>
+    <div id="list" class="list" data-testid="dl-list"></div>
+    <p id="status" role="status" data-testid="dl-status"></p>
+    <script src="common.js"></script>
+    <script src="widget.js"></script>
+  </body>
+</html>

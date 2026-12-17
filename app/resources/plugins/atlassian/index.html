@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Atlassian</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <h1 id="heading">Atlassian</h1>
+      <span id="account" class="faint" data-testid="at-account"></span>
+      <span class="grow"></span>
+      <button id="refresh" class="link" hidden>Refresh</button>
+    </header>
+
+    <section id="setup" hidden data-testid="at-setup">
+      <h2>Set up connection</h2>
+      <div class="row">
+        <label for="site">Company address</label>
+        <input id="site" data-testid="at-site" placeholder="yourcompany.atlassian.net" spellcheck="false" autocomplete="off" />
+        <button id="site-save" data-testid="at-site-save">Save</button>
+      </div>
+      <ol id="setup-steps"></ol>
+    </section>
+
+    <section id="connected" hidden data-testid="at-connected">
+      <p id="connected-text"></p>
+    </section>
+
+    <section id="need" hidden data-testid="at-need">
+      <p>Not connected yet. Set the company address and the API key under Plugins on the left (Atlassian), then press Refresh here.</p>
+    </section>
+
+    <section id="work" hidden data-testid="at-work">
+      <p class="faint">Also shown in the app's task list (calendar tab).</p>
+      <h2>Assigned to me</h2>
+      <div id="issues" class="list"></div>
+      <h2>Confluence pages I worked on</h2>
+      <div id="pages" class="list"></div>
+    </section>
+
+    <p id="status" role="status" data-testid="at-status"></p>
+
+    <script src="i18n.js"></script>
+    <script src="at.js"></script>
+    <script src="panel.js"></script>
+  </body>
+</html>

@@ -1,0 +1,66 @@
+:root {
+  color-scheme: light dark;
+  --text: #1f2328;
+  --muted: #6b7280;
+  --border: #e3e3df;
+  --bg: #ffffff;
+  --hover: #f3f3f0;
+  --accent: #3b6fd8;
+  --danger: #c4372f;
+  --soon: #b7791f;
+  --soon-bg: #fdf3dc;
+  --chip-bg: #eeeeeb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6e6e3;
+    --muted: #9a9a96;
+    --border: #34343a;
+    --bg: #1c1c20;
+    --hover: #26262b;
+    --accent: #6c97ef;
+    --danger: #ef6c62;
+    --soon: #e0b252;
+    --soon-bg: #3a3222;
+    --chip-bg: #2c2c32;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; color: var(--text); background: var(--bg); }
+[hidden] { display: none !important; }
+button, select { font: inherit; color: inherit; border: 1px solid var(--border); background: var(--bg); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
+button:hover { background: var(--hover); }
+button.icon { border: none; background: none; padding: 0 5px; font-size: 15px; color: var(--muted); }
+button.icon:hover { color: var(--text); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 4px 14px; }
+button.primary:disabled { opacity: 0.5; cursor: default; }
+button.small { font-size: 12px; padding: 0 6px; }
+.faint { color: var(--muted); margin: 2px 0; }
+.error { color: var(--danger); }
+.label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); margin: 4px 0 1px; }
+
+/* 대화 위 위젯 */
+body.widget { padding: 6px 10px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+header { display: flex; align-items: center; gap: 4px; }
+.chips { flex: 1; display: flex; gap: 4px; overflow: hidden; flex-wrap: nowrap; min-height: 20px; }
+.chip { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 0 8px; border-radius: 10px; background: var(--chip-bg); }
+.chip.soon { background: var(--soon-bg); color: var(--soon); font-weight: 600; }
+.list, .adding { overflow: auto; }
+.list { flex: 1; }
+.adding { max-height: 60%; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; margin: 4px 0; }
+.row { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+.row .when { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 92px; }
+.row .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .pick { font-size: 12px; max-width: 150px; }
+.flag { border: none; background: none; color: var(--border); padding: 0 4px; }
+.flag.on { color: var(--danger); }
+#status { margin: 0; font-size: 12px; }
+
+/* 가능한 회의 시간 창 */
+body.free { padding: 14px 18px; }
+h1 { font-size: 15px; margin: 0 0 10px; }
+.controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.slots { margin: 8px 0; max-height: 240px; overflow: auto; }
+.day { margin-bottom: 6px; }
+.slot { display: inline-flex; align-items: center; gap: 4px; margin: 2px 10px 2px 0; font-variant-numeric: tabular-nums; }
+footer { display: flex; justify-content: flex-end; margin-top: 8px; }

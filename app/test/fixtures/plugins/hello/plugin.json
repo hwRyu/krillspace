@@ -1,0 +1,9 @@
+{
+  "id": "hello",
+  "name": "노트 세기 화면",
+  "version": "1.0.0",
+  "description": "시험용 화면 플러그인: 노트 수를 보여 주고, 허락받지 않은 일은 막히는지 확인한다.",
+  "author": "Krillspace 시험",
+  "permissions": ["notes.read"],
+  "panel": { "title": "노트 수", "entry": "index.html" }
+}

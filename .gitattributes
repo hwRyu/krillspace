@@ -1,0 +1,7 @@
+# 줄바꿈은 어느 OS에서 받아도 LF로 둔다(Windows의 git이 CRLF로 바꾸면 기본 제공 플러그인이 원본과 달라 보이고, 해시도 달라진다)
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+*.wasm binary

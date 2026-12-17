@@ -1,0 +1,413 @@
+// 화면에서 메인의 명령을 부른다. 화면이 메인에 할 수 있는 일은 이것뿐이다.
+
+import type { ChannelForm, FormDraft, FormValue } from '../../shared/forms'
+import type { AiConnectorRef, AgentAttachment, AgentCheck, AgentRun, AgentSchedule, AiChange, ScheduleWhen, AgentThread, AgentThreadInfo, ThreadPlugins, AiAccess, AiBuiltinId, AiConfigView, AiCopyPart, AiCopyResult, AiExportResult, AiImportPick, AiImportResult, AiFolder, AiHistoryItem, AiInspect, AiProject, AiPrompt, AiSharedLayer, AiStatus, AllowedAction, AppInfo, AppSettingsView, ApprovalInfo, BackupPicked, BackupStatus, Bridge, CalendarEvent, CalendarEventsView, CalendarSource, ChannelInfo, ChannelSettings, ChatActivity, ChatFileHit, ChatGroup, ChatMessage, ChatNotifyMode, ChatOlder, ChatPage, ChatPin, ChatSection, CommandInfo, ConnectorInfo, ConnectorInput, ContentIndexStatus, FileHit, FilePreview, FileProps, FileScope, FolderView, Place, ExplorerSession, IdentityStatus, InviteInfo, LinkTarget, MeetingStatus, MemberInfo, NetServers, NetServersInput, NoteDoc, NoteMeta, NoteRootsView, SearchHit, SettingKey, StagedFile, SyncFolder, SyncPeer, TaskItem, TaskSource, TasksView, TermInfo, TermTabs, UpdateResult, UpdateStatus, ViewerStage, WorkspaceInfo, WsDevice, WsNoteDoc, WsNoteFolder, WsNoteInfo, WsNoteOpen, WsRecovery } from '../../shared/api'
+import type { FolderFile, FolderUiKind } from '../../shared/aifiles'
+import type { PluginInfo, PluginPolicyView, PluginPreview, PluginVarsView, TrustedPublishers } from '../../shared/plugins'
+import type { SerializedError } from '../../shared/codes'
+
+declare global {
+  interface Window {
+    krillspace: Bridge
+  }
+}
+
+/** 워크스페이스 데이터 위치(main/core/datalocation.ts의 DataLocationView와 같은 모양) */
+export interface TransferSummary {
+  app: string
+  at: string
+  platform: string
+  settings: number
+  events: number
+  tasks: number
+  pins: number
+  ai: boolean
+  skippedPaths: number
+}
+
+export interface DataLocationView {
+  path: string
+  custom: boolean
+  pending?: string
+  failed?: string
+  missing?: boolean
+}
+
+export const bridge = window.krillspace
+
+/** 명령 ID → 인자와 결과 형식 */
+interface Commands {
+  'app.info': [Record<string, never>, AppInfo]
+  'settings.get': [Record<string, never>, AppSettingsView]
+  'settings.set': [{ language?: AppSettingsView['language']; theme?: AppSettingsView['theme']; notify?: boolean; syncPort?: number; lan?: boolean; rtc?: boolean; termFontSize?: number; termDock?: 'bottom' | 'right'; termSize?: number; termRestore?: boolean; contentIndex?: boolean; nameScope?: 'all' | 'folders'; filesTab?: boolean; pluginDev?: boolean; shell?: string; meetingHold?: boolean; meetingShare?: boolean; agentCommand?: string; threadKeep?: number; threadPrune?: boolean; autoUpdate?: boolean }, AppSettingsView]
+  'meeting.status': [Record<string, never>, MeetingStatus]
+  'meeting.release': [Record<string, never>, MeetingStatus]
+  'meeting.unhold': [Record<string, never>, MeetingStatus]
+  'quick.show': [Record<string, never>, void]
+  'quick.hide': [Record<string, never>, void]
+  'find.show': [Record<string, never>, void]
+  'find.hide': [Record<string, never>, void]
+  'find.open': [{ id: string }, void]
+  'find.settings': [Record<string, never>, void]
+  'ask.show': [Record<string, never>, void]
+  'ask.hide': [Record<string, never>, void]
+  'ask.open': [{ project: string; id: string }, void]
+  'ask.link': [{ link?: string }, void]
+  'quick.toMain': [{ title: string; when?: { allDay: boolean; start: string; end: string } }, void]
+  'event.show': [Record<string, never>, void]
+  'event.hide': [Record<string, never>, void]
+  'settings.reset': [{ key: Exclude<SettingKey, 'vault'> }, AppSettingsView]
+  'settings.setShortcut': [{ id: string; key: string | null }, AppSettingsView]
+  'settings.setShortcutGlobal': [{ id: string; global: boolean }, AppSettingsView]
+  'settings.setAiTool': [{ group: import('../../shared/aitools').AiToolGroup; policy: import('../../shared/aitools').AiToolPolicy }, AppSettingsView]
+  'settings.pickShell': [Record<string, never>, AppSettingsView]
+  'settings.addScanRoot': [Record<string, never>, AppSettingsView]
+  'settings.removeScanRoot': [{ id: string }, AppSettingsView]
+  'settings.setScanDeep': [{ id: string; deep: boolean }, AppSettingsView]
+  'settings.pickSearchTool': [Record<string, never>, AppSettingsView]
+  'diag.setDebug': [{ module: string; on: boolean }, string[]]
+  'core.commands': [Record<string, never>, CommandInfo[]]
+  'search.all': [{ query: string; limit?: number }, SearchHit[]]
+  'link.resolve': [{ link: string }, LinkTarget]
+  'pin.list': [Record<string, never>, string[]]
+  'pin.set': [{ link: string; on: boolean }, string[]]
+  'link.backlinks': [{ link: string }, LinkTarget[]]
+  'note.list': [Record<string, never>, NoteMeta[]]
+  'note.read': [{ id: string }, NoteDoc]
+  'note.search': [{ query: string; limit?: number }, { meta: NoteMeta; snippet: string }[]]
+  'note.create': [{ title?: string; content?: string; folder?: string }, NoteMeta]
+  'note.folders': [Record<string, never>, string[]]
+  'note.folderCreate': [{ name: string; parent?: string }, { path: string }]
+  'note.folderRename': [{ path: string; name: string }, { path: string }]
+  'note.folderDelete': [{ path: string }, void]
+  'note.move': [{ id: string; folder: string }, NoteMeta]
+  'note.update': [{ id: string; content: string; baseHash: string }, UpdateResult]
+  'note.rename': [{ id: string; title: string }, NoteMeta]
+  'note.delete': [{ id: string }, void]
+  'file.indexStatus': [Record<string, never>, ContentIndexStatus]
+  'file.scope': [Record<string, never>, FileScope]
+  'file.reindex': [Record<string, never>, ContentIndexStatus]
+  'file.search': [{ query: string; limit?: number; root?: number }, FileHit[]]
+  'fs.places': [Record<string, never>, Place[]]
+  'fs.session.save': [{ active: number; panes: { at: number; tabs: string[] }[] }, { ok: true }]
+  'fs.session.load': [Record<string, never>, ExplorerSession | null]
+  'fs.list': [{ id: string; hidden?: boolean }, FolderView]
+  'fs.copy': [{ ids: string[]; to: string }, { done: number; ids: string[] }]
+  'fs.move': [{ ids: string[]; to: string }, { done: number; ids: string[] }]
+  'fs.rename': [{ id: string; name: string }, FileHit]
+  'fs.mkdir': [{ in: string; name: string }, FileHit]
+  'fs.trash': [{ ids: string[] }, { done: number }]
+  'file.info': [{ id: string }, FileHit]
+  'file.link': [{ id: string }, { link: string; markdown: string }]
+  'file.preview': [{ id: string }, FilePreview]
+  'file.thumbnail': [{ id: string; size?: number }, string | null]
+  'file.previewFailed': [{ id: string; stage: ViewerStage }, { code: string; message: string }]
+  'file.open': [{ id: string }, void]
+  'file.reveal': [{ id: string }, void]
+  'file.props': [{ id: string }, FileProps]
+  'note.reveal': [{ id: string }, void]
+  'note.exportPdf': [{ id: string }, { saved: boolean }]
+  'file.quickLook': [{ id: string }, void]
+  'term.open': [{ cols: number; rows: number; group?: string; title?: string }, TermInfo]
+  'term.openIn': [{ cols: number; rows: number; group?: string }, TermInfo | null]
+  'term.openChannel': [{ cols: number; rows: number; ws: string; channel: string; title?: string }, TermInfo]
+  'term.groupNew': [{ cols: number; rows: number; pick?: boolean }, TermInfo | null]
+  'term.groupRename': [{ group: string; title: string }, TermTabs]
+  'term.groupClose': [{ group: string }, TermTabs]
+  'term.regroup': [{ id: string; group: string }, TermTabs]
+  'term.rename': [{ id: string; title: string }, TermInfo]
+  'term.move': [{ id: string; to: number }, TermTabs]
+  'term.view': [{ ids: string[] }, void]
+  'term.split': [{ id: string; dir: 'row' | 'col'; cols: number; rows: number }, { id: string } & TermTabs]
+  'term.ratio': [{ split: string; ratio: number }, void]
+  'term.tabs': [{ restore?: boolean; cols?: number; rows?: number }, TermTabs]
+  'term.saved': [Record<string, never>, { tabs: number; open: boolean }]
+  'term.panel': [{ open: boolean }, void]
+  'term.write': [{ id: string; data: string }, void]
+  'term.resize': [{ id: string; cols: number; rows: number }, void]
+  'term.close': [{ id: string }, TermTabs]
+  'term.list': [Record<string, never>, TermInfo[]]
+  'term.snapshot': [{ id: string }, { info: TermInfo; text: string; truncated: boolean }]
+  'ai.status': [Record<string, never>, AiStatus]
+  'ai.pending': [Record<string, never>, ApprovalInfo[]]
+  'agent.run': [{ kind: 'question' | 'task'; prompt: string; title: string; project?: string; ws?: string; channel?: string; ask?: string; thread?: string; attach?: string[]; refs?: { title: string; link: string }[] }, AgentRun]
+  'agent.attach': [{ name: string; type?: string; data: string }, AgentAttachment]
+  'agent.attachPick': [Record<string, never>, AgentAttachment[]]
+  'agent.attachDrop': [{ id: string }, void]
+  'ai.config': [Record<string, never>, AiConfigView]
+  'ai.saveProject': [{ id?: string; name?: string; instructions?: string; folder?: string | null; model?: string | null; access?: AiAccess; tools?: AiProject['tools']; connectors?: string[] | null; memory?: boolean; folderMcp?: boolean; tabs?: string[] | null; plugins?: string[] | null; widgets?: string[] | null; mcpMissing?: AiConnectorRef[] | null }, AiConfigView]
+  'ai.removeProject': [{ id: string }, AiConfigView]
+  'ai.savePrompt': [{ project?: string; id?: string; name: string; text: string; mode: 'question' | 'task' }, AiPrompt]
+  'ai.removePrompt': [{ project?: string; id: string }, void]
+  'ai.setBuiltin': [{ id: AiBuiltinId; text: string | null }, AiConfigView]
+  'ai.addFolder': [Record<string, never>, AiFolder | null]
+  'ai.setCurrent': [{ project: string }, AiConfigView]
+  'ai.newProject': [Record<string, never>, { id: string; existed: boolean } | null]
+  'ai.readFile': [{ project: string; kind: FolderUiKind; name?: string; origin?: 'own' | 'folder' }, FolderFile]
+  'ai.writeFile': [{ project: string; kind: FolderUiKind; name?: string; text: string; rev: string }, { rev: string; created: boolean }]
+  'ai.trashFile': [{ project: string; kind: FolderUiKind; name?: string; rev: string }, void]
+  'ai.inspect': [{ folder: string }, AiInspect]
+  'ai.projectFiles': [{ project: string }, AiInspect]
+  'ai.copyProject': [{ from: string; to: string; parts: AiCopyPart[]; overwrite?: boolean }, AiCopyResult]
+  'ai.exportProject': [{ id: string; mcp?: boolean }, AiExportResult]
+  'ai.exportAll': [Record<string, never>, AiExportResult]
+  'ai.importPick': [{ want: 'project' | 'app' }, AiImportPick]
+  'ai.importApply': [{ to?: string; parts?: AiCopyPart[]; overwrite?: boolean }, AiImportResult]
+  'ai.openFolder': [{ folder: string }, void]
+  'ai.shared': [{ ws: string; channel?: string }, AiSharedLayer]
+  'ai.setShared': [{ ws: string; channel?: string; instructions: string; prompts: { id?: string; name: string; text: string; mode: 'question' | 'task' }[] }, AiSharedLayer]
+  'ai.history': [Record<string, never>, AiHistoryItem[]]
+  'ai.clearHistory': [Record<string, never>, void]
+  'ai.changes': [Record<string, never>, AiChange[]]
+  'ai.changeDiff': [{ id: string }, { before: string; after: string }]
+  'ai.undoChange': [{ id: string; force?: boolean }, { status: 'undone' | 'conflict' }]
+  'agent.runs': [Record<string, never>, AgentRun[]]
+  'agent.thread': [{ project: string }, AgentThread | null]
+  'db.chat': [{ source: string }, AgentThread | null]
+  'db.chatNew': [{ source: string }, { ok: true }]
+  'db.ask': [{ source: string; ask: string; from?: { project: string; thread: string } }, AgentRun]
+  'agent.threads': [{ project?: string }, AgentThreadInfo[]]
+  'agent.readThread': [{ project: string; id: string }, AgentThread]
+  'agent.renameThread': [{ project: string; id: string; title: string }, void]
+  'agent.setThreadDone': [{ project: string; id: string; done: boolean }, void]
+  'plugin.dataOpen': [{ link: string }, import('../../shared/plugins').PluginDataDoc]
+  'agent.pinThread': [{ project: string; id: string; pinned: boolean }, void]
+  'agent.setThreadPlugins': [{ project: string; id: string; add?: string[]; remove?: string[]; widgets?: string[]; mcpOff?: string[] }, void]
+  'agent.threadPlugins': [{ project: string }, ThreadPlugins]
+  'agent.newThread': [{ project: string }, void]
+  'agent.openThread': [{ project: string; id: string }, void]
+  'agent.removeThread': [{ project: string; id: string }, void]
+  'agent.check': [Record<string, never>, AgentCheck]
+  'agent.schedules': [Record<string, never>, AgentSchedule[]]
+  'agent.saveSchedule': [{ id?: string; name: string; project: string; prompt: string; when: ScheduleWhen; enabled: boolean; once?: boolean }, AgentSchedule]
+  'agent.removeSchedule': [{ id: string }, void]
+  'agent.runSchedule': [{ id: string }, AgentRun]
+  'agent.stop': [{ id: string }, void]
+  'agent.remove': [{ id: string }, void]
+  'ai.answer': [{ id: string; allow: boolean; always?: boolean }, void]
+  'ai.allowed': [Record<string, never>, { list: AllowedAction[]; available: boolean }]
+  'ai.forget': [{ command: string; origin: string; project: string }, { removed: boolean }]
+  'connector.list': [Record<string, never>, ConnectorInfo[]]
+  'connector.add': [ConnectorInput, ConnectorInfo]
+  'connector.update': [ConnectorInput & { id: string }, ConnectorInfo]
+  'connector.remove': [{ id: string }, void]
+  'connector.enable': [{ id: string; on: boolean }, ConnectorInfo]
+  'connector.builtin': [{ builtin: string; on: boolean }, ConnectorInfo]
+  'connector.reconnect': [{ id: string }, ConnectorInfo]
+  'connector.login': [{ id: string }, ConnectorInfo]
+  'connector.logout': [{ id: string }, ConnectorInfo]
+  'file.embed': [{ note?: string; src: string }, { url?: string; problem?: 'missing' | 'outside' | 'type' | 'remote' }]
+  'plugin.list': [Record<string, never>, PluginInfo[]]
+  'tasks.sources': [Record<string, never>, TaskSource[]]
+  'tasks.list': [{ done?: boolean; source?: string }, TasksView]
+  'tasks.create': [{ source?: string; title: string; due?: string; notes?: string; link?: string }, { task: TaskItem }]
+  'tasks.update': [{ source: string; id: string; done?: boolean; title?: string; due?: string | null; notes?: string | null }, { task: TaskItem }]
+  'tasks.delete': [{ source: string; id: string }, { deleted: true }]
+  'tasks.setSource': [{ id: string; shown: boolean }, TaskSource[]]
+  'calendar.sources': [Record<string, never>, CalendarSource[]]
+  'calendar.events': [{ from: string; to: string; source?: string; project?: string; untagged?: boolean }, CalendarEventsView]
+  'calendar.createEvent': [{ source: string; title: string; start: string; end?: string; allDay?: boolean; location?: string; description?: string; remind?: number | null; hold?: boolean; project?: string }, { event: CalendarEvent }]
+  'calendar.tagEvent': [{ source: string; id: string; start?: string; project: string; on?: boolean }, { projects: string[] }]
+  'calendar.updateEvent': [{ source: string; id: string; title: string; start: string; end?: string; allDay?: boolean; location?: string; description?: string; remind?: number | null; hold?: boolean }, { event: CalendarEvent }]
+  'calendar.deleteEvent': [{ source: string; id: string }, { deleted: true }]
+  'calendar.setHold': [{ source: string; id: string; start: string; end?: string; allDay?: boolean; hold: boolean }, { hold: boolean }]
+  'calendar.setSource': [{ id: string; shown?: boolean; color?: string; remind?: number | null; remindAllDay?: number | null }, CalendarSource[]]
+  'plugin.inspect': [Record<string, never>, PluginPreview | null]
+  'plugin.install': [{ token: string; trust?: boolean }, PluginInfo]
+  'plugin.trusted': [Record<string, never>, TrustedPublishers]
+  'plugin.trust': [{ key: string; name: string }, void]
+  'plugin.untrust': [{ key: string }, { removed: boolean }]
+  'plugin.policy': [{ ws: string }, PluginPolicyView]
+  'plugin.setPolicy': [{ ws: string; pubs: { key: string; name: string; ids?: string[] }[]; only: boolean }, void]
+  'plugin.remove': [{ id: string }, void]
+  'plugin.enable': [{ id: string; on: boolean }, PluginInfo]
+  'plugin.restart': [{ id: string }, PluginInfo]
+  'plugin.setWorkspace': [{ id: string; ws: string; on: boolean }, PluginInfo]
+  'plugin.setOauthClient': [{ id: string; name: string; clientId: string; clientSecret?: string }, PluginInfo]
+  'plugin.resetOauthClient': [{ id: string; name: string }, PluginInfo]
+  'plugin.setKey': [{ id: string; name: string; token: string; user?: string }, PluginInfo]
+  'plugin.resetKey': [{ id: string; name: string }, PluginInfo]
+  'plugin.vars': [{ id: string; project: string }, PluginVarsView]
+  'plugin.setVars': [{ id: string; project: string; values: Record<string, string | null> }, PluginVarsView]
+  'plugin.dependents': [{ id: string }, { id: string; name: string }[]]
+  'plugin.call': [{ plugin: string; command: string; args?: unknown; project?: string }, unknown]
+  'vault.reveal': [{ key?: string }, void]
+  'note.roots': [Record<string, never>, NoteRootsView]
+  'note.rootAdd': [Record<string, never>, { changed: boolean }]
+  'note.rootRemove': [{ key: string }, { changed: boolean }]
+  'vault.choose': [Record<string, never>, { changed: boolean }]
+  'data.location': [Record<string, never>, DataLocationView]
+  'data.choose': [{ reset?: boolean }, DataLocationView]
+  'data.cancelMove': [Record<string, never>, DataLocationView]
+  'data.ackFailed': [Record<string, never>, DataLocationView]
+  'app.restart': [Record<string, never>, Record<string, never>]
+  'app.loginItem': [Record<string, never>, LoginItemView]
+  'app.setLoginItem': [{ on: boolean }, LoginItemView]
+  'app.refocus': [Record<string, never>, Record<string, never>]
+  'app.guide': [{ first?: boolean }, { id?: string }]
+  'app.pluginGuide': [Record<string, never>, { id: string }]
+  'backup.status': [Record<string, never>, BackupStatus]
+  'backup.export': [{ move?: boolean }, { saved: boolean; name?: string; files?: number; bytes?: number }]
+  'backup.pick': [Record<string, never>, BackupPicked]
+  'backup.restore': [{ key: string }, { files: number }]
+  'backup.unlock': [Record<string, never>, Record<string, never>]
+  'backup.autoPick': [Record<string, never>, BackupStatus]
+  'backup.autoOff': [Record<string, never>, BackupStatus]
+  'diag.summary': [Record<string, never>, Record<string, unknown>]
+  'diag.bundle': [Record<string, never>, { file: string; bytes: number; entries: string[] }]
+  'diag.revealBundle': [{ file: string }, void]
+  'identity.status': [Record<string, never>, IdentityStatus]
+  'identity.begin': [{ renew?: boolean }, { key: string }]
+  'identity.confirm': [{ check: string }, IdentityStatus]
+  'identity.cancel': [Record<string, never>, void]
+  'identity.restore': [{ key: string }, IdentityStatus]
+  'identity.dismiss': [Record<string, never>, void]
+  'ws.list': [Record<string, never>, WorkspaceInfo[]]
+  'ui.setCurrent': [{ view: string; note?: string; file?: string; ws?: string; channel?: string; thread?: string; wsnote?: string; plugin?: string }, Record<string, never>]
+  'ui.openPath': [{ term: string; path: string }, { link: string }]
+  'update.status': [Record<string, never>, UpdateStatus]
+  'update.check': [Record<string, never>, UpdateStatus]
+  'update.download': [Record<string, never>, UpdateStatus]
+  'update.install': [Record<string, never>, { ok: true }]
+  'update.openPage': [Record<string, never>, { ok: true }]
+  'net.firewall': [Record<string, never>, { state: 'allowed' | 'missing' | 'off' | 'unsupported' | 'dev'; platform: string }]
+  'net.firewallSet': [{ on: boolean }, { state: 'allowed' | 'missing' | 'off' | 'unsupported' | 'dev'; platform: string }]
+  'ui.current': [Record<string, never>, { view: string; note?: { id: string; link: string; title?: string }; file?: { id: string; link: string; title?: string }; ws?: { id: string; aiAccess: boolean }; channel?: { id: string; link: string; title?: string }; thread?: { id: string; link: string; title?: string }; wsnote?: { id: string; link: string; title?: string }; plugin?: string }]
+  'ws.create': [{ name: string; userName: string; password: string }, WorkspaceInfo]
+  'ws.join': [{ invite: string; password: string; userName: string; peer?: string; hub?: string }, WorkspaceInfo]
+  'ws.inviteInfo': [{ invite: string }, InviteInfo]
+  'ws.rejoin': [{ ws: string; password: string }, WorkspaceInfo]
+  'ws.invite': [{ ws: string }, { invite: string; port: number | null }]
+  'ws.members': [{ ws: string }, MemberInfo[]]
+  'ws.setAi': [{ ws: string; on: boolean }, WorkspaceInfo]
+  'ws.devices': [{ ws: string }, WsDevice[]]
+  'ws.setRole': [{ ws: string; user: string; role: 'admin' | 'member' | 'readonly' }, void]
+  'ws.removeMember': [{ ws: string; user: string }, void]
+  'ws.revokeDevice': [{ ws: string; dev: string }, void]
+  'ws.changePassword': [{ ws: string; password: string }, { invite: string }]
+  'ws.setBackup': [{ ws: string; dev: string | null }, void]
+  'ws.takeover': [{ ws: string }, void]
+  'ws.transfer': [{ ws: string; dev: string }, void]
+  'ws.leave': [{ ws: string }, { result: 'left' | 'pending' }]
+  'ws.setRecovery': [{ ws: string; users: string[] }, void]
+  'ws.recovery': [{ ws: string }, WsRecovery]
+  'ws.requestRecover': [{ ws: string }, void]
+  'ws.cancelRecover': [{ ws: string }, void]
+  'ws.approveRecover': [{ ws: string; dev: string }, void]
+  'wsnote.list': [{ ws: string }, WsNoteInfo[]]
+  'wsnote.read': [{ ws: string; note: string }, WsNoteDoc]
+  'wsnote.create': [{ ws: string; title: string; content?: string; channel?: string; folder?: string }, WsNoteInfo]
+  'wsnote.folders': [{ ws: string }, WsNoteFolder[]]
+  'wsnote.folderCreate': [{ ws: string; name: string; channel?: string; parent?: string }, WsNoteFolder]
+  'wsnote.folderRename': [{ ws: string; folder: string; name: string }, WsNoteFolder]
+  'wsnote.folderDelete': [{ ws: string; folder: string }, void]
+  'wsnote.place': [{ ws: string; note: string; folder: string | null }, WsNoteInfo]
+  'wsnote.move': [{ ws: string; note: string; channel: string | null }, WsNoteInfo]
+  'wsnote.rename': [{ ws: string; note: string; title: string }, WsNoteInfo]
+  'wsnote.delete': [{ ws: string; note: string }, void]
+  'wsnote.open': [{ ws: string; note: string; sv?: string }, WsNoteOpen]
+  'wsnote.push': [{ ws: string; note: string; cid: number; update: string }, void]
+  'wsnote.flush': [{ ws: string; note?: string }, void]
+  'sync.peers': [{ ws: string }, SyncPeer[]]
+  'sync.addPeer': [{ ws: string; addr: string }, void]
+  'sync.removePeer': [{ ws: string; addr: string }, void]
+  'sync.folder': [{ ws: string }, SyncFolder | null]
+  'sync.pickFolder': [{ ws: string }, SyncFolder | null]
+  'sync.clearFolder': [{ ws: string }, void]
+  'sync.netConfig': [{ ws: string }, NetServers]
+  'sync.setNetConfig': [{ ws: string } & NetServersInput, NetServers]
+  'chat.channels': [{ ws: string }, ChannelInfo[]]
+  'chat.files': [{ query?: string; ws?: string; limit?: number }, ChatFileHit[]]
+  'chat.createChannel': [{ ws: string; name: string; private?: boolean; members?: string[] }, ChannelInfo]
+  'chat.openDm': [{ ws: string; users: string[] }, ChannelInfo]
+  'chat.addMember': [{ ws: string; channel: string; user: string }, void]
+  'chat.removeMember': [{ ws: string; channel: string; user: string }, void]
+  'chat.renameChannel': [{ ws: string; channel: string; name: string }, void]
+  'chat.channelSettings': [{ ws: string; channel: string }, ChannelSettings]
+  'chat.setChannel': [{ ws: string; channel: string; description?: string; posting?: 'all' | 'mgr'; managers?: string[]; archived?: boolean }, ChannelSettings]
+  'chat.typing': [{ ws: string; channel: string }, void]
+  'chat.typingUsers': [{ ws: string; channel: string }, string[]]
+  'chat.pins': [{ ws: string; channel: string }, ChatPin[]]
+  'chat.pin': [{ ws: string; message: string; on?: boolean }, void]
+  'chat.saveTab': [
+    { ws: string; channel: string; id?: string; shared?: boolean; name: string; kind: 'note' | 'link' | 'plugin'; notes?: string[]; links?: { url: string; label: string }[]; plugin?: { id: string; name: string } },
+    { id: string },
+  ]
+  'chat.deleteTab': [{ ws: string; channel: string; id: string }, void]
+  'chat.forms': [{ ws: string; channel: string }, { forms: ChannelForm[]; canShare: boolean }]
+  'chat.saveForm': [{ ws: string; channel: string; id?: string; shared?: boolean } & FormDraft, { id: string }]
+  'chat.deleteForm': [{ ws: string; channel: string; id: string }, void]
+  'chat.postForm': [{ ws: string; channel: string; thread?: string; form: string; values: Record<string, FormValue>; from?: { message: string; button: string } }, ChatMessage]
+  'chat.pressButton': [{ ws: string; message: string; button: string }, { links: string[]; forms: { channel: string; form: ChannelForm }[] }]
+  'chat.deleteChannel': [{ ws: string; channel: string }, void]
+  'chat.leaveChannel': [{ ws: string; channel: string }, void]
+  'chat.rejoinChannel': [{ ws: string; channel: string }, void]
+  'chat.forgetChannel': [{ ws: string; channel: string; on: boolean }, void]
+  'chat.transferChannel': [{ ws: string; channel: string; user: string }, void]
+  'chat.messages': [{ ws: string; channel: string; before?: string; limit?: number; since?: string }, ChatPage]
+  'chat.search': [{ query: string; ws?: string; limit?: number }, ChatMessage[]]
+  'chat.fetchOlder': [{ ws: string; channel: string }, ChatOlder]
+  'chat.thread': [{ ws: string; message: string }, ChatMessage[]]
+  'chat.post': [{ ws: string; channel: string; text: string; thread?: string; files?: string[]; note?: string }, ChatMessage]
+  'chat.noteComments': [{ ws: string; note: string; limit?: number }, ChatMessage[]]
+  'chat.pickFiles': [{ ws: string }, StagedFile[]]
+  'chat.stageFile': [{ ws: string; name: string; type?: string; data: string }, StagedFile]
+  'chat.fileData': [{ ws: string; message: string; index: number }, { type: string; data: string } | null]
+  'chat.saveFile': [{ ws: string; message: string; index: number }, { saved: boolean }]
+  'chat.edit': [{ ws: string; message: string; text: string }, void]
+  'chat.delete': [{ ws: string; message: string }, void]
+  'chat.react': [{ ws: string; message: string; emoji: string; on?: boolean }, void]
+  'chat.markRead': [{ ws: string; channel: string }, void]
+  'chat.unread': [Record<string, never>, { ws: string; unread: number; mentions: number }[]]
+  'chat.activity': [{ ws: string; limit?: number }, ChatActivity]
+  'chat.setNotify': [{ ws: string; channel: string; mode: ChatNotifyMode }, void]
+  'chat.followThread': [{ ws: string; message: string; on: boolean | null }, void]
+  'chat.groups': [{ ws: string }, ChatGroup[]]
+  'chat.saveGroup': [{ ws: string; id?: string; name: string; users: string[] }, ChatGroup]
+  'chat.sections': [{ ws: string }, ChatSection[]]
+  'chat.saveSection': [{ ws: string; id?: string; name?: string; collapsed?: boolean; position?: number }, ChatSection[]]
+  'chat.deleteSection': [{ ws: string; id: string }, ChatSection[]]
+  'chat.setAiHidden': [{ ws: string; channel: string; hidden: boolean }, ChannelInfo[]]
+  'chat.setPlugins': [{ ws: string; channel?: string; plugins: string[] | null }, void]
+  'chat.moveToSection': [{ ws: string; channel: string; section: string | null; position?: number }, ChatSection[]]
+  'chat.deleteGroup': [{ ws: string; id: string }, void]
+}
+
+/** 명령이 실패한 오류의 코드(CommandError가 아니면 undefined) */
+export const errorCode = (e: unknown): string | undefined => (e instanceof CommandError ? e.error.code : undefined)
+
+export class CommandError extends Error {
+  constructor(
+    readonly error: SerializedError,
+    readonly opId: string,
+  ) {
+    super(`${error.code} ${error.meaning}`)
+  }
+}
+
+export function newOpId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(6))
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+}
+
+/** 사용자 동작 하나에 작업 ID 하나를 붙여 메인까지 전달한다. */
+export async function cmd<K extends keyof Commands>(id: K, args: Commands[K][0], opId = newOpId()): Promise<Commands[K][1]> {
+  const r = await bridge.invoke(id, args, opId)
+  if (!r.ok) throw new CommandError(r.error, opId)
+  return r.value as Commands[K][1]
+}
+
+/** 인자 없이 실행하는 명령(명령 팔레트용) */
+export async function runPaletteCommand(id: string, opId = newOpId()): Promise<unknown> {
+  const r = await bridge.invoke(id, {}, opId)
+  if (!r.ok) throw new CommandError(r.error, opId)
+  return r.value
+}
+
+/** 컴퓨터에 로그인하면 앱을 띄울지(OS가 가진 값). available이 아니면 개발 중 실행이거나 지원하지 않는 OS */
+export interface LoginItemView {
+  available: boolean
+  on: boolean
+  /** macOS: 시스템 설정 > 로그인 항목에서 허용해야 돈다 */
+  needsApproval?: boolean
+}

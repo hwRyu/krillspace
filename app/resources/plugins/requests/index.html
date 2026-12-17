@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Requests</title>
+    <link rel="stylesheet" href="board.css" />
+  </head>
+  <body>
+    <section id="need" hidden data-testid="rq-need">
+      <p>This tab shows the requests in a channel. Add it to a channel with the "+" above the channel.</p>
+    </section>
+
+    <section id="closed" hidden data-testid="rq-closed">
+      <p>This workspace isn't open to this plugin yet. Open it under Plugins on the left (Request Board), then press Refresh here.</p>
+      <button id="retry" type="button">Refresh</button>
+    </section>
+
+    <section id="board" hidden data-testid="rq-board">
+      <nav id="filters" data-testid="rq-filters">
+        <button type="button" class="filter" data-state="mine" data-testid="rq-filter-mine"><span>Waiting for me</span> <b id="n-mine">0</b></button>
+        <button type="button" class="filter" data-state="open" data-testid="rq-filter-open"><span>Waiting</span> <b id="n-open">0</b></button>
+        <button type="button" class="filter" data-state="done" data-testid="rq-filter-done"><span>Done</span> <b id="n-done">0</b></button>
+        <button type="button" class="filter" data-state="all" data-testid="rq-filter-all"><span>All</span> <b id="n-all">0</b></button>
+      </nav>
+      <div id="list" class="list" data-testid="rq-list"></div>
+      <p id="more" class="faint" hidden>Showing the newest 200. Older requests are in the channel.</p>
+    </section>
+
+    <p id="status" role="status" data-testid="rq-status"></p>
+
+    <script src="i18n.js"></script>
+    <script src="board.js"></script>
+  </body>
+</html>

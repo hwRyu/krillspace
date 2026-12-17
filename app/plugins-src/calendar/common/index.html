@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Calendar</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <h1 id="title"></h1>
+      <span id="account" class="faint" data-testid="cal-account"></span>
+      <span class="grow"></span>
+      <button id="settings" class="link">Settings</button>
+      <button id="logout" class="link" hidden>Sign out</button>
+    </header>
+
+    <form id="setup" hidden data-testid="cal-setup">
+      <div id="setup-guide" hidden data-testid="cal-guide">
+        <h2>Set up connection</h2>
+        <p class="faint">This plugin came without a client ID, so it signs in with your own OAuth client. Create one, then enter it under "connection info" at the top of this screen. You only need to do this once.</p>
+        <ol id="setup-steps"></ol>
+      </div>
+      <h2>Settings</h2>
+      <label class="check"><input id="files-on" type="checkbox" data-testid="cal-files" /> <span id="files-label"></span></label>
+      <div id="calendars-box" hidden>
+        <h2>Calendars to show</h2>
+        <div id="calendars"></div>
+      </div>
+      <div class="buttons">
+        <button type="button" id="save-setup" class="strong" data-testid="cal-save">Save</button>
+        <button type="button" id="cancel-setup">Back</button>
+      </div>
+    </form>
+
+    <section id="login" hidden>
+      <p>Sign in to see your events. Your browser will open, and you'll come back here after you sign in.</p>
+      <button id="login-btn" class="strong" data-testid="cal-login">Sign in</button>
+    </section>
+
+    <section id="agenda" hidden>
+      <nav>
+        <button id="prev" title="Previous week">◀</button>
+        <button id="today">Today</button>
+        <button id="next" title="Next week">▶</button>
+        <span id="range"></span>
+        <span class="grow"></span>
+        <button id="refresh">Refresh</button>
+        <button id="add" class="strong">Add event</button>
+      </nav>
+      <form id="create" hidden>
+        <input id="new-title" placeholder="Title" maxlength="300" required />
+        <div class="row">
+          <input id="new-date" type="date" required />
+          <input id="new-start" type="time" />
+          <span>–</span>
+          <input id="new-end" type="time" />
+          <label class="check"><input id="new-allday" type="checkbox" /> All day</label>
+        </div>
+        <input id="new-location" placeholder="Location (optional)" maxlength="300" />
+        <input id="new-attendees" placeholder="Attendee emails (comma-separated, optional)" />
+        <label class="check"><input id="new-notify" type="checkbox" /> Send invitations to attendees</label>
+        <div class="buttons"><button type="button" id="create-btn" class="strong" data-testid="cal-create">Create</button></div>
+      </form>
+      <div id="list" data-testid="cal-list"></div>
+    </section>
+
+    <p id="status" role="status" data-testid="cal-status"></p>
+
+    <script src="i18n.js"></script>
+    <script src="common.js"></script>
+    <script src="provider.js"></script>
+    <script src="panel.js"></script>
+  </body>
+</html>

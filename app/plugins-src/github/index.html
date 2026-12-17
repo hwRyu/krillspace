@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>GitHub</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <h1>GitHub</h1>
+      <span id="account" class="faint" data-testid="gh-account"></span>
+      <span class="grow"></span>
+      <button id="refresh" class="link" hidden>Refresh</button>
+      <button id="logout" class="link" hidden>Sign out</button>
+    </header>
+
+    <section id="setup" hidden data-testid="gh-setup">
+      <h2>Set up connection</h2>
+      <p class="faint">This plugin came without a client ID, so it signs in with your own GitHub OAuth app. Create one, then enter it under "connection info" at the top of this screen. You only need to do this once.</p>
+      <ol id="setup-steps"></ol>
+    </section>
+
+    <section id="login" hidden>
+      <p>Sign in to see your pull requests and issues. Your browser will open, and you'll come back here after you sign in.</p>
+      <button id="login-btn" class="strong" data-testid="gh-login">Sign in</button>
+    </section>
+
+    <section id="connected" hidden data-testid="gh-connected">
+      <p>Connected. Your pull requests and issues are in the GitHub tab on the left.</p>
+    </section>
+
+    <section id="need" hidden data-testid="gh-need">
+      <p>Not connected yet. Set up and sign in under Plugins on the left (GitHub), then press Refresh here.</p>
+    </section>
+
+    <section id="work" hidden data-testid="gh-work">
+      <p class="faint">Also shown in the app's task list (calendar tab).</p>
+      <h2>Waiting for my review</h2>
+      <div id="review" class="list"></div>
+      <h2>My pull requests</h2>
+      <div id="mine" class="list"></div>
+      <h2>Assigned to me</h2>
+      <div id="assigned" class="list"></div>
+    </section>
+
+    <p id="status" role="status" data-testid="gh-status"></p>
+
+    <script src="i18n.js"></script>
+    <script src="gh.js"></script>
+    <script src="panel.js"></script>
+  </body>
+</html>

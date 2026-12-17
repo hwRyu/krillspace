@@ -1,0 +1,2 @@
+body { font-family: -apple-system, sans-serif; padding: 12px; }
+@media (prefers-color-scheme: dark) { body { color: #eee; } }

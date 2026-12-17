@@ -1,0 +1,173 @@
+# main에 올라오면(또는 Actions 화면에서 직접 돌리면) 맥과 윈도우에서 각각 설치 파일을 만들어
+# 앱 버전(app/package.json의 version)의 Release(v<버전>)에 올린다. 같은 버전이면 그 Release의 파일을 바꾼다.
+# 터미널(node-pty)과 WebRTC(node-datachannel)는 OS마다 네이티브 파일이 달라서 각 OS의 러너에서 만든다.
+# 설치 파일(dmg, exe)과 압축 파일(zip)을 함께 올린다.
+# 앱 업데이트: 앱은 공개된 GitHub Release에서 새 버전을 찾는다(로그인 없이 받을 수 있어야 한다).
+#   - 이 저장소가 공개면 이 저장소의 Release를 본다.
+#   - 이 저장소가 비공개면 저장소 변수 RELEASES_REPO(공개 저장소, "소유자/이름")를 정해야 한다. 그러면 그 저장소에도 같은 Release를 만든다.
+#     그 저장소에 Release를 만들 수 있는 토큰을 비밀 값 RELEASES_TOKEN으로 둔다(그 저장소에는 커밋이 하나는 있어야 한다).
+#   - 둘 다 아니면 배포 정보 없이 만든다(앱이 업데이트를 확인하지 않는다).
+#   Release에는 설치 파일과 함께 latest.yml(윈도우), latest-mac.yml(맥), *.blockmap을 올린다. 앱은 이 파일로 새 버전과 파일의 해시를 안다.
+# 서명은 저장소의 비밀 값이 있을 때만 한다(없으면 서명 없이 만들고, 처음 열 때 맥은 "확인되지 않은 개발자", 윈도우는 SmartScreen 경고가 뜬다):
+#   맥: MAC_CSC_LINK(Developer ID 인증서 .p12의 base64), MAC_CSC_KEY_PASSWORD, 공증은 APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+#   윈도우: WIN_CSC_LINK(코드 서명 인증서 .pfx의 base64), WIN_CSC_KEY_PASSWORD
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # 올릴 Release를 먼저 초안으로 만든다. 각 OS의 빌드가 끝나는 대로 거기에 바로 올리고(Actions 결과물 저장소를 거치지 않는다. 저장 한도가 차면 멈추므로),
+  # 둘 다 끝나면 마지막 release 작업이 설명을 붙여 공개한다. 이미 있는 판(같은 버전)이면 그 Release의 파일을 바꾼다
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release 초안 만들기(없을 때)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./app/package.json').version")
+          TAG="v$VERSION"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Krillspace $VERSION" --notes "만드는 중"
+          fi
+      - name: 공개 배포 저장소에도 초안(RELEASES_REPO를 정했을 때)
+        if: ${{ vars.RELEASES_REPO != '' && vars.RELEASES_REPO != github.repository }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          REPO: ${{ vars.RELEASES_REPO }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::RELEASES_REPO는 있는데 비밀 값 RELEASES_TOKEN이 없습니다"; exit 1; fi
+          VERSION=$(node -p "require('./app/package.json').version")
+          TAG="v$VERSION"
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" --draft --title "Krillspace $VERSION" --notes "만드는 중"
+          fi
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            exe: dist/mac-arm64/Krillspace.app/Contents/MacOS/Krillspace
+            files: |
+              app/dist/*.dmg
+              app/dist/*.zip
+              app/dist/latest*.yml
+              app/dist/*.blockmap
+          - os: windows-latest
+            exe: dist/win-unpacked/Krillspace.exe
+            files: |
+              app/dist/*.exe
+              app/dist/*.zip
+              app/dist/latest*.yml
+              app/dist/*.blockmap
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # 단위 시험. 윈도우에서 실패해도 설치 파일은 만든다(결과는 로그로 본다)
+      - run: npm test
+        continue-on-error: ${{ runner.os == 'Windows' }}
+      - run: npm run build
+      # 서명: 비밀 값이 있으면 electron-builder가 그 인증서로 서명(맥은 공증까지)하고, 없으면 서명 없이 만든다
+      - name: 꾸리기(서명은 인증서가 있을 때만)
+        shell: bash
+        env:
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || secrets.WIN_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # 앱이 새 버전을 찾을 공개 저장소(위의 설명). 없으면 배포 정보 없이 만든다
+          FEED_REPO: ${{ vars.RELEASES_REPO || (github.event.repository.private == false && github.repository) || '' }}
+        run: |
+          FEED=()
+          if [[ "$FEED_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "앱 업데이트가 볼 곳: $FEED_REPO"
+            FEED=(-c.publish.provider=github "-c.publish.owner=${FEED_REPO%%/*}" "-c.publish.repo=${FEED_REPO##*/}")
+          else
+            echo "앱 업데이트가 볼 공개 저장소가 없어 배포 정보 없이 만듭니다"
+          fi
+          # --publish never: 만들기만 하고 올리지 않는다(올리는 것은 아래 "Release에 올리기" 단계)
+          if [ -n "$CSC_LINK" ]; then
+            echo "인증서가 있어 서명합니다"
+            npx electron-builder --publish never "${FEED[@]}"
+          else
+            echo "인증서가 없어 서명하지 않습니다"
+            unset CSC_LINK CSC_KEY_PASSWORD
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --publish never -c.mac.identity=null "${FEED[@]}"
+          fi
+      # 꾸린 앱이 뜨고 터미널, WebRTC, 기본 플러그인이 도는지
+      - run: npx tsx scripts/smoke-packaged.ts "${{ matrix.exe }}"
+      # 만든 파일을 Release 초안에 바로 올린다(같은 이름이면 바꾼다)
+      - name: Release에 올리기
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: ${{ matrix.files }}
+          PUBLIC_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          REPO: ${{ vars.RELEASES_REPO }}
+        run: |
+          VERSION=$(node -p "require('./app/package.json').version")
+          TAG="v$VERSION"
+          shopt -s nullglob
+          list=()
+          while read -r pat; do [ -n "$pat" ] && for f in $pat; do list+=("$f"); done; done <<< "$FILES"
+          if [ ${#list[@]} -eq 0 ]; then echo "::error::올릴 파일이 없습니다"; exit 1; fi
+          ls -la "${list[@]}"
+          gh release upload "$TAG" "${list[@]}" --clobber
+          if [ -n "$REPO" ] && [ "$REPO" != "$GITHUB_REPOSITORY" ]; then
+            GH_TOKEN="$PUBLIC_TOKEN" gh release upload "$TAG" "${list[@]}" --repo "$REPO" --clobber
+          fi
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 설명 붙여 공개하기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./app/package.json').version")
+          TAG="v$VERSION"
+          # 그 버전의 바뀐 점(app/release-notes/v<버전>.md)이 있으면 설치 안내 위에 붙인다
+          {
+            if [ -f "app/release-notes/$TAG.md" ]; then cat "app/release-notes/$TAG.md"; echo; echo "## 설치"; echo; fi
+            echo "맥(Apple 실리콘)은 .dmg, 윈도우(x64)는 .exe를 받아 설치합니다. 설치 없이 쓰려면 같은 이름의 .zip을 풀어 실행합니다. 서명하지 않은 판이면 처음 열 때 경고가 뜹니다: 맥은 앱을 오른쪽 클릭해 열기, 윈도우는 '추가 정보' > '실행'."
+          } > notes.md
+          gh release edit "$TAG" --draft=false --latest --notes-file notes.md
+          gh release view "$TAG" --json assets --jq '[.assets[].name] | join(", ")'
+      # 이 저장소가 비공개일 때: 앱이 로그인 없이 받을 수 있게 공개 저장소의 같은 Release도 공개한다
+      - name: 공개 배포 저장소에도 공개하기(RELEASES_REPO를 정했을 때)
+        if: ${{ vars.RELEASES_REPO != '' && vars.RELEASES_REPO != github.repository }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          REPO: ${{ vars.RELEASES_REPO }}
+        run: |
+          VERSION=$(node -p "require('./app/package.json').version")
+          TAG="v$VERSION"
+          gh release edit "$TAG" --repo "$REPO" --draft=false --latest --notes-file notes.md

@@ -1,0 +1,15 @@
+{
+  "spec": 3,
+  "id": "counter",
+  "name": "노트 세기",
+  "version": "0.1.0",
+  "description": "시험용 코드 플러그인: 노트 수를 세는 명령을 더하고, 자기 데이터(세기 메모)를 앱에 내놓는다.",
+  "permissions": ["notes.read"],
+  "main": "main.js",
+  "commands": [
+    { "name": "count", "title": "노트 세기", "readOnly": true, "help": "노트 수를 센다", "inputSchema": { "type": "object", "properties": {} } },
+    { "name": "find", "title": "세기 메모 찾기", "readOnly": true, "help": "세기 메모를 찾는다" },
+    { "name": "get", "title": "세기 메모 읽기", "readOnly": true, "help": "세기 메모 하나를 읽는다(id)" }
+  ],
+  "data": [{ "name": "memo", "title": "세기 메모", "search": "find", "read": "get" }]
+}

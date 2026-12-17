@@ -1,0 +1,15 @@
+{
+  "spec": 2,
+  "id": "outlook",
+  "name": "Outlook for Krillspace",
+  "version": "1.3.0",
+  "description": "View your Outlook (Microsoft 365, Outlook.com) events and Microsoft To Do tasks, search OneDrive files, create meeting notes from them, and let AI read and create events and tasks. Sign-in uses your own Microsoft Entra app registration.",
+  "author": "Krillspace",
+  "permissions": ["notes.write", "net:https://login.microsoftonline.com", "net:https://graph.microsoft.com"],
+  "settings": { "title": "Outlook", "entry": "index.html" },
+  "oauth": { "microsoft": { "title": "Microsoft" } },
+  "main": "main.js",
+  "calendar": { "events": "events", "create": "createEvent" },
+  "tasks": { "list": "tasks", "create": "createTask", "update": "updateTask" },
+  "files": { "search": "files" }
+}

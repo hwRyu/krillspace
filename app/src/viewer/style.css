@@ -1,0 +1,45 @@
+/* 문서 뷰어. 문서는 종이 모양으로, 바탕은 앱의 밝고 어두운 모드에 맞춘다 */
+:root { color-scheme: light dark; --bg: #ecebe8; --text: #1f1f1f; --muted: #6b6b6b; --line: #d0d0cc; --head: #f3f3f1; --paper: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #232323; --muted: #a0a0a0; --line: #c9c9c6; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothic', sans-serif; display: flex; flex-direction: column; }
+/* 안내 글은 가운데에 띄운다. 문서 영역은 처음부터 자리를 차지해야 한다(슬라이드 폭을 그 너비로 정한다) */
+#status { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
+#doc { flex: 1; min-height: 0; overflow: auto; }
+#note { margin: 0; padding: 6px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--bg); }
+
+/* Word */
+.docx-wrapper { background: transparent !important; padding: 20px !important; }
+.docx-wrapper > section.docx { box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25) !important; margin-bottom: 20px !important; }
+
+/* Excel: 시트는 흰 종이 위의 표로 그린다 */
+body[data-kind='sheet'] #doc { display: flex; flex-direction: column; overflow: hidden; }
+.sheet-view { flex: 1; min-height: 0; overflow: auto; background: var(--paper); color: #1f1f1f; }
+.sheet-view table { border-collapse: collapse; font-size: 12px; }
+.sheet-view th, .sheet-view td { border: 1px solid #d8d8d4; padding: 2px 8px; white-space: nowrap; max-width: 420px; overflow: hidden; text-overflow: ellipsis; height: 22px; }
+.sheet-view th { background: var(--head); color: #6b6b6b; font-weight: 500; text-align: center; position: sticky; z-index: 1; }
+.sheet-view thead th { top: 0; }
+.sheet-view tbody th { left: 0; min-width: 40px; }
+.sheet-view thead th:first-child { left: 0; z-index: 2; }
+.sheet-view td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-view .empty { padding: 24px; color: #6b6b6b; }
+.sheet-tabs { display: flex; gap: 2px; padding: 4px 8px; overflow-x: auto; border-top: 1px solid var(--line); background: var(--bg); flex: none; }
+.sheet-tabs button { border: 0; background: none; color: var(--muted); font: inherit; padding: 3px 12px; border-radius: 6px; white-space: nowrap; cursor: pointer; }
+.sheet-tabs button.on { background: var(--paper); color: #1f1f1f; font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+
+/* PowerPoint */
+body[data-kind='pptx'] #doc { padding: 16px; }
+.pptx-preview-wrapper { background: transparent !important; margin: 0 auto; height: auto !important; overflow: visible !important; }
+.pptx-preview-slide-wrapper { box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); }
+
+/* 한글 */
+body[data-kind='hwp'] #doc { padding: 20px; text-align: center; }
+.hwp-page { display: inline-block; background: var(--paper); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); margin: 0 auto 20px; max-width: 100%; line-height: 0; }
+.hwp-page svg { max-width: 100%; height: auto; }
+
+/* PDF: 쪽마다 종이 한 장 */
+body[data-kind='pdf'] #doc { padding: 16px 0; }
+.pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.pdf-page { background: var(--paper); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); flex: none; }
+.pdf-page canvas { display: block; width: 100%; height: 100%; }

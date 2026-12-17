@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Databases</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body class="project-page">
+    <!-- 업무 > 플러그인 > Databases 창: 이 업무의 AI가 쓸 데이터 소스를 고른다(project.js) -->
+    <div class="project-box" data-testid="db-project">
+      <p class="faint small" id="project-lead">The AI of this project can use only the data sources chosen here. The AI beside the Databases tab always uses the one data source picked there.</p>
+      <label class="row"><input type="radio" name="mode" value="all" data-testid="db-project-all" /> <span>All data sources (including ones added later)</span></label>
+      <label class="row"><input type="radio" name="mode" value="some" data-testid="db-project-some" /> <span>Only the checked data sources</span></label>
+      <div id="project-tree" class="project-tree" data-testid="db-project-tree"></div>
+      <div id="project-out" class="note" hidden></div>
+      <div class="buttons project-buttons">
+        <span class="grow"></span>
+        <button type="button" id="project-cancel">Cancel</button>
+        <button type="button" id="project-save" class="strong" data-testid="db-project-save">Save</button>
+      </div>
+    </div>
+    <script src="i18n.js"></script>
+    <script src="project.js"></script>
+  </body>
+</html>

@@ -1,0 +1,51 @@
+# 설치 파일 만들기(npm run dist). GitHub Actions(.github/workflows/release.yml)가 맥과 윈도우에서 따로 돌려 Release에 올린다.
+# 네이티브 모듈(node-pty, node-datachannel)은 N-API 프리빌드를 그대로 쓰므로 다시 컴파일하지 않는다(npmRebuild: false).
+appId: com.krillspace.app
+productName: Krillspace
+directories:
+  output: dist
+  buildResources: resources/icon
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - out/viewer/**
+  - resources/icon/icon.png
+  - resources/plugins/**
+  - resources/guide/**
+  - package.json
+  - '!**/*.map'
+  # DB 플러그인의 SSH 터널(ssh2)이 있으면 쓰는 네이티브 가속. Node용으로 컴파일되어 Electron에서는 못 쓰고, 없으면 자바스크립트로 돈다
+  - '!node_modules/cpu-features/**'
+  - '!node_modules/ssh2/lib/protocol/crypto/build/**'
+asarUnpack:
+  - node_modules/node-pty/**
+  - node_modules/@node-datachannel/**
+npmRebuild: false
+# 앱 업데이트가 새 버전을 찾는 곳(GitHub 저장소의 Release)은 여기에 적지 않고 Actions가 만들 때 넣는다(release.yml의 -c.publish.*).
+# 그래야 꾸린 앱 안에 배포 정보(resources/app-update.yml)가 들어가고 latest.yml·latest-mac.yml이 함께 만들어진다.
+# 손으로 만든 설치 파일(npm run dist)에는 배포 정보가 없어서 업데이트를 확인하지 않는다.
+publish: null
+artifactName: Krillspace-${version}-${os}-${arch}.${ext}
+# 설치 파일(dmg, exe)과 압축 파일(zip: 풀어서 바로 쓰는 것)을 함께 만든다.
+# 서명: 인증서가 없으면 하지 않는다. Actions가 비밀 값(MAC_CSC_LINK 등)이 있을 때만 서명하고, 없으면 -c.mac.identity=null로 끈다(release.yml).
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  icon: resources/icon/icon.icns
+  category: public.app-category.productivity
+  hardenedRuntime: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  icon: resources/icon/icon.png
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

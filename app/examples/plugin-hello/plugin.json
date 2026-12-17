@@ -1,0 +1,17 @@
+{
+  "spec": 9,
+  "id": "hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "description": "A minimal example: one page shared by every place, from the settings page to the input box.",
+  "author": "You",
+  "permissions": ["notes.read"],
+  "settings": { "title": "Hello", "entry": "index.html" },
+  "app": { "title": "Hello", "entry": "index.html", "icon": "smile" },
+  "channelTab": { "title": "Hello", "entry": "index.html" },
+  "projectTab": { "title": "Hello", "entry": "index.html" },
+  "workPanel": { "title": "Hello", "entry": "index.html", "icon": "smile" },
+  "projectSettings": { "title": "Hello for this project", "entry": "index.html" },
+  "threadWidget": { "title": "Hello", "entry": "index.html", "height": 100 },
+  "composer": { "title": "Insert a greeting", "entry": "index.html", "icon": "smile", "in": ["work", "chat", "note"] }
+}

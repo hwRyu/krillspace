@@ -1,0 +1,11 @@
+{
+  "spec": 6,
+  "id": "deadlines",
+  "name": "Schedule & Deadlines",
+  "version": "1.0.0",
+  "description": "Shows a project's events for today and this week and its deadlines (D-day) above the conversation, and lets you add events to the project. From the input box, pick free meeting times and paste them.",
+  "author": "Krillspace",
+  "permissions": ["calendar.read", "calendar.tag", "projects.read"],
+  "threadWidget": { "title": "Schedule", "entry": "widget.html", "height": 170 },
+  "composer": { "title": "Free meeting times", "entry": "free.html", "icon": "calendar", "in": ["work", "chat", "note"] }
+}

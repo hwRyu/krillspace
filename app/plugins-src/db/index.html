@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Databases</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <aside id="side" class="side">
+        <div class="side-head">
+          <span class="side-title">Data sources</span>
+          <button id="new-folder" class="icon" title="New folder" data-testid="db-new-folder"></button>
+          <button id="add" class="icon" title="Add a data source" data-testid="db-add"></button>
+        </div>
+        <div class="search">
+          <input id="search" type="search" placeholder="Find by name, body or column" spellcheck="false" data-testid="db-search" />
+        </div>
+        <div id="explorer" class="explorer" data-testid="db-explorer"></div>
+        <div id="objects" class="objects">
+          <div id="tree" class="tree" data-testid="db-tree"></div>
+          <div id="hits" class="tree" hidden data-testid="db-hits"></div>
+        </div>
+        <div id="side-status" class="side-status faint"></div>
+      </aside>
+      <div id="divider" class="divider" title="Drag to resize"></div>
+      <main id="main" class="main">
+        <div class="tabbar">
+          <div id="tabs" class="tabs" data-testid="db-tabs"></div>
+          <button id="new-tab" class="icon" title="New query" data-testid="db-new-tab"></button>
+        </div>
+        <div id="panes" class="panes"></div>
+      </main>
+    </div>
+
+    <section id="empty" class="empty" hidden data-testid="db-empty">
+      <h1>Databases</h1>
+      <p class="faint">Add a database to browse its tables, procedures and functions and to run queries. Only queries run: statements that change data are blocked, except on temporary tables and for procedures you check.</p>
+      <p class="faint">MSSQL, MySQL/MariaDB and PostgreSQL. Connect directly (SSL) or through an SSH tunnel.</p>
+      <button id="empty-add" class="strong" data-testid="db-empty-add">Add a data source</button>
+    </section>
+
+    <dialog id="source-dlg" class="dlg" data-testid="db-source-dlg">
+      <form id="source-form" method="dialog" autocomplete="off">
+        <h2 id="source-title">Data source</h2>
+        <div class="grid2">
+          <label class="field wide">Name<input name="name" required maxlength="60" data-testid="db-f-name" /></label>
+          <label class="field">Type
+            <select name="kind" data-testid="db-f-kind">
+              <option value="postgres">PostgreSQL</option>
+              <option value="mysql">MySQL / MariaDB</option>
+              <option value="mssql">Microsoft SQL Server</option>
+            </select>
+          </label>
+          <label class="field">Folder<select name="folder" data-testid="db-f-folder"></select></label>
+          <div class="field">
+            <span>Database</span>
+            <div class="db-pick">
+              <input name="database" required maxlength="128" spellcheck="false" placeholder="Pick from the list or type the name" data-testid="db-f-database" />
+              <button type="button" id="db-list-btn" data-testid="db-f-db-list">Show databases</button>
+            </div>
+            <select id="db-pick" hidden data-testid="db-f-db-pick"></select>
+          </div>
+          <label class="field">Host<input name="host" required maxlength="255" spellcheck="false" data-testid="db-f-host" /></label>
+          <label class="field">Port<input name="port" type="number" min="1" max="65535" data-testid="db-f-port" /></label>
+          <label class="field" id="instance-field">Instance name<input name="instance" maxlength="64" placeholder="Optional, e.g. SQLEXPRESS" /></label>
+          <label class="field">User<input name="user" maxlength="128" spellcheck="false" data-testid="db-f-user" /></label>
+          <label class="field">Password<input name="password" type="password" maxlength="1024" data-testid="db-f-password" /></label>
+          <label class="field">Encryption
+            <select name="ssl" data-testid="db-f-ssl">
+              <option value="require">Encrypt (don't verify the certificate)</option>
+              <option value="verify">Encrypt and verify the certificate</option>
+              <option value="off">Don't encrypt</option>
+            </select>
+          </label>
+          <label class="field wide" id="ca-field">Trusted CA certificate (PEM, optional)<textarea name="sslCa" rows="2" spellcheck="false"></textarea></label>
+        </div>
+        <label class="check"><input type="checkbox" name="useSsh" data-testid="db-f-ssh" /> Connect through an SSH tunnel</label>
+        <div id="ssh-fields" class="grid2" hidden>
+          <label class="field">SSH host<input name="sshHost" maxlength="255" spellcheck="false" data-testid="db-f-ssh-host" /></label>
+          <label class="field">SSH port<input name="sshPort" type="number" min="1" max="65535" value="22" /></label>
+          <label class="field">SSH user<input name="sshUser" maxlength="128" spellcheck="false" /></label>
+          <label class="field">Sign in with
+            <select name="sshAuth">
+              <option value="key">Private key</option>
+              <option value="password">Password</option>
+            </select>
+          </label>
+          <label class="field wide" id="ssh-key-field">Private key file<input name="sshKeyPath" maxlength="1024" placeholder="~/.ssh/id_ed25519" spellcheck="false" /></label>
+          <label class="field" id="ssh-pass-field">SSH password<input name="sshPassword" type="password" maxlength="1024" /></label>
+          <label class="field" id="ssh-phrase-field">Key passphrase<input name="sshPassphrase" type="password" maxlength="1024" placeholder="If the key has one" /></label>
+          <p id="ssh-hostkey" class="faint wide"></p>
+        </div>
+        <div class="grid2">
+          <label class="field">Rows sent to the AI<input name="aiRows" type="number" min="1" max="5000" data-testid="db-f-airows" /></label>
+          <label class="field">Query time limit (seconds)<input name="timeoutSec" type="number" min="1" max="3600" /></label>
+        </div>
+        <p class="faint small">Passwords are locked in this computer's keychain. Use an account that can only read: Krillspace blocks statements that change data, and with a read-only account the database blocks them too.</p>
+        <div id="test-out" class="note" hidden data-testid="db-test-out"></div>
+        <div class="buttons">
+          <button type="button" id="source-delete" class="danger" data-testid="db-f-delete">Delete</button>
+          <span class="grow"></span>
+          <button type="button" id="source-test" data-testid="db-f-test">Test connection</button>
+          <button type="button" id="source-cancel">Cancel</button>
+          <button type="button" id="source-save" class="strong" data-testid="db-f-save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="procs-dlg" class="dlg" data-testid="db-procs-dlg">
+      <form id="procs-form" method="dialog">
+        <h2>Procedures and functions the AI may run</h2>
+        <p class="faint small">The AI can run only the checked ones (it asks you each time it runs a procedure) and use only the checked functions in its queries. Your own queries in the editor are not limited by this list.</p>
+        <div class="row">
+          <label class="check procs-all"><input type="checkbox" id="procs-all" data-testid="db-procs-all" /> <span>Select all shown</span></label>
+          <input id="procs-filter" type="search" placeholder="Filter by name" class="grow" spellcheck="false" />
+        </div>
+        <div id="procs-list" class="procs-list" data-testid="db-procs-list"></div>
+        <div class="buttons">
+          <span id="procs-count" class="faint" data-testid="db-procs-count"></span>
+          <span class="grow"></span>
+          <button type="button" id="procs-cancel">Cancel</button>
+          <button type="button" id="procs-save" class="strong" data-testid="db-procs-save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dlg" class="dlg narrow" data-testid="db-confirm-dlg">
+      <form id="confirm-form" method="dialog">
+        <h2 id="confirm-title">Run this?</h2>
+        <p id="confirm-text"></p>
+        <pre id="confirm-sql" class="confirm-sql"></pre>
+        <div class="buttons">
+          <span class="grow"></span>
+          <button type="button" id="confirm-cancel" data-testid="db-confirm-cancel">Cancel</button>
+          <button type="button" id="confirm-ok" class="strong danger" data-testid="db-confirm-ok">Run</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="i18n.js"></script>
+    <script src="editor.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

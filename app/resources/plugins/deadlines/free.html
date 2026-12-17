@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Free meeting times</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="free">
+    <h1>Free times in the next 5 working days</h1>
+    <div class="controls">
+      <label>Duration <select id="len" data-testid="ft-len"></select></label>
+      <select id="from" data-testid="ft-from"></select>
+      <select id="to" data-testid="ft-to"></select>
+    </div>
+    <p class="faint">Pick the times to offer, then insert them.</p>
+    <div id="slots" class="slots" data-testid="ft-slots"></div>
+    <p id="status" role="status" data-testid="ft-status"></p>
+    <footer>
+      <button id="insert" type="button" class="primary" data-testid="ft-insert" disabled>Insert</button>
+    </footer>
+    <script src="common.js"></script>
+    <script src="free.js"></script>
+  </body>
+</html>
