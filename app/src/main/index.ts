@@ -41,12 +41,12 @@ import { VIEWER_SCHEME, ViewerAssets } from './files/viewer-assets'
 import { DocExtractor } from './files/extract'
 import { WindowRunner } from './files/extract-window'
 import { AllowList, type AllowFile } from './mcp/allow'
-import { EverythingProvider, FolderScanProvider, SpotlightProvider, type FileSearchProvider } from './files/providers'
-import { IndexedScanProvider, NameIndex } from './files/nameindex'
+import { EverythingProvider, FolderScanProvider, localDrives, SpotlightProvider, type FileSearchProvider, type ScanRoot } from './files/providers'
+import { IndexedScanProvider, NameIndex, REFRESH_MS } from './files/nameindex'
 import { imageData, MAX_PDF_IMAGE, noteHtml, savePdf } from './notes/pdf'
 import { aiToolsOf } from '../shared/aitools'
 import { FileRegistry, type FilesFile } from './files/registry'
-import { FileSearch } from './files/search'
+import { FileSearch, PROVIDER_RETRY_MS } from './files/search'
 import { Approvals } from './mcp/approvals'
 import { registerAi } from './mcp/module'
 import { ENV_CONFIG, ENV_MARK, ENV_PLUGIN, ENV_PLUGIN_ALL, ENV_PLUGIN_EXTRA, linkShell, unlinkConfig, writeLink, type LinkFiles } from './mcp/link'
@@ -426,15 +426,62 @@ async function main() {
       : process.platform === 'win32'
         ? [new EverythingProvider(settings.esPath ?? 'es.exe', app.getPath('temp'))]
         : []
-  // 훑을 폴더의 파일 이름은 뒤에서 한 번 훑어 메모리에 둔다(files/nameindex.ts). 검색할 때마다 훑지 않는다
-  const nameIndex = new NameIndex({ roots: scanRoots, log: logger.module('file') })
-  setTimeout(() => void nameIndex.build(), 2000).unref()
+  // 윈도우에서 찾는 곳이 "이 컴퓨터 전체"인데 Everything을 쓸 수 없으면(설치 안 됨, 꺼짐) 앱이 드라이브 전체의 이름을 색인한다(wholeDrive)
+  let everythingMissing = false
+  let drives = ['C:\\']
+  let searchRef: FileSearch | undefined
+  const wholeDrive = () => process.platform === 'win32' && !envRoots && nameScopeOf(settings) === 'all' && (everythingMissing || !!searchRef?.isDown('everything'))
+  /** 드라이브 전체를 훑을 때 건너뛰는 곳: 윈도우 폴더, 휴지통, 시스템 폴더, 사용자마다의 AppData(늘 바뀌어 다시 훑게 만든다) */
+  const driveSkip = (path: string) => wholeDrive() && /^[a-z]:\\(windows|\$recycle\.bin|system volume information|recovery|users\\[^\\]+\\appdata)$/i.test(path)
+  const indexRoots = (): ScanRoot[] => (wholeDrive() ? drives.map((path) => ({ path, deep: true })) : scanRoots())
+  // 파일 이름은 뒤에서 한 번 훑어 메모리에 둔다(files/nameindex.ts). 검색할 때마다 훑지 않는다
+  // 다 만들 때마다 이 기기의 저장용 키로 잠가 두고, 다시 켜면 새로 훑는 동안 그것으로 찾는다
+  const namesFile = join(dataDir, 'names-index.bin')
+  const namesBox = new LocalBox(device.storageKey)
+  const nameIndex = new NameIndex({
+    roots: indexRoots,
+    skip: driveSkip,
+    // 드라이브 전체는 감시가 바뀐 자리를 고치므로 6시간마다만 통째로 다시 훑는다
+    refreshMs: () => (wholeDrive() ? 6 * 60 * 60_000 : REFRESH_MS),
+    onBuilt: () => wholeDrive() && bus.emit({ name: 'file.scope.changed' }),
+    log: logger.module('file'),
+    load: () => (existsSync(namesFile) ? namesBox.open(readFileSync(namesFile), 'names-index') : undefined),
+    save: (data) => {
+      const tmp = `${namesFile}.tmp`
+      writeFileSync(tmp, namesBox.seal(data, 'names-index'), { mode: 0o600 })
+      renameSync(tmp, namesFile)
+    },
+  })
+  // 윈도우는 Everything을 알아본 뒤에(아래 probe) 만든다: 그래야 지난번의 드라이브 전체 색인을 버리지 않는다
+  if (process.platform !== 'win32' || envRoots) setTimeout(() => void nameIndex.refresh(), 2000).unref()
   app.on('will-quit', () => nameIndex.close())
   const scanProvider = new IndexedScanProvider(nameIndex, new FolderScanProvider(scanRoots))
   // 설정의 찾는 곳이 "고른 폴더만"이면 OS 검색 도구를 쓰지 않고 그 폴더의 이름 색인에서 찾는다
   const providers = (): FileSearchProvider[] => (nameScopeOf(settings) === 'folders' ? [scanProvider] : [...osProviders, scanProvider])
   files = new FileRegistry(new JsonFile<FilesFile>(join(dataDir, 'files.json'), () => ({ v: 1, files: [] }), log), logger.module('file'))
-  const fileSearch = new FileSearch(providers, logger.module('file'))
+  // 칸마다 폴더 안 찾기: 이름 색인이 덮는 폴더는 색인에서, 아니면 OS 도구를 그 폴더로 좁혀서(찾는 곳이 "이 컴퓨터 전체"일 때), 그것도 안 되면 직접 훑는다
+  const fileSearch = new FileSearch(providers, logger.module('file'), { index: nameIndex, os: () => (nameScopeOf(settings) === 'folders' ? [] : osProviders) })
+  searchRef = fileSearch
+  if (process.platform === 'win32' && !envRoots) {
+    // Everything을 쓸 수 있는지 켤 때와 10분마다 알아본다. 없으면 드라이브 전체 색인으로, 생기면 다시 Everything으로
+    const probe = () =>
+      void osProviders[0]
+        ?.find({ terms: ['krillspace-probe'], exts: [], paths: [] }, 1)
+        .then(
+          () => false,
+          (e: unknown) => e instanceof AppError && e.code === 'SEARCH-0001',
+        )
+        .then((missing) => {
+          if (missing !== everythingMissing) bus.emit({ name: 'file.scope.changed' })
+          everythingMissing = missing
+        })
+        .then(() => void nameIndex.refresh())
+    void localDrives().then((d) => {
+      if (d.length) drives = d
+      probe()
+    })
+    setInterval(probe, PROVIDER_RETRY_MS).unref()
+  }
   const previews = new PreviewServer()
   // AI가 문서의 글을 읽을 때: 문서 뷰어와 같은 격리를 받은 숨은 창이 글을 뽑는다(src/main/files/extract.ts)
   const extractor = new DocExtractor({
@@ -473,6 +520,7 @@ async function main() {
       registry: files,
       search: fileSearch,
       chosenOnly: () => !envRoots && nameScopeOf(settings) === 'folders',
+      wholeDrive: () => (wholeDrive() ? { indexing: !nameIndex.ready } : undefined),
       preview: previews,
       extractor,
       content,

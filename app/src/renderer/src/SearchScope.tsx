@@ -43,6 +43,10 @@ export function scopeShort(s: FileScope): string {
 export function scopeText(s: FileScope): string {
   if (s.tool === 'spotlight') return t('File names are searched across this computer, using Spotlight.')
   if (s.tool === 'everything') return t('File names are searched across this computer, using Everything.')
+  if (s.tool === 'drives')
+    return s.indexing
+      ? t("Everything isn't available, so the app is indexing the file names on this computer's drives. Until it finishes, only the folders chosen in Settings are searched.")
+      : t("File names are searched across this computer, using the app's own index (Everything isn't available).")
   if (s.folders === 0) return t('No folders to search are chosen yet.')
   const names = s.names.join(', ') + (s.folders > s.names.length ? ', …' : '')
   const text = t('Only the {count} folders chosen in Settings are searched: {names}.', { count: s.folders, names })

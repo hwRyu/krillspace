@@ -99,7 +99,7 @@ KRILLSPACE_DATA_DIR=/tmp/wa-a KRILLSPACE_VAULT=/tmp/wa-a-notes KRILLSPACE_SYNC_H
   복구한 PC는 같은 기기 키로 이어 가므로, "PC 옮기기"로 만든 백업은 만든 PC를 멈춥니다(`moved.json`, 워크스페이스를 열지 않음). 자동 백업은 하루에 한 번, 최근 3개.
   복구 키의 공개 키가 사용자 ID이고, 기기 키를 그 사용자에 묶는 서명만 남깁니다.
 - **파일 검색**(2단계): 사이드바의 "파일" 탭에서 이름으로 찾습니다. macOS는 Spotlight(`mdfind`), Windows는 Everything(`es.exe`)을 쓰고,
-  쓸 수 없으면 문서, 바탕 화면, 다운로드 폴더를 직접 훑습니다. 검색어는 두 OS에 공통인 것만 받습니다: 이름, `ext:pdf;docx`, `path:폴더`, `"띄어 쓴 이름"`.
+  쓸 수 없으면 문서, 바탕 화면, 다운로드 폴더를 직접 훑습니다(윈도우에서 찾는 곳이 "이 컴퓨터 전체"이면 앱이 로컬 디스크 전체의 이름을 색인). 검색어는 두 OS에 공통인 것만 받습니다: 이름, `ext:pdf;docx`, `path:폴더`, `"띄어 쓴 이름"`.
   명령 팔레트의 통합 검색에도 파일이 함께 나옵니다.
   어디에서 찾는지는 검색 칸의 표시로 알립니다("이 컴퓨터 전체" 또는 "폴더 N곳". `file.scope`, 화면 전용). 결과가 없으면 찾은 곳을 풀어 알리고, 훑을 폴더만 찾는 때에는 설정 > 파일 검색으로 가는 길을 함께 보입니다.
 - **파일 미리보기**(2단계): 파일 목록에서 누른 파일은 본문의 파일 탭으로 열립니다(창이 아님). 스페이스는 잠깐 보는 탭(기울임)으로 열어 다음 파일로 바꿔 보고, Enter나 누르기는 탭으로 남깁니다.
@@ -749,7 +749,8 @@ src/
     calendar/        일정 탭: module(일정 출처 모으기, 출처 설정, AI 도구)
     plugins/         플러그인: manifest(plugin.json 확인, 권한과 명령의 대응, CSP), manager(설치, 목록, 기본 제공, 파일 내보내기, 권한 검사, 코드 플러그인의 명령, 전용 기능),
                      host(코드 플러그인의 숨은 창), store(플러그인 저장소), oauth(대신 하는 로그인), net(대신 보내는 요청), module(명령 등록)
-    files/           파일 모듈: query(검색어), providers(Spotlight, Everything, 직접 훑기), search(순위), registry(파일 ID와 다시 찾기),
+    files/           파일 모듈: query(검색어), providers(Spotlight, Everything, 직접 훑기, 윈도우 드라이브 목록), search(순위, 폴더 안 찾기), registry(파일 ID와 다시 찾기),
+                     nameindex(파일 이름 색인과 폴더 감시), nametable(색인의 빽빽한 저장 모양),
                      preview(종류 판정, 글자 읽기, 미리보기 주소), viewer-assets(문서 뷰어 파일 내보내기), module(명령 등록)
   preload/         화면에 노출하는 Bridge(index), 코드 플러그인에 노출하는 krillspace 객체(plugin)
   renderer/        화면(React): App, Editor, preview(라이브 미리보기), FilesPane(파일 검색), FilePreviewPanel(파일 미리보기), TerminalPanel(터미널), SettingsDialog(앱 설정 창), Calendar(일정 탭과 설정 창의 일정 구역), ConnectorsPanel(설정 창의 MCP 서버), PluginsPanel(설정 창의 플러그인), PluginPanel(화면 플러그인의 격리 프레임과 메시지), ApprovalDialog(AI 요청 승인), Chat(채팅), ChatExtras(이모지 표, 입력 후보(@·#·:이모지:), 첨부 파일 표시, 사용자 그룹 창, 멘션·스레드 모아보기), SharedNote(공유 노트 편집), WorkspaceDialog(워크스페이스 만들기·참여·설정·관리 동작), Palette, ConflictDialog, RecoveryDialog, session(저장 상태)

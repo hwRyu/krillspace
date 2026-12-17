@@ -107,6 +107,7 @@ export const LOG_EVENTS = [
   'file.extracted',
   'file.index.done',
   'file.names.indexed',
+  'file.names.loaded',
   'note.pdf.exported',
   'note.pdf.failed',
   'file.index.failed',

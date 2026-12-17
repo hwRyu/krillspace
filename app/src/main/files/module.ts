@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import { AppError, CODES } from '../../shared/codes'
 import { t, codeText } from '../../shared/i18n'
-import type { FileHit, FilePreview, FileProps, FileScope, SearchHit } from '../../shared/api'
+import type { FileHit, FilePreview, FileProps, FileScope, FolderSearch, SearchHit } from '../../shared/api'
 import { access, constants, readdir, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { CommandRegistry } from '../core/commands'
@@ -23,6 +23,8 @@ export interface FilesDeps {
   search: FileSearch
   /** 설정에서 "고른 폴더만" 찾기로 정했는가(그때는 OS 검색 도구를 쓰지 않는다) */
   chosenOnly?: () => boolean
+  /** 윈도우에서 Everything 없이 앱이 드라이브 전체를 색인하는가, 그 색인이 아직 없는가 */
+  wholeDrive?: () => { indexing: boolean } | undefined
   preview: PreviewServer
   /** 문서(Word, Excel, PowerPoint, HWP)의 글 뽑기. 없으면 문서는 PREVIEW-0008 */
   extractor?: DocExtractor
@@ -160,8 +162,10 @@ export function registerFiles(d: FilesDeps, commands: CommandRegistry, links: Li
     run: (): FileScope => {
       const roots = (d.roots?.() ?? []).map(rootOf)
       const tool = d.search.active()
+      const drive = tool === 'scan' ? d.wholeDrive?.() : undefined
       return {
-        tool: tool === 'spotlight' || tool === 'everything' ? tool : 'scan',
+        tool: tool === 'spotlight' || tool === 'everything' ? tool : drive ? 'drives' : 'scan',
+        ...(drive?.indexing ? { indexing: true } : {}),
         folders: roots.length,
         deep: roots.filter((r) => r.deep).length,
         names: roots.slice(0, 3).map((r) => basename(r.path).normalize('NFC').slice(0, 40)),
@@ -184,6 +188,25 @@ export function registerFiles(d: FilesDeps, commands: CommandRegistry, links: Li
       root: z.number().int().min(0).max(63).optional(),
     }),
     run: (a) => searchFiles(a.query, a.limit, a.root),
+  })
+  commands.register({
+    id: 'file.searchIn',
+    title: 'Search in a folder',
+    module: 'file',
+    readOnly: true,
+    uiOnly: true,
+    quiet: true,
+    help: '파일 탭의 칸마다 검색: 그 폴더 안에서 이름으로 찾는다. deep이면 하위 폴더까지(이름 색인 → OS 검색 도구 → 직접 훑기 차례로).',
+    args: z.object({ id: z.string().min(1).max(64), query: z.string().max(200), deep: z.boolean().default(true), limit: z.number().int().min(1).max(500).default(200) }),
+    run: async (a): Promise<FolderSearch> => {
+      const dir = registry.get(a.id).path
+      const st = await stat(dir).catch((e: unknown) => {
+        throw new AppError('FS-0001', { reason: 'missing' }, e)
+      })
+      if (!st.isDirectory()) throw new AppError('FS-0001', { reason: 'notFolder' })
+      const r = await d.search.searchIn(a.query, dir, a.deep, a.limit)
+      return { hits: r.files.map((f) => hit(registry.handle(f.path), f.path, f)), via: r.via, partial: r.partial }
+    },
   })
   commands.register({
     id: 'file.info',

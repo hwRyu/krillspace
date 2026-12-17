@@ -86,6 +86,42 @@ describe('파일 이름 색인', () => {
     idx.close()
   })
 
+  it('다 만들면 두고, 다시 켜면 훑을 곳이 같을 때 그것으로 바로 찾는다(오래된 것은 뒤에서 다시)', async () => {
+    const root = tree()
+    let now = 5000
+    let saved: Uint8Array | undefined
+    const roots = () => [{ path: root, deep: true }]
+    const first = new NameIndex({ roots, log: makeLogger().module('file'), watch: false, now: () => now, save: (b) => (saved = b) })
+    await first.build()
+    expect(saved).toBeDefined()
+    first.close()
+    now += REFRESH_MS + 1
+    const logger = makeLogger()
+    const again = new NameIndex({ roots, log: logger.module('file'), watch: false, now: () => now, load: () => saved })
+    expect(again.ready).toBe(true)
+    expect(again.find(parseFileQuery('3분기'), 10)).toHaveLength(1)
+    expect(logger.query({ event: 'file.names.loaded' })).toMatchObject([{ files: 6 }])
+    // 오래됐으니 refresh가 다시 훑는다
+    await again.refresh()
+    expect(logger.query({ event: 'file.names.indexed' })).toHaveLength(1)
+    // 훑을 곳이 다르면 쓰지 않는다. 망가진 것도 쓰지 않는다
+    expect(new NameIndex({ roots: () => [{ path: root, deep: false }], log: makeLogger().module('file'), watch: false, load: () => saved }).ready).toBe(false)
+    expect(new NameIndex({ roots, log: makeLogger().module('file'), watch: false, load: () => saved!.subarray(0, saved!.length - 3) }).ready).toBe(false)
+    again.close()
+  })
+
+  it('건너뛸 폴더는 훑지 않고, 그 안의 바뀜은 세지도 않는다', async () => {
+    const root = tree()
+    const idx = new NameIndex({ roots: () => [{ path: root, deep: true }], log: makeLogger().module('file'), watch: false, skip: (p) => p === join(root, 'a') })
+    await idx.build()
+    expect(idx.find(parseFileQuery('분기'), 10)).toEqual([join(root, '보고서 1분기.pdf')])
+    const notify = idx as unknown as { changed(r: { path: string; deep: boolean }, name: string): void; pending: Map<string, unknown> }
+    notify.changed({ path: root, deep: true }, join('a', 'b', '새것.txt'))
+    notify.changed({ path: root, deep: true }, join('node_modules', 'x.js'))
+    expect(notify.pending.size).toBe(0)
+    idx.close()
+  })
+
   // 운영체제의 폴더 변경 알림을 기다리는 시험이라 바쁜 CI 기계에서는 알림이 늦을 수 있다: 두 번까지 다시 돈다
   it.skipIf(process.platform === 'linux')('폴더가 바뀌면 바뀐 자리만 곧바로 고친다(옮김, 지움, 새 폴더)', { retry: 2, timeout: 20_000 }, async () => {
     const root = tree()

@@ -51,8 +51,10 @@ export type PreviewKind = 'image' | 'pdf' | 'video' | 'audio' | 'text' | 'markdo
 
 /** 파일 이름 검색이 지금 어디를 찾는지. 화면이 검색 칸 옆에서 알린다(file.scope, 화면 전용) */
 export interface FileScope {
-  /** spotlight·everything: 이 컴퓨터 전체(OS의 검색 도구). scan: 설정의 "훑을 폴더"만 */
-  tool: 'spotlight' | 'everything' | 'scan'
+  /** spotlight·everything: 이 컴퓨터 전체(OS의 검색 도구). drives: 이 컴퓨터 전체(Everything이 없어 앱이 드라이브를 색인). scan: 설정의 "훑을 폴더"만 */
+  tool: 'spotlight' | 'everything' | 'drives' | 'scan'
+  /** drives인데 아직 색인을 만드는 중(그동안은 훑을 폴더만 찾는다) */
+  indexing?: boolean
   /** 설정에서 "고른 폴더만"을 골라 OS 검색 도구를 쓰지 않는다(tool은 scan) */
   chosen?: boolean
   /** 앱이 훑는 폴더들(차례가 file.search의 root). dir은 그 폴더를 보여 주는 경로(홈은 ~) */
@@ -77,6 +79,13 @@ export interface FileHit {
   size: number
   mtime: number
   kind: PreviewKind
+}
+
+/** 폴더 안에서 찾은 결과(file.searchIn, 화면 전용). via: 무엇으로 찾았는가, partial: 너무 커서 일부만 훑음 */
+export interface FolderSearch {
+  hits: FileHit[]
+  via: 'list' | 'index' | 'spotlight' | 'everything' | 'walk'
+  partial: boolean
 }
 
 /** 파일 탭 탐색기의 폴더 하나(fs.list, 화면 전용) */

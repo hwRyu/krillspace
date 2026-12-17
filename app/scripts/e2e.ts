@@ -513,12 +513,15 @@ async function main() {
     assert.equal(copied, `[주간 회의: 12/11](krillspace://note/${weekly.id})`)
   } else console.log('· (건너뜀) 링크 복사: 클립보드에 글자가 아닌 내용이 있어 건드리지 않음')
 
-  step('파일 탭에서 이름과 확장자로 찾는다')
+  step('파일 탭에서 이름과 확장자로 찾는다: 칸마다 경로 줄 끝의 검색 칸, 기본은 지금 폴더와 하위 폴더')
   const invoke = <T,>(command: string, args: unknown) =>
     page.evaluate(([c, a]) => window.krillspace.invoke(c as string, a, 'e2e-file'), [command, args] as const) as Promise<{ ok: true; value: T } | { ok: false; error: { code: string } }>
   await openFiles(app, page)
+  assert.equal(await page.locator('.fb-head input').count(), 0, '위에는 검색 칸이 없다')
   await page.fill('input.file-search', '견적')
   await until('찾은 파일 일곱 개', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 7)
+  await page.waitForSelector('[data-testid=file-scope-here][aria-checked=true]')
+  assert.ok(await page.isChecked('[data-testid=file-deep]'), '하위 폴더 포함이 기본')
   await page.fill('input.file-search', '견적 ext:txt')
   await until('확장자로 좁힘', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 1)
   assert.equal(await page.locator('[data-testid=file-list] li .note-title').innerText(), '견적 설명.txt')
@@ -579,43 +582,53 @@ async function main() {
   await page.waitForSelector(paneRow(1, '배.txt'), { state: 'detached' })
   assert.ok(existsSync(join(filesDir, '옮긴 것', '배.txt')), '끌어 놓으면 옮긴다')
   await page.screenshot({ path: join(shots, '04a3-file-panes.png') })
-  // 검색은 칸마다 따로 남는다: 왼쪽 칸에서 찾은 뒤 오른쪽 칸을 눌러도 왼쪽 결과는 그대로이고, 오른쪽 칸은 따로 찾는다
+  // 검색은 칸마다 따로 남는다: 칸마다 제 검색 칸이 있고, 그 칸의 폴더 안에서 찾는다
   const paneSel = (n: number) => `[data-testid=file-pane][data-pane="${n}"]`
+  /** 칸 n의 검색 칸(좁은 칸은 돋보기를 눌러 펼친다) */
+  const paneFind = async (n: number) => {
+    if ((await page.locator(`${paneSel(n)} input.file-search`).count()) === 0) await page.click(`${paneSel(n)} [data-testid=file-find-open]`)
+    return `${paneSel(n)} input.file-search`
+  }
+  const paneQuery = async (n: number) => ((await page.locator(`${paneSel(n)} input.file-search`).count()) ? page.inputValue(`${paneSel(n)} input.file-search`) : '')
   await page.click(`${paneSel(0)} [data-testid=file-pane-tab]`)
-  assert.equal(await page.getAttribute('input.file-search', 'placeholder'), '1번 칸에서 파일 및 노트 검색')
-  await page.fill('input.file-search', '견적')
+  await page.fill(await paneFind(0), '견적')
   await page.waitForSelector(paneRow(0, '견적 설명.txt'))
   await page.waitForSelector(`${paneSel(0)} [data-testid=file-search-back]`)
-  await page.click(`${paneSel(1)} [data-testid=file-pane-tab]`)
-  await until('위 검색 칸이 오른쪽 칸의 것으로', async () => (await page.inputValue('input.file-search')) === '')
-  assert.equal(await page.getAttribute('input.file-search', 'placeholder'), '2번 칸에서 파일 및 노트 검색')
+  assert.equal(await page.getAttribute(await paneFind(1), 'placeholder'), '상자에서 찾기', '검색 칸에 그 칸의 폴더 이름')
   await page.waitForSelector(paneRow(1, '배.txt'), { state: 'detached' })
   await page.waitForSelector(paneRow(1, '사과.txt'))
   assert.equal(await page.locator(`${paneSel(1)} [data-testid=file-search-back]`).count(), 0, '오른쪽 칸은 폴더 그대로')
   await page.waitForSelector(paneRow(0, '견적 설명.txt'))
-  await page.fill('input.file-search', '사과')
+  // 오른쪽 칸은 "상자" 안에서만 찾는다: 바깥의 사과.txt(복사한 것)는 나오지 않는다
+  await page.fill(await paneFind(1), '사과')
   await page.waitForSelector(`${paneSel(1)} [data-testid=file-search-back]`)
   await page.waitForSelector(`${paneSel(1)} [data-testid=file-crumbs]:has-text("찾은 결과")`)
+  await until('상자 안의 사과 하나', async () => (await page.locator(`${paneSel(1)} li[data-testid=file-row]`).count()) === 1)
+  await page.click(`${paneSel(1)} [data-testid=file-scope-all]`)
+  await until('모든 곳에서 사과 둘', async () => (await page.locator(`${paneSel(1)} li[data-testid=file-row]`).count()) === 2)
+  assert.equal(await page.locator(`${paneSel(1)} [data-testid=file-deep]`).count(), 0, '모든 곳이면 하위 폴더 체크가 없다')
+  assert.equal(await page.getAttribute(`${paneSel(1)} input.file-search`, 'placeholder'), '모든 곳에서 찾기')
+  await page.click(`${paneSel(1)} [data-testid=file-scope-here]`)
+  await until('다시 상자 안 하나', async () => (await page.locator(`${paneSel(1)} li[data-testid=file-row]`).count()) === 1)
   await page.waitForSelector(paneRow(0, '견적 설명.txt'))
   assert.equal(await page.locator(paneRow(0, '사과.txt')).count(), 0, '왼쪽 칸은 제 검색 결과를 지킨다')
   await page.locator(`${paneSel(1)} [data-testid=file-kind]`).focus()
   await page.screenshot({ path: join(shots, '04a3b-file-pane-search.png') })
-  // 왼쪽 칸을 다시 누르면 위 검색 칸에 그 칸의 검색어가 돌아오고, "…(으)로 돌아가기"는 그 칸만 폴더로 돌린다
-  await page.click(`${paneSel(0)} [data-testid=file-pane-tab]`)
-  await until('왼쪽 칸의 검색어', async () => (await page.inputValue('input.file-search')) === '견적')
+  // 왼쪽 칸의 검색 칸에는 그 칸의 검색어가 남아 있고, "…(으)로 돌아가기"는 그 칸만 폴더로 돌린다
+  assert.equal(await paneQuery(0), '견적')
   await page.click(`${paneSel(0)} [data-testid=file-search-back]`)
   await page.waitForSelector(`${paneRow(0, '옮긴 것')}[data-kind=folder]`)
-  await until('왼쪽 칸 검색어 비움', async () => (await page.inputValue('input.file-search')) === '')
+  await until('왼쪽 칸 검색어 비움', async () => (await paneQuery(0)) === '')
   await page.waitForSelector(`${paneSel(1)} [data-testid=file-search-back]`)
   await page.click(`${paneSel(1)} [data-testid=file-search-back]`)
   await page.waitForSelector(paneRow(1, '사과.txt'))
   await page.waitForSelector(`${paneSel(1)} [data-testid=file-search-back]`, { state: 'detached' })
-  // 같은 칸 안에서도 탭마다 따로 찾는다: 새 탭에서 찾고 앞 탭으로 가면 앞 탭은 폴더 그대로, 위 검색 칸도 그 탭의 것
+  // 같은 칸 안에서도 탭마다 따로 찾는다: 새 탭에서 찾고 앞 탭으로 가면 앞 탭은 폴더 그대로, 검색 칸도 그 탭의 것
   const tabSel = (n: number) => `${paneSel(n)} [data-testid=file-pane-tab]`
   await page.click(`${paneSel(0)} [data-testid=file-pane-newtab]`)
   await until('왼쪽 칸 탭 둘', async () => (await page.locator(tabSel(0)).count()) === 2)
-  assert.equal(await page.inputValue('input.file-search'), '', '새 탭은 빈 검색으로')
-  await page.fill('input.file-search', '견적')
+  assert.equal(await paneQuery(0), '', '새 탭은 빈 검색으로')
+  await page.fill(await paneFind(0), '견적')
   await page.waitForSelector(paneRow(0, '견적 설명.txt'))
   await page.waitForSelector(`${tabSel(0)}[data-searching=yes]:has-text("견적")`)
   // 걸러내기 줄은 찾는 탭의 칸 안에만 보인다
@@ -623,11 +636,11 @@ async function main() {
   assert.equal(await page.locator(`${paneSel(1)} [data-testid=file-filters]`).count(), 0, '찾지 않는 칸에는 걸러내기 줄이 없다')
   assert.equal(await page.locator('.fb-filters').count(), 0, '위에는 걸러내기 줄이 없다')
   await page.locator(tabSel(0)).first().click()
-  await until('앞 탭의 검색어(빈 칸)', async () => (await page.inputValue('input.file-search')) === '')
+  await until('앞 탭의 검색어(빈 칸)', async () => (await paneQuery(0)) === '')
   await page.waitForSelector(`${paneRow(0, '옮긴 것')}[data-kind=folder]`)
   assert.equal(await page.locator(`${paneSel(0)} [data-testid=file-filters]`).count(), 0, '폴더를 보는 탭에는 걸러내기 줄이 없다')
   await page.locator(tabSel(0)).nth(1).click()
-  await until('뒤 탭의 검색어', async () => (await page.inputValue('input.file-search')) === '견적')
+  await until('뒤 탭의 검색어', async () => (await paneQuery(0)) === '견적')
   await page.waitForSelector(paneRow(0, '견적 설명.txt'))
   // 탭을 많이 열어도 + 단추는 칸 안에 보이고, 탭 줄은 옆으로 넘어간다
   for (let k = 0; k < 10; k++) await page.click(`${paneSel(0)} [data-testid=file-pane-newtab]`)
@@ -640,7 +653,7 @@ async function main() {
   // 늘린 탭을 닫아 첫 탭만 남긴다(찾던 탭을 닫으면 그 검색도 사라진다)
   while ((await page.locator(tabSel(0)).count()) > 1) await page.locator(`${tabSel(0)} [data-testid=file-pane-tab-close]`).last().click()
   await page.waitForSelector(`${paneRow(0, '옮긴 것')}[data-kind=folder]`)
-  assert.equal(await page.inputValue('input.file-search'), '')
+  assert.equal(await paneQuery(0), '')
   await page.click(paneRow(0, '사과.txt'))
   await page.keyboard.press('F2')
   await page.fill('[data-testid=file-rename-input]', '사과 껍질.txt')
@@ -665,6 +678,10 @@ async function main() {
   await page.waitForSelector('[data-testid=file-scope][data-tool=scan]:has-text("폴더 1곳")')
   assert.ok((await page.getAttribute('[data-testid=file-scope]', 'data-tip'))!.includes('설정에서 정한 폴더 1곳에서만 찾습니다'), '표시에 올리면 풀어 쓴 안내가 뜬다')
   await page.fill('input.file-search', '어디에도없는이름zz')
+  await page.waitForSelector('[data-testid=file-none]:has-text("이 폴더와 하위 폴더에 맞는 파일이 없습니다")')
+  assert.equal(await page.locator('[data-testid=file-scope-note]').count(), 0, '폴더 안에서 찾을 때는 찾는 곳 안내가 없다')
+  // "모든 곳"으로 찾으면 설정의 찾는 곳을 알리고 설정으로 가는 길을 보인다
+  await page.click('[data-testid=file-scope-all]')
   await page.waitForSelector('[data-testid=file-none]:has-text("파일을 찾을 수 없습니다")')
   await page.waitForSelector('[data-testid=file-scope-note]:has-text("설정에서 정한 폴더 1곳에서만 찾습니다")')
   await page.screenshot({ path: join(shots, '04c-file-scope.png') })
@@ -686,6 +703,9 @@ async function main() {
   await goTab(page, 'notes')
   await page.waitForSelector('[data-testid=tab-files][aria-selected=false]')
   await goTab(page, 'files')
+  // 고른 범위("모든 곳")는 다른 탭에 다녀와도 그 탭에 남는다. 다시 이 폴더로
+  await page.waitForSelector('[data-testid=file-scope-all][aria-checked=true]')
+  await page.click('[data-testid=file-scope-here]')
   await page.fill('input.file-search', '견적 ext:txt')
   await until('다시 하나', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 1)
 

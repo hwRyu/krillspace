@@ -103,7 +103,8 @@ export class SpotlightProvider implements FileSearchProvider {
     let r: RunResult
     try {
       // -0: 경로를 NUL로 구분해 내보낸다(경로에 줄바꿈이 들어갈 수 있다)
-      r = await this.run('/usr/bin/mdfind', ['-0', query], { timeoutMs: this.timeoutMs, stopAfter: { sep: 0, count: max } })
+      // under: 그 폴더 안에서만(-onlyin)
+      r = await this.run('/usr/bin/mdfind', ['-0', ...(q.under ? ['-onlyin', q.under] : []), query], { timeoutMs: this.timeoutMs, stopAfter: { sep: 0, count: max } })
     } catch (e) {
       fail(this.id, e)
     }
@@ -120,6 +121,8 @@ export function everythingQuery(q: FileQuery): string {
   const parts = q.terms.map(quote)
   if (q.exts.length) parts.push('ext:' + q.exts.join(';'))
   parts.push(...q.paths.map((p) => 'path:' + quote(p.replace(/\//g, '\\'))))
+  // under: 그 폴더 안에서만. 역슬래시가 든 낱말은 전체 경로와 맞춘다(끝의 \\로 그 폴더 아래만)
+  if (q.under && parts.length) parts.unshift(`"${q.under.replace(/\//g, '\\').replace(/\\+$/, '')}\\"`)
   return parts.join(' ')
 }
 
@@ -203,6 +206,22 @@ export class EverythingProvider implements FileSearchProvider {
   }
 }
 
+/** 윈도우의 로컬 디스크(C:\\ 등). 네트워크·이동식 드라이브는 빼고, 알아내지 못하면 빈 목록 */
+export async function localDrives(run: Runner = runCommand): Promise<string[]> {
+  try {
+    const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object { $_.DeviceID }'], { timeoutMs: 15_000 })
+    if (r.code !== 0) return []
+    return r.stdout
+      .toString('utf8')
+      .split(/\r?\n/)
+      .map((x) => x.trim())
+      .filter((x) => /^[A-Za-z]:$/.test(x))
+      .map((x) => x.toUpperCase() + '\\')
+  } catch {
+    return []
+  }
+}
+
 // ---- 공통: 폴더 훑기 ----
 
 const SKIP_DIRS = new Set(['node_modules', '$RECYCLE.BIN', 'System Volume Information'])
@@ -221,33 +240,39 @@ export class FolderScanProvider implements FileSearchProvider {
   ) {}
 
   async find(q: FileQuery, max: number): Promise<string[]> {
-    const out: string[] = []
-    const queue = (typeof this.roots === 'function' ? this.roots() : this.roots).map(rootOf).map((r) => ({ dir: r.path, deep: r.deep }))
-    let visited = 0
-    let failed: unknown
-    let opened = 0
-    while (queue.length && out.length < max && visited < this.maxVisited) {
-      const { dir, deep } = queue.shift()!
-      let entries
-      try {
-        entries = await readdir(dir, { withFileTypes: true })
-        opened++
-      } catch (e) {
-        failed = e // 권한이 없는 폴더는 건너뛴다. 하나도 열지 못했으면 아래에서 알린다
-        continue
-      }
-      for (const e of entries) {
-        visited++
-        if (e.name.startsWith('.')) continue
-        const isDir = e.isDirectory()
-        if (isDir && deep && !SKIP_DIRS.has(e.name)) queue.push({ dir: join(dir, e.name), deep })
-        if ((isDir || e.isFile()) && matchesQuery(q, e.name, dir)) {
-          out.push(join(dir, e.name))
-          if (out.length >= max) break
-        }
+    const r = await scanFolders((typeof this.roots === 'function' ? this.roots() : this.roots).map(rootOf), q, max, this.maxVisited)
+    if (!r.opened && r.failed) throw new AppError('SEARCH-0001', { provider: this.id, sysCode: (r.failed as NodeJS.ErrnoException).code }, r.failed)
+    return r.paths
+  }
+}
+
+/** 폴더들을 직접 훑어 맞는 경로를 max개까지. 들여다본 항목이 maxVisited를 넘으면 멈춘다(partial) */
+export async function scanFolders(roots: { path: string; deep: boolean }[], q: FileQuery, max: number, maxVisited: number): Promise<{ paths: string[]; partial: boolean; opened: number; failed?: unknown }> {
+  const out: string[] = []
+  const queue = roots.map((r) => ({ dir: r.path, deep: r.deep }))
+  let visited = 0
+  let failed: unknown
+  let opened = 0
+  while (queue.length && out.length < max && visited < maxVisited) {
+    const { dir, deep } = queue.shift()!
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+      opened++
+    } catch (e) {
+      failed = e // 권한이 없는 폴더는 건너뛴다. 하나도 열지 못했으면 부르는 쪽이 알린다
+      continue
+    }
+    for (const e of entries) {
+      visited++
+      if (e.name.startsWith('.')) continue
+      const isDir = e.isDirectory()
+      if (isDir && deep && !SKIP_DIRS.has(e.name)) queue.push({ dir: join(dir, e.name), deep })
+      if ((isDir || e.isFile()) && matchesQuery(q, e.name, dir)) {
+        out.push(join(dir, e.name))
+        if (out.length >= max) break
       }
     }
-    if (!opened && failed) throw new AppError('SEARCH-0001', { provider: this.id, sysCode: (failed as NodeJS.ErrnoException).code }, failed)
-    return out
   }
+  return { paths: out, partial: visited >= maxVisited && queue.length > 0, opened, failed }
 }

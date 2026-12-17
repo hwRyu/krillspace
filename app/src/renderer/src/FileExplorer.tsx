@@ -13,7 +13,7 @@ import { bridge, cmd, CommandError } from './api'
 import { setDragLink } from './dragLink'
 import { FilePropsDialog } from './FileProps'
 import { formatDate, formatSize, KIND_LABEL, Thumb } from './FilesPane'
-import { clearFilesSearch, fsChanged, pushHistory, pushRecent, searchOf, setClip, setFavorite, setFilesAt, setFilesFilter, setFilesPane, setFilesQuery, setFilesTab, useFilesNav, type PaneSearch } from './filesNav'
+import { clearFilesSearch, forgetFilesSearch, fsChanged, pushHistory, pushRecent, searchOf, setClip, setFavorite, setFilesAt, setFilesFilter, setFilesPane, setFilesQuery, setFilesTab, useFilesNav, type PaneSearch } from './filesNav'
 import { markTerms, pickRows, sortByColumn, splitMarks, type ColKey } from './finderList'
 import { Icon, IconButton } from './Icon'
 import { usePins } from './pins'
@@ -114,41 +114,50 @@ interface SearchResult {
   busy: boolean
   more: boolean
   onMore(): void
+  /** 폴더 안에서 찾을 때: 폴더가 너무 커서 일부만 훑었다 */
+  partial: boolean
 }
 
 /** 최근 검색 결과: 같은 칸에서 탭을 오갈 때 다시 받는 동안 다른 탭의 결과나 빈 폴더가 비치지 않게 */
-const recentHits = new Map<string, FileHit[]>()
-function keepHits(key: string, hits: FileHit[]) {
+const recentHits = new Map<string, { hits: FileHit[]; partial: boolean }>()
+function keepHits(key: string, hits: { hits: FileHit[]; partial: boolean }) {
   recentHits.delete(key)
   recentHits.set(key, hits)
   while (recentHits.size > 24) recentHits.delete(recentHits.keys().next().value!)
 }
 
-/** 칸 하나의 검색: 그 칸에서 고른 탭의 검색어·거르기로 찾는다(보이지 않는 칸은 찾지 않는다) */
-function usePaneSearch(s: PaneSearch, on: boolean, tick: unknown, onError: (e: unknown) => void): SearchResult {
-  const sent = on ? searchText(s) : null
+/** 칸 하나의 검색: 그 칸에서 고른 탭의 검색어·거르기로, 그 탭의 폴더(folder) 안에서 또는 찾는 곳 전체에서 찾는다(보이지 않는 칸은 찾지 않는다) */
+function usePaneSearch(s: PaneSearch, folder: string | undefined, on: boolean, tick: unknown, onError: (e: unknown) => void): SearchResult {
+  const text = on ? searchText(s) : null
+  const here = s.scope === 'here' && !!folder
+  // 찾는 곳까지 넣은 열쇠: 같은 글이라도 폴더·하위 폴더 여부가 다르면 다시 찾는다
+  const sent = text === null ? null : here ? `in:${folder}:${s.deep ? 'deep' : 'flat'}\n${text}` : `all\n${text}`
   const [limit, setLimit] = useState(PAGE)
   const [hits, setHits] = useState<FileHit[] | null>(null)
+  const [partial, setPartial] = useState(false)
   const [busy, setBusy] = useState(false)
   const err = useRef(onError)
   err.current = onError
   useEffect(() => setLimit(PAGE), [sent])
   useEffect(() => {
-    if (sent === null) {
+    if (sent === null || text === null) {
       setHits(null)
+      setPartial(false)
       setBusy(false)
       return
     }
     let stale = false
     const key = `${sent}\n${limit}\n${String(tick)}`
     const seen = recentHits.get(key)
-    if (seen) setHits(seen)
+    if (seen) (setHits(seen.hits), setPartial(seen.partial))
     setBusy(true)
     const timer = setTimeout(() => {
-      cmd('file.search', { query: sent, limit })
+      const run = here ? cmd('file.searchIn', { id: folder!, query: text, deep: s.deep, limit }) : cmd('file.search', { query: text, limit }).then((h) => ({ hits: h, partial: false }))
+      run
         .then((r) => {
-          keepHits(key, r)
-          if (!stale) setHits(r)
+          const got = { hits: r.hits, partial: r.partial }
+          keepHits(key, got)
+          if (!stale) (setHits(got.hits), setPartial(got.partial))
         })
         .catch((e) => {
           if (stale) return
@@ -161,8 +170,10 @@ function usePaneSearch(s: PaneSearch, on: boolean, tick: unknown, onError: (e: u
       stale = true
       clearTimeout(timer)
     }
+    // sent에 text·here·folder·deep이 다 들어 있다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sent, limit, tick])
-  return { hits, busy, more: !busy && !!hits && hits.length >= limit && limit < MAX, onMore: () => setLimit((n) => Math.min(n * 2, MAX)) }
+  return { hits, busy, partial, more: !busy && !!hits && hits.length >= limit && limit < MAX, onMore: () => setLimit((n) => Math.min(n * 2, MAX)) }
 }
 
 const stamp = (ms: number) => {
@@ -210,7 +221,8 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   const [panes, setPanes] = useState<PaneState[]>([])
   const [help, setHelp] = useState(false)
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null)
-  const input = useRef<HTMLInputElement>(null)
+  /** ⌘/Ctrl+F: 지금 칸의 검색 칸으로(늘 때마다) */
+  const [findN, setFindN] = useState(0)
   const lists = useRef<(HTMLUListElement | null)[]>([])
   const cb = useRef(props)
   cb.current = props
@@ -224,11 +236,15 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
     return p?.tabs[p.at]?.key
   }
   const searchAt = (i: number) => searchOf(nav.searches, keyOf(i))
+  const dirOf = (i: number) => {
+    const p = panes[i]
+    return p?.tabs[p.at]?.id
+  }
   const results = [
-    usePaneSearch(searchAt(0), count > 0, tick, onSearchError),
-    usePaneSearch(searchAt(1), count > 1, tick, onSearchError),
-    usePaneSearch(searchAt(2), count > 2, tick, onSearchError),
-    usePaneSearch(searchAt(3), count > 3, tick, onSearchError),
+    usePaneSearch(searchAt(0), dirOf(0), count > 0, tick, onSearchError),
+    usePaneSearch(searchAt(1), dirOf(1), count > 1, tick, onSearchError),
+    usePaneSearch(searchAt(2), dirOf(2), count > 2, tick, onSearchError),
+    usePaneSearch(searchAt(3), dirOf(3), count > 3, tick, onSearchError),
   ]
   const nowKey = keyOf(active)
   const now = searchAt(active)
@@ -236,12 +252,12 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   useEffect(() => {
     if (nowKey) setFilesTab(nowKey)
   }, [nowKey])
-  const { hits, busy } = results[active] ?? results[0]
+  const { hits } = results[active] ?? results[0]
   const query = now.q
   const scope = useFileScope(hits === null ? '' : `${query}:${hits.length}`)
-  useEffect(() => setScopeTick(scope ? `${scope.tool}:${scope.folders}` : ''), [scope?.tool, scope?.folders])
+  useEffect(() => setScopeTick(scope ? `${scope.tool}:${scope.folders}:${scope.indexing ? 1 : 0}` : ''), [scope?.tool, scope?.folders, scope?.indexing])
 
-  useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }))
+  useImperativeHandle(ref, () => ({ focus: () => setFindN((n) => n + 1) }))
 
   const setPref = (p: Partial<Prefs>) =>
     setPrefs((v) => {
@@ -314,29 +330,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   return (
     <div className="fb xp" data-testid="files-browser">
       <div className="fb-head">
-        <Icon name="search" />
-        <input
-          ref={input}
-          className="search file-search fb-input"
-          data-testid="file-search"
-          placeholder={count > 1 ? t('Search files and notes in pane {n}', { n: active + 1 }) : t('Search files and notes')}
-          aria-label={t('Find files')}
-          value={query}
-          onChange={(e) => setFilesQuery(e.target.value, nowKey)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
-              lists.current[active]?.focus()
-            } else if (e.key === 'Escape') clearFilesSearch(nowKey)
-            else if (e.key === 'Enter' && hits?.[0]) {
-              e.preventDefault()
-              pushRecent(hits[0].id)
-              cb.current.onPreview(hits[0].id, false)
-            }
-          }}
-        />
-        {busy && <span className="spinner files-spin" data-testid="file-searching" role="status" aria-label={t('Searching…')} />}
+        <span className="fb-head-gap" />
         <ScopeChip scope={scope} onSettings={props.onScopeSettings} testid="file-scope" />
         <IconButton icon="help" label={t('Search tips')} data-testid="file-help" className={help ? 'on' : ''} onClick={() => setHelp((v) => !v)} />
         <span className="xp-layouts" role="radiogroup" aria-label={t('Panes')}>
@@ -382,7 +376,9 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             prefs={prefs}
             setPref={setPref}
             setPrefs={setPrefs}
-            search={results[i].hits !== null ? { hits: results[i].hits!, busy: results[i].busy, query: searchAt(i).q, more: results[i].more, onMore: results[i].onMore } : null}
+            search={results[i].hits !== null ? { hits: results[i].hits!, busy: results[i].busy, query: searchAt(i).q, more: results[i].more, onMore: results[i].onMore, partial: results[i].partial } : null}
+            busy={results[i].busy}
+            findN={findN}
             filter={searchAt(i)}
             scope={scope}
             onScopeSettings={props.onScopeSettings}
@@ -394,7 +390,6 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             activeId={props.activeId}
             onError={props.onError}
             flash={flash}
-            onUp={() => input.current?.focus()}
           />
         ))}
         {visible.length === 0 && <div className="empty fb-empty">{places?.length === 0 ? t("Couldn't open this folder.") : t('Searching…')}</div>}
@@ -423,7 +418,11 @@ function Pane(p: {
   prefs: Prefs
   setPref(v: Partial<Prefs>): void
   setPrefs: React.Dispatch<React.SetStateAction<Prefs>>
-  search: { hits: FileHit[]; busy: boolean; query: string; more: boolean; onMore(): void } | null
+  search: { hits: FileHit[]; busy: boolean; query: string; more: boolean; onMore(): void; partial: boolean } | null
+  /** 찾는 중(결과가 아직 없어도) */
+  busy: boolean
+  /** ⌘/Ctrl+F: 늘면 지금 칸이 제 검색 칸에 초점을 준다 */
+  findN: number
   /** 지금 탭의 검색어·거르기 */
   filter: PaneSearch
   scope: ReturnType<typeof useFileScope>
@@ -436,7 +435,6 @@ function Pane(p: {
   activeId?: string
   onError(e: unknown): void
   flash(text: string, error?: boolean): void
-  onUp(): void
 }) {
   const nav = useFilesNav()
   const tab = p.state.tabs[p.state.at]!
@@ -456,6 +454,25 @@ function Pane(p: {
   const crumbs = useRef<HTMLDivElement>(null)
   const [paneW, setPaneW] = useState(0)
   const searching = p.search !== null
+  // 칸의 검색 칸: 좁은 칸은 돋보기만 보이고 누르면 펼친다. 펼치면 찾는 범위·거르기 줄이 경로 줄 아래에 열린다
+  const [finding, setFinding] = useState(false)
+  const findInput = useRef<HTMLInputElement>(null)
+  const focusFind = useCallback(() => {
+    setFinding(true)
+    requestAnimationFrame(() => {
+      findInput.current?.focus()
+      findInput.current?.select()
+    })
+  }, [])
+  const findSeen = useRef(0)
+  useEffect(() => {
+    if (p.findN === findSeen.current) return
+    findSeen.current = p.findN
+    if (p.active) focusFind()
+  }, [p.findN, p.active, focusFind])
+  useEffect(() => {
+    if (!findInput.current || document.activeElement !== findInput.current) setFinding(false)
+  }, [tab.key])
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -533,7 +550,7 @@ function Pane(p: {
   const open = (h: FileHit | undefined, keep: boolean) => {
     if (!h) return
     if (h.kind === 'folder') {
-      if (searching) clearFilesSearch(tab.key)
+      if (searching) (clearFilesSearch(tab.key), setFinding(false))
       p.onNavigate(h.id, h.name)
       return
     }
@@ -568,8 +585,9 @@ function Pane(p: {
   // 경로 줄은 끝(지금 폴더)이 보이게
   useEffect(() => {
     const el = crumbs.current
-    if (el) el.scrollLeft = el.scrollWidth
-  }, [view, paneW])
+    // 찾는 동안은 "찾은 결과 · N"이 보이게 앞에서부터
+    if (el) el.scrollLeft = searching ? 0 : el.scrollWidth
+  }, [view, paneW, searching])
   // 탭 이름은 읽은 폴더 이름으로
   useEffect(() => {
     if (view && view.id === tab.id && view.name !== tab.name) p.onUpdate((s) => ({ ...s, tabs: s.tabs.map((x, n) => (n === s.at ? { ...x, name: view.name } : x)) }))
@@ -679,7 +697,7 @@ function Pane(p: {
     else if (e.key === 'ArrowUp' && (cmdKey && mac() ? true : e.altKey)) (stop(), go(view?.parent))
     else if (e.key === 'ArrowUp') {
       stop()
-      if (cursor === 0 && !e.shiftKey) p.onUp()
+      if (cursor === 0 && !e.shiftKey) focusFind()
       else moveTo(cursor - 1, e.shiftKey)
     } else if (e.key === 'PageDown' || e.key === 'PageUp') (stop(), moveTo(cursor + (e.key === 'PageDown' ? 15 : -15), e.shiftKey))
     else if (e.key === 'Home' || e.key === 'End') (stop(), moveTo(e.key === 'Home' ? 0 : rows.length - 1, e.shiftKey))
@@ -701,7 +719,7 @@ function Pane(p: {
     else if (cmdKey && (k === 'c' || k === 'x') && rows.length) (stop(), setClip({ ids: picked().map((h) => h.id), cut: k === 'x' }), p.flash(k === 'x' ? t('Cut {count}. Paste with {key}V in a folder.', { count: picked().length, key: mod() }) : t('Copied {count}. Paste with {key}V in a folder.', { count: picked().length, key: mod() })))
     else if (cmdKey && k === 'v') (stop(), paste())
     else if (cmdKey && k === 'y' && mac()) (stop(), run(async () => picked()[0] && cmd('file.quickLook', { id: picked()[0].id })))
-    else if (e.key === 'Escape') chosen.size ? setChosen(new Set()) : p.onUp()
+    else if (e.key === 'Escape') chosen.size ? setChosen(new Set()) : focusFind()
     else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && rows[cursor]) {
       stop()
       const r = list.current?.children[cursor]?.getBoundingClientRect()
@@ -799,13 +817,21 @@ function Pane(p: {
   const closeTab = (n: number) => {
     const gone = tabs[n]
     p.onUpdate((s) => ({ tabs: s.tabs.filter((_, m) => m !== n), at: Math.max(0, Math.min(s.at > n ? s.at - 1 : s.at, s.tabs.length - 2)) }))
-    if (gone) clearFilesSearch(gone.key)
+    if (gone) forgetFilesSearch(gone.key)
   }
   // 고른 탭이 탭 줄 밖에 있으면 보이게 넘긴다(새 탭을 열었을 때 등)
   useEffect(() => {
     tabsRef.current?.querySelector<HTMLElement>('.xp-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [p.state.at, tabs.length])
   const filtered = !!(p.filter.kind || p.filter.date || p.filter.size)
+  const compact = paneW > 0 && paneW < 520
+  const findShown = !compact || finding || !!p.filter.q
+  const everywhere = p.filter.scope === 'all'
+  const closeFind = () => {
+    clearFilesSearch(tab.key)
+    setFinding(false)
+    list.current?.focus()
+  }
 
   return (
     <section ref={box} className={`xp-pane${p.active ? ' on' : ''}`} data-testid="file-pane" data-pane={p.index} onMouseDown={p.onActivate} onFocusCapture={p.onActivate}>
@@ -851,7 +877,7 @@ function Pane(p: {
           {searching ? (
             <span className="xp-searching">
               {t('Search results')} · <strong>{p.search!.hits.length}</strong>
-              <button type="button" className="link" data-testid="file-search-back" onClick={() => clearFilesSearch(tab.key)}>
+              <button type="button" className="link" data-testid="file-search-back" onClick={closeFind}>
                 {t('Back to {name}', { name: tab.name })}
               </button>
             </span>
@@ -866,11 +892,58 @@ function Pane(p: {
             ))
           )}
         </div>
-        <IconButton icon="pin" label={isFav ? t('Remove from favorites') : t('Add to favorites')} data-testid="file-fav" className={isFav ? 'on' : ''} aria-pressed={isFav} disabled={!here} onClick={toggleFav} />
-        <IconButton icon="folderPlus" label={`${t('New folder')} (${mod()}${shift()}N)`} data-testid="file-newfolder" disabled={!here} onClick={newFolder} />
+        {/* 찾는 동안은 결과가 여러 폴더의 것이라 즐겨찾기·새 폴더를 빼고 경로 줄을 넓힌다 */}
+        {!searching && <IconButton icon="pin" label={isFav ? t('Remove from favorites') : t('Add to favorites')} data-testid="file-fav" className={isFav ? 'on' : ''} aria-pressed={isFav} disabled={!here} onClick={toggleFav} />}
+        {!searching && <IconButton icon="folderPlus" label={`${t('New folder')} (${mod()}${shift()}N)`} data-testid="file-newfolder" disabled={!here} onClick={newFolder} />}
+        {findShown ? (
+          <label className={`xp-find${p.filter.q ? ' on' : ''}`} data-testid="file-find">
+            <Icon name="search" />
+            <input
+              ref={findInput}
+              className="file-search"
+              data-testid="file-search"
+              placeholder={everywhere ? t('Search everywhere') : t('Search in {name}', { name: tab.name })}
+              aria-label={everywhere ? t('Search everywhere') : t('Search in {name}', { name: tab.name })}
+              value={p.filter.q}
+              onFocus={() => setFinding(true)}
+              onChange={(e) => setFilesQuery(e.target.value, tab.key)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  list.current?.focus()
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  closeFind()
+                } else if (e.key === 'Enter' && p.search?.hits[0]) {
+                  e.preventDefault()
+                  pushRecent(p.search.hits[0].id)
+                  p.onPreview(p.search.hits[0].id, false)
+                }
+              }}
+            />
+            {p.busy && <span className="spinner files-spin" data-testid="file-searching" role="status" aria-label={t('Searching…')} />}
+          </label>
+        ) : (
+          <IconButton icon="search" label={`${t('Search this folder')} (${mod()}F)`} data-testid="file-find-open" onClick={focusFind} />
+        )}
       </div>
-      {(searching || filtered) && (
+      {(searching || filtered || finding) && (
         <div className="xp-filters" role="toolbar" aria-label={t('Narrow the search')} data-testid="file-filters">
+          <span className="xp-scope" role="radiogroup" aria-label={t('Where to search')}>
+            <button type="button" role="radio" aria-checked={!everywhere} className={everywhere ? '' : 'on'} data-testid="file-scope-here" data-tip={t('Only in {name}', { name: tab.name })} onClick={() => setFilesFilter({ scope: 'here' }, tab.key)}>
+              {t('This folder')}
+            </button>
+            <button type="button" role="radio" aria-checked={everywhere} className={everywhere ? 'on' : ''} data-testid="file-scope-all" data-tip={t('Everywhere files are searched (Settings)')} onClick={() => setFilesFilter({ scope: 'all' }, tab.key)}>
+              {t('Everywhere')}
+            </button>
+          </span>
+          {!everywhere && (
+            <label className="check xp-deep">
+              <input type="checkbox" data-testid="file-deep" checked={p.filter.deep} onChange={(e) => setFilesFilter({ deep: e.target.checked }, tab.key)} />
+              {t('Include subfolders')}
+            </label>
+          )}
           <label className="finder-select" data-tip={t('Kind')}>
             <Icon name="files" />
             <select data-testid="file-kind" value={p.filter.kind} aria-label={t('Kind')} onChange={(e) => setFilesFilter({ kind: e.target.value }, tab.key)}>
@@ -901,7 +974,8 @@ function Pane(p: {
               ))}
             </select>
           </label>
-          {filtered && <IconButton icon="close" label={t('Clear filters')} data-testid="file-clear-filters" onClick={() => setFilesFilter({ kind: '', date: '', size: '' }, tab.key)} />}
+          {filtered && <IconButton icon="reset" label={t('Clear filters')} data-testid="file-clear-filters" onClick={() => setFilesFilter({ kind: '', date: '', size: '' }, tab.key)} />}
+          <IconButton icon="close" label={`${t('Close search')} (Esc)`} data-testid="file-find-close" className="xp-find-close" onClick={closeFind} />
         </div>
       )}
       <div className={`fb-table${dropOn === here && here ? ' drop' : ''}`} style={{ ['--fb-cols' as string]: grid }} onDragOver={(e) => over(e, here)} onDragLeave={() => setDropOn(null)} onDrop={(e) => drop(e, here)} onContextMenu={(e) => {
@@ -1027,10 +1101,15 @@ function Pane(p: {
             </li>
           )}
           {searching && p.search!.busy && rows.length === 0 && <li className="empty">{t('Searching…')}</li>}
+          {searching && p.search!.partial && (
+            <li className="empty faint" data-testid="file-partial">
+              {t('This folder is very large, so only part of it was searched. Search a folder further down, or use Everywhere.')}
+            </li>
+          )}
           {searching && !p.search!.busy && rows.length === 0 && (
             <li className="empty" data-testid="file-none">
-              {t('No files found')}
-              <ScopeNote scope={p.scope} onSettings={p.onScopeSettings} testid="file-scope-note" />
+              {everywhere ? t('No files found') : p.filter.deep ? t('No files found in this folder or its subfolders') : t('No files found in this folder')}
+              {everywhere && <ScopeNote scope={p.scope} onSettings={p.onScopeSettings} testid="file-scope-note" />}
             </li>
           )}
           {!searching && failed && (

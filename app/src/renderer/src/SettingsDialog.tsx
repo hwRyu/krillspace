@@ -523,7 +523,7 @@ export function SettingsDialog(p: Props) {
             <>
               <h3>
                 {t('Where to find file names')}{' '}
-                <Help testid="settings-names-help" text={t("All of this computer uses the computer's own file search (Spotlight on Mac, Everything on Windows). Only the folders below searches just those folders, with the app's own index of their file names.")} />
+                <Help testid="settings-names-help" text={t("All of this computer uses the computer's own file search (Spotlight on Mac, Everything on Windows). On Windows without Everything, the app indexes the file names on the drives itself. Only the folders below searches just those folders, with the app's own index of their file names.")} />
               </h3>
               <div className="settings-radio" role="radiogroup" data-testid="settings-name-scope">
                 <label className="check">
