@@ -13,7 +13,7 @@ import { bridge, cmd, CommandError } from './api'
 import { setDragLink } from './dragLink'
 import { FilePropsDialog } from './FileProps'
 import { formatDate, formatSize, KIND_LABEL, Thumb } from './FilesPane'
-import { clearFilesSearch, fsChanged, pushHistory, pushRecent, setClip, setFavorite, setFilesAt, setFilesFilter, setFilesPane, setFilesQuery, useFilesNav, type PaneSearch } from './filesNav'
+import { clearFilesSearch, fsChanged, pushHistory, pushRecent, searchOf, setClip, setFavorite, setFilesAt, setFilesFilter, setFilesPane, setFilesQuery, setFilesTab, useFilesNav, type PaneSearch } from './filesNav'
 import { markTerms, pickRows, sortByColumn, splitMarks, type ColKey } from './finderList'
 import { Icon, IconButton } from './Icon'
 import { usePins } from './pins'
@@ -116,7 +116,15 @@ interface SearchResult {
   onMore(): void
 }
 
-/** 칸 하나의 검색: 그 칸의 검색어·거르기가 바뀔 때만 다시 찾는다(보이지 않는 칸은 찾지 않는다) */
+/** 최근 검색 결과: 같은 칸에서 탭을 오갈 때 다시 받는 동안 다른 탭의 결과나 빈 폴더가 비치지 않게 */
+const recentHits = new Map<string, FileHit[]>()
+function keepHits(key: string, hits: FileHit[]) {
+  recentHits.delete(key)
+  recentHits.set(key, hits)
+  while (recentHits.size > 24) recentHits.delete(recentHits.keys().next().value!)
+}
+
+/** 칸 하나의 검색: 그 칸에서 고른 탭의 검색어·거르기로 찾는다(보이지 않는 칸은 찾지 않는다) */
 function usePaneSearch(s: PaneSearch, on: boolean, tick: unknown, onError: (e: unknown) => void): SearchResult {
   const sent = on ? searchText(s) : null
   const [limit, setLimit] = useState(PAGE)
@@ -132,10 +140,16 @@ function usePaneSearch(s: PaneSearch, on: boolean, tick: unknown, onError: (e: u
       return
     }
     let stale = false
+    const key = `${sent}\n${limit}\n${String(tick)}`
+    const seen = recentHits.get(key)
+    if (seen) setHits(seen)
     setBusy(true)
     const timer = setTimeout(() => {
       cmd('file.search', { query: sent, limit })
-        .then((r) => !stale && setHits(r))
+        .then((r) => {
+          keepHits(key, r)
+          if (!stale) setHits(r)
+        })
         .catch((e) => {
           if (stale) return
           setHits([])
@@ -159,6 +173,8 @@ const stamp = (ms: number) => {
 const errText = (e: unknown) => (e instanceof CommandError ? e.error.user : t('Failed'))
 
 interface Tab {
+  /** 탭을 가리키는 키(검색을 탭마다 둔다). 저장하지 않고 열 때마다 새로 */
+  key: string
   id: string
   name: string
   back: string[]
@@ -168,6 +184,9 @@ interface PaneState {
   tabs: Tab[]
   at: number
 }
+
+let tabSeq = 0
+const newTab = (id: string, name: string): Tab => ({ key: `tab${++tabSeq}`, id, name, back: [], fwd: [] })
 
 export interface FileExplorerHandle {
   focus(): void
@@ -200,13 +219,23 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   const [scopeTick, setScopeTick] = useState('')
   const onSearchError = useCallback((e: unknown) => cb.current.onError(e), [])
   const tick = `${nav.fsTick}:${scopeTick}`
+  const keyOf = (i: number) => {
+    const p = panes[i]
+    return p?.tabs[p.at]?.key
+  }
+  const searchAt = (i: number) => searchOf(nav.searches, keyOf(i))
   const results = [
-    usePaneSearch(nav.searches[0], count > 0, tick, onSearchError),
-    usePaneSearch(nav.searches[1], count > 1, tick, onSearchError),
-    usePaneSearch(nav.searches[2], count > 2, tick, onSearchError),
-    usePaneSearch(nav.searches[3], count > 3, tick, onSearchError),
+    usePaneSearch(searchAt(0), count > 0, tick, onSearchError),
+    usePaneSearch(searchAt(1), count > 1, tick, onSearchError),
+    usePaneSearch(searchAt(2), count > 2, tick, onSearchError),
+    usePaneSearch(searchAt(3), count > 3, tick, onSearchError),
   ]
-  const now = nav.searches[active] ?? nav.searches[0]
+  const nowKey = keyOf(active)
+  const now = searchAt(active)
+  // 왼쪽 목록(노트·첨부 찾기, 최근 검색어, 고른 폴더)이 지금 탭을 알게 한다
+  useEffect(() => {
+    if (nowKey) setFilesTab(nowKey)
+  }, [nowKey])
   const { hits, busy } = results[active] ?? results[0]
   const query = now.q
   const scope = useFileScope(hits === null ? '' : `${query}:${hits.length}`)
@@ -232,14 +261,14 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
     const first = places[0]
     const fill = (ps: PaneState[]) => {
       const out = ps.filter((p) => p.tabs.length > 0)
-      while (out.length < 4) out.push({ tabs: [{ id: first.id, name: first.name, back: [], fwd: [] }], at: 0 })
+      while (out.length < 4) out.push({ tabs: [newTab(first.id, first.name)], at: 0 })
       return out.slice(0, 4)
     }
     void cmd('fs.session.load', {})
       .catch(() => null) // 못 읽으면 처음처럼 연다
       .then((s) => {
         restored.current = true
-        const ps = (s?.panes ?? []).map((p) => ({ at: Math.min(p.at, Math.max(0, p.tabs.length - 1)), tabs: p.tabs.map((x) => ({ ...x, back: [], fwd: [] })) }))
+        const ps = (s?.panes ?? []).map((p) => ({ at: Math.min(p.at, Math.max(0, p.tabs.length - 1)), tabs: p.tabs.map((x) => newTab(x.id, x.name)) }))
         setPanes(fill(ps.length ? [...ps, ...Array.from({ length: 4 - ps.length }, () => ({ at: 0, tabs: [] }))] : []))
         if (s) setActive(s.active)
       })
@@ -257,7 +286,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   const updatePane = useCallback((i: number, f: (p: PaneState) => PaneState) => setPanes((ps) => ps.map((p, n) => (n === i ? f(p) : p))), [])
   const navigate = useCallback(
     (i: number, id: string, name: string) =>
-      updatePane(i, (p) => ({ ...p, tabs: p.tabs.map((tb, n) => (n === p.at ? (tb.id === id ? tb : { id, name, back: [...tb.back, tb.id].slice(-50), fwd: [] }) : tb)) })),
+      updatePane(i, (p) => ({ ...p, tabs: p.tabs.map((tb, n) => (n === p.at ? (tb.id === id ? tb : { ...tb, id, name, back: [...tb.back, tb.id].slice(-50), fwd: [] }) : tb)) })),
     [updatePane],
   )
 
@@ -281,8 +310,6 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   }
   /** 옆 칸(다음 칸)의 지금 폴더 */
   const otherOf = (i: number) => (count > 1 ? folderOf((i + 1) % count) : undefined)
-  const filtered = !!(now.kind || now.date || now.size)
-  const anySearch = results.slice(0, count).some((r) => r.hits !== null)
 
   return (
     <div className="fb xp" data-testid="files-browser">
@@ -295,13 +322,13 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
           placeholder={count > 1 ? t('Search files and notes in pane {n}', { n: active + 1 }) : t('Search files and notes')}
           aria-label={t('Find files')}
           value={query}
-          onChange={(e) => setFilesQuery(e.target.value)}
+          onChange={(e) => setFilesQuery(e.target.value, nowKey)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return
             if (e.key === 'ArrowDown') {
               e.preventDefault()
               lists.current[active]?.focus()
-            } else if (e.key === 'Escape') clearFilesSearch()
+            } else if (e.key === 'Escape') clearFilesSearch(nowKey)
             else if (e.key === 'Enter' && hits?.[0]) {
               e.preventDefault()
               pushRecent(hits[0].id)
@@ -319,43 +346,6 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
         </span>
         <IconButton icon="sideNote" label={props.previewShown ? t('Hide preview') : t('Show preview')} data-testid="file-preview-toggle" className={props.previewShown ? 'on' : ''} aria-pressed={props.previewShown} onClick={props.onTogglePreview} />
       </div>
-      {/* 거르기 줄은 보이는 칸 가운데 하나라도 찾는 중이면 둔다: 칸을 누를 때마다 생겼다 없어지면 아래가 밀려 누른 곳이 빗나간다 */}
-      {(hits !== null || filtered || anySearch) && (
-        <div className="fb-filters" role="toolbar" aria-label={t('Narrow the search')}>
-          <div className="finder-kinds" role="radiogroup" aria-label={t('Kind')}>
-            {KINDS.map((k) => (
-              <button key={k.key} type="button" role="radio" aria-checked={now.kind === k.key} data-testid={`file-kind-${k.key || 'all'}`} className={now.kind === k.key ? 'on' : ''} onClick={() => setFilesFilter({ kind: k.key })}>
-                {t(k.label)}
-              </button>
-            ))}
-          </div>
-          <label className="finder-select" data-tip={t('Modified')}>
-            <Icon name="clock" />
-            <select data-testid="file-date" value={now.date} aria-label={t('Modified')} onChange={(e) => setFilesFilter({ date: e.target.value })}>
-              {DATES.map((d) => (
-                <option key={d.key} value={d.key}>
-                  {t(d.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="finder-select" data-tip={t('Size')}>
-            <Icon name="database" />
-            <select data-testid="file-size" value={now.size} aria-label={t('Size')} onChange={(e) => setFilesFilter({ size: e.target.value })}>
-              {SIZES.map((d) => (
-                <option key={d.key} value={d.key}>
-                  {t(d.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {filtered && (
-            <button type="button" className="link fb-clear" data-testid="file-clear-filters" onClick={() => setFilesFilter({ kind: '', date: '', size: '' })}>
-              {t('Clear filters')}
-            </button>
-          )}
-        </div>
-      )}
       {help && (
         <div className="finder-help fb-help" data-testid="file-help-box">
           <table>
@@ -392,7 +382,8 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             prefs={prefs}
             setPref={setPref}
             setPrefs={setPrefs}
-            search={results[i].hits !== null ? { hits: results[i].hits!, busy: results[i].busy, query: nav.searches[i].q, more: results[i].more, onMore: results[i].onMore } : null}
+            search={results[i].hits !== null ? { hits: results[i].hits!, busy: results[i].busy, query: searchAt(i).q, more: results[i].more, onMore: results[i].onMore } : null}
+            filter={searchAt(i)}
             scope={scope}
             onScopeSettings={props.onScopeSettings}
             onNavigate={(id, name) => navigate(i, id, name)}
@@ -433,6 +424,8 @@ function Pane(p: {
   setPref(v: Partial<Prefs>): void
   setPrefs: React.Dispatch<React.SetStateAction<Prefs>>
   search: { hits: FileHit[]; busy: boolean; query: string; more: boolean; onMore(): void } | null
+  /** 지금 탭의 검색어·거르기 */
+  filter: PaneSearch
   scope: ReturnType<typeof useFileScope>
   onScopeSettings(): void
   onNavigate(id: string, name: string): void
@@ -540,7 +533,7 @@ function Pane(p: {
   const open = (h: FileHit | undefined, keep: boolean) => {
     if (!h) return
     if (h.kind === 'folder') {
-      if (searching) clearFilesSearch(p.index)
+      if (searching) clearFilesSearch(tab.key)
       p.onNavigate(h.id, h.name)
       return
     }
@@ -801,27 +794,53 @@ function Pane(p: {
   const pickedSize = pickedNow.reduce((n, h) => n + (h.kind === 'folder' ? 0 : h.size), 0)
   const cur = rows[cursor]
   const tabs = p.state.tabs
+  const tabsRef = useRef<HTMLDivElement>(null)
+  /** 탭을 닫는다. 그 탭의 검색도 지운다 */
+  const closeTab = (n: number) => {
+    const gone = tabs[n]
+    p.onUpdate((s) => ({ tabs: s.tabs.filter((_, m) => m !== n), at: Math.max(0, Math.min(s.at > n ? s.at - 1 : s.at, s.tabs.length - 2)) }))
+    if (gone) clearFilesSearch(gone.key)
+  }
+  // 고른 탭이 탭 줄 밖에 있으면 보이게 넘긴다(새 탭을 열었을 때 등)
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>('.xp-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [p.state.at, tabs.length])
+  const filtered = !!(p.filter.kind || p.filter.date || p.filter.size)
 
   return (
     <section ref={box} className={`xp-pane${p.active ? ' on' : ''}`} data-testid="file-pane" data-pane={p.index} onMouseDown={p.onActivate} onFocusCapture={p.onActivate}>
-      <div className="xp-tabs" role="tablist">
-        {tabs.map((tb, n) => (
-          <div key={n} role="tab" aria-selected={n === p.state.at} className={`xp-tab${n === p.state.at ? ' on' : ''}`} data-testid="file-pane-tab" onClick={() => p.onUpdate((s) => ({ ...s, at: n }))} onAuxClick={(e) => e.button === 1 && tabs.length > 1 && p.onUpdate((s) => ({ tabs: s.tabs.filter((_, m) => m !== n), at: Math.max(0, Math.min(s.at > n ? s.at - 1 : s.at, s.tabs.length - 2)) }))}>
-            <Icon name="files" />
-            <span>{tb.name}</span>
-            {tabs.length > 1 && (
-              <IconButton
-                icon="close"
-                label={t('Close tab')}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  p.onUpdate((s) => ({ tabs: s.tabs.filter((_, m) => m !== n), at: Math.max(0, Math.min(s.at > n ? s.at - 1 : s.at, s.tabs.length - 2)) }))
-                }}
-              />
-            )}
-          </div>
-        ))}
-        <IconButton icon="plus" label={t('New tab')} data-testid="file-pane-newtab" onClick={() => p.onUpdate((s) => ({ tabs: [...s.tabs, { ...tab, back: [], fwd: [] }].slice(0, 12), at: Math.min(s.tabs.length, 11) }))} />
+      <div className="xp-tabs">
+        <div
+          className="xp-tabs-list"
+          role="tablist"
+          ref={tabsRef}
+          onWheel={(e) => {
+            // 마우스 휠(세로)로도 탭 줄을 옆으로 넘긴다
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY
+          }}
+        >
+          {tabs.map((tb, n) => {
+            const q = searchOf(nav.searches, tb.key).q.trim()
+            return (
+              <div key={tb.key} role="tab" aria-selected={n === p.state.at} data-tip={q ? `${tb.name} · ${t('Search: {query}', { query: q })}` : tb.name} className={`xp-tab${n === p.state.at ? ' on' : ''}`} data-testid="file-pane-tab" data-searching={q ? 'yes' : 'no'} onClick={() => p.onUpdate((s) => ({ ...s, at: n }))} onAuxClick={(e) => e.button === 1 && tabs.length > 1 && closeTab(n)}>
+                <Icon name={q ? 'search' : 'files'} />
+                <span>{q || tb.name}</span>
+                {tabs.length > 1 && (
+                  <IconButton
+                    icon="close"
+                    label={t('Close tab')}
+                    data-testid="file-pane-tab-close"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      closeTab(n)
+                    }}
+                  />
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <IconButton icon="plus" label={t('New tab')} data-testid="file-pane-newtab" onClick={() => p.onUpdate((s) => ({ tabs: [...s.tabs, newTab(tab.id, tab.name)].slice(0, 12), at: Math.min(s.tabs.length, 11) }))} />
       </div>
       <div className="xp-bar">
         <IconButton icon="chevronRight" className="flip" label={`${t('Back')} (${mac() ? '⌘[' : 'Alt+←'})`} data-testid="file-back" disabled={!tab.back.length} onClick={back} />
@@ -832,7 +851,7 @@ function Pane(p: {
           {searching ? (
             <span className="xp-searching">
               {t('Search results')} · <strong>{p.search!.hits.length}</strong>
-              <button type="button" className="link" data-testid="file-search-back" onClick={() => clearFilesSearch(p.index)}>
+              <button type="button" className="link" data-testid="file-search-back" onClick={() => clearFilesSearch(tab.key)}>
                 {t('Back to {name}', { name: tab.name })}
               </button>
             </span>
@@ -850,6 +869,41 @@ function Pane(p: {
         <IconButton icon="pin" label={isFav ? t('Remove from favorites') : t('Add to favorites')} data-testid="file-fav" className={isFav ? 'on' : ''} aria-pressed={isFav} disabled={!here} onClick={toggleFav} />
         <IconButton icon="folderPlus" label={`${t('New folder')} (${mod()}${shift()}N)`} data-testid="file-newfolder" disabled={!here} onClick={newFolder} />
       </div>
+      {(searching || filtered) && (
+        <div className="xp-filters" role="toolbar" aria-label={t('Narrow the search')} data-testid="file-filters">
+          <label className="finder-select" data-tip={t('Kind')}>
+            <Icon name="files" />
+            <select data-testid="file-kind" value={p.filter.kind} aria-label={t('Kind')} onChange={(e) => setFilesFilter({ kind: e.target.value }, tab.key)}>
+              {KINDS.map((k) => (
+                <option key={k.key} value={k.key}>
+                  {t(k.label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="finder-select" data-tip={t('Modified')}>
+            <Icon name="clock" />
+            <select data-testid="file-date" value={p.filter.date} aria-label={t('Modified')} onChange={(e) => setFilesFilter({ date: e.target.value }, tab.key)}>
+              {DATES.map((d) => (
+                <option key={d.key} value={d.key}>
+                  {t(d.label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="finder-select" data-tip={t('Size')}>
+            <Icon name="database" />
+            <select data-testid="file-size" value={p.filter.size} aria-label={t('Size')} onChange={(e) => setFilesFilter({ size: e.target.value }, tab.key)}>
+              {SIZES.map((d) => (
+                <option key={d.key} value={d.key}>
+                  {t(d.label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {filtered && <IconButton icon="close" label={t('Clear filters')} data-testid="file-clear-filters" onClick={() => setFilesFilter({ kind: '', date: '', size: '' }, tab.key)} />}
+        </div>
+      )}
       <div className={`fb-table${dropOn === here && here ? ' drop' : ''}`} style={{ ['--fb-cols' as string]: grid }} onDragOver={(e) => over(e, here)} onDragLeave={() => setDropOn(null)} onDrop={(e) => drop(e, here)} onContextMenu={(e) => {
         if ((e.target as HTMLElement).closest('li[data-testid=file-row]')) return
         e.preventDefault()
@@ -1011,7 +1065,7 @@ function Pane(p: {
                 <Icon name={cur.kind === 'folder' ? 'folderOpen' : 'file'} /> <span>{cur.kind === 'folder' ? t('Open') : t('Open in tab')}</span> <kbd>Enter</kbd>
               </button>
               {cur.kind === 'folder' && (
-                <button role="menuitem" data-testid="file-menu-newtab" onClick={() => (setMenu(null), p.onUpdate((s) => ({ tabs: [...s.tabs, { id: cur.id, name: cur.name, back: [], fwd: [] }].slice(0, 12), at: Math.min(s.tabs.length, 11) })))}>
+                <button role="menuitem" data-testid="file-menu-newtab" onClick={() => (setMenu(null), p.onUpdate((s) => ({ tabs: [...s.tabs, newTab(cur.id, cur.name)].slice(0, 12), at: Math.min(s.tabs.length, 11) })))}>
                   <Icon name="plus" /> <span>{t('Open in new tab')}</span>
                 </button>
               )}

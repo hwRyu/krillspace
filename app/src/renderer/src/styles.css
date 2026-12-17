@@ -2227,14 +2227,22 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .xp-grid.xp-four { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
 .xp-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }
 .xp-pane.on { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
-.xp-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 4px 0; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
-.xp-tab { display: inline-flex; align-items: center; gap: 5px; max-width: 180px; padding: 3px 4px 3px 9px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 12px; color: var(--muted); cursor: default; white-space: nowrap; }
+.xp-tabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 4px 0; background: var(--panel); border-bottom: 1px solid var(--border); }
+/* 탭이 많으면 좁아지다가(최소 너비) 옆으로 넘긴다. + 단추는 탭 줄 밖에 두어 늘 보인다 */
+.xp-tabs-list { display: flex; align-items: stretch; gap: 2px; flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; margin-bottom: -1px; }
+.xp-tabs-list::-webkit-scrollbar { height: 4px; }
+.xp-tabs-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.xp-tab { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 180px; min-width: 72px; max-width: 180px; padding: 3px 4px 3px 9px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 12px; color: var(--muted); cursor: default; white-space: nowrap; }
 .xp-tab > svg { width: 13px; height: 13px; flex: none; }
 .xp-tab > span { overflow: hidden; text-overflow: ellipsis; }
 .xp-tab .icon-btn { width: 18px; height: 18px; opacity: 0.6; }
 .xp-tab:hover { color: var(--text); }
-.xp-tab.on { background: var(--bg); color: var(--text); border-color: var(--border); margin-bottom: -1px; }
-.xp-tabs > .icon-btn { width: 22px; height: 22px; align-self: center; }
+.xp-tab.on { background: var(--bg); color: var(--text); border-color: var(--border); }
+.xp-tab[data-searching=yes] > svg { color: var(--accent); }
+.xp-tabs > .icon-btn { width: 22px; height: 22px; align-self: center; flex: none; }
+.xp-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.xp-filters .finder-select select { max-width: 120px; }
+.xp-filters > .icon-btn { width: 22px; height: 22px; }
 .xp-bar { display: flex; align-items: center; gap: 1px; padding: 3px 4px; border-bottom: 1px solid var(--border); }
 .xp-bar .icon-btn { width: 26px; height: 26px; }
 .xp-bar .icon-btn.flip svg { transform: scaleX(-1); }

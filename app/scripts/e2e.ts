@@ -609,6 +609,37 @@ async function main() {
   await page.click(`${paneSel(1)} [data-testid=file-search-back]`)
   await page.waitForSelector(paneRow(1, '사과.txt'))
   await page.waitForSelector(`${paneSel(1)} [data-testid=file-search-back]`, { state: 'detached' })
+  // 같은 칸 안에서도 탭마다 따로 찾는다: 새 탭에서 찾고 앞 탭으로 가면 앞 탭은 폴더 그대로, 위 검색 칸도 그 탭의 것
+  const tabSel = (n: number) => `${paneSel(n)} [data-testid=file-pane-tab]`
+  await page.click(`${paneSel(0)} [data-testid=file-pane-newtab]`)
+  await until('왼쪽 칸 탭 둘', async () => (await page.locator(tabSel(0)).count()) === 2)
+  assert.equal(await page.inputValue('input.file-search'), '', '새 탭은 빈 검색으로')
+  await page.fill('input.file-search', '견적')
+  await page.waitForSelector(paneRow(0, '견적 설명.txt'))
+  await page.waitForSelector(`${tabSel(0)}[data-searching=yes]:has-text("견적")`)
+  // 걸러내기 줄은 찾는 탭의 칸 안에만 보인다
+  await page.waitForSelector(`${paneSel(0)} [data-testid=file-filters] [data-testid=file-kind]`)
+  assert.equal(await page.locator(`${paneSel(1)} [data-testid=file-filters]`).count(), 0, '찾지 않는 칸에는 걸러내기 줄이 없다')
+  assert.equal(await page.locator('.fb-filters').count(), 0, '위에는 걸러내기 줄이 없다')
+  await page.locator(tabSel(0)).first().click()
+  await until('앞 탭의 검색어(빈 칸)', async () => (await page.inputValue('input.file-search')) === '')
+  await page.waitForSelector(`${paneRow(0, '옮긴 것')}[data-kind=folder]`)
+  assert.equal(await page.locator(`${paneSel(0)} [data-testid=file-filters]`).count(), 0, '폴더를 보는 탭에는 걸러내기 줄이 없다')
+  await page.locator(tabSel(0)).nth(1).click()
+  await until('뒤 탭의 검색어', async () => (await page.inputValue('input.file-search')) === '견적')
+  await page.waitForSelector(paneRow(0, '견적 설명.txt'))
+  // 탭을 많이 열어도 + 단추는 칸 안에 보이고, 탭 줄은 옆으로 넘어간다
+  for (let k = 0; k < 10; k++) await page.click(`${paneSel(0)} [data-testid=file-pane-newtab]`)
+  await until('왼쪽 칸 탭 열둘', async () => (await page.locator(tabSel(0)).count()) === 12)
+  const paneBox = (await page.locator(paneSel(0)).boundingBox())!
+  const plusBox = (await page.locator(`${paneSel(0)} [data-testid=file-pane-newtab]`).boundingBox())!
+  assert.ok(plusBox.x + plusBox.width <= paneBox.x + paneBox.width && plusBox.x >= paneBox.x, '+ 단추가 칸 안에 보인다')
+  assert.ok(await page.locator(tabSel(0)).last().evaluate((el) => el.classList.contains('on')), '새 탭이 골라져 있다')
+  await page.screenshot({ path: join(shots, '04a3c-file-tabs-many.png') })
+  // 늘린 탭을 닫아 첫 탭만 남긴다(찾던 탭을 닫으면 그 검색도 사라진다)
+  while ((await page.locator(tabSel(0)).count()) > 1) await page.locator(`${tabSel(0)} [data-testid=file-pane-tab-close]`).last().click()
+  await page.waitForSelector(`${paneRow(0, '옮긴 것')}[data-kind=folder]`)
+  assert.equal(await page.inputValue('input.file-search'), '')
   await page.click(paneRow(0, '사과.txt'))
   await page.keyboard.press('F2')
   await page.fill('[data-testid=file-rename-input]', '사과 껍질.txt')

@@ -74,6 +74,7 @@ export const ui: Record<string, string> = {
   'Keep open': '탭 유지',
   'Search files and notes': '파일 및 노트 검색',
   'Search files and notes in pane {n}': '{n}번 칸에서 파일 및 노트 검색',
+  'Search: {query}': '검색: {query}',
   'Press {key} to search and run commands.': '{key} 키를 눌러 검색하고 명령을 실행할 수 있습니다.',
   'Created a diagnostics bundle.': '진단 묶음을 만들었습니다.',
   'Open location': '위치 열기',
