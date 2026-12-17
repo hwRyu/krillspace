@@ -13,7 +13,7 @@ import { bridge, cmd, CommandError } from './api'
 import { setDragLink } from './dragLink'
 import { FilePropsDialog } from './FileProps'
 import { formatDate, formatSize, KIND_LABEL, Thumb } from './FilesPane'
-import { fsChanged, pushHistory, pushRecent, setClip, setFavorite, setFilesAt, setFilesQuery, useFilesNav } from './filesNav'
+import { clearFilesSearch, fsChanged, pushHistory, pushRecent, setClip, setFavorite, setFilesAt, setFilesFilter, setFilesPane, setFilesQuery, useFilesNav, type PaneSearch } from './filesNav'
 import { markTerms, pickRows, sortByColumn, splitMarks, type ColKey } from './finderList'
 import { Icon, IconButton } from './Icon'
 import { usePins } from './pins'
@@ -33,7 +33,6 @@ const KINDS = [
   { key: 'code', label: 'Code', token: 'type:code' },
   { key: 'folder', label: 'Folders', token: 'folder:' },
 ] as const
-type KindKey = (typeof KINDS)[number]['key']
 const DATES = [
   { key: '', label: 'Any time' },
   { key: 'today', label: 'Today' },
@@ -41,7 +40,6 @@ const DATES = [
   { key: '30days', label: 'Last 30 days' },
   { key: 'thisyear', label: 'This year' },
 ] as const
-type DateKey = (typeof DATES)[number]['key']
 const SIZES = [
   { key: '', label: 'Any size', token: '' },
   { key: 'small', label: 'Under 100 KB', token: 'size:<100kb' },
@@ -49,7 +47,6 @@ const SIZES = [
   { key: 'big', label: '10 MB or more', token: 'size:>10mb' },
   { key: 'huge', label: '100 MB or more', token: 'size:>100mb' },
 ] as const
-type SizeKey = (typeof SIZES)[number]['key']
 
 const COLS: { key: ColKey; label: string; min: number }[] = [
   { key: 'name', label: 'Name', min: 120 },
@@ -71,9 +68,6 @@ const LAYOUTS: { key: Layout; icon: string; label: string; panes: number }[] = [
 ]
 
 interface Prefs {
-  kind: KindKey
-  date: DateKey
-  size: SizeKey
   col: ColKey | null
   desc: boolean
   widths: Widths
@@ -82,7 +76,7 @@ interface Prefs {
 }
 const PREFS_KEY = 'krillspace.files.prefs'
 function loadPrefs(): Prefs {
-  const base: Prefs = { kind: '', date: '', size: '', col: null, desc: false, widths: { ...WIDTHS }, layout: 'one', hidden: false }
+  const base: Prefs = { col: null, desc: false, widths: { ...WIDTHS }, layout: 'one', hidden: false }
   try {
     const v = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>
     const widths = { ...WIDTHS }
@@ -91,9 +85,6 @@ function loadPrefs(): Prefs {
       if (typeof w === 'number' && w >= c.min && w <= 2000) widths[c.key] = Math.round(w)
     }
     return {
-      kind: KINDS.some((k) => k.key === v.kind) ? (v.kind as KindKey) : '',
-      date: DATES.some((k) => k.key === v.date) ? (v.date as DateKey) : '',
-      size: SIZES.some((k) => k.key === v.size) ? (v.size as SizeKey) : '',
       col: COLS.some((c) => c.key === v.col) ? (v.col as ColKey) : null,
       desc: v.desc === true,
       widths,
@@ -107,6 +98,58 @@ function loadPrefs(): Prefs {
 
 const PAGE = 100
 const MAX = 500
+
+/** 칸의 검색어와 거르기로 보낼 검색 글. 찾을 것이 없으면 null(폴더를 보인다) */
+function searchText(s: PaneSearch): string | null {
+  const q = s.q.trim()
+  const kind = KINDS.find((k) => k.key === s.kind) ?? KINDS[0]
+  if (!q && (!kind.token || kind.key === 'folder')) return null
+  const size = SIZES.find((k) => k.key === s.size)?.token ?? ''
+  const date = DATES.some((d) => d.key === s.date) ? s.date : ''
+  return [q, kind.token, date ? `dm:${date}` : '', size].filter(Boolean).join(' ')
+}
+
+interface SearchResult {
+  hits: FileHit[] | null
+  busy: boolean
+  more: boolean
+  onMore(): void
+}
+
+/** 칸 하나의 검색: 그 칸의 검색어·거르기가 바뀔 때만 다시 찾는다(보이지 않는 칸은 찾지 않는다) */
+function usePaneSearch(s: PaneSearch, on: boolean, tick: unknown, onError: (e: unknown) => void): SearchResult {
+  const sent = on ? searchText(s) : null
+  const [limit, setLimit] = useState(PAGE)
+  const [hits, setHits] = useState<FileHit[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const err = useRef(onError)
+  err.current = onError
+  useEffect(() => setLimit(PAGE), [sent])
+  useEffect(() => {
+    if (sent === null) {
+      setHits(null)
+      setBusy(false)
+      return
+    }
+    let stale = false
+    setBusy(true)
+    const timer = setTimeout(() => {
+      cmd('file.search', { query: sent, limit })
+        .then((r) => !stale && setHits(r))
+        .catch((e) => {
+          if (stale) return
+          setHits([])
+          err.current(e)
+        })
+        .finally(() => !stale && setBusy(false))
+    }, 160)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [sent, limit, tick])
+  return { hits, busy, more: !busy && !!hits && hits.length >= limit && limit < MAX, onMore: () => setLimit((n) => Math.min(n * 2, MAX)) }
+}
 
 const stamp = (ms: number) => {
   const d = new Date(ms)
@@ -141,21 +184,33 @@ interface Props {
 
 export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileExplorer(props, ref) {
   const nav = useFilesNav()
-  const query = nav.query
+  const active = nav.pane
+  const setActive = setFilesPane
   const [prefs, setPrefs] = useState(loadPrefs)
   const [places, setPlaces] = useState<Place[] | null>(null)
   const [panes, setPanes] = useState<PaneState[]>([])
-  const [active, setActive] = useState(0)
-  const [limit, setLimit] = useState(PAGE)
-  const [hits, setHits] = useState<FileHit[] | null>(null)
-  const [busy, setBusy] = useState(false)
   const [help, setHelp] = useState(false)
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const lists = useRef<(HTMLUListElement | null)[]>([])
-  const scope = useFileScope(hits === null ? '' : `${query}:${hits.length}`)
   const cb = useRef(props)
   cb.current = props
+  const count = LAYOUTS.find((l) => l.key === prefs.layout)!.panes
+  // 칸마다 따로 찾는다(칸은 넷까지라 늘 네 번 부른다). 찾는 범위가 바뀌면 다시
+  const [scopeTick, setScopeTick] = useState('')
+  const onSearchError = useCallback((e: unknown) => cb.current.onError(e), [])
+  const tick = `${nav.fsTick}:${scopeTick}`
+  const results = [
+    usePaneSearch(nav.searches[0], count > 0, tick, onSearchError),
+    usePaneSearch(nav.searches[1], count > 1, tick, onSearchError),
+    usePaneSearch(nav.searches[2], count > 2, tick, onSearchError),
+    usePaneSearch(nav.searches[3], count > 3, tick, onSearchError),
+  ]
+  const now = nav.searches[active] ?? nav.searches[0]
+  const { hits, busy } = results[active] ?? results[0]
+  const query = now.q
+  const scope = useFileScope(hits === null ? '' : `${query}:${hits.length}`)
+  useEffect(() => setScopeTick(scope ? `${scope.tool}:${scope.folders}` : ''), [scope?.tool, scope?.folders])
 
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }))
 
@@ -165,7 +220,6 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
       localStorage.setItem(PREFS_KEY, JSON.stringify(next))
       return next
     })
-  const count = LAYOUTS.find((l) => l.key === prefs.layout)!.panes
 
   // 처음 보일 곳: 첫 위치(홈, 시험에서는 시험 폴더)
   useEffect(() => {
@@ -219,38 +273,6 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
     )
   }, [nav.go, active, navigate])
 
-  const kind = KINDS.find((k) => k.key === prefs.kind)!
-  const sizeTok = SIZES.find((k) => k.key === prefs.size)!.token
-  const sent = useMemo(() => {
-    const q = query.trim()
-    if (!q && (!kind.token || kind.key === 'folder')) return null
-    return [q, kind.token, prefs.date ? `dm:${prefs.date}` : '', sizeTok].filter(Boolean).join(' ')
-  }, [query, kind, prefs.date, sizeTok])
-  useEffect(() => setLimit(PAGE), [sent])
-  useEffect(() => {
-    if (sent === null) {
-      setHits(null)
-      setBusy(false)
-      return
-    }
-    let stale = false
-    setBusy(true)
-    const timer = setTimeout(() => {
-      cmd('file.search', { query: sent, limit })
-        .then((r) => !stale && setHits(r))
-        .catch((e) => {
-          if (stale) return
-          setHits([])
-          cb.current.onError(e)
-        })
-        .finally(() => !stale && setBusy(false))
-    }, 160)
-    return () => {
-      stale = true
-      clearTimeout(timer)
-    }
-  }, [sent, limit, nav.fsTick, scope?.tool, scope?.folders])
-
   const flash = useCallback((text: string, error = false) => setMsg({ text, error }), [])
   const visible = panes.slice(0, count)
   const folderOf = (i: number) => {
@@ -259,7 +281,8 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   }
   /** 옆 칸(다음 칸)의 지금 폴더 */
   const otherOf = (i: number) => (count > 1 ? folderOf((i + 1) % count) : undefined)
-  const filtered = !!(prefs.kind || prefs.date || prefs.size)
+  const filtered = !!(now.kind || now.date || now.size)
+  const anySearch = results.slice(0, count).some((r) => r.hits !== null)
 
   return (
     <div className="fb xp" data-testid="files-browser">
@@ -269,7 +292,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
           ref={input}
           className="search file-search fb-input"
           data-testid="file-search"
-          placeholder={t('Search files and notes')}
+          placeholder={count > 1 ? t('Search files and notes in pane {n}', { n: active + 1 }) : t('Search files and notes')}
           aria-label={t('Find files')}
           value={query}
           onChange={(e) => setFilesQuery(e.target.value)}
@@ -278,7 +301,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             if (e.key === 'ArrowDown') {
               e.preventDefault()
               lists.current[active]?.focus()
-            } else if (e.key === 'Escape') setFilesQuery('')
+            } else if (e.key === 'Escape') clearFilesSearch()
             else if (e.key === 'Enter' && hits?.[0]) {
               e.preventDefault()
               pushRecent(hits[0].id)
@@ -296,18 +319,19 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
         </span>
         <IconButton icon="sideNote" label={props.previewShown ? t('Hide preview') : t('Show preview')} data-testid="file-preview-toggle" className={props.previewShown ? 'on' : ''} aria-pressed={props.previewShown} onClick={props.onTogglePreview} />
       </div>
-      {(hits !== null || filtered) && (
+      {/* 거르기 줄은 보이는 칸 가운데 하나라도 찾는 중이면 둔다: 칸을 누를 때마다 생겼다 없어지면 아래가 밀려 누른 곳이 빗나간다 */}
+      {(hits !== null || filtered || anySearch) && (
         <div className="fb-filters" role="toolbar" aria-label={t('Narrow the search')}>
           <div className="finder-kinds" role="radiogroup" aria-label={t('Kind')}>
             {KINDS.map((k) => (
-              <button key={k.key} type="button" role="radio" aria-checked={prefs.kind === k.key} data-testid={`file-kind-${k.key || 'all'}`} className={prefs.kind === k.key ? 'on' : ''} onClick={() => setPref({ kind: k.key })}>
+              <button key={k.key} type="button" role="radio" aria-checked={now.kind === k.key} data-testid={`file-kind-${k.key || 'all'}`} className={now.kind === k.key ? 'on' : ''} onClick={() => setFilesFilter({ kind: k.key })}>
                 {t(k.label)}
               </button>
             ))}
           </div>
           <label className="finder-select" data-tip={t('Modified')}>
             <Icon name="clock" />
-            <select data-testid="file-date" value={prefs.date} aria-label={t('Modified')} onChange={(e) => setPref({ date: e.target.value as DateKey })}>
+            <select data-testid="file-date" value={now.date} aria-label={t('Modified')} onChange={(e) => setFilesFilter({ date: e.target.value })}>
               {DATES.map((d) => (
                 <option key={d.key} value={d.key}>
                   {t(d.label)}
@@ -317,7 +341,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
           </label>
           <label className="finder-select" data-tip={t('Size')}>
             <Icon name="database" />
-            <select data-testid="file-size" value={prefs.size} aria-label={t('Size')} onChange={(e) => setPref({ size: e.target.value as SizeKey })}>
+            <select data-testid="file-size" value={now.size} aria-label={t('Size')} onChange={(e) => setFilesFilter({ size: e.target.value })}>
               {SIZES.map((d) => (
                 <option key={d.key} value={d.key}>
                   {t(d.label)}
@@ -326,7 +350,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             </select>
           </label>
           {filtered && (
-            <button type="button" className="link fb-clear" data-testid="file-clear-filters" onClick={() => setPref({ kind: '', date: '', size: '' })}>
+            <button type="button" className="link fb-clear" data-testid="file-clear-filters" onClick={() => setFilesFilter({ kind: '', date: '', size: '' })}>
               {t('Clear filters')}
             </button>
           )}
@@ -368,7 +392,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             prefs={prefs}
             setPref={setPref}
             setPrefs={setPrefs}
-            search={i === active && hits !== null ? { hits, busy, query, more: !busy && hits.length >= limit && limit < MAX, onMore: () => setLimit((n) => Math.min(n * 2, MAX)) } : null}
+            search={results[i].hits !== null ? { hits: results[i].hits!, busy: results[i].busy, query: nav.searches[i].q, more: results[i].more, onMore: results[i].onMore } : null}
             scope={scope}
             onScopeSettings={props.onScopeSettings}
             onNavigate={(id, name) => navigate(i, id, name)}
@@ -516,7 +540,7 @@ function Pane(p: {
   const open = (h: FileHit | undefined, keep: boolean) => {
     if (!h) return
     if (h.kind === 'folder') {
-      if (searching) setFilesQuery('')
+      if (searching) clearFilesSearch(p.index)
       p.onNavigate(h.id, h.name)
       return
     }
@@ -808,7 +832,7 @@ function Pane(p: {
           {searching ? (
             <span className="xp-searching">
               {t('Search results')} · <strong>{p.search!.hits.length}</strong>
-              <button type="button" className="link" data-testid="file-search-back" onClick={() => setFilesQuery('')}>
+              <button type="button" className="link" data-testid="file-search-back" onClick={() => clearFilesSearch(p.index)}>
                 {t('Back to {name}', { name: tab.name })}
               </button>
             </span>

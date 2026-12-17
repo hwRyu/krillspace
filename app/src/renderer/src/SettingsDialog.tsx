@@ -521,10 +521,6 @@ export function SettingsDialog(p: Props) {
             </>
           ) : section === 'files' ? (
             <>
-              <label className="check" data-testid="settings-files-tab-row">
-                <input type="checkbox" data-testid="settings-files-tab" checked={s.scan.tab} onChange={(e) => apply(cmd('settings.set', { filesTab: e.target.checked }))} />
-                {t('Show the Files tab in the menu')} <Help text={t('When ticked, the Files tab always stays in the left menu. When not, it shows only while files are open.')} />
-              </label>
               <h3>
                 {t('Where to find file names')}{' '}
                 <Help testid="settings-names-help" text={t("All of this computer uses the computer's own file search (Spotlight on Mac, Everything on Windows). Only the folders below searches just those folders, with the app's own index of their file names.")} />

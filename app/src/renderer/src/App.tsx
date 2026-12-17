@@ -23,7 +23,7 @@ import { SettingsDialog } from './SettingsDialog'
 import { UpdateToast } from './UpdateSettings'
 import { PluginPanel } from './PluginPanel'
 import { DbChat } from './DbChat'
-import { loadRail, RailEditDialog, RailMenu, saveRail, visibleRail, type RailItem, type RailPrefs } from './RailEdit'
+import { FILES_MOVED_KEY, loadRail, RailEditDialog, RailMenu, saveRail, visibleRail, type RailItem, type RailPrefs } from './RailEdit'
 import { Icon, IconButton, Tooltip } from './Icon'
 import { FolderTree, type TreeFolder } from './FolderTree'
 import { NoteRootsDialog, useNoteRoots } from './NoteRoots'
@@ -158,7 +158,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   /** 설정 창을 열 때 처음 보일 칸(팔레트의 "단축키"는 단축키 칸으로 연다) */
   /** 파일 탭을 메뉴에 늘 보이는가(설정 > 파일 검색) */
-  const [filesTab, setFilesTab] = useState(false)
   const [settingsSection, setSettingsSection] = useState<'general' | 'keys' | 'ai' | 'connectors' | 'files' | 'plugins'>('general')
   // AI가 채운 MCP 서버 초안: 설정 창의 MCP 서버 양식이 받아 가면 비운다
   const [connectorDraft, setConnectorDraft] = useState<ConnectorDraft | null>(null)
@@ -850,7 +849,15 @@ export function App() {
       setTermFont(s.term.fontSize)
       setTermDock(s.term.dock)
       setTermSize(s.term.size)
-      setFilesTab(s.scan.tab)
+      // 예전 설정 "메뉴에 파일 탭 표시"를 켜 두었으면 메뉴 편집에서 파일을 보이게 옮겨 온다(한 번만)
+      if (!localStorage.getItem(FILES_MOVED_KEY)) {
+        localStorage.setItem(FILES_MOVED_KEY, '1')
+        setRailState((r) => {
+          const next = { ...r, hidden: s.scan.tab ? r.hidden.filter((x) => x !== 'files') : r.hidden }
+          saveRail(next)
+          return next
+        })
+      }
     })
     // 끌 때 패널이 열려 있었고 되살릴 탭이 있으면 패널을 연다(패널이 탭을 되살린다)
     void cmd('term.saved', {})
@@ -1405,7 +1412,21 @@ export function App() {
         ),
       }
     }),
+    // 파일 보기: 메뉴 편집에서 숨김이 기본. 숨겨도 파일을 열어 두었거나 파일 화면에 있으면 맨 아래에 "열린 파일"로 보인다
+    {
+      id: 'files',
+      name: t('Files'),
+      icon: 'files',
+      node: (
+        <button key="files" role="tab" data-testid="tab-files" data-tip={tabTip(t('Files'), mode === 'files')} aria-label={t('Files')} aria-selected={mode === 'files'} className={`rail-files${mode === 'files' ? ' on' : ''}`} onClick={(e) => pickTab(e, 'files')}>
+          <Icon name="files" />
+          {railLabel(t('Files'))}
+        </button>
+      ),
+    },
   ]
+  const shownRail = visibleRail(railTabs, rail)
+  const filesShown = shownRail.some((x) => x.id === 'files')
 
   return (
     <div className={`app${sideOff ? ' side-hidden' : ''}`} style={{ gridTemplateColumns: `${railW}px ${sideOff ? 0 : sideW}px minmax(0, 1fr)` }}>
@@ -1431,9 +1452,9 @@ export function App() {
           }}
         >
           {/* 대표 탭: 기본 차례는 작업 · 채팅 · 노트 · 일정 · 플러그인 · 앱형 플러그인. 오른쪽 클릭 → 메뉴 편집으로 차례를 바꾼다(⌘/Ctrl+1~5는 차례와 상관없이 그 화면).
-              파일 보기는 상시 탭이 아니다: 파일을 열었을 때(찾기 창 ⌘/Ctrl+Shift+F, 링크, ⌘/Ctrl+P)만 맨 아래에 보이고, 열린 파일이 없으면 다른 곳으로 가면 사라진다 */}
-          {visibleRail(railTabs, rail).map((x) => x.node)}
-          {(filesTab || mode === 'files' || fileTabs.tabs.length > 0) && (
+              파일 보기는 메뉴 편집에서 숨김이 기본: 숨긴 채로는 파일을 열었을 때(찾기 창 ⌘/Ctrl+Shift+F, 링크, ⌘/Ctrl+P)만 맨 아래에 보이고, 열린 파일이 없으면 다른 곳으로 가면 사라진다 */}
+          {shownRail.map((x) => x.node)}
+          {!filesShown && (mode === 'files' || fileTabs.tabs.length > 0) && (
             <button role="tab" data-testid="tab-files" data-tip={tabTip(t('Open files'), mode === 'files')} aria-label={t('Open files')} aria-selected={mode === 'files'} className={`rail-files${mode === 'files' ? ' on' : ''}`} onClick={(e) => pickTab(e, 'files')}>
               <Icon name="files" />
               {railLabel(t('Open files'))}
@@ -1929,7 +1950,6 @@ export function App() {
             setTermFont(s.term.fontSize)
             setTermDock(s.term.dock)
             setTermSize(s.term.size)
-            setFilesTab(s.scan.tab)
             // 노트 폴더를 바꿨으면 아래쪽에 보이는 경로도 따라간다
             setInfo((i) => (i && i.vault !== s.vault.path ? { ...i, vault: s.vault.path } : i))
           }}

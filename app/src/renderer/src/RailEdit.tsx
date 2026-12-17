@@ -5,6 +5,10 @@ import { t } from '../../shared/i18n'
 import { Icon, IconButton } from './Icon'
 
 const KEY = 'krillspace.rail'
+/** 파일 탭을 메뉴 편집으로 옮긴 표시(예전 설정 "메뉴에 파일 탭 표시"를 한 번 옮겨 온 뒤에 남긴다) */
+export const FILES_MOVED_KEY = 'krillspace.rail.files'
+/** 처음과 "기본으로"에서 숨긴 메뉴: 파일 탭은 파일을 열었을 때만 보인다 */
+export const DEFAULT_HIDDEN = ['files']
 
 export interface RailPrefs {
   /** 탭 ID의 차례(work, chat, notes, calendar, plugins, app:<플러그인 ID>). 없는 것은 기본 자리 */
@@ -27,9 +31,12 @@ export function loadRail(): RailPrefs {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<RailPrefs>
     const ids = (a: unknown) => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string').slice(0, 100) : [])
-    return { order: ids(v.order), labels: v.labels === true, hidden: ids(v.hidden) }
+    const hidden = ids(v.hidden)
+    // 파일 탭을 메뉴 편집에 넣기 전의 저장값에는 파일 탭이 없다: 예전처럼 숨긴 채로 시작한다(예전 설정을 켰으면 App이 설정을 읽고 다시 보인다)
+    if (!localStorage.getItem(FILES_MOVED_KEY) && !hidden.includes('files')) hidden.push('files')
+    return { order: ids(v.order), labels: v.labels === true, hidden }
   } catch {
-    return { order: [], labels: false, hidden: [] }
+    return { order: [], labels: false, hidden: [...DEFAULT_HIDDEN] }
   }
 }
 
@@ -108,7 +115,7 @@ export function RailEditDialog({ items, prefs, onPrefs, onClose }: { items: Rail
           <h2>{t('Edit menu')}</h2>
           <IconButton icon="close" label={t('Close')} data-testid="rail-edit-close" onClick={onClose} />
         </div>
-        <p className="faint">{t("Change the order of the icons on the left, or hide the ones you don't use. Drag a row or use the arrows. Shortcuts (⌘/Ctrl+1–5) keep going to the same view, even when it is hidden.")}</p>
+        <p className="faint">{t("Change the order of the icons on the left, or hide the ones you don't use. Drag a row or use the arrows. Shortcuts (⌘/Ctrl+1–5) keep going to the same view, even when it is hidden. A hidden Files menu still shows while files are open.")}</p>
         <ol className="rail-edit-list">
           {list.map((x, i) => (
             <li
@@ -140,7 +147,7 @@ export function RailEditDialog({ items, prefs, onPrefs, onClose }: { items: Rail
           {t('Show names under the icons')}
         </label>
         <div className="dialog-actions">
-          <button type="button" data-testid="rail-edit-reset" onClick={() => onPrefs({ order: [], labels: false, hidden: [] })}>
+          <button type="button" data-testid="rail-edit-reset" onClick={() => onPrefs({ order: [], labels: false, hidden: [...DEFAULT_HIDDEN] })}>
             {t('Back to default')}
           </button>
           <button type="button" className="primary" data-testid="rail-edit-done" autoFocus onClick={onClose}>
