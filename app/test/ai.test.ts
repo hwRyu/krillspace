@@ -274,6 +274,10 @@ describe('에이전트에게 넘기는 지침', () => {
     expect(a.slice(a.indexOf('--model'), a.indexOf('--model') + 2)).toEqual(['--model', 'opus'])
     expect(a.slice(a.indexOf('--append-system-prompt-file'), a.indexOf('--append-system-prompt-file') + 2)).toEqual(['--append-system-prompt-file', '/tmp/s.md'])
     expect(claudeArgs('/tmp/c.json')).not.toContain('--model')
+    // 허락 범위 밖의 도구는 앱의 승인 창으로 묻는다(앱의 MCP 서버가 연결됐을 때만)
+    expect(a).not.toContain('--permission-prompt-tool')
+    const p = claudeArgs('/tmp/c.json', { access: 'read', permissionTool: true })
+    expect(p.slice(p.indexOf('--permission-prompt-tool'), p.indexOf('--permission-prompt-tool') + 2)).toEqual(['--permission-prompt-tool', 'mcp__krillspace__agent_permission'])
   })
 
   it('작업 폴더의 MCP 서버는 이름으로 미리 허락하고, 끄면 앱의 서버만 연결한다', () => {

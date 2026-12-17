@@ -1,9 +1,9 @@
 // 앱 설정 창. 이 기기의 설정을 한곳에 모은다. 워크스페이스마다의 설정은 워크스페이스 설정 창에 있고 여기서 연다.
 import { useCallback, useEffect, useState } from 'react'
 import { BackupSettings } from './Backup'
-import type { AiStatus, ConnectorDraft, ContentIndexStatus, AllowedAction, AppInfo, AppSettingsView, SettingKey, WorkspaceInfo } from '../../shared/api'
+import type { AiStatus, ConnectorDraft, ContentIndexStatus, AppInfo, AppSettingsView, SettingKey, WorkspaceInfo } from '../../shared/api'
 import { UpdateSettings } from './UpdateSettings'
-import { bridge, cmd, type DataLocationView, type LoginItemView } from './api'
+import { cmd, type DataLocationView, type LoginItemView } from './api'
 import { AiLocalSettings } from './AiSettings'
 import { ConnectorsPanel } from './ConnectorsPanel'
 import { PluginsPanel } from './PluginsPanel'
@@ -11,6 +11,7 @@ import { LANGS, t } from '../../shared/i18n'
 import { CalendarSettings } from './Calendar'
 import { Help, Icon, IconButton } from './Icon'
 import { commandTitle } from './Palette'
+import { useAllowedActions } from './allowed'
 import { canBeGlobal, defaultKey, isMacUi, keyFromEvent, keyLabel, keyOfCode, SHORTCUTS } from '../../shared/shortcuts'
 import { AgentSetup, type TerminalTyper } from './AgentSetup'
 
@@ -820,11 +821,7 @@ function WorkspaceDataSection({ onError }: { onError(e: unknown): void }) {
 
 /** '항상 허용'으로 기억한 AI 동작. 허용한 업무에서만 통하고, 지우면 다음부터 다시 묻는다. project를 주면 그 업무의 것만 보인다 */
 export function AllowedActions({ onError, project }: { onError(e: unknown): void; project?: string }) {
-  const [state, setState] = useState<{ list: AllowedAction[]; available: boolean } | null>(null)
-  const load = useCallback(() => cmd('ai.allowed', {}).then(setState, onError), [onError])
-  useEffect(() => void load(), [load])
-  // 승인 창에서 방금 '항상 허용'을 골랐거나 업무를 지웠으면 다시 읽는다
-  useEffect(() => bridge.onEvent((e) => (e.name === 'ai.approvalClosed' || (e.name === 'ai.changed' && e.what === 'config') ? void load() : undefined)), [load])
+  const { state, forget } = useAllowedActions(onError)
   if (!state) return null
   const list = project ? state.list.filter((a) => a.project === project) : state.list
   return (
@@ -851,7 +848,7 @@ export function AllowedActions({ onError, project }: { onError(e: unknown): void
                 ) : null}
                 {commandTitle(a.title)} <span className="faint">({a.command}{a.origin !== 'app' ? ` · ${a.origin}` : ''})</span>
               </span>
-              <IconButton icon="trash" label={t('Ask again')} data-testid="ai-allowed-remove" onClick={() => void cmd('ai.forget', { command: a.command, origin: a.origin, project: a.project }).then(load, onError)} />
+              <IconButton icon="trash" label={t('Ask again')} data-testid="ai-allowed-remove" onClick={() => forget(a)} />
             </li>
           ))}
         </ul>

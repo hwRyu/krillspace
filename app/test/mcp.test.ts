@@ -756,3 +756,39 @@ describe('터미널의 claude를 앱에 잇기', () => {
     expect(logger.query({ event: 'mcp.failed' })).toMatchObject([{ code: 'MCP-0015', reason: 'write' }])
   })
 })
+
+describe('작업 탭 실행의 권한 묻기 도구(--permission-prompt-tool)', () => {
+  it('작업 탭 실행에만 보이고, 허용하면 그대로, 거부하면 막는다. 항상 허용은 기억하고, 명령 실행은 매번 묻는다', async () => {
+    const t = await setup({ projectOf: () => 'p1', projects: { p1: '쇼핑몰' } })
+    // 터미널의 에이전트에게는 없다(제 권한 창이 있다)
+    expect((await (await connect(t.url, t.token)).listTools()).tools.map((x) => x.name)).not.toContain('agent_permission')
+    const client = await connect(t.url, t.server.issueToken('agent-0123456789ab'))
+    expect((await client.listTools()).tools.map((x) => x.name)).toContain('agent_permission')
+    const ask = (tool_name: string, input: unknown) => client.callTool({ name: 'agent_permission', arguments: { tool_name, input, tool_use_id: 'x' } }).then(textOf)
+
+    // 파일 쓰기: 승인 창에 파일과 내용이 보이고, 허용하면 받은 인자 그대로 돌린다
+    const write = ask('Write', { file_path: 'plan.md', content: '# 계획' })
+    await waitFor(() => t.asked.length === 1)
+    expect(t.asked[0]).toMatchObject({ command: 'agent.Write', title: '파일 만들기·덮어쓰기', origin: 'Claude Code', canRemember: true, project: { id: 'p1', name: '쇼핑몰' } })
+    expect(t.asked[0]!.fields).toEqual([{ label: 'file_path', value: 'plan.md' }, { label: 'content', value: '# 계획' }])
+    t.approvals.answer(t.asked[0]!.id, true, true)
+    expect(await write).toEqual({ behavior: 'allow', updatedInput: { file_path: 'plan.md', content: '# 계획' } })
+    // 항상 허용했으니 다음에는 묻지 않는다(그 업무의 '항상 허용한 동작'에 보인다)
+    expect(await ask('Write', { file_path: 'b.md', content: 'x' })).toMatchObject({ behavior: 'allow' })
+    expect(t.asked).toHaveLength(1)
+    expect(t.allow.list()).toEqual([expect.objectContaining({ command: 'agent.Write', origin: 'Claude Code', project: 'p1', title: 'Create or overwrite a file' })])
+
+    // 명령 실행은 기억하게 하지 않는다. 거부하면 다시 하지 말라는 말과 함께 막는다
+    const bash = ask('Bash', { command: 'rm x' })
+    await waitFor(() => t.asked.length === 2)
+    expect(t.asked[1]).toMatchObject({ command: 'agent.Bash', canRemember: false })
+    t.approvals.answer(t.asked[1]!.id, false)
+    const denied = await bash
+    expect(denied.behavior).toBe('deny')
+    expect(denied.message).toMatch(/MCP-0009/)
+    // 모양이 틀린 요청은 묻지 않고 막는다
+    expect(await ask('../x', {})).toMatchObject({ behavior: 'deny' })
+    expect(await client.callTool({ name: 'agent_permission', arguments: { tool_name: 'Write', input: 'x' } }).then(textOf)).toMatchObject({ behavior: 'deny' })
+    expect(t.asked).toHaveLength(2)
+  })
+})

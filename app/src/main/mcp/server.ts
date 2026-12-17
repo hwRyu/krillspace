@@ -180,9 +180,10 @@ export class McpServer {
     for (const [r, t] of [...this.streams]) if (t === term) r.end()
   }
 
-  /** 도구 목록. 명령 ID의 점을 밑줄로 바꾼 것이 도구 이름이다(note.search → note_search). */
+  /** 도구 목록. 명령 ID의 점을 밑줄로 바꾼 것이 도구 이름이다(note.search → note_search). 작업 탭 실행에는 권한 묻기 도구를 더한다 */
   tools(term?: string): { name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown> }[] {
-    return this.visible(term).map((c) => {
+    const perm = term?.startsWith('agent-') ? [PERMISSION_TOOL_DEF] : []
+    return [...perm, ...this.visible(term).map((c) => {
       const schema = { ...(this.d.commands.schemaOf(c.id) ?? { type: 'object' }) }
       delete schema['$schema']
       return {
@@ -192,7 +193,30 @@ export class McpServer {
         inputSchema: schema,
         annotations: { title: c.title, readOnlyHint: c.readOnly, openWorldHint: false },
       }
-    })
+    })]
+  }
+
+  /**
+   * 작업 탭 실행의 Claude Code가 업무의 "묻지 않고 할 일" 밖의 도구(파일 쓰기, 명령 실행 등)를 쓰려 할 때 부른다(--permission-prompt-tool).
+   * 앱의 승인 창으로 묻고, 허용하면 그대로 돌게 한다. '항상 허용'은 그 업무에 기억한다. 명령 실행은 매번 묻는다(명령마다 다르다)
+   */
+  private async permission(id: string | number, params: Record<string, unknown>, term: string): Promise<unknown> {
+    const a = (params['arguments'] ?? {}) as { tool_name?: unknown; input?: unknown }
+    const tool = typeof a.tool_name === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(a.tool_name) ? a.tool_name : undefined
+    const input = a.input && typeof a.input === 'object' && !Array.isArray(a.input) ? (a.input as Record<string, unknown>) : undefined
+    const answer = (x: Record<string, unknown>) => rpcResult(id, { content: [{ type: 'text', text: JSON.stringify(x) }], isError: false })
+    if (!tool || !input) {
+      this.blockedLog('MCP-0005', { reason: 'permission', term })
+      return answer({ behavior: 'deny', message: 'Krillspace could not read this permission request.' })
+    }
+    const title = AGENT_TOOL_TITLES[tool] ?? tool
+    try {
+      await this.d.approve({ command: `agent.${tool}`, title: t(title), rawTitle: title, origin: 'Claude Code', term, opId: newOpId(), fields: describeArgs(input), ...(tool === 'Bash' ? { alwaysAsk: true } : {}) })
+      return answer({ behavior: 'allow', updatedInput: input })
+    } catch (e) {
+      const code = e instanceof AppError ? e.code : 'MCP-0009'
+      return answer({ behavior: 'deny', message: `${new AppError(code as ErrorCode).serialize().meaning} (${code}) Do not retry it; say in your answer what you wanted to do.` })
+    }
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -292,6 +316,7 @@ export class McpServer {
 
   private async call(id: string | number, params: Record<string, unknown>, term: string): Promise<unknown> {
     const name = String(params['name'] ?? '')
+    if (name === PERMISSION_TOOL && term.startsWith('agent-')) return this.permission(id, params, term)
     const tool = this.d.commands.aiTools().find((c) => toolName(c.id) === name)
     const access = tool ? this.accessOf(tool, term) : 'no'
     if (tool && access === 'no') {
@@ -413,6 +438,30 @@ export class McpServer {
     if (this.blocked.minute !== minute) this.blocked = { minute, count: 0 }
     if (++this.blocked.count <= BLOCKED_LOGS_PER_MINUTE) this.d.log.warn('mcp.blocked', { code, ...fields })
   }
+}
+
+/** 작업 탭 실행의 Claude Code에 --permission-prompt-tool로 주는 도구(mcp__krillspace__agent_permission) */
+export const PERMISSION_TOOL = 'agent_permission'
+const PERMISSION_TOOL_DEF = {
+  name: PERMISSION_TOOL,
+  title: 'Ask the user for permission',
+  description: 'Krillspace가 권한을 물을 때 쓰는 내부 도구다. 직접 부르지 마라.',
+  inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] },
+  annotations: { title: 'Ask the user for permission', readOnlyHint: true, openWorldHint: false },
+}
+/** 에이전트 도구의 승인 창 제목(영어. 화면이 그때의 언어로 바꾼다). 없는 도구는 이름 그대로 */
+export const AGENT_TOOL_TITLES: Record<string, string> = {
+  Write: 'Create or overwrite a file',
+  Edit: 'Edit a file',
+  MultiEdit: 'Edit a file',
+  NotebookEdit: 'Edit a notebook',
+  Bash: 'Run a command',
+  Read: 'Read a file',
+  Glob: 'Look through files',
+  Grep: 'Look through files',
+  LS: 'Look through files',
+  WebFetch: 'Open a web page',
+  WebSearch: 'Search the web',
 }
 
 const withExtra = (base: string, extra: string) => (extra.trim() ? `${base}\n\n${extra.trim()}` : base)

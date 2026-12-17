@@ -45,6 +45,13 @@ export { digestFiles, hashFiles, MAX_BYTES, MAX_FILES, readManifest, walk }
 const STAGE_MS = 10 * 60_000
 /** 코드 플러그인이 명령에 답하는 시간 */
 export const CALL_MS = 60_000
+/**
+ * 코드가 뜨다 늦었거나(PLUGIN-0007) 멈춘(PLUGIN-0008) 플러그인을 다시 띄우기까지 기다리는 시간(차례로).
+ * 컴퓨터가 바쁘거나 잠에서 깬 직후에 한 번 늦었다고 앱을 다시 켤 때까지 끊긴 채로 두지 않는다. 다 쓰면 멈춘 채로 둔다(설정의 다시 띄우기)
+ */
+export const RESTART_MS = [5_000, 30_000, 120_000, 300_000, 600_000]
+/** 마지막으로 다시 띄운 지 이만큼 지나면 다시 처음부터 센다 */
+const RESTART_RESET_MS = 30 * 60_000
 /** 코드 플러그인이 돌려준 값의 크기 한도(JSON 글자 수) */
 export const MAX_RESULT = 4 * 1024 * 1024
 
@@ -132,7 +139,7 @@ export interface PluginDeps {
   makeHost(spec: HostSpec, cb: HostCallbacks): CodeHost
   /** AI가 부른 명령의 업무: 부른 터미널 세션 ID(작업 탭 실행은 agent-<실행 ID>) → 업무 ID */
   projectOf?(term: string): string
-  times?: { callMs?: number }
+  times?: { callMs?: number; restartMs?: number[] }
   /** 기본 제공 플러그인이 든 폴더(앱 안의 resources/plugins) */
   builtinDir?: string
   /** 플러그인 전용 기능. 없으면 krillspace.* 를 모른다(CORE-0001) */
@@ -228,6 +235,8 @@ export class PluginManager {
   /** 기본 제공 플러그인의 폴더 */
   private readonly builtins = new Map<string, string>()
   private readonly live = new Map<string, Live>()
+  /** 저절로 다시 띄운 횟수와 때, 기다리는 타이머(플러그인마다) */
+  private readonly restarts = new Map<string, { n: number; at: number; timer?: ReturnType<typeof setTimeout> }>()
   private readonly staged = new Map<string, Staged>()
   /** 플러그인마다: 서명 확인 결과, 파일별 해시(설치할 때·켤 때 낸 것), 돌리지 못하게 된 까닭(서명 불일치, 파일 바뀜) */
   private readonly sigs = new Map<string, SigCheck>()
@@ -492,6 +501,37 @@ export class PluginManager {
     for (const id of [...this.live.keys()]) this.stop(id)
   }
 
+  /** 늦었거나 멈춘 코드는 잠깐 뒤에 다시 띄운다. 스크립트 오류(PLUGIN-0049)나 막은 것, 사용자가 멈춘 것은 두고 사용자가 고친다 */
+  private retryLater(p: SavedPlugin, live: Live, err: AppError): void {
+    if ((err.code !== 'PLUGIN-0007' && err.code !== 'PLUGIN-0008') || err.context['reason'] === 'stopped') return
+    const now = Date.now()
+    const prev = this.restarts.get(p.id)
+    const n = prev && now - prev.at < RESTART_RESET_MS ? prev.n : 0
+    const delays = this.d.times?.restartMs ?? RESTART_MS
+    if (n >= delays.length) return
+    const r: { n: number; at: number; timer?: ReturnType<typeof setTimeout> } = { n: n + 1, at: now }
+    r.timer = setTimeout(() => {
+      r.timer = undefined
+      if (this.live.get(p.id) !== live || !p.enabled) return
+      this.d.log.info('plugin.restarted', { plugin: p.id, attempt: r.n, code: err.code })
+      this.run(p)
+    }, delays[n])
+    r.timer.unref?.()
+    this.restarts.set(p.id, r)
+  }
+
+  /** 다시 띄우기를 기다리는 중이면 지금 띄운다(화면이 부름: 기다리게 하지 않는다) */
+  private retryNow(id: string): boolean {
+    const r = this.restarts.get(id)
+    if (!r?.timer) return false
+    clearTimeout(r.timer)
+    r.timer = undefined
+    const p = this.find(id)
+    this.d.log.info('plugin.restarted', { plugin: id, attempt: r.n, early: true })
+    this.run(p)
+    return true
+  }
+
   /**
    * 플러그인이 앱의 명령을 부른다(화면 플러그인은 앱 화면이 대신 넘기고, 코드 플러그인은 host가 넘긴다).
    * 켜져 있는 플러그인만, 허락한 권한 안에서, 허용한 워크스페이스의 것만.
@@ -527,7 +567,11 @@ export class PluginManager {
     // 자기 코드의 명령이 아직 없으면(코드가 뜨는 중이거나 멈춤) "없는 명령"(CORE-0001) 대신 그 까닭을 준다
     if (command.startsWith(`plugin.${id}.`) && !this.d.commands.has(command)) {
       const live = this.live.get(id)
-      if (live?.state === 'failed' && live.error) throw live.error
+      if (live?.state === 'failed' && live.error) {
+        // 늦었거나 멈춰서 다시 띄우기를 기다리던 것: 지금 띄우고, 뜨는 중이라고 알린다(화면은 잠깐 뒤에 다시 부른다)
+        if (this.retryNow(id)) throw new AppError('PLUGIN-0008', { plugin: id, reason: 'notReady' })
+        throw live.error
+      }
       if (live && live.state !== 'off') throw new AppError('PLUGIN-0008', { plugin: id, reason: 'notReady' })
     }
     return this.d.commands.execute(command, args, ctx)
@@ -634,6 +678,7 @@ export class PluginManager {
           live.error = new AppError(code, { plugin: p.id, ...fields })
           live.host = undefined
           this.d.log.warn('plugin.failed', { code, plugin: p.id, stage: 'exit', ...fields })
+          this.retryLater(p, live, live.error)
           this.emit(p.id)
         },
       },
@@ -655,12 +700,19 @@ export class PluginManager {
         live.state = 'failed'
         live.error = err
         this.d.log.warn('plugin.failed', { code: err.code, plugin: p.id, stage: 'start', ...err.context, cause: err.cause === undefined ? undefined : describeCause(err.cause) })
+        this.retryLater(p, live, err)
         this.emit(p.id)
       },
     )
   }
 
   private stop(id: string): void {
+    // 기다리던 다시 띄우기는 거둔다(새로 띄우거나 끄는 쪽이 정한다)
+    const r = this.restarts.get(id)
+    if (r?.timer) {
+      clearTimeout(r.timer)
+      r.timer = undefined
+    }
     const live = this.live.get(id)
     if (!live) return
     this.live.set(id, { gen: ++this.gen, state: 'off', events: new Set(), commands: [] })

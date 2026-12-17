@@ -1050,14 +1050,14 @@ export const CODES = {
   'PLUGIN-0007': {
     meaning: '플러그인이 제때 답하지 않음',
     when: '코드 플러그인이 15초 안에 ready를 부르지 않았거나(stage: start), 명령에 60초 안에 답하지 않음(stage: invoke)',
-    check: '로그의 stage와 ms. 플러그인의 스크립트가 krillspace.ready()를 부르는지, 오류로 멈췄는지(개발자 도구)',
+    check: '로그의 stage와 ms. 플러그인의 스크립트가 krillspace.ready()를 부르는지, 오류로 멈췄는지(개발자 도구). stage: start면 앱이 잠깐 뒤에 다시 띄운다(plugin.restarted)',
     user: "The plugin didn't respond in time.",
     retryable: true,
   },
   'PLUGIN-0008': {
     meaning: '플러그인 프로세스가 끝났거나 뜨지 못함',
     when: '코드 플러그인의 창이 닫히거나 렌더러가 죽음(reason: crashed, killed, oom, closed), 첫 문서를 읽지 못함(reason: load), 멈춘 뒤 부름(reason: notReady, stopped)',
-    check: '로그의 reason과 exitCode. 설정 창에서 "다시 띄우기"',
+    check: '로그의 reason과 exitCode. 앱이 잠깐 뒤에 몇 번 다시 띄운다(plugin.restarted). 그래도 멈춰 있으면 설정 창에서 "다시 띄우기"',
     user: 'The plugin stopped.',
     retryable: true,
   },

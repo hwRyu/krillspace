@@ -251,6 +251,15 @@ async function openFiles(app: Awaited<ReturnType<typeof launch>>['app'], page: A
 }
 
 /** 왼쪽 줄의 탭으로 간다. 이미 그 탭이면 누르지 않는다(보고 있는 탭을 다시 누르면 사이드바가 접힌다) */
+/** 업무 아래 묶음을 모두 펴 두되(나중에 만든 업무도), 펼친 업무는 그때그때의 지금 업무 하나로 둔다(단추를 첫 것으로 찾는 단계가 지금 업무의 것을 누르게) */
+async function expandGroups(page: Page) {
+  await page.evaluate(() => localStorage.setItem('krillspace.work.projectFold2', JSON.stringify({ open: {}, groups: {}, all: true })))
+  // 목록은 처음 그릴 때 접은 상태를 읽는다: 다른 탭에 갔다 온다
+  await goTab(page, 'notes')
+  await goTab(page, 'work')
+  await page.waitForSelector('[data-testid=project-list] > li.on [data-testid=project-threads-fold][aria-expanded=true]')
+}
+
 async function goTab(page: Page, name: string) {
   const sel = `[data-testid=tab-${name}]`
   if ((await page.getAttribute(sel, 'aria-selected')) !== 'true') await page.click(sel)
@@ -1421,6 +1430,16 @@ async function main() {
   assert.ok(!secondMemo.isError && file('AI 메모 2.md') === '둘\n', '묻지 않고 실행한다')
   assert.equal(await page.locator('[data-testid=approval]').count(), 0)
   assert.ok(!readFileSync(join(data, 'ai-allow.json'), 'utf8').includes('note.create'), '목록은 잠가 둔다')
+  // 작업 탭의 업무 아래 "항상 허용한 동작" 묶음에도 보인다(처음에는 접혀 있고 수만 보인다)
+  const tabBeforeAllowed = await page.getAttribute('[data-testid^=tab-][aria-selected=true]', 'data-testid')
+  await goTab(page, 'work')
+  await page.waitForSelector('[data-testid=project-list] > li.on [data-testid=project-allowed-count]:has-text("1")')
+  assert.equal(await page.locator('[data-testid=project-allowed-item]').count(), 0, '처음에는 접혀 있다')
+  await page.click('[data-testid=project-list] > li.on [data-testid=project-allowed-fold]')
+  await page.waitForSelector('[data-testid=project-allowed-item]')
+  await page.screenshot({ path: join(shots, '14b-project-allowed.png') })
+  await page.click('[data-testid=project-list] > li.on [data-testid=project-allowed-fold]')
+  if (tabBeforeAllowed && tabBeforeAllowed !== 'tab-work') await page.click(`[data-testid=${tabBeforeAllowed}]`)
   await page.click('[data-testid=app-settings]')
   await page.click('[data-testid=settings-tab-ai]')
   await page.waitForSelector('[data-testid=ai-allowed-item]:has-text("note.create")')
@@ -1569,7 +1588,13 @@ async function main() {
   await page.screenshot({ path: join(shots, '24a-connectors-builtin.png') })
   // 작업 탭의 업무 아래 MCP 서버: 이 업무가 쓰는 서버가 보이고, 톱니로 고른다(기본 제공·앱에 더한 서버)
   await page.keyboard.press('Escape')
-  await page.click('[data-testid=tab-work]')
+  await goTab(page, 'work')
+  // 업무 아래 묶음은 처음에 모두 접혀 있고 머리 줄에 든 것의 수가 보인다. 모두 펼치기는 묶음까지 편다(뒤의 단계는 펴 둔 채로 본다)
+  await page.waitForSelector('[data-testid=project-list] > li.on [data-testid=work-mcp-count]')
+  assert.equal(await page.locator('[data-testid=work-mcp-used]').count(), 0, '묶음은 처음에 접혀 있다')
+  assert.equal(await page.getAttribute('[data-testid=project-list] > li.on [data-testid=project-threads-fold]', 'aria-expanded'), 'false')
+  await page.screenshot({ path: join(shots, '24c-project-groups-folded.png') })
+  await expandGroups(page)
   await page.waitForSelector('[data-testid=work-mcp] [data-testid=work-mcp-used]:has-text("이슈 서버")')
   await page.click('[data-testid=work-mcp-pick]')
   await page.waitForSelector('[data-testid=mcp-pick-builtin-atlassian]')
@@ -2204,8 +2229,8 @@ async function main() {
       // 에이전트 점검: --version, auth status(로그인 표시 파일이 있으면 로그인됨), auth login(표시 파일을 만듦)
       'case "$1" in --version) echo "9.9.9 (Claude Code)"; exit 0;; auth) if [ "$2" = login ]; then touch "$0.in"; echo e2e-login-done; exit 0; fi; if [ -f "$0.in" ]; then echo \'{"loggedIn":true}\'; else echo \'{"loggedIn":false}\'; fi; exit 0;; esac',
       'cfg=""',
-      'sysf=""; model=default; resume=none; allowed=""; strict=0; dirs=0; plug=0',
-      'while [ $# -gt 0 ]; do case "$1" in --mcp-config) cfg="$2";; --append-system-prompt-file) sysf="$2";; --model) model="$2";; --resume) resume="$2";; --allowedTools) allowed=$(printf %s "$2" | tr -d _);; --strict-mcp-config) strict=1;; --add-dir) dirs=$((dirs+1));; --plugin-dir) plug=$((plug+1));; esac; shift; done',
+      'sysf=""; model=default; resume=none; allowed=""; strict=0; dirs=0; plug=0; ppt=none',
+      'while [ $# -gt 0 ]; do case "$1" in --mcp-config) cfg="$2";; --append-system-prompt-file) sysf="$2";; --model) model="$2";; --resume) resume="$2";; --allowedTools) allowed=$(printf %s "$2" | tr -d _);; --strict-mcp-config) strict=1;; --add-dir) dirs=$((dirs+1));; --plugin-dir) plug=$((plug+1));; --permission-prompt-tool) ppt="$2";; esac; shift; done',
       'sys=0; if [ -n "$sysf" ]; then sys=$(grep -c "e2e-instructions" "$sysf"); fi',
       'ownmd=0; if [ -n "$sysf" ]; then ownmd=$(grep -c "e2e-own-md" "$sysf"); fi',
       'ownmcp=$(grep -c "mcp.e2e.example" "$cfg")',
@@ -2226,6 +2251,12 @@ async function main() {
       String.raw`  hash=$(call "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"note_read\",\"arguments\":{\"id\":\"$cid\"}}}" | sed -n 's/.*\\"hash\\":\\"\([0-9a-f]*\)\\".*/\1/p' | head -n 1)`,
       String.raw`  call "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"note_update\",\"arguments\":{\"id\":\"$cid\",\"content\":\"AI-CHANGED line\\nsecond line\\n\",\"baseHash\":\"$hash\"}}}" > /dev/null`,
       String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-changed"}'; exit 0; fi`,
+      // 허락 범위 밖의 파일 쓰기: Claude Code처럼 권한 묻기 도구를 부르고(앱이 승인 창으로 묻는다) 답을 알린다
+      String.raw`if printf "%s" "$q" | grep -q "e2e-filewrite"; then`,
+      String.raw`  r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"agent_permission","arguments":{"tool_name":"Write","input":{"file_path":"plan.md","content":"# e2e plan"},"tool_use_id":"tu1"}}}')`,
+      String.raw`  w=deny; if printf "%s" "$r" | grep -q updatedInput; then w=allow; fi`,
+      String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-filewrite ppt=%s write=%s"}
+' "$ppt" "$w"; exit 0; fi`,
       'printf \'%s\\n\' \'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__krillspace__search_all","input":{}}]}}\'',
       // 함께 도는지 보는 대화는 더 오래 답하게 한다(1초면 컴퓨터가 바쁠 때 다른 대화를 시작하기 전에 끝나 버린다)
       String.raw`if printf "%s" "$q" | grep -q "e2e-second-request"; then sleep 4; else sleep 1; fi`,
@@ -2532,8 +2563,11 @@ async function main() {
   await page.screenshot({ path: join(shots, '40e2-project-fold.png') })
   await page.click('[data-testid=project-collapse-all]')
   await until('모든 업무를 접었다', async () => (await page.locator('[data-testid=project-list] > li[data-open=yes]').count()) === 0)
+  // 모두 접은 뒤 업무를 펴면 묶음은 접힌 채다. 다시 모두 펼친다(뒤의 단계는 펴 둔 채로 본다)
   await page.click(`${row} [data-testid=project-fold]`)
-  await page.waitForSelector(`${row} [data-testid=project-threads]`)
+  await page.waitForSelector(`${row} [data-testid=project-threads-fold][aria-expanded=false]`)
+  await expandGroups(page)
+  await page.waitForSelector(`${row} [data-testid=project-threads] [data-testid=thread-list]`)
   await until('지금 업무 저장', async () => {
     const c = await value<{ current: string; projects: { id: string; name: string }[] }>(page, 'ai.config')
     return c.projects.find((x) => x.id === c.current)?.name === 'e2e 업무'
@@ -2909,6 +2943,27 @@ async function main() {
   assert.equal((await value<{ content: string }>(page, 'note.read', { id: undoNote.id })).content, 'first line\nsecond line\n', '되돌리면 AI가 고치기 전의 글')
   assert.equal(await page.locator(`${changeRun} [data-testid=ai-change-undo]`).count(), 0, '되돌린 것은 다시 되돌리지 않는다')
   await page.screenshot({ path: join(shots, '43d-ai-undone.png') })
+
+  // 업무의 "묻지 않고 할 일" 밖의 동작(파일 쓰기)은 거절하지 않고 승인 창으로 묻는다. 항상 허용하면 그 업무의 "항상 허용한 동작"에 보이고 다음에는 묻지 않는다
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-filewrite 계획 파일 써 줘')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=approval]:has-text("파일 만들기·덮어쓰기")')
+  assert.match((await page.textContent('[data-testid=approval]'))!, /plan\.md/)
+  assert.match((await page.textContent('[data-testid=approval-origin]'))!, /Claude Code/)
+  await page.screenshot({ path: join(shots, '43e-agent-file-approval.png') })
+  await page.click('[data-testid=approval-always]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("ppt=mcp__krillspace__agent_permission write=allow")')
+  const fwAllowed = '[data-testid=project-list] > li.on [data-testid=project-allowed]'
+  if ((await page.getAttribute(`${fwAllowed} [data-testid=project-allowed-fold]`, 'aria-expanded')) !== 'true') await page.click(`${fwAllowed} [data-testid=project-allowed-fold]`)
+  await page.waitForSelector(`${fwAllowed} [data-testid=project-allowed-item]:has-text("파일 만들기·덮어쓰기")`)
+  const fwAnswers = await page.locator('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("write=allow")').count()
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-filewrite 한 번 더')
+  await page.click('[data-testid=agent-ask-send]')
+  await until('다시 쓸 때는 묻지 않는다', async () => (await page.locator('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("write=allow")').count()) > fwAnswers)
+  assert.equal(await page.locator('[data-testid=approval]').count(), 0)
+  // 휴지통으로 거두면 다음부터 다시 묻는다
+  await page.click(`${fwAllowed} [data-testid=project-allowed-item]:has-text("파일 만들기·덮어쓰기") [data-testid=project-allowed-remove]`)
+  await page.waitForSelector(`${fwAllowed} [data-testid=project-allowed-item]:has-text("파일 만들기·덮어쓰기")`, { state: 'detached' })
   // AI 기록에서도 같은 건이 되돌림으로 보인다. 되돌리기와 예약은 AI의 도구가 아니다
   await page.click('[data-testid=agent-history-toggle]')
   await page.waitForSelector('[data-testid=ai-history-item]:has(.ai-change-done)')
@@ -4019,6 +4074,10 @@ async function main() {
       ['ai.allow.saved', 'note.create'],
       ['ai.approval.auto', 'note.create'],
       ['ai.allow.removed', 'note.create'],
+      // 작업 탭 AI의 파일 쓰기(묻지 않고 할 일 밖): 항상 허용, 다음은 묻지 않음, 작업 탭에서 거둠
+      ['ai.allow.saved', 'agent.Write'],
+      ['ai.approval.auto', 'agent.Write'],
+      ['ai.allow.removed', 'agent.Write'],
     ],
   )
   assert.ok(lines.some((l) => l['event'] === 'file.extracted' && l['ext'] === 'hwp'), '문서 글 뽑기 기록')
@@ -4035,6 +4094,8 @@ async function main() {
       ['ext.envValue', 'allowed'],
       // 되돌리기 단계에서 에이전트가 노트를 고침
       ['note.update', 'allowed'],
+      // 작업 탭 AI의 파일 쓰기(항상 허용을 고름)
+      ['agent.Write', 'allowed'],
     ],
   )
   for (const e of ['connector.added', 'connector.connected', 'connector.tools.skipped', 'connector.removed', 'connector.auth.started', 'connector.auth.done']) assert.ok(lines.some((l) => l['module'] === 'connector' && l['event'] === e), `로그에 있어야 할 사건: ${e}`)

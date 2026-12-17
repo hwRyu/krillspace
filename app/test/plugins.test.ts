@@ -74,7 +74,7 @@ class FakeHost implements CodeHost {
   }
 }
 
-async function setup(opts: { dev?: boolean; file?: { data: unknown }; handlers?: Record<string, (args: unknown, cb: HostCallbacks) => unknown>; failStart?: ErrorCode; dir?: string; trust?: { device: DeviceTrust; policies: () => WsPolicy[] } } = {}) {
+async function setup(opts: { dev?: boolean; file?: { data: unknown }; handlers?: Record<string, (args: unknown, cb: HostCallbacks) => unknown>; failStart?: ErrorCode; restartMs?: number[]; dir?: string; trust?: { device: DeviceTrust; policies: () => WsPolicy[] } } = {}) {
   const s = await makeStore()
   const commands = new CommandRegistry(s.logger)
   const links = new LinkRegistry()
@@ -101,7 +101,7 @@ async function setup(opts: { dev?: boolean; file?: { data: unknown }; handlers?:
       hosts.push(h)
       return h
     },
-    times: { callMs: 500 },
+    times: { callMs: 500, ...(opts.restartMs ? { restartMs: opts.restartMs } : {}) },
     // 터미널 t-shop의 AI는 업무 shop, 그 밖은 기본 업무
     projectOf: (term) => (term === 't-shop' ? 'shop' : 'default'),
     ...(opts.trust ? { trust: opts.trust } : {}),
@@ -444,6 +444,35 @@ describe('코드 플러그인', () => {
     expect(s.hosts.length).toBe(2)
   })
 
+  it('늦었거나 멈춘 코드는 잠깐 뒤에 다시 띄우고, 화면이 부르면 기다리지 않고 띄운다. 정한 횟수를 다 쓰면 멈춘 채로 둔다', async () => {
+    const opts: { failStart?: ErrorCode; handlers: Record<string, () => unknown>; restartMs: number[] } = { failStart: 'PLUGIN-0007', handlers: { count: () => 1 }, restartMs: [20, 60_000] }
+    const s = await setup(opts)
+    await s.install(bundle(CODE, { 'main.js': '' }))
+    // 첫 기다림(20ms) 뒤에 다시 띄웠고 그것도 늦었다
+    await waitFor(() => s.hosts.length === 2 && s.m.list()[0]!.code?.state === 'failed')
+    expect(s.logs()).toContain('plugin.restarted')
+    // 둘째 기다림(1분) 중에 화면이 부르면 바로 띄우고, 뜨는 중이라고 알린다(화면은 잠깐 뒤에 다시 부른다)
+    opts.failStart = undefined
+    expect(await code(s.ui('plugin.call', { plugin: 'counter', command: 'plugin.counter.count' }))).toBe('PLUGIN-0008')
+    await waitFor(() => s.commands.has('plugin.counter.count'))
+    expect(s.hosts).toHaveLength(3)
+    expect(await s.ui('plugin.call', { plugin: 'counter', command: 'plugin.counter.count' })).toBe(1)
+    // 정한 횟수를 다 썼으니 또 멈추면 그대로 둔다(설정의 다시 띄우기)
+    s.hosts[2]!.cb.exited('PLUGIN-0008', { reason: 'crashed' })
+    await new Promise((r) => setTimeout(r, 60))
+    expect(s.hosts).toHaveLength(3)
+    expect(await code(s.ui('plugin.call', { plugin: 'counter', command: 'plugin.counter.count' }))).toBe('PLUGIN-0008')
+    expect(s.hosts).toHaveLength(3)
+  })
+
+  it('스크립트 오류로 멈춘 것은 다시 띄우지 않는다(고쳐야 한다)', async () => {
+    const s = await setup({ failStart: 'PLUGIN-0049', restartMs: [10] })
+    await s.install(bundle(CODE, { 'main.js': '' }))
+    await waitFor(() => s.m.list()[0]!.code?.state === 'failed')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(s.hosts).toHaveLength(1)
+  })
+
   it('스크립트가 시작하다 오류를 내면 그 오류 글과 줄을 상태에 보인다(명령은 등록하지 않는다)', async () => {
     const s = await setup({ failStart: 'PLUGIN-0049' })
     await s.install(bundle(CODE, { 'main.js': '' }))
@@ -474,8 +503,11 @@ describe('코드 플러그인', () => {
     s.hosts[0]!.cb.exited('PLUGIN-0008', { reason: 'crashed' })
     expect(s.commands.has('plugin.counter.count')).toBe(false)
     expect(s.m.list()[0]!.code).toMatchObject({ state: 'failed', error: { code: 'PLUGIN-0008' } })
-    // 화면이 자기 코드의 명령을 부르면 "없는 명령"(CORE-0001) 대신 멈춘 까닭을 받는다
-    await expect(s.m.call('counter', 'plugin.counter.count', {})).rejects.toMatchObject({ code: 'PLUGIN-0008', context: { reason: 'crashed' } })
+    expect(s.logs()).toContain('crashed')
+    // 화면이 자기 코드의 명령을 부르면 "없는 명령"(CORE-0001) 대신 까닭을 받는다: 다시 띄우기를 기다리던 것이라 바로 띄우고 "뜨는 중"
+    await expect(s.m.call('counter', 'plugin.counter.count', {})).rejects.toMatchObject({ code: 'PLUGIN-0008', context: { reason: 'notReady' } })
+    await waitFor(() => s.commands.has('plugin.counter.count'))
+    expect(s.hosts).toHaveLength(2)
     // 원래 없는 명령은 그대로 CORE-0001
     await expect(s.m.call('counter', 'plugin.other.count', {})).rejects.toMatchObject({ code: 'CORE-0001' })
   })

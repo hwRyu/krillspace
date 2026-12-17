@@ -929,7 +929,8 @@ function activate(id) {
     const on = t.id === id
     t.tabEl.classList.toggle('on', on)
     t.pane.hidden = !on
-    if (on) setTimeout(() => t.editor.focus(), 0)
+    // 탭 이름을 고치는 중이면(두 번 누름) 편집기로 옮기지 않는다: 늦게 온 포커스가 이름 칸을 닫는다
+    if (on) setTimeout(() => !document.querySelector('input.tab-rename') && t.editor.focus(), 0)
   }
 }
 

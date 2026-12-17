@@ -354,6 +354,8 @@ export function ProjectPluginList({ config, project, plugins, onError, folded = 
     <div className="project-group" data-testid="project-plugins">
       <GroupLabel
         label={t('Plugins')}
+        icon="plugins"
+        count={used.length + absent.length}
         testid="project-plugins"
         folded={folded}
         onFold={() => onFold?.()}

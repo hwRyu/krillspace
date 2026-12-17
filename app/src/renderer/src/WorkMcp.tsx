@@ -98,6 +98,8 @@ export function ProjectMcpList({ config, project, plugins = [], onError, folded 
     <div className="project-group" data-testid="work-mcp">
       <GroupLabel
         label={t('MCP servers')}
+        icon="plug"
+        count={used.length + lost.length}
         testid="work-mcp"
         folded={folded}
         onFold={() => onFold?.()}

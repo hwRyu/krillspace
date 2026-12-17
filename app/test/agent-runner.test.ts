@@ -67,6 +67,8 @@ describe('뒤에서 도는 에이전트', () => {
     expect(l.words).toEqual(['claude'])
     expect(l.args.slice(0, 4)).toEqual(['-p', '--output-format', 'stream-json', '--verbose'])
     expect(l.args).toContain('--allowedTools')
+    // 허락 범위 밖의 도구(파일 쓰기 등)는 앱의 승인 창으로 묻는다
+    expect(l.args[l.args.indexOf('--permission-prompt-tool') + 1]).toBe('mcp__krillspace__agent_permission')
     expect(l.args).not.toContain("비밀 질문 it's $HOME") // 인자에는 맡길 글이 없다
     const config = l.args[l.args.indexOf('--mcp-config') + 1]
     expect(JSON.parse(readFileSync(config, 'utf8')).mcpServers.krillspace).toEqual({ type: 'http', url: 'http://127.0.0.1:5555/mcp', headers: { Authorization: `Bearer tok-${run.id}` } })

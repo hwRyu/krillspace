@@ -45,6 +45,21 @@ function say(text, kind) {
   $('status').textContent = text || ''
   $('status').className = kind || ''
 }
+// Jira 탭에서 불러오지 못했으면(연결이 늦거나 끊김) 잠깐 뒤에 스스로 다시 불러온다. 연달아 몇 번까지만
+const RETRY_MS = 30000
+const RETRY_MAX = 5
+let retryTimer = 0
+let retries = 0
+function retrySoon() {
+  clearTimeout(retryTimer)
+  if (state.place !== 'app' || retries >= RETRY_MAX) return
+  retries++
+  retryTimer = setTimeout(() => void route(), RETRY_MS)
+}
+function settled() {
+  clearTimeout(retryTimer)
+  retries = 0
+}
 const fail = (e) => say(`${(e && e.message) || tr('Something went wrong.')}${e && e.code ? ` (${e.code})` : ''}`, 'error')
 
 function show(views) {
@@ -82,7 +97,11 @@ async function route() {
   }
   const ok = !!(state.status && state.status.signedIn)
   if (state.place === 'app') {
-    if (!ok) return show(['need'])
+    if (!ok) {
+      // 키를 넣지 않은 것은 기다려도 그대로다. 연결하지 못한 것(오류)만 다시 해 본다
+      if (!state.status || state.status.error) retrySoon()
+      return show(['need'])
+    }
     show(['work'])
     return load()
   }
@@ -148,8 +167,10 @@ async function load() {
     if (!pages.length) pbox.append(el('p', 'empty', tr('Nothing here.')))
     for (const p of pages) row(pbox, 'Doc', p.title, tr('{space} · updated {when}', { space: p.space, when: when(p.updated) }), () => pageNote(p), 'at-page')
     say('')
+    settled()
   } catch (e) {
     fail(e)
+    retrySoon()
   }
 }
 
@@ -202,6 +223,6 @@ window.addEventListener('message', (e) => {
 
 $('site-save').addEventListener('click', () => void saveSite())
 $('site').addEventListener('keydown', (e) => e.key === 'Enter' && !e.isComposing && void saveSite())
-$('refresh').addEventListener('click', () => (say(''), void route()))
+$('refresh').addEventListener('click', () => (say(''), settled(), void route()))
 
 parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')

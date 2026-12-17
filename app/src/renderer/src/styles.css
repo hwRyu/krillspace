@@ -2076,6 +2076,27 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .project-group-fold { display: inline-flex; align-items: center; gap: 3px; background: none; border: 0; padding: 0; margin-left: -4px; font: inherit; color: inherit; cursor: pointer; }
 .project-group-fold svg { width: 11px; height: 11px; }
 .project-group-fold:hover { color: var(--text); }
+/* 작업 탭 업무 목록의 모양: 업무마다 한 덩어리, 그 아래 묶음은 아이콘·이름·수가 든 한 줄. 편 묶음만 안의 항목에 세로 안내선 */
+.project-list > li.project-row + li.project-row { margin-top: 6px; }
+.project-list > li.project-row[data-open=yes] { padding-bottom: 6px; border-radius: 10px; background: color-mix(in srgb, var(--hover) 40%, transparent); }
+.project-list > li.project-row.on > button[data-testid=project-item] { box-shadow: inset 3px 0 0 var(--accent); }
+.project-groups { display: flex; flex-direction: column; gap: 1px; margin: 4px 6px 0 18px; padding: 0; border-left: 0; }
+.project-groups .project-group { margin: 0; padding: 0; border-left: 0; }
+.project-groups .project-group-label { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 2px 0 0; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--text); }
+.project-groups .project-group-label:hover { background: var(--hover); }
+.project-groups .project-group-fold { flex: 1; min-width: 0; height: 100%; gap: 7px; margin: 0; padding: 0 6px; border-radius: 7px; text-align: left; }
+.project-groups .project-group-fold > svg { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.project-groups .project-group-label.open .project-group-fold > svg { color: var(--accent); }
+.project-group-chevron { display: inline-flex; width: 12px; color: var(--muted); flex: none; }
+.project-group-chevron svg { width: 11px; height: 11px; }
+.project-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-group-label.open .project-group-name { font-weight: 600; }
+.project-group-count { flex: none; min-width: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--muted); text-align: center; }
+.project-group-label .term-dot { flex: none; margin-left: 2px; }
+.project-group-tools { display: inline-flex; align-items: center; opacity: 0.45; transition: opacity 0.12s; }
+.project-group-label:hover .project-group-tools, .project-group-tools:focus-within { opacity: 1; }
+.project-groups .project-group .thread-list { margin: 2px 0 6px 12px; padding-left: 10px; border-left: 1px solid var(--border); }
+.project-groups .project-group-empty { margin: 2px 0 6px 22px; padding-left: 10px; border-left: 1px solid var(--border); }
 
 /* 파일 탭: 왼쪽 장소 목록, 본문의 표(Everything처럼)와 오른쪽 미리 보기 */
 .files-places-head { align-items: center; }

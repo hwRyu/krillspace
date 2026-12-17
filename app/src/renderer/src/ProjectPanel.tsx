@@ -13,6 +13,8 @@ import { ProjectDialog } from './AiSettings'
 import { McpGuide } from './McpGuide'
 import { bridge, cmd } from './api'
 import { Help, Icon, IconButton } from './Icon'
+import { commandTitle } from './Palette'
+import { useAllowedActions } from './allowed'
 import { ProjectPluginList, projectPluginsOf } from './WorkPlugins'
 import { ProjectMcpList } from './WorkMcp'
 import type { PluginInfo } from '../../shared/plugins'
@@ -96,39 +98,83 @@ function ThreadList({ project, threads, onError }: { project: string; threads: A
   )
 }
 
-/** 업무 목록에서 접고 편 것(이 기기에만). open: 업무를 폈는지(없으면 지금 업무만 편다), shut: 접은 묶음("업무:묶음") */
+/**
+ * 업무 목록에서 접고 편 것(이 기기에만). open: 업무를 폈는지(없으면 지금 업무만 편다).
+ * groups: 업무 아래 묶음("업무:묶음")을 폈는지. 없으면 all(모두 펼치기를 눌렀으면 true), 그것도 없으면 접는다(처음에는 모두 접힘)
+ */
 interface Fold {
   open: Record<string, boolean>
-  shut: string[]
+  groups: Record<string, boolean>
+  all: boolean
 }
-const FOLD_KEY = 'krillspace.work.projectFold'
+const FOLD_KEY = 'krillspace.work.projectFold2'
+const bools = (o: unknown, max: number): Record<string, boolean> => (o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([, x]) => typeof x === 'boolean').slice(0, max)) : {})
 function readFold(): Fold {
   try {
     const v = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') as Partial<Fold>
-    const open = v.open && typeof v.open === 'object' ? Object.fromEntries(Object.entries(v.open).filter(([, x]) => typeof x === 'boolean').slice(0, 200)) : {}
-    return { open, shut: Array.isArray(v.shut) ? v.shut.filter((x): x is string => typeof x === 'string').slice(0, 600) : [] }
+    return { open: bools(v.open, 200), groups: bools(v.groups, 800), all: v.all === true }
   } catch {
-    return { open: {}, shut: [] }
+    return { open: {}, groups: {}, all: false }
   }
 }
-export type ProjectGroup = 'plugins' | 'mcp' | 'threads'
+export type ProjectGroup = 'plugins' | 'mcp' | 'threads' | 'allowed'
+const GROUPS: ProjectGroup[] = ['plugins', 'mcp', 'threads', 'allowed']
 
-/** 업무 아래 묶음의 머리 줄: 이름을 누르면 접고 편다. 오른쪽에는 그 묶음의 단추(right) */
-export function GroupLabel({ label, folded, onFold, testid, right }: { label: string; folded: boolean; onFold(): void; testid: string; right?: ReactNode }) {
+/**
+ * 업무 아래 묶음의 머리 줄: 줄 어디든 누르면 접고 편다. 묶음 아이콘과 든 것의 수(count), 접혀 있을 때 알릴 점(dot),
+ * 오른쪽에는 그 묶음의 단추(right. 누르면 접고 펴지 않는다)
+ */
+export function GroupLabel({ label, icon, count, dot, folded, onFold, testid, right }: { label: string; icon?: string; count?: number; dot?: 'working' | 'done'; folded: boolean; onFold(): void; testid: string; right?: ReactNode }) {
   return (
-    <h5 className="project-group-label">
+    <h5 className={`project-group-label${folded ? '' : ' open'}`}>
       <button className="project-group-fold" data-testid={`${testid}-fold`} aria-expanded={!folded} data-tip={folded ? t('Expand {name}', { name: label }) : t('Fold {name}', { name: label })} onClick={onFold}>
-        <Icon name={folded ? 'chevronRight' : 'chevronDown'} />
-        <span>{label}</span>
+        <span className="project-group-chevron">
+          <Icon name={folded ? 'chevronRight' : 'chevronDown'} />
+        </span>
+        {icon && <Icon name={icon} />}
+        <span className="project-group-name">{label}</span>
+        {count !== undefined && count > 0 && (
+          <span className="project-group-count" data-testid={`${testid}-count`}>
+            {count}
+          </span>
+        )}
+        {folded && dot && <span className={`term-dot ${dot}`} data-testid={`${testid}-dot`} data-state={dot} />}
       </button>
-      <span className="spacer" />
-      {right}
+      {right && <span className="project-group-tools">{right}</span>}
     </h5>
+  )
+}
+
+/** 이 업무에서 '항상 허용'한 AI 동작. 지우면 다음부터 다시 묻는다(전체 목록은 설정 > AI) */
+function ProjectAllowedList({ project, allowed, folded, onFold }: { project: string; allowed: ReturnType<typeof useAllowedActions>; folded: boolean; onFold(): void }) {
+  const list = (allowed.state?.list ?? []).filter((a) => a.project === project)
+  return (
+    <div className="project-group" data-testid="project-allowed">
+      <GroupLabel label={t('Always allowed')} icon="shield" count={list.length} testid="project-allowed" folded={folded} onFold={onFold} />
+      {folded ? null : list.length === 0 ? (
+        <p className="faint project-group-empty" data-testid="project-allowed-none">
+          {t('None. Every AI action that changes something asks first.')}
+        </p>
+      ) : (
+        <ul className="thread-list">
+          {list.map((a) => (
+            <li key={`${a.origin}|${a.command}`} data-testid="project-allowed-item">
+              <button className="plain" title={`${a.command}${a.origin !== 'app' ? ` · ${a.origin}` : ''}`}>
+                <Icon name="check" />
+                <span className="thread-title">{commandTitle(a.title)}</span>
+              </button>
+              <IconButton icon="trash" className="thread-remove" label={t('Ask again')} data-testid="project-allowed-remove" onClick={() => allowed.forget(a)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
 export function ProjectList({ config, plugins, onError }: { config: AiConfigView | null; plugins: PluginInfo[]; onError(e: unknown): void }) {
   const threads = useThreadList(onError)
+  const allowed = useAllowedActions(onError)
   const [fold, setFoldState] = useState<Fold>(readFold)
   // 지금 업무가 바뀌면(다른 화면에서 바꿔도) 그 업무를 편다
   const current = config?.current
@@ -148,13 +194,11 @@ export function ProjectList({ config, plugins, onError }: { config: AiConfigView
   }
   const isOpen = (id: string) => fold.open[id] ?? id === config.current
   const setOpen = (id: string, on: boolean) => setFold({ ...fold, open: { ...fold.open, [id]: on } })
-  const shut = (id: string, g: ProjectGroup) => fold.shut.includes(`${id}:${g}`)
-  const toggleGroup = (id: string, g: ProjectGroup) => {
-    const k = `${id}:${g}`
-    setFold({ ...fold, shut: fold.shut.includes(k) ? fold.shut.filter((x) => x !== k) : [...fold.shut, k] })
-  }
-  const all = (on: boolean) => setFold({ open: Object.fromEntries(config.projects.map((p) => [p.id, on])), shut: on ? [] : fold.shut })
-  const allOpen = config.projects.every((p) => isOpen(p.id) && !(['plugins', 'mcp', 'threads'] as const).some((g) => shut(p.id, g)))
+  const shut = (id: string, g: ProjectGroup) => !(fold.groups[`${id}:${g}`] ?? fold.all)
+  const toggleGroup = (id: string, g: ProjectGroup) => setFold({ ...fold, groups: { ...fold.groups, [`${id}:${g}`]: shut(id, g) } })
+  // 모두 펼치기는 묶음까지 펴고, 나중에 더한 업무의 묶음도 펴 둔다. 모두 접기는 업무와 묶음을 다 접는다
+  const all = (on: boolean) => setFold({ open: Object.fromEntries(config.projects.map((p) => [p.id, on])), groups: {}, all: on })
+  const allOpen = config.projects.every((p) => isOpen(p.id) && !GROUPS.some((g) => shut(p.id, g)))
   const allShut = config.projects.every((p) => !isOpen(p.id))
   const pickRaw = (id: string) => void cmd('ai.setCurrent', { project: id }).catch(onError)
   // 다른 업무를 누르면 그 업무로 바꾸고 편다. 지금 업무를 다시 누르면 접고 편다
@@ -204,10 +248,27 @@ export function ProjectList({ config, plugins, onError }: { config: AiConfigView
               <div className="project-groups" onClickCapture={() => p.id !== config.current && pickRaw(p.id)}>
                 <ProjectPluginList config={config} project={p.id} plugins={plugins} onError={onError} folded={shut(p.id, 'plugins')} onFold={() => toggleGroup(p.id, 'plugins')} />
                 <ProjectMcpList config={config} project={p.id} plugins={projectPluginsOf(config, plugins, p.id)} onError={onError} folded={shut(p.id, 'mcp')} onFold={() => toggleGroup(p.id, 'mcp')} />
-                <div className="project-group" data-testid="project-threads">
-                  <GroupLabel label={t('Conversations')} testid="project-threads" folded={shut(p.id, 'threads')} onFold={() => toggleGroup(p.id, 'threads')} />
-                  {!shut(p.id, 'threads') && <ThreadList project={p.id} threads={threads.filter((x) => x.project === p.id)} onError={onError} />}
-                </div>
+                {(() => {
+                  const mine = threads.filter((x) => x.project === p.id)
+                  const live = mine.filter((x) => !x.done)
+                  const dot = dotOf({ running: live.some((x) => x.running), unread: live.some((x) => x.unread) })
+                  return (
+                    <div className="project-group" data-testid="project-threads">
+                      <GroupLabel
+                        label={t('Conversations')}
+                        icon="chat"
+                        count={live.length}
+                        {...(dot !== 'none' ? { dot } : {})}
+                        testid="project-threads"
+                        folded={shut(p.id, 'threads')}
+                        onFold={() => toggleGroup(p.id, 'threads')}
+                        right={<IconButton icon="plus" label={t('New conversation')} data-testid="project-threads-new" onClick={() => void cmd('agent.newThread', { project: p.id }).catch(onError)} />}
+                      />
+                      {!shut(p.id, 'threads') && <ThreadList project={p.id} threads={mine} onError={onError} />}
+                    </div>
+                  )
+                })()}
+                <ProjectAllowedList project={p.id} allowed={allowed} folded={shut(p.id, 'allowed')} onFold={() => toggleGroup(p.id, 'allowed')} />
               </div>
             )}
           </li>

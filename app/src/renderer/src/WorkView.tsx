@@ -41,7 +41,6 @@ import { Tour, useTour, type TourStep } from './Tour'
 import { ThreadMcpButton, pluginServers, useProjectMcp } from './WorkMcp'
 import { useMissingVars } from './WorkDialog'
 import { ComposerPluginButton, ThreadPluginsButton, ThreadWidgets, projectPluginsOf, threadPluginsOf, usePendingThreadPlugins } from './WorkPlugins'
-import { AllowedActions } from './SettingsDialog'
 
 const STATE: Record<TermInfo['state'], () => string> = {
   idle: () => t('Idle'),
@@ -1213,7 +1212,6 @@ export function WorkSide({ plugins, onOpenLink, onError, onGo }: { plugins: Plug
           ))}
         </ul>
       )}
-      {config && <AllowedActions onError={onError} project={(config.projects.find((x) => x.id === config.current) ?? config.projects[0])?.id} />}
     </div>
   )
 }

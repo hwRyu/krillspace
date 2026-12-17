@@ -163,6 +163,7 @@ export const LOG_EVENTS = [
   'plugin.toggled',
   'plugin.workspace',
   'plugin.started',
+  'plugin.restarted',
   'plugin.stopped',
   'plugin.failed',
   'plugin.asset.blocked',

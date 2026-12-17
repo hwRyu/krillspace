@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import type { AgentRun, AiAccess } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
+import { PERMISSION_TOOL } from '../mcp/server'
 
 /** 이만큼 지나도 끝나지 않으면 멈춘다(승인을 오래 기다릴 수 있어 넉넉히) */
 export const RUN_LIMIT_MS = 15 * 60_000
@@ -179,14 +180,16 @@ export function applyCodexLine(run: AgentRun, line: string): boolean {
 /** Claude Code인가(명령의 첫 낱말이 claude 실행 파일) */
 export const isClaude = (words: string[]): boolean => /(^|[\\/])claude(\.exe|\.cmd)?$/i.test(words[0] ?? '')
 
-/** Claude Code에 줄 인자. 앱 도구의 쓰기는 앱이 따로 승인을 묻는다. 나머지 도구는 허락 범위(access)만큼 미리 허락한다 */
-export function claudeArgs(config: string, o: { access?: AiAccess; model?: string; systemFile?: string; resume?: string; mcpServers?: string[]; ownMcp?: string[]; strictMcp?: boolean; addDirs?: string[]; pluginDirs?: string[] } = {}): string[] {
+/** Claude Code에 줄 인자. 앱 도구의 쓰기는 앱이 따로 승인을 묻는다. 나머지 도구는 허락 범위(access)만큼 미리 허락하고, 그 밖은 앱의 승인 창으로 묻는다 */
+export function claudeArgs(config: string, o: { access?: AiAccess; model?: string; systemFile?: string; resume?: string; mcpServers?: string[]; ownMcp?: string[]; strictMcp?: boolean; addDirs?: string[]; pluginDirs?: string[]; permissionTool?: boolean } = {}): string[] {
   // 다른 MCP 서버는 서버 이름으로 허락한다(그 서버의 모든 도구). 이름은 명령줄로 가므로 모양을 다시 본다. 앱 자신의 이름은 받지 않는다.
   // 업무가 앱에 보관하는 서버(ownMcp)는 연결 설정 파일에 함께 들어 있으므로 작업 폴더의 서버를 껐어도(strictMcp) 허락한다
   const others = [...new Set([...(o.strictMcp ? [] : (o.mcpServers ?? [])), ...(o.ownMcp ?? [])])].filter((n) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(n) && !n.includes('__') && n.toLowerCase() !== 'krillspace')
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', config, '--allowedTools', [...ACCESS_TOOLS[o.access ?? 'app'], ...others.map((n) => `mcp__${n}`)].join(',')]
   // 껐으면 폴더와 사용자 설정의 서버를 아예 띄우지 않는다
   if (o.strictMcp) args.push('--strict-mcp-config')
+  // 허락 범위 밖의 도구(파일 쓰기, 명령 실행 등)는 거절하지 않고 앱의 승인 창으로 묻는다(앱의 MCP 서버가 연결됐을 때)
+  if (o.permissionTool) args.push('--permission-prompt-tool', `mcp__krillspace__${PERMISSION_TOOL}`)
   if (o.model) args.push('--model', o.model)
   if (o.systemFile) args.push('--append-system-prompt-file', o.systemFile)
   // 대화 ID는 에이전트가 준 것만 받아 둔다(applyLine). 그래도 인자로 넘기기 전에 모양을 본다
@@ -323,7 +326,7 @@ export class AgentRunner {
         live.system = join(this.d.tmpDir, `${id}.md`)
         writeFileSync(live.system, o.system, { mode: 0o600 })
       }
-      args = claudeArgs(live.config, { access: o.access, model: o.model, systemFile: live.system, resume: o.resume, mcpServers: o.mcpServers, ownMcp: Object.keys(o.ownMcp ?? {}), strictMcp: o.strictMcp, addDirs: o.addDirs, pluginDirs: o.pluginDirs })
+      args = claudeArgs(live.config, { access: o.access, model: o.model, systemFile: live.system, resume: o.resume, mcpServers: o.mcpServers, ownMcp: Object.keys(o.ownMcp ?? {}), strictMcp: o.strictMcp, addDirs: o.addDirs, pluginDirs: o.pluginDirs, permissionTool: !!mcp })
       if (o.resume) run.resumed = true
       input = prompt
     } else if (codex) {
