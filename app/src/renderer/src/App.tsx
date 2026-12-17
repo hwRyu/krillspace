@@ -747,7 +747,7 @@ export function App() {
       await reload()
       setMode('notes')
       await openNote(meta.id)
-      flash(t('Created a meeting note'))
+      flash(t('Created an event note'))
     },
     [run, reload, openNote, flash, calendar],
   )

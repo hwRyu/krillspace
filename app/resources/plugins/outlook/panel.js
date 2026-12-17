@@ -240,7 +240,7 @@ async function meetingNote(e) {
     '',
   ].filter((x) => x !== null)
   try {
-    const title = tr('Meeting note {stamp}', { stamp })
+    const title = tr('Event note {stamp}', { stamp })
     await call('note.create', { title, content: lines.join('\n') })
     say(tr('Created note: {title}', { title }))
   } catch (err) {

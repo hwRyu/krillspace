@@ -106,7 +106,7 @@ export function meetingNote(e: CalendarEvent, sourceName: string): { title: stri
     e.location ? `- ${t('Location: {location}', { location: e.location })}` : null,
     e.organizer ? `- ${t('Organizer: {name}', { name: e.organizer })}` : null,
     people.length ? `- ${t('Attendees: {names}', { names: people.join(', ') })}` : null,
-    e.meeting ? `- ${t('Meeting link: <{url}>', { url: e.meeting })}` : null,
+    e.meeting ? `- ${t('Join link: <{url}>', { url: e.meeting })}` : null,
     `- ${t('Source: {name}', { name: sourceName })}`,
     '',
     `## ${t('Agenda')}`,
@@ -118,7 +118,7 @@ export function meetingNote(e: CalendarEvent, sourceName: string): { title: stri
     '- [ ] ',
     '',
   ].filter((x) => x !== null)
-  return { title: t('Meeting note {stamp}', { stamp }), content: lines.join('\n') }
+  return { title: t('Event note {stamp}', { stamp }), content: lines.join('\n') }
 }
 
 /** http·https 주소만 링크로 연다(새 창은 메인이 시스템 브라우저로 넘긴다) */
@@ -454,13 +454,13 @@ export function CalendarSidebar({ cal, onMeetingNote, onError, onOpenLink }: { c
             <EventProjects key={`${e.source}:${e.id}`} e={e} onChange={(projects) => cal.pick({ ...e, projects: projects.length ? projects : undefined })} onError={onError} />
             <div className="cal-actions">
               <button className="strong" data-testid="cal-meeting-note" onClick={() => onMeetingNote(e)}>
-                {t('Create meeting note')}
+                {t('Create event note')}
               </button>
               <AiMenu
                 testid="cal-ai-menu"
                 label={t('AI for this event')}
                 items={[
-                  { key: 'prep', testid: 'cal-agent-prep', label: t('Prepare for this meeting'), run: () => askAgent(meetingPrepPrompt(meetingInfo(e))) },
+                  { key: 'prep', testid: 'cal-agent-prep', label: t('Prepare for this event'), run: () => askAgent(meetingPrepPrompt(meetingInfo(e))) },
                   { key: 'follow', testid: 'cal-agent-follow', label: t('Follow up: decisions and action items'), run: () => askAgent(meetingFollowPrompt(meetingInfo(e))) },
                 ]}
               />
@@ -483,7 +483,7 @@ export function CalendarSidebar({ cal, onMeetingNote, onError, onOpenLink }: { c
               )}
               {safeUrl(e.meeting) && (
                 <a className="button" href={safeUrl(e.meeting)} target="_blank" rel="noreferrer">
-                  {t('Join meeting')}
+                  {t('Join')}
                 </a>
               )}
               {safeUrl(e.url) && (

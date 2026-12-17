@@ -89,15 +89,15 @@ const DEFAULTS: Record<AiBuiltinId, () => string[]> = {
     t('Do not post anything to the chat.'),
   ],
   prep: () => [
-    t('Help me prepare for the meeting "{title}" ({when}, {link}).'),
+    t('Help me prepare for "{title}" ({when}, {link}).'),
     '{attendees}',
-    t('Find related notes, shared notes, chat messages and open tasks with the Krillspace tools (search_all, chat_search, tasks_list, calendar_events for earlier meetings with the same title).'),
+    t('Find related notes, shared notes, chat messages and open tasks with the Krillspace tools (search_all, chat_search, tasks_list, calendar_events for earlier events with the same title).'),
     t('Write a short brief: background, what was decided last time, open questions, and what I should bring up. Link every source. Ask me before saving it as a note (note_create).'),
   ],
   follow: () => [
-    t('Help me follow up on the meeting "{title}" ({when}, {link}).'),
+    t('Help me follow up on "{title}" ({when}, {link}).'),
     '{attendees}',
-    t('Find the meeting note (search_all for the meeting title) and related chat messages. List the decisions and the action items with an owner and a due date when known.'),
+    t('Find the note for it (search_all for the title) and related chat messages. List the decisions and the action items with an owner and a due date when known.'),
     t('Propose the action items as tasks and create them with tasks_create only after I agree. Then draft a short summary I can post to the team chat; do not post it without asking.'),
   ],
   brief: () => [

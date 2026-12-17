@@ -57,7 +57,7 @@ export interface GuardBlocked {
   statement: number
   /** 걸린 낱말(대문자). 글자 수를 줄여 둔다 */
   word: string
-  reason: 'parse' | 'start' | 'keyword' | 'into' | 'proc' | 'set' | 'function' | 'func' | 'empty' | 'comment'
+  reason: 'parse' | 'start' | 'keyword' | 'into' | 'proc' | 'set' | 'function' | 'func' | 'empty' | 'comment' | 'database'
 }
 
 export type GuardResult = GuardOk | GuardBlocked
@@ -69,6 +69,8 @@ export interface GuardOptions {
   procAllowed?: (name: string[]) => boolean
   /** 사용자 정의 함수인가: 체크했으면 true, 안 했으면 false, 사용자 정의 함수가 아니면(내장) undefined */
   userFunction?: (name: string[]) => boolean | undefined
+  /** MySQL: 이 데이터 소스 밖의 데이터베이스 이름(소문자). 주면 그 데이터베이스를 가리키는 이름(db.표, SHOW … FROM db)을 막는다(AI) */
+  otherDatabases?: ReadonlySet<string>
 }
 
 const MAX_SQL = 1_000_000
@@ -531,6 +533,8 @@ function checkStatement(sql: string, toks: Token[], dialect: Dialect, temps: Set
       if (w && (SET_BLOCKED.has(w) || w.startsWith('GLOBAL'))) {
         return blocked(no, w, 'set')
       }
+      // AI: 스키마를 찾는 차례를 바꾸면 이름만 쓴 함수·표가 다른 스키마의 것으로 바뀐다
+      if (o.userFunction && (t.kind === 'word' || t.kind === 'quoted') && nameText(t).toUpperCase() === 'SEARCH_PATH') return blocked(no, 'SEARCH_PATH', 'set')
     }
   }
 
@@ -551,6 +555,12 @@ function checkStatement(sql: string, toks: Token[], dialect: Dialect, temps: Set
         const names = parts.map(nameText)
         if (o.userFunction(names) === false) return blocked(no, names.join('.').toUpperCase().slice(0, 120), 'func')
       }
+    }
+    // MySQL에서 이 데이터 소스 밖의 데이터베이스: db.표·db.표.열, SHOW … FROM db
+    if (dialect === 'mysql' && o.otherDatabases && (t.kind === 'word' || t.kind === 'quoted') && !(toks[k - 1]?.kind === 'punct' && toks[k - 1]!.text === '.')) {
+      const db = nameText(t).toLowerCase()
+      const dotted = toks[k + 1]?.kind === 'punct' && toks[k + 1]!.text === '.'
+      if (o.otherDatabases.has(db) && (dotted || h === 'SHOW')) return blocked(no, nameText(t).slice(0, 120), 'database')
     }
     // 함수 부르기는 이름의 마지막 마디로 본다(pg_catalog.pg_read_file(, "pg_read_file"( 도 같다)
     if ((t.kind === 'word' || t.kind === 'quoted') && toks[k + 1]?.kind === 'punct' && toks[k + 1]!.text === '(') {

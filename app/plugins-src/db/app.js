@@ -1343,6 +1343,7 @@ const BLOCK_TEXT = {
   start: 'Blocked: this statement isn’t a query.',
   proc: 'Blocked: this procedure isn’t checked for this data source. Check it in the procedure list first (PostgreSQL needs schema.name).',
   procTool: 'Blocked: procedures are run with the run-procedure tool.',
+  database: 'Blocked: this names another database on the server. The AI reads only this data source’s database.',
   func: 'Blocked: this function isn’t checked for the AI on this data source.',
   set: 'Blocked: this setting can’t be changed here.',
   function: 'Blocked: this function reaches outside the query (files, other connections or server settings).',

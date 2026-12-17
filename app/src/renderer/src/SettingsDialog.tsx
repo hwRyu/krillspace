@@ -396,11 +396,11 @@ export function SettingsDialog(p: Props) {
               <Locked k="notify" />
               <label className="check">
                 <input type="checkbox" data-testid="settings-meeting-hold" checked={s.meeting.hold} onChange={(e) => apply(cmd('settings.set', { meetingHold: e.target.checked }))} />
-                {t('During a meeting on my calendar, hold chat notifications and show them when it ends')}
+                {t('During an event on my calendar, hold chat notifications and show them when it ends')}
               </label>
               <label className="check">
                 <input type="checkbox" data-testid="settings-meeting-share" checked={s.meeting.share} onChange={(e) => apply(cmd('settings.set', { meetingShare: e.target.checked }))} />
-                {t('Show workspace members that I am in a meeting (event names are not shared)')}
+                {t('Show workspace members that I am busy (event names are not shared)')}
               </label>
 
               <BackupSettings onError={onError} onNotice={p.onNotice} />

@@ -46,4 +46,32 @@ describe('AI 쿼리의 사용자 정의 함수', () => {
     // 함수 목록을 주지 않으면(사용자 화면) 따지지 않는다
     expect(checkSql('SELECT dbo.fn_total(1)', 'mssql', {}).ok).toBe(true)
   })
+  it('AI는 search_path를 바꾸지 못한다(이름만 쓴 함수가 다른 스키마의 것으로 바뀐다)', () => {
+    const uf = () => undefined
+    expect(checkSql('SET search_path TO evil, public', 'postgres', { userFunction: uf })).toMatchObject({ ok: false, reason: 'set', word: 'SEARCH_PATH' })
+    expect(checkSql('SET LOCAL "search_path" = evil', 'postgres', { userFunction: uf })).toMatchObject({ ok: false, reason: 'set' })
+    expect(checkSql('SET search_path TO evil', 'postgres', {}).ok).toBe(true)
+  })
+})
+
+describe('AI 쿼리의 MySQL 다른 데이터베이스', () => {
+  const otherDatabases = new Set(['crm', 'mysql', 'sys', 'performance_schema'])
+  const o = { otherDatabases }
+  it('다른 데이터베이스를 가리키는 이름은 막는다', () => {
+    expect(checkSql('SELECT * FROM crm.customers', 'mysql', o)).toMatchObject({ ok: false, reason: 'database', word: 'crm' })
+    expect(checkSql('SELECT * FROM `crm`.`customers`', 'mysql', o)).toMatchObject({ ok: false, reason: 'database' })
+    expect(checkSql('SELECT a.id FROM orders a JOIN crm.customers c ON c.id = a.cid', 'mysql', o)).toMatchObject({ ok: false, reason: 'database' })
+    expect(checkSql('SELECT crm.customers.name FROM orders', 'mysql', o)).toMatchObject({ ok: false, reason: 'database' })
+    expect(checkSql('SELECT user, authentication_string FROM mysql.user', 'mysql', o)).toMatchObject({ ok: false, reason: 'database', word: 'mysql' })
+    expect(checkSql('SHOW TABLES FROM crm', 'mysql', o)).toMatchObject({ ok: false, reason: 'database' })
+    expect(checkSql('SHOW COLUMNS FROM t IN crm', 'mysql', o)).toMatchObject({ ok: false, reason: 'database' })
+  })
+  it('이 데이터베이스와 information_schema, 별칭·표.열은 통과', () => {
+    expect(checkSql('SELECT o.id, shop.orders.total FROM shop.orders o', 'mysql', o).ok).toBe(true)
+    expect(checkSql("SELECT table_name FROM information_schema.tables WHERE table_schema = 'crm'", 'mysql', o).ok).toBe(true)
+    expect(checkSql('SHOW TABLES', 'mysql', o).ok).toBe(true)
+    expect(checkSql("SELECT 'crm.customers' AS note", 'mysql', o).ok).toBe(true)
+    // 목록을 주지 않으면(사용자 화면) 따지지 않는다
+    expect(checkSql('SELECT * FROM crm.customers', 'mysql', {}).ok).toBe(true)
+  })
 })

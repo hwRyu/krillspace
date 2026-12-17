@@ -22,7 +22,7 @@ export function MeetingButton({ meeting, onChange, onError, onCalendar }: { meet
       document.removeEventListener('keydown', key)
     }
   }, [open])
-  const when = meeting.busy && meeting.until ? t('In a meeting until {time}', { time: new Date(meeting.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) : t('Meeting is over')
+  const when = meeting.busy && meeting.until ? t('Busy until {time}', { time: new Date(meeting.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) : t('The event is over')
   const tip =
     when +
     (meeting.holding ? ` · ${t('Holding chat notifications')}` : meeting.busy ? ` · ${t('Not holding notifications')}` : '') +
@@ -38,7 +38,7 @@ export function MeetingButton({ meeting, onChange, onError, onCalendar }: { meet
         data-testid="meeting-status"
         data-holding={meeting.holding ? 'on' : 'off'}
         data-tip={open ? undefined : tip}
-        aria-label={t('Meeting status')}
+        aria-label={t('Busy status')}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -47,7 +47,7 @@ export function MeetingButton({ meeting, onChange, onError, onCalendar }: { meet
         {meeting.held > 0 && <span className="badge" data-testid="meeting-held">{meeting.held > 99 ? '99+' : meeting.held}</span>}
       </button>
       {open && (
-        <div className="rail-meeting-menu" role="menu" aria-label={t('Meeting status')} data-testid="meeting-menu">
+        <div className="rail-meeting-menu" role="menu" aria-label={t('Busy status')} data-testid="meeting-menu">
           <div className="rail-meeting-when">{when}</div>
           {meeting.held > 0 && (
             <button role="menuitem" data-testid="meeting-release" onClick={() => run(() => cmd('meeting.release', {}))}>
@@ -58,7 +58,7 @@ export function MeetingButton({ meeting, onChange, onError, onCalendar }: { meet
           {meeting.holding && (
             <button role="menuitem" data-testid="meeting-unhold" onClick={() => run(() => cmd('meeting.unhold', {}))}>
               <Icon name="bell" />
-              <span>{t('Stop holding notifications for this meeting')}</span>
+              <span>{t('Stop holding notifications for this event')}</span>
             </button>
           )}
           <button

@@ -1057,13 +1057,13 @@ async function main() {
   const releaseHeld = () => {
     if (meeting.held === 0) return
     logger.module('chat').info('meeting.held', { count: meeting.held })
-    notifier?.({ title: t('Your meeting is over'), body: t('{count} notifications came in during the meeting.', { count: meeting.held }), link: meeting.link ?? 'krillspace://chat' })
+    notifier?.({ title: t('Your event is over'), body: t('{count} notifications came in during the event.', { count: meeting.held }), link: meeting.link ?? 'krillspace://chat' })
     meeting.held = 0
     meeting.link = undefined
   }
   commands.register({
     id: 'meeting.status',
-    title: 'Meeting status',
+    title: 'Busy status',
     module: 'calendar',
     readOnly: true,
     uiOnly: true,
@@ -1088,7 +1088,7 @@ async function main() {
   })
   commands.register({
     id: 'meeting.unhold',
-    title: 'Stop holding notifications for this meeting',
+    title: 'Stop holding notifications for this event',
     module: 'calendar',
     readOnly: false,
     uiOnly: true,

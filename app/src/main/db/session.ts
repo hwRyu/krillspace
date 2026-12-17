@@ -54,6 +54,8 @@ export interface RunOptions {
   procs: boolean
   /** 이 데이터 소스의 사용자 정의 함수(스키마.이름, 소문자). 주면 체크한 것만 쓸 수 있다(AI) */
   functions?: ReadonlySet<string>
+  /** MySQL: 이 데이터 소스 밖의 데이터베이스(소문자). 주면 그곳을 가리키는 이름을 막는다(AI) */
+  otherDatabases?: ReadonlySet<string>
 }
 
 interface Session {
@@ -226,10 +228,15 @@ export class DbSessions {
     const userFunction = fns
       ? (parts: string[]) => {
           const lc = parts.map((p) => p.toLowerCase())
-          const home = (src.kind === 'mysql' ? src.database : src.kind === 'postgres' ? 'public' : conn.info.defaultSchema).toLowerCase()
-          const key = lc.length === 1 ? `${home}.${lc[0]}` : lc.length >= 2 ? `${lc[lc.length - 2]}.${lc[lc.length - 1]}` : ''
-          if (!fns.has(key)) return undefined
-          return procAllowed(src, conn.info.defaultSchema, parts)
+          if (lc.length >= 2) {
+            const key = `${lc[lc.length - 2]}.${lc[lc.length - 1]}`
+            if (!fns.has(key)) return undefined
+            return procAllowed(src, conn.info.defaultSchema, parts)
+          }
+          // 이름만 쓰면 어느 스키마의 것이 불릴지는 서버가 정한다(search_path·기본 스키마). 같은 이름이 어느 스키마에든 있으면 그 모두를 체크했어야 한다
+          const same = [...fns].filter((k) => k.slice(k.lastIndexOf('.') + 1) === lc[0])
+          if (!same.length) return undefined
+          return same.every((k) => procAllowed(src, conn.info.defaultSchema, [k.slice(0, k.lastIndexOf('.')), lc[0]!]))
         }
       : undefined
     // 실행할 단위: PostgreSQL·MySQL은 문장, MSSQL은 GO로 나눈 묶음
@@ -251,7 +258,7 @@ export class DbSessions {
         for (const st of r.statements) units.push({ stmt: st, no: i + 1 })
       }
     } else {
-      const r = checkSql(sql, src.kind, { tempTables: s.temps, procAllowed: allowed, ...(userFunction ? { userFunction } : {}) })
+      const r = checkSql(sql, src.kind, { tempTables: s.temps, procAllowed: allowed, ...(userFunction ? { userFunction } : {}), ...(o.otherDatabases ? { otherDatabases: o.otherDatabases } : {}) })
       if (!r.ok) return blockedAt(r, r.statement)
       r.statements.forEach((st, i) => units.push({ stmt: st, no: i + 1 }))
     }
@@ -426,6 +433,8 @@ export function blockMessage(reason: RunError['blocked'] extends infer B ? (B ex
       return `Blocked${w}: this procedure isn't checked for this data source. Check it in the data source's procedure list first (PostgreSQL needs schema.name).`
     case 'func':
       return `Blocked${w}: this user-defined function isn't checked for AI use on this data source. The user checks it in the list of procedures and functions the AI may run.`
+    case 'database':
+      return `Blocked${w}: this names another database on the server. Only the data source's own database can be read here.`
     case 'procTool':
       return `Blocked${w}: procedures are run with the run-procedure tool, which asks the user each time.`
     case 'set':

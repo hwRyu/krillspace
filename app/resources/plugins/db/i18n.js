@@ -8,6 +8,7 @@ const I18N = (() => {
   const KO = {
     Databases: '데이터베이스', // i18n-ok
     'Blocked: this function isn’t checked for the AI on this data source.': '막음: 이 데이터 소스에서 AI가 쓸 수 있게 체크한 함수가 아닙니다.', // i18n-ok
+    'Blocked: this names another database on the server. The AI reads only this data source’s database.': '막음: 서버의 다른 데이터베이스를 가리킵니다. AI는 이 데이터 소스의 데이터베이스만 읽습니다.', // i18n-ok
     'Procedures and functions the AI may run': 'AI가 실행할 수 있는 프로시저·함수', // i18n-ok
     'Procedures and functions the AI may run…': 'AI가 실행할 수 있는 프로시저·함수…', // i18n-ok
     'New query tab': '새 쿼리 탭', // i18n-ok

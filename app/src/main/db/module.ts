@@ -90,6 +90,18 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
       throw new AppError('DB-0008', { source: src.id, detail: toServerError(e).message.slice(0, 500) })
     }
   }
+  // MySQL: 서버에서 이 계정이 볼 수 있는 데이터베이스 가운데 이 데이터 소스의 것이 아닌 것(AI는 그곳을 가리킬 수 없다)
+  const dbCache = new Map<string, { at: number; set: ReadonlySet<string> }>()
+  const otherDatabases = async (src: StoredSource): Promise<ReadonlySet<string>> => {
+    const c = dbCache.get(src.id)
+    if (c && now() - c.at < OBJECTS_TTL) return c.set
+    const names = parseDatabases(src.kind, (await meta(src, ['SELECT schema_name FROM information_schema.schemata'], 5000))[0] ?? [])
+    const set = new Set([...names.map((n) => n.toLowerCase()), 'mysql', 'sys', 'performance_schema'])
+    set.delete(src.database.toLowerCase())
+    set.delete('information_schema')
+    dbCache.set(src.id, { at: now(), set })
+    return set
+  }
   const objects = async (id: string, refresh = false): Promise<DbObject[]> => {
     const src = d.sources.get(id)
     const c = cache.get(id)
@@ -424,7 +436,8 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
       // 화면에서는 체크한 프로시저를 바로 부를 수 있다(사용자가 직접 쓴 글). AI는 매번 승인을 거치는 db_callProcedure로만
       // AI는 체크한 사용자 정의 함수만 쓴다: 이 데이터 소스의 함수 목록을 넘긴다
       const functions = ai ? new Set((await objects(src.id)).filter((o) => o.type === 'function').map((o) => `${o.schema}.${o.name}`.toLowerCase())) : undefined
-      const r = await d.sessions.run(a.source, sessionOf(ctx, a.session), a.sql, { maxRows, procs: !ai, ...(functions ? { functions } : {}) })
+      const others = ai && src.kind === 'mysql' ? await otherDatabases(src) : undefined
+      const r = await d.sessions.run(a.source, sessionOf(ctx, a.session), a.sql, { maxRows, procs: !ai, ...(functions ? { functions } : {}), ...(others ? { otherDatabases: others } : {}) })
       logRun(src, whoOf(ctx), r)
       return r
     },

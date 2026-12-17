@@ -75,7 +75,7 @@ const I18N = (() => {
     Agenda: '안건', // i18n-ok
     Notes: '메모', // i18n-ok
     'Action items': '할 일', // i18n-ok
-    'Meeting note {stamp}': '회의 노트 {stamp}', // i18n-ok
+    'Event note {stamp}': '회의 노트 {stamp}', // i18n-ok
     'Created note: {title}': '노트를 만들었습니다: {title}', // i18n-ok
     'Event created.': '일정을 만들었습니다.', // i18n-ok
 

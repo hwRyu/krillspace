@@ -487,7 +487,7 @@ function Briefing({ brief, pending, waiting, onOpenLink, onError, onCalendar }: 
                 <span className="brief-time">{timeText(e)}</span>
                 <span className="brief-text">{e.title || t('(Untitled)')}</span>
               </button>
-              {!past && <IconButton icon="agent" label={t('Prepare for this meeting')} data-testid="brief-prep" onClick={() => askAgent(meetingPrepPrompt(meetingInfo(e)))} />}
+              {!past && <IconButton icon="agent" label={t('Prepare for this event')} data-testid="brief-prep" onClick={() => askAgent(meetingPrepPrompt(meetingInfo(e)))} />}
             </li>
           )
         })}

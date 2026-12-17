@@ -28,8 +28,8 @@ const ACCESS_LABEL: Record<AiAccess, () => string> = {
 
 const BUILTIN_LABEL: Record<AiBuiltinId, () => string> = {
   missed: () => t('Summarize what I missed (chat channel)'),
-  prep: () => t('Prepare for a meeting (calendar)'),
-  follow: () => t('Follow up on a meeting (calendar)'),
+  prep: () => t('Prepare for an event (calendar)'),
+  follow: () => t('Follow up on an event (calendar)'),
   question: () => t('Ask a question (command palette)'),
   brief: () => t('Brief me on today (work tab)'),
 }

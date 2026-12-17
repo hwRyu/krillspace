@@ -459,6 +459,6 @@ export function MessageFiles({ ws, message, files, flash, onError }: FilesProps)
 export function PresenceDot({ presence, meeting }: { presence: 'on' | 'away' | undefined; meeting?: boolean }) {
   // 회의 중(일정에 따라)은 켜져 있을 때만 보인다
   const state = presence && meeting ? 'meeting' : (presence ?? 'off')
-  const label = state === 'meeting' ? t('In a meeting') : presence === 'on' ? t('Online') : presence === 'away' ? t('Away') : t('Offline or not connected')
+  const label = state === 'meeting' ? t('Busy') : presence === 'on' ? t('Online') : presence === 'away' ? t('Away') : t('Offline or not connected')
   return <span className={`presence ${state}`} data-testid="presence" data-presence={state} title={label} aria-label={label} role="img" />
 }

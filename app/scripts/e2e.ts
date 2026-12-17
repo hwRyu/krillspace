@@ -2133,11 +2133,11 @@ async function main() {
   const remindGone = await invokeOn(page, 'calendar.deleteEvent', { source: 'local', id: remindMade.ok ? remindMade.value.event.id : '' })
   assert.ok(remindGone.ok, `알림 일정 지우기: ${remindGone.ok ? '' : remindGone.error.code}`)
   // 회의 중: 지금 하는 일정이 있으면 왼쪽 막대 아래에 회의 중이 보이고(채팅 알림은 모아 둔다), 일정을 지우면 사라진다
-  const busyMade = await invokeOn<{ event: { id: string } }>(page, 'calendar.createEvent', { source: 'local', title: 'e2e 회의 중', start: new Date(Date.now() - 5 * 60000).toISOString(), end: new Date(Date.now() + 30 * 60000).toISOString(), remind: null })
-  assert.ok(busyMade.ok, '회의 일정 만들기')
+  const busyMade = await invokeOn<{ event: { id: string } }>(page, 'calendar.createEvent', { source: 'local', title: 'e2e 일정 중', start: new Date(Date.now() - 5 * 60000).toISOString(), end: new Date(Date.now() + 30 * 60000).toISOString(), remind: null })
+  assert.ok(busyMade.ok, '일정 만들기')
   await page.waitForSelector('[data-testid=meeting-status].on', { timeout: 10_000 })
   const meetingTip = (await page.getAttribute('[data-testid=meeting-status]', 'data-tip')) ?? ''
-  assert.ok(meetingTip.includes('까지 회의 중') && meetingTip.includes('채팅 알림을 모아 두는 중'), meetingTip)
+  assert.ok(meetingTip.includes('까지 일정 중') && meetingTip.includes('채팅 알림을 모아 두는 중'), meetingTip)
   assert.equal(await page.getAttribute('[data-testid=meeting-status]', 'data-holding'), 'on')
   assert.deepEqual(await value<{ busy: boolean; holding: boolean; held: number }>(page, 'meeting.status').then((m) => [m.busy, m.holding, m.held]), [true, true, 0])
   await page.click('[data-testid=app-settings]')
@@ -2155,7 +2155,7 @@ async function main() {
   await page.waitForSelector('[data-testid=meeting-status][data-holding=off]', { timeout: 10_000 })
   // 일정 자세히 보기의 종 단추로 다시 막는다
   await goTab(page, 'calendar')
-  await page.click('[data-testid=calendar] .cal-chip:has-text("e2e 회의 중")')
+  await page.click('[data-testid=calendar] .cal-chip:has-text("e2e 일정 중")')
   await page.waitForSelector('[data-testid=cal-hold][data-hold=off]')
   await page.click('[data-testid=cal-hold]')
   await page.waitForSelector('[data-testid=cal-hold][data-hold=on]')
