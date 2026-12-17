@@ -598,6 +598,7 @@ async function main() {
   await page.waitForSelector(`${paneSel(1)} [data-testid=file-crumbs]:has-text("찾은 결과")`)
   await page.waitForSelector(paneRow(0, '견적 설명.txt'))
   assert.equal(await page.locator(paneRow(0, '사과.txt')).count(), 0, '왼쪽 칸은 제 검색 결과를 지킨다')
+  await page.locator(`${paneSel(1)} [data-testid=file-kind]`).focus()
   await page.screenshot({ path: join(shots, '04a3b-file-pane-search.png') })
   // 왼쪽 칸을 다시 누르면 위 검색 칸에 그 칸의 검색어가 돌아오고, "…(으)로 돌아가기"는 그 칸만 폴더로 돌린다
   await page.click(`${paneSel(0)} [data-testid=file-pane-tab]`)

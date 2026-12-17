@@ -1130,6 +1130,9 @@ html.quick-root, html.quick-root body { background: var(--bg); overflow: hidden;
 .finder-select { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--muted); }
 .finder-select svg { width: 13px; height: 13px; flex: none; }
 .finder-select select { border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; padding: 4px 0; outline: none; }
+/* 포커스 표시는 안의 select가 아니라 테두리 상자에(안쪽 select에 그리면 상자 밖으로 삐져나온다) */
+.finder-select select:focus-visible { box-shadow: none; }
+.finder-select:has(select:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 .finder-filters .finder-select:first-of-type { margin-left: auto; }
 .finder-help { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 12px; -webkit-app-region: no-drag; }
 .finder-help table { border-collapse: collapse; width: 100%; }
@@ -2234,8 +2237,8 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .xp-tabs-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 .xp-tab { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 180px; min-width: 72px; max-width: 180px; padding: 3px 4px 3px 9px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 12px; color: var(--muted); cursor: default; white-space: nowrap; }
 .xp-tab > svg { width: 13px; height: 13px; flex: none; }
-.xp-tab > span { overflow: hidden; text-overflow: ellipsis; }
-.xp-tab .icon-btn { width: 18px; height: 18px; opacity: 0.6; }
+.xp-tab > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.xp-tab .icon-btn { flex: none; margin-left: auto; width: 18px; height: 18px; opacity: 0.6; }
 .xp-tab:hover { color: var(--text); }
 .xp-tab.on { background: var(--bg); color: var(--text); border-color: var(--border); }
 .xp-tab[data-searching=yes] > svg { color: var(--accent); }
