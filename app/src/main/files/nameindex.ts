@@ -184,7 +184,15 @@ export class NameIndex {
       kept.push({ dir: dirname(path), name: basename(path) })
       if (st.isDirectory() && root.deep) await this.scan([{ dir: path, deep: true }], kept, max)
     }
-    if (!this.closed && !this.building) this.entries = kept
+    // 윈도우는 새 파일과 함께 그 폴더도 바뀌었다고 알린다. 폴더를 다시 훑으면 그 파일이 두 번 들어가므로 같은 자리는 하나만 둔다
+    const seen = new Set<string>()
+    const unique = kept.filter((e) => {
+      const k = join(e.dir, e.name)
+      if (seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
+    if (!this.closed && !this.building) this.entries = unique
   }
 
   /** 색인에서 찾는다. 색인이 지금 폴더의 것이 아니면 undefined(부르는 쪽이 직접 훑는다). 오래됐으면 뒤에서 다시 만든다 */

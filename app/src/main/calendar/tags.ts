@@ -25,11 +25,17 @@ export function tagsPath(notesDir: string): string {
   return join(notesDir, '.krillspace', TAGS_FILE)
 }
 
+const stamp = (path: string): string => {
+  const st = statSync(path)
+  return `${st.mtimeMs}:${st.ctimeMs}:${st.size}`
+}
+
 const keyOf = (source: string, id: string) => createHash('sha256').update(`${source}\n${id}`).digest('hex').slice(0, 24)
 const PROJECT = /^[a-z0-9-]{1,40}$/
 
 export class EventTags {
-  private cache: { path: string; mtime: number; data: EventTagFile } | undefined
+  // 파일이 바뀌었는지는 바뀐 시각·상태 바뀐 시각·크기로 본다. 윈도우에서는 막 쓴 파일의 바뀐 시각이 그대로일 때가 있다
+  private cache: { path: string; mtime: string; data: EventTagFile } | undefined
 
   /** path: 지금 노트 폴더의 태그 파일(노트 폴더가 없으면 undefined) */
   constructor(private readonly path: () => string | undefined) {}
@@ -37,9 +43,9 @@ export class EventTags {
   private load(): { path: string; data: EventTagFile } | undefined {
     const path = this.path()
     if (!path) return undefined
-    let mtime = 0
+    let mtime = ''
     try {
-      mtime = statSync(path).mtimeMs
+      mtime = stamp(path)
     } catch {
       return { path, data: { v: 1, events: {} } }
     }
@@ -69,7 +75,7 @@ export class EventTags {
     }
     mkdirSync(dirname(path), { recursive: true })
     writeFileAtomic(path, JSON.stringify(data))
-    this.cache = { path, mtime: statSync(path).mtimeMs, data }
+    this.cache = { path, mtime: stamp(path), data }
   }
 
   /** 노트 폴더가 있어 태그를 둘 수 있는가 */

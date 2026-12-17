@@ -1,6 +1,6 @@
 // AI 설정(ai/): 이 기기의 업무(지침·프롬프트·작업 폴더·모델·쓸 기능·MCP 서버·기억)와 채널 잇기, 팀이 나눠 쓰는 지시문·프롬프트, AI 기록, 폴더 설정 보기
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AiConfigView, ChannelInfo, MemberInfo } from '../src/shared/api'
 import { aiToolsOf } from '../src/shared/aitools'
@@ -488,7 +488,7 @@ describe('AI 설정 명령', () => {
     const made = await t.run<{ id: string; existed: boolean }>('ai.newProject')
     expect(made.existed).toBe(false)
     const p = t.c.c.project(made.id)
-    expect(p.name).toBe(t.proj.split('/').pop())
+    expect(p.name).toBe(basename(t.proj))
     expect(p.folder).toBeTruthy()
     expect(p.memory).toBe('mem1')
     expect(t.c.logger.query({ event: 'ai.project.created' })).toHaveLength(1)

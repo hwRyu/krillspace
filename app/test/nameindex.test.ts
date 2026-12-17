@@ -71,6 +71,21 @@ describe('파일 이름 색인', () => {
     idx.close()
   })
 
+  it('새 파일과 함께 그 폴더도 바뀌었다고 알려도(윈도우) 한 번만 들어간다', async () => {
+    const root = tree()
+    const idx = new NameIndex({ roots: () => [{ path: root, deep: true }], log: makeLogger().module('file'), watch: false })
+    await idx.build()
+    writeFileSync(join(root, 'a', '새 보고서.md'), 'x')
+    // 윈도우의 알림 차례: 파일, 그 폴더(또는 반대). 감시 대신 직접 알린다
+    const notify = idx as unknown as { changed(r: { path: string; deep: boolean }, name: string): void; apply(): Promise<void> }
+    notify.changed({ path: root, deep: true }, join('a', '새 보고서.md'))
+    notify.changed({ path: root, deep: true }, 'a')
+    await notify.apply()
+    expect(idx.find(parseFileQuery('새 보고서'), 10)).toEqual([join(root, 'a', '새 보고서.md')])
+    expect(idx.find(parseFileQuery('3분기'), 10)).toHaveLength(1)
+    idx.close()
+  })
+
   // 운영체제의 폴더 변경 알림을 기다리는 시험이라 바쁜 CI 기계에서는 알림이 늦을 수 있다: 두 번까지 다시 돈다
   it.skipIf(process.platform === 'linux')('폴더가 바뀌면 바뀐 자리만 곧바로 고친다(옮김, 지움, 새 폴더)', { retry: 2, timeout: 20_000 }, async () => {
     const root = tree()

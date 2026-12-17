@@ -1,4 +1,4 @@
-# 윈도우에서 앱을 실제로 띄우는 시험(e2e). dev에 올라오거나 Actions 화면에서 직접 돌린다.
+# 윈도우에서 단위 시험과 앱을 실제로 띄우는 시험(e2e). dev에 올라오거나 Actions 화면에서 직접 돌린다.
 # 시험마다 따로 돌려 하나가 실패해도 나머지를 보고, 화면 캡처와 앱 로그를 묶어 올린다. 끝에 실패가 있으면 이 작업을 실패로 둔다.
 name: windows-e2e
 
@@ -27,6 +27,11 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
+      # 단위 시험도 윈도우에서 돌린다(릴리스 작업은 윈도우 단위 시험 실패를 건너뛰므로 여기서 본다)
+      - name: 단위 시험
+        id: unit
+        continue-on-error: true
+        run: npm test
       - run: npm run build
       - name: e2e (노트·파일·터미널·커넥터·플러그인)
         id: main
@@ -56,5 +61,5 @@ jobs:
       - name: 결과
         shell: bash
         run: |
-          echo "e2e=${{ steps.main.outcome }} chat=${{ steps.chat.outcome }} admin=${{ steps.admin.outcome }} rtc=${{ steps.rtc.outcome }}"
-          test "${{ steps.main.outcome }}${{ steps.chat.outcome }}${{ steps.admin.outcome }}${{ steps.rtc.outcome }}" = "successsuccesssuccesssuccess"
+          echo "unit=${{ steps.unit.outcome }} e2e=${{ steps.main.outcome }} chat=${{ steps.chat.outcome }} admin=${{ steps.admin.outcome }} rtc=${{ steps.rtc.outcome }}"
+          test "${{ steps.unit.outcome }}${{ steps.main.outcome }}${{ steps.chat.outcome }}${{ steps.admin.outcome }}${{ steps.rtc.outcome }}" = "successsuccesssuccesssuccesssuccess"

@@ -1,5 +1,5 @@
 // 일정과 업무를 잇는 태그(calendar/tags.ts): 붙이기·떼기, 업무로 거르기, 업무 대화의 AI가 만든 일정은 그 업무에 붙이기
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -136,7 +136,13 @@ describe('일정과 업무 태그', () => {
     expect(other.of('gcal', 'x')).toEqual([SHOP])
     other.set('gcal', 'x', undefined, HR, true)
     expect(tags.of('gcal', 'x')).toEqual([SHOP, HR])
+    // 바뀐 시각이 그대로여도(윈도우에서 막 쓴 파일) 크기가 달라졌으면 다시 읽는다
+    const at = 1_700_000_000
+    utimesSync(path, at, at)
+    expect(tags.of('gcal', 'x')).toEqual([SHOP, HR])
     writeFileSync(path, '{틀림')
+    utimesSync(path, at, at)
+    expect(statSync(path).mtimeMs).toBe(at * 1000)
     expect(tags.of('gcal', 'x')).toEqual([])
     for (let i = 0; i < MAX_TAGGED + 2; i++) tags.set('gcal', `e${i}`, `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}Z#${String(i).padStart(5, '0')}`, SHOP, true)
     expect(tags.count()).toBe(MAX_TAGGED)
