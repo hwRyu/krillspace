@@ -2251,6 +2251,11 @@ async function main() {
       String.raw`  hash=$(call "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"note_read\",\"arguments\":{\"id\":\"$cid\"}}}" | sed -n 's/.*\\"hash\\":\\"\([0-9a-f]*\)\\".*/\1/p' | head -n 1)`,
       String.raw`  call "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"note_update\",\"arguments\":{\"id\":\"$cid\",\"content\":\"AI-CHANGED line\\nsecond line\\n\",\"baseHash\":\"$hash\"}}}" > /dev/null`,
       String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-changed"}'; exit 0; fi`,
+      // 작업 탭 대화에서 보여 주기(ui_show): 노트 링크와 마크다운 글
+      String.raw`if printf "%s" "$q" | grep -q "e2e-uishow"; then sid=$(printf "%s" "$q" | sed -n 's/.*e2e-uishow \([0-9a-z]*\).*/\1/p' | head -n 1)`,
+      String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ui_show\",\"arguments\":{\"link\":\"krillspace://note/$sid\"}}}" > /dev/null`,
+      String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e 정리\n\n| 항목 | 값 |\n|---|---|\n| uishow | 7 |\n","title":"e2e 정리"}}}' > /dev/null`,
+      String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown"}'; exit 0; fi`,
       // 허락 범위 밖의 파일 쓰기: Claude Code처럼 권한 묻기 도구를 부르고(앱이 승인 창으로 묻는다) 답을 알린다
       String.raw`if printf "%s" "$q" | grep -q "e2e-filewrite"; then`,
       String.raw`  r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"agent_permission","arguments":{"tool_name":"Write","input":{"file_path":"plan.md","content":"# e2e plan"},"tool_use_id":"tu1"}}}')`,
@@ -2964,6 +2969,29 @@ async function main() {
   // 휴지통으로 거두면 다음부터 다시 묻는다
   await page.click(`${fwAllowed} [data-testid=project-allowed-item]:has-text("파일 만들기·덮어쓰기") [data-testid=project-allowed-remove]`)
   await page.waitForSelector(`${fwAllowed} [data-testid=project-allowed-item]:has-text("파일 만들기·덮어쓰기")`, { state: 'detached' })
+
+  // 작업 탭 대화의 AI가 보여 준 것(ui_show)은 화면을 옮기지 않고 오른쪽 칸에 탭으로 쌓인다. 그 화면으로는 단추를 눌러야 간다
+  await page.fill('[data-testid=agent-ask-input]', `e2e-uishow ${undoNote.id} 보여 줘`)
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-uishown")')
+  await page.waitForSelector('[data-testid=work-today][data-shown=shows] [data-testid=work-shows]')
+  assert.equal(await page.getAttribute('[data-testid=tab-work]', 'aria-selected'), 'true', '작업 탭에 머문다')
+  assert.equal(await page.locator('[data-testid=show-panel]').count(), 0, '터미널용 칸이 아니라 작업 탭 오른쪽 칸')
+  await until('탭 둘', async () => (await page.locator('[data-testid=work-show-tab]').count()) === 2)
+  // 새 것(마크다운)이 먼저 보인다
+  await page.waitForSelector('[data-testid=work-show-body][data-kind=markdown] td:has-text("uishow")')
+  await page.screenshot({ path: join(shots, '43f-work-shows.png') })
+  // 노트 탭: 노트를 그 자리에서 읽어 보인다
+  await page.click('[data-testid=work-show-tab]:has-text("e2e 되돌리기")')
+  await page.waitForSelector('[data-testid=work-show-note]:has-text("first line")')
+  await page.click('[data-testid=work-show-open]')
+  await until('노트 탭으로', async () => (await page.getAttribute('[data-testid=tab-notes]', 'aria-selected')) === 'true')
+  await goTab(page, 'work')
+  // 닫으면 하나 남고, 다 닫으면 아이콘도 없어진다
+  await page.click('[data-testid=work-show-tab]:has-text("e2e 정리") >> xpath=.. >> [data-testid=work-show-tab-close]')
+  await until('하나 남음', async () => (await page.locator('[data-testid=work-show-tab]').count()) === 1)
+  await page.click('[data-testid=work-show-tab-close]')
+  await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
   // AI 기록에서도 같은 건이 되돌림으로 보인다. 되돌리기와 예약은 AI의 도구가 아니다
   await page.click('[data-testid=agent-history-toggle]')
   await page.waitForSelector('[data-testid=ai-history-item]:has(.ai-change-done)')

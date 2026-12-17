@@ -14,6 +14,7 @@
 // 브리핑은 앱이 가진 자료(일정·할 일·채널의 읽지 않은 수·승인 대기)를 그대로 모아 보이고, 요약은 사용자가 누를 때만 에이전트에게 맡긴다(briefPrompt).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { WorkShows, type WorkShow } from './WorkShows'
 import type { AgentRun, AgentThread, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
 
 import { t } from '../../shared/i18n'
@@ -614,7 +615,16 @@ export function WorkMain({
   onCalendar,
   context,
   plugins,
+  shows,
+  onCloseShow,
+  onSaveNote,
+  flash,
 }: {
+  /** 작업 탭 대화의 AI가 보여 달라고 한 것(새 것이 앞). seq가 늘면 오른쪽 칸을 그것으로 연다 */
+  shows: { list: WorkShow[]; seq: number }
+  onCloseShow(id: string): void
+  onSaveNote(title: string, text: string): void
+  flash(text: string): void
   keys: Record<string, string>
   /** 켜져 있는 플러그인(업무 위의 탭과 옆 칸에 놓일 것을 여기서 고른다) */
   plugins: PluginInfo[]
@@ -668,7 +678,9 @@ export function WorkMain({
   const sidePlugins = useMemo(() => usedPlugins.filter((p) => p.places.workPanel), [usedPlugins])
   const [side, setSide] = useState(() => localStorage.getItem('krillspace.work.side') ?? 'today')
   const sidePlugin = sidePlugins.find((p) => p.id === side)
-  const shown = sidePlugin ? sidePlugin.id : 'today'
+  /** 옆 칸에 AI가 보여 준 것 */
+  const sideShows = !sidePlugin && side === 'shows' && shows.list.length > 0
+  const shown = sidePlugin ? sidePlugin.id : sideShows ? 'shows' : 'today'
   /** 옆 칸 아이콘: 보고 있는 것을 다시 누르면 닫고, 다른 것을 누르면 그것으로 바꾼다 */
   const showSide = (which: string) => {
     const same = today && shown === which
@@ -678,6 +690,16 @@ export function WorkMain({
     setToday(!same)
   }
   const [sideGen, setSideGen] = useState(0)
+  // AI가 새로 보여 준 것이 오면 옆 칸을 그것으로 연다(화면은 옮기지 않는다)
+  const showSeq = useRef(shows.seq)
+  useEffect(() => {
+    if (shows.seq === showSeq.current) return
+    showSeq.current = shows.seq
+    localStorage.setItem('krillspace.work.today', 'open')
+    localStorage.setItem('krillspace.work.side', 'shows')
+    setSide('shows')
+    setToday(true)
+  }, [shows.seq])
 
   // 오늘 칸의 자리(오른쪽·왼쪽·위·아래). 사용자가 고른 것을 기억한다
   const [todayAt, setTodayAt] = useState<TodaySide>(() => {
@@ -913,6 +935,16 @@ export function WorkMain({
               className={`${today && shown === 'today' ? 'on' : ''}${!(today && shown === 'today') && needs > 0 ? ' alert' : ''}`}
               onClick={() => showSide('today')}
             />
+            {shows.list.length > 0 && (
+              <IconButton
+                icon="agent"
+                label={today && shown === 'shows' ? t('Hide what the AI showed') : t('What the AI showed ({count})', { count: shows.list.length })}
+                aria-pressed={today && shown === 'shows'}
+                data-testid="work-side-shows"
+                className={today && shown === 'shows' ? 'on' : undefined}
+                onClick={() => showSide('shows')}
+              />
+            )}
             {/* 옆 칸형 플러그인: 플러그인마다 아이콘 하나. 아이콘 이름을 모르면 제목의 첫 글자 */}
             {sidePlugins.map((p) => {
               const a = p.places.workPanel!
@@ -1101,8 +1133,8 @@ export function WorkMain({
         >
           <div className="work-today-head">
             <div>
-              <h3>{sidePlugin ? t(sidePlugin.places.workPanel!.title) : t('Today')}</h3>
-              <p className="faint">{sidePlugin ? sidePlugin.name : date}</p>
+              <h3>{sidePlugin ? t(sidePlugin.places.workPanel!.title) : sideShows ? t('What the AI showed') : t('Today')}</h3>
+              <p className="faint">{sidePlugin ? sidePlugin.name : sideShows ? t('{count} items', { count: shows.list.length }) : date}</p>
             </div>
             <span className="spacer" />
             {sidePlugin && <IconButton icon="reset" label={t('Reload')} data-testid="work-side-reload" onClick={() => setSideGen((g) => g + 1)} />}
@@ -1115,6 +1147,8 @@ export function WorkMain({
           </div>
           {sidePlugin ? (
             <PluginPanel key={`${sidePlugin.id}:${sideGen}`} plugin={sidePlugin} place="workPanel" context={project ? { project } : {}} bare onOpenLink={onOpenLink} onDraft={draftIn} />
+          ) : sideShows ? (
+            <WorkShows items={shows.list} onClose={onCloseShow} onOpenLink={onOpenLink} onSaveNote={onSaveNote} onError={onError} flash={flash} />
           ) : (
             <Briefing brief={brief} pending={pending} waiting={waiting} onOpenLink={onOpenLink} onError={onError} onCalendar={onCalendar} />
           )}

@@ -47,6 +47,7 @@ import { askAgent, onAskAgent, onChannelAi, onOpenBoard, promptRequest, setBuilt
 import { useAiConfig } from './AiSettings'
 import { ShowPanel, type ShowItem } from './ShowPanel'
 import { WorkMain, WorkSide } from './WorkView'
+import { addWorkShow, type WorkShow } from './WorkShows'
 import { NoteAgent } from './NoteAgent'
 import { channelTitle } from './ChatExtras'
 import { NoteSession, type Conflict, type SaveState } from './session'
@@ -290,6 +291,8 @@ export function App() {
   const boardOpen = mode === 'work'
   /** AI가 보여 달라고 한 것(ui.show) */
   const [shown, setShown] = useState<ShowItem | null>(null)
+  /** 작업 탭 대화의 AI가 보여 달라고 한 것: 작업 탭 오른쪽 칸에 쌓는다(화면을 옮기지 않는다). seq는 새 것이 온 횟수 */
+  const [workShows, setWorkShows] = useState<{ list: WorkShow[]; seq: number }>({ list: [], seq: 0 })
   const [agentWaiting, setAgentWaiting] = useState(false)
   const boardOpenRef = useRef(boardOpen)
   boardOpenRef.current = boardOpen
@@ -1104,9 +1107,14 @@ export function App() {
         const cur = alertLive.current
         if (e.name === 'link.open') cur.openLink(e.link)
         if (e.name === 'ui.show') {
+          const { work, ...v } = e.show
+          if (work) {
+            // 작업 탭 대화에서 부름: 작업 탭 오른쪽 칸에 탭으로 쌓는다. 옮기는 것은 사용자가 그 탭에서 고른다
+            setWorkShows((s) => ({ list: addWorkShow(s.list, { ...v, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
+            if (cur.mode !== 'work') flash(t('The AI put something for you in the Work tab'))
+          }
           // 앱 링크(노트·채널)는 그 화면을 열고, 파일과 마크다운은 오른쪽 칸에 띄운다
-          const v = e.show
-          if (v.kind === 'link') cur.openLink(v.link)
+          else if (v.kind === 'link') cur.openLink(v.link)
           else setShown(v)
         }
         // 잠깐 뜨는 알림은 종(통합 알림)에도 남긴다. 누르면 그때의 화면에서 그 링크를 연다
@@ -1590,6 +1598,10 @@ export function App() {
         {mode === 'work' && (
           <div className="main-top">
             <WorkMain
+              shows={workShows}
+              onCloseShow={(id) => setWorkShows((s) => ({ ...s, list: s.list.filter((x) => x.id !== id) }))}
+              onSaveNote={(title, text) => void importFile(title, text)}
+              flash={flash}
               keys={shortcuts}
               focusSignal={workFocus}
               context={workChannel}

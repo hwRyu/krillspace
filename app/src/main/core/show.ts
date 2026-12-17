@@ -16,7 +16,8 @@ import { makeLink } from './links'
 
 export const SHOW_MAX_CHARS = 200_000
 
-export type ShowRequest = { kind: 'file'; title: string; link: string } | { kind: 'markdown'; title: string; text: string } | { kind: 'link'; title: string; link: string }
+/** work: 작업 탭의 실행(agent-<ID>)이 부름. 화면은 탭을 옮기지 않고 작업 탭 오른쪽 칸에 쌓는다 */
+export type ShowRequest = ({ kind: 'file'; title: string; link: string } | { kind: 'markdown'; title: string; text: string } | { kind: 'link'; title: string; link: string }) & { work?: true }
 
 export interface ShowDeps {
   /** 부른 터미널(또는 작업 탭 실행 agent-<ID>)의 폴더들. 앞의 것부터 상대 경로를 풀어 본다(터미널은 셸이 알린 지금 폴더, 셸이 뜬 폴더 순). 모르면 빈 목록 */
@@ -128,7 +129,7 @@ export function registerShow(commands: CommandRegistry, d: ShowDeps): void {
     // 화면에 보여 주기만 한다(데이터를 바꾸지 않음): 승인 없이
     readOnly: true,
     help:
-      '터미널은 글자만 보이므로, 만든 문서·그림·표·보고서를 사용자에게 보여 줄 때 이것을 부른다. 앱 화면 오른쪽의 미리보기 칸에 뜬다. ' + // i18n-ok
+      '터미널은 글자만 보이므로, 만든 문서·그림·표·보고서를 사용자에게 보여 줄 때 이것을 부른다. 앱 화면 오른쪽의 미리보기 칸에 뜬다(작업 탭 대화에서 부르면 작업 탭 오른쪽 칸에 쌓이고 화면은 옮기지 않는다). ' + // i18n-ok
       '하나만 준다: file(파일 경로. 상대 경로는 지금 작업 폴더 기준이고, 작업 폴더나 노트 폴더 안의 파일만. 마크다운·그림·PDF·Word·Excel·PowerPoint·한글·글자 파일), ' + // i18n-ok
       'markdown(마크다운 글을 그대로 보여 줌. 표·목록·코드 블록), link(krillspace:// 링크: 노트·파일·채널을 앱에서 엶). title은 칸의 제목.', // i18n-ok
     args: z
@@ -141,13 +142,14 @@ export function registerShow(commands: CommandRegistry, d: ShowDeps): void {
       .refine((a) => [a.file, a.markdown, a.link].filter((x) => x !== undefined).length === 1, { message: 'Give exactly one of file, markdown, link' }),
     run: async (a, ctx): Promise<{ shown: true; kind: ShowRequest['kind'] }> => {
       const title = a.title?.trim() ?? ''
+      const work = ctx.term?.startsWith('agent-') ? ({ work: true } as const) : {}
       if (a.markdown !== undefined) {
-        d.show({ kind: 'markdown', title, text: a.markdown })
+        d.show({ kind: 'markdown', title, text: a.markdown, ...work })
         d.log.info('ui.shown', { opId: ctx.opId, kind: 'markdown', chars: a.markdown.length })
         return { shown: true, kind: 'markdown' }
       }
       if (a.link !== undefined) {
-        d.show({ kind: 'link', title, link: a.link })
+        d.show({ kind: 'link', title, link: a.link, ...work })
         d.log.info('ui.shown', { opId: ctx.opId, kind: 'link' })
         return { shown: true, kind: 'link' }
       }
@@ -157,7 +159,7 @@ export function registerShow(commands: CommandRegistry, d: ShowDeps): void {
       const allowed = await Promise.all([...bases, ...d.noteRoots()].map(realOf))
       if (!allowed.some((b) => inside(b, real))) throw new AppError('CORE-0022', { folders: allowed.length })
       const id = d.fileId(real)
-      d.show({ kind: 'file', title, link: makeLink('file', id) })
+      d.show({ kind: 'file', title, link: makeLink('file', id), ...work })
       d.log.info('ui.shown', { opId: ctx.opId, kind: 'file', file: id, ext: extname(real).slice(1, 9).toLowerCase() })
       return { shown: true, kind: 'file' }
     },

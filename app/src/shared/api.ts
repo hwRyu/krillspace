@@ -1191,7 +1191,7 @@ export type AppEvent =
   /** 예약 목록이나 상태가 바뀜 */
   | { name: 'agent.schedules' }
   /** AI가 사용자에게 보여 달라고 한 것(ui.show): 파일은 링크만, 마크다운은 글 */
-  | { name: 'ui.show'; show: { kind: 'file'; title: string; link: string } | { kind: 'link'; title: string; link: string } | { kind: 'markdown'; title: string; text: string } }
+  | { name: 'ui.show'; show: ({ kind: 'file'; title: string; link: string } | { kind: 'link'; title: string; link: string } | { kind: 'markdown'; title: string; text: string }) & { work?: true } }
   | { name: 'ai.changed'; what: 'config' | 'shared' | 'history' | 'changes'; ws?: string; channel?: string; by?: string; remote?: boolean }
   /** 터미널의 상태(작업 중, 기다림, 끝남), 연결한 에이전트, 앞에서 도는 프로그램이 바뀜 */
   | { name: 'term.state'; id: string; state: TermState; reason?: TermWaitReason; agent?: string; program?: string }
