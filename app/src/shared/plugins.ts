@@ -168,7 +168,8 @@ export interface PluginInfo {
   /** 설명서(keys)에 밝힌 API 키 연결. 값은 주지 않고 넣었는지만 */
   keys?: PluginKeyInfo[]
   /** 코드 플러그인: 실행 상태 */
-  code?: { state: PluginState; error?: { code: string; user: string } }
+  /** error.detail: 플러그인 코드가 낸 오류 글(PLUGIN-0049·0009의 peerText). 플러그인이 쓴 글이라 그대로 보이기만 한다 */
+  code?: { state: PluginState; error?: { code: string; user: string; detail?: string } }
   commands: PluginCommandInfo[]
   /** 일정 출처: 일정 탭이 부를 명령(plugin.<ID>.<이름>) */
   calendar?: { events: string; create?: string }

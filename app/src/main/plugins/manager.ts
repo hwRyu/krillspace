@@ -1228,7 +1228,7 @@ export class PluginManager {
       places: placesOf(m),
       oauth: this.oauthOf(p, m),
       keys: this.keysOf(p, m),
-      code: m.main ? { state: live?.state ?? 'off', error: live?.state === 'failed' && live.error ? { code: live.error.code, user: live.error.serialize().user } : undefined } : undefined,
+      code: m.main ? { state: live?.state ?? 'off', error: live?.state === 'failed' && live.error ? { code: live.error.code, user: live.error.serialize().user, ...(typeof live.error.context['peerText'] === 'string' ? { detail: live.error.context['peerText'] } : {}) } : undefined } : undefined,
       commands: m.commands.map((c) => ({ name: c.name, command: `plugin.${p.id}.${c.name}`, title: c.title, readOnly: c.readOnly && trusted })),
       calendar: m.calendar ? { events: `plugin.${p.id}.${m.calendar.events}`, create: m.calendar.create ? `plugin.${p.id}.${m.calendar.create}` : undefined } : undefined,
       tasks: m.tasks

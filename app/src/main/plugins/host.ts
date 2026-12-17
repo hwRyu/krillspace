@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { AppEvent } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import type { CodeHost, HostCallbacks, HostSpec, InvokeMeta, PluginManager } from './manager'
+import { scriptErrorText } from './manifest'
 
 export const PLUGIN_SCHEME = 'krillspace-plugin'
 /** 플러그인이 ready를 보내기까지 기다리는 시간 */
@@ -43,6 +44,8 @@ class ElectronHost implements CodeHost {
   private started?: { resolve(): void; reject(e: unknown): void }
   private stopped = false
   private wcId = -1
+  /** 준비 전에 스크립트가 낸 첫 오류(예: Uncaught ReferenceError). 15초가 지나면 이것을 까닭으로 알린다 */
+  private scriptError?: string
 
   constructor(
     private readonly plugins: PluginManager,
@@ -93,6 +96,14 @@ class ElectronHost implements CodeHost {
     hosts.set(this.wcId, this)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (e) => e.preventDefault())
+    // 준비 전의 스크립트 오류를 잡아 둔다(Electron 41: 첫 인자에 level·message·lineNumber·sourceId. 예전 모양도 받는다)
+    win.webContents.on('console-message', (...a: unknown[]) => {
+      if (!this.started || this.scriptError) return
+      const e = (a[0] ?? {}) as { level?: unknown; message?: unknown; lineNumber?: unknown; sourceId?: unknown }
+      const level = e.level ?? a[1]
+      if (level !== 'error' && level !== 3) return
+      this.scriptError = scriptErrorText(e.message ?? a[2], e.lineNumber ?? a[3], e.sourceId ?? a[4])
+    })
     win.webContents.on('render-process-gone', (_e, d) => this.gone('PLUGIN-0008', { reason: d.reason, exitCode: d.exitCode }))
     win.webContents.on('did-fail-load', (_e, errorCode, _desc, _url, isMain) => {
       if (isMain) this.gone('PLUGIN-0008', { reason: 'load', netCode: errorCode })
@@ -104,7 +115,10 @@ class ElectronHost implements CodeHost {
       this.gone('PLUGIN-0008', { reason: 'closed' })
     })
     return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new AppError('PLUGIN-0007', { plugin: spec.id, stage: 'start', ms: START_MS })), START_MS)
+      const timer = setTimeout(() => {
+        this.started = undefined
+        reject(this.scriptError ? new AppError('PLUGIN-0049', { plugin: spec.id, stage: 'start', peerText: this.scriptError }) : new AppError('PLUGIN-0007', { plugin: spec.id, stage: 'start', ms: START_MS }))
+      }, START_MS)
       this.started = {
         resolve: () => {
           clearTimeout(timer)

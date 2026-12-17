@@ -1773,6 +1773,7 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .chtab-dialog .dialog-field input { width: 100%; box-sizing: border-box; padding: 7px 10px; font-family: inherit; font-size: 14px; letter-spacing: normal; }
 
 /* 설치하려던 플러그인의 설명서에서 고칠 곳 */
+.plugin-error-detail { display: block; margin-top: 4px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .plugin-issues { margin-top: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: 8px; font-size: 13px; }
 .plugin-issues ul { margin: 6px 0 0; padding-left: 18px; }
 .plugin-issues li { font-family: var(--mono); font-size: 12px; }

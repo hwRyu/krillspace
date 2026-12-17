@@ -326,3 +326,11 @@ export function pluginCsp(id: string, granted: readonly string[]): string {
     "form-action 'none'",
   ].join('; ')
 }
+
+/** 스크립트 오류 한 줄: "글 (파일:줄)". 글은 플러그인 코드가 낸 것이라 200자로 자르고, 파일은 이름만 */
+export function scriptErrorText(message: unknown, line: unknown, source: unknown): string {
+  const text = String(message ?? '').split('\n')[0]!.trim().slice(0, 200)
+  const file = String(source ?? '').split(/[\\/]/).pop()?.slice(0, 80) ?? ''
+  const at = file ? ` (${file}${typeof line === 'number' && line > 0 ? `:${line}` : ''})` : ''
+  return `${text}${at}`
+}

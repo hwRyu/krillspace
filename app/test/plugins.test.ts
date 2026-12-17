@@ -11,7 +11,7 @@ import { LinkRegistry } from '../src/main/core/links'
 import { registerCore } from '../src/main/core/module'
 import { SearchRegistry } from '../src/main/core/search'
 import { registerNotes } from '../src/main/notes/module'
-import { manifestSchema, permissionFor, placesOf, pluginCsp, trustsReadOnly } from '../src/main/plugins/manifest'
+import { manifestSchema, permissionFor, placesOf, pluginCsp, scriptErrorText, trustsReadOnly } from '../src/main/plugins/manifest'
 import { hashFiles, PluginManager, readManifest, walk, type CodeHost, type HostCallbacks, type HostSpec, type PluginsFile, type WsPolicy } from '../src/main/plugins/manager'
 import { registerPlugins } from '../src/main/plugins/module'
 import { makeLogger, makeStore, tmp, waitFor } from './helpers'
@@ -56,7 +56,7 @@ class FakeHost implements CodeHost {
     private readonly handlers: Record<string, (args: unknown, cb: HostCallbacks) => unknown>,
   ) {}
   async start() {
-    if (this.fail) throw new AppError(this.fail, { stage: 'start' })
+    if (this.fail) throw new AppError(this.fail, { stage: 'start', ...(this.fail === 'PLUGIN-0049' ? { peerText: 'Uncaught ReferenceError: Buffer is not defined (main.js:12)' } : {}) })
     this.started = true
   }
   metas: unknown[] = []
@@ -442,6 +442,16 @@ describe('코드 플러그인', () => {
     expect(s.logs()).toContain('PLUGIN-0007')
     await s.ui('plugin.restart', { id: 'counter' })
     expect(s.hosts.length).toBe(2)
+  })
+
+  it('스크립트가 시작하다 오류를 내면 그 오류 글과 줄을 상태에 보인다(명령은 등록하지 않는다)', async () => {
+    const s = await setup({ failStart: 'PLUGIN-0049' })
+    await s.install(bundle(CODE, { 'main.js': '' }))
+    await waitFor(() => s.m.list()[0]!.code?.state === 'failed')
+    expect(s.m.list()[0]!.code!.error).toMatchObject({ code: 'PLUGIN-0049', detail: 'Uncaught ReferenceError: Buffer is not defined (main.js:12)' })
+    expect(s.commands.has('plugin.counter.count')).toBe(false)
+    expect(scriptErrorText('Uncaught EvalError: Refused to evaluate a string as JavaScript\nmore', 7, 'krillspace-plugin://kolonwork/main.js')).toBe('Uncaught EvalError: Refused to evaluate a string as JavaScript (main.js:7)')
+    expect(scriptErrorText('x'.repeat(500), 0, '')).toBe('x'.repeat(200))
   })
 
   it('처리 함수는 부른 쪽과 부른 업무를 둘째 인자로 받는다(AI는 그 AI의 업무, 업무 자리의 화면은 그 업무)', async () => {

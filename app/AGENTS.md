@@ -21,6 +21,8 @@
 | 진단 묶음 | 앱 데이터 폴더의 `diagnostics/krillspace-diag-날짜-시각.zip`. `diag.bundle` 명령이 만들고 최근 5개만 남김 |
 | 데이터 형식(변경, 스냅샷, 멤버 목록) | `src/main/format/`. 요약은 `README.md`의 "데이터 형식" |
 | 파일 ID와 경로 | 앱 데이터 폴더의 `files.json` (노트에 링크한 파일만. 검색 결과의 ID는 메모리에만 있고 앱을 끄면 사라짐). 경로는 이 파일에만 있고 노트와 로그에는 없음 |
+| 코드 플러그인 시작 오류 | `host.ts`가 숨은 창의 `console-message`(level error)를 `ready` 전까지 보고 첫 오류를 `scriptErrorText`(manifest.ts, "글 (파일:줄)", 200자)로 둔다. 15초가 지나면 그것이 있으면 `PLUGIN-0049`(peerText), 없으면 `PLUGIN-0007`. `PluginInfo.code.error.detail`로 설정 > 플러그인에 보인다(`plugin-error-detail`). 시험 `test/plugins.test.ts` |
+| `db.sources`가 주는 것 | 앱 화면과 기본 제공 DB 플러그인 화면만 주소·포트·계정까지. AI(`source: 'ai'`)와 다른 플러그인은 `id, name, kind, database, aiRows, procs`만 |
 | 설정 창 안의 절대 위치 요소 | `.dialog.settings`와 `.settings-body`는 `position: relative`. 없으면 아이콘 단추의 `.sr-only`가 뒤 칸(`.overlay`) 기준으로 자리를 잡아 뒤 칸이 길어지고 스크롤된다. e2e가 플러그인 칸에서 뒤 칸 높이를 본다 |
 | 노트의 mermaid 그림 | `src/renderer/src/mermaid.ts`(`livePreview`에 붙음). ```mermaid 블록 고르기 `mermaidDecorations`(닫힌 블록, 커서가 닿지 않은 것, 목록·인용 안은 빼고, `MAX_MERMAID` 글자까지), 그리기 `renderMermaid`(라이브러리는 처음 그릴 때 `import('mermaid')`, `securityLevel: 'strict'`, 한 번에 하나씩, 최근 40개 기억, 어두운 화면은 dark 테마). 시험 `test/mermaid.test.ts`, e2e `4-mermaid.png` |
 | 노트의 그림과 링크 열기 | 그림은 `src/renderer/src/preview.ts`의 `Picture`(주소는 `file.embed`가 미리보기 주소로 바꿈: 링크한 파일은 `files/module.ts`, 노트 기준 상대 경로는 `notes/vault.ts`의 `assetPath`). 링크 찾기와 마우스를 올리면 뜨는 단추는 `Editor.tsx`의 `linkAt`·`hoverTooltip`, 여는 곳은 `App.tsx`의 `openLink` |

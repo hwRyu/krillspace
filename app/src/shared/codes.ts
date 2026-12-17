@@ -1336,6 +1336,13 @@ export const CODES = {
     user: 'This plugin needs other plugins that are missing or turned off. Check Settings > Plugins.',
     retryable: false,
   },
+  'PLUGIN-0049': {
+    meaning: '코드 플러그인의 스크립트가 준비 전에 오류를 냄',
+    when: '숨은 창에서 main 스크립트가 오류를 내고(예: Uncaught ReferenceError) 15초 안에 ready를 부르지 못함. 오류 글과 파일:줄은 peerText(플러그인 코드가 낸 글)',
+    check: 'peerText. 숨은 창은 Node가 없는 브라우저다(Buffer·process·require 없음), eval·new Function은 CSP가 막는다. 플러그인 폴더의 main을 고쳐 판을 올려 다시 설치',
+    user: "The plugin's code stopped with an error while starting.",
+    retryable: false,
+  },
   'PLUGIN-0048': {
     meaning: '플러그인의 훅 파일을 받지 않아 설치하지 않음(spec 9)',
     when: 'plugin.json의 ai.dir 아래 hooks/hooks.json이 있는데 권한 ai.hooks가 없거나(permission), JSON이 아니거나(json), 모양이 틀리거나(shape), 훅이 너무 많음(many)',

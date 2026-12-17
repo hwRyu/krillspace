@@ -279,6 +279,10 @@ describe('명령', () => {
     const ui = ctx({ source: 'plugin', plugin: 'db', builtin: true, permit: () => false })
     // 고르지 않은 업무는 모두
     expect(await ids('tp')).toEqual([s.src.id, other.id].sort())
+    // AI에게는 서버 주소·포트·계정을 주지 않는다(DB 플러그인 화면은 받는다)
+    const forAi = (await commands.execute('db.sources', {}, ctx({ source: 'ai', term: 'tp' }))) as Record<string, unknown>[]
+    expect(Object.keys(forAi[0]!).sort()).toEqual(['aiRows', 'database', 'id', 'kind', 'name', 'procs'])
+    expect(((await commands.execute('db.sources', {}, ui)) as Record<string, unknown>[])[0]!['host']).toBeDefined()
     await commands.execute('db.setProjectSources', { project: 'abcdef012345', sources: [s.src.id] }, ui)
     expect(await commands.execute('db.projectSources', { project: 'abcdef012345' }, ui)).toEqual({ sources: [s.src.id] })
     expect(await ids('tp')).toEqual([s.src.id])

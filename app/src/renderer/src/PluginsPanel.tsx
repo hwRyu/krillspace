@@ -195,6 +195,11 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
         {p.code?.error && p.code.error.code !== p.problem?.code && (
           <p className="warn" data-testid="plugin-error">
             {p.code.error.user} <code>{p.code.error.code}</code>
+            {p.code.error.detail && (
+              <code className="plugin-error-detail" data-testid="plugin-error-detail">
+                {p.code.error.detail}
+              </code>
+            )}
           </p>
         )}
         <ul className="plugin-perms">

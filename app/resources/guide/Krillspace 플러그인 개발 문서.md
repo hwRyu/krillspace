@@ -484,6 +484,13 @@ krillspace.handle('count', async () => {
 krillspace.ready()
 ```
 
+**숨은 곳은 Node가 아니라 브라우저입니다.** Node(`vm` 등)에서 시험해 되더라도 여기서는 멈출 수 있습니다. 아래를 쓰지 않습니다.
+
+- Node에만 있는 것: `require`, `module`·`exports`(`module.exports = …`), `process`, `Buffer`, `global`, `__dirname`, `setImmediate`. 시험용으로 내보내야 하면 `if (typeof module !== 'undefined') module.exports = …`처럼 감쌉니다.
+- 글을 코드로 돌리기: `eval`, `new Function`, 글을 넘긴 `setTimeout('…')`. 보안 정책이 막습니다.
+- 스크립트가 시작하다 오류를 내 `ready()`까지 가지 못하면, **명령이 하나도 등록되지 않습니다**(AI 도구도, 화면이 부르는 명령도 없음). 설정에서 넣는 `ai`(스킬·지침·MCP 서버)는 스크립트와 상관없이 들어가니, "AI 설정은 보이는데 도구가 없다"면 이 경우입니다.
+- 앱 0.2.14부터 설정 > 플러그인의 그 플러그인 상태에 `PLUGIN-0049`와 오류 글·줄(예: `Uncaught ReferenceError: module is not defined (main.js:812)`)이 뜹니다. 그 전 판에서는 15초 뒤 `PLUGIN-0007`(제때 답하지 않음)만 뜹니다.
+
 **누가, 어느 업무에서 불렀나(`meta`, 앱 0.2.13부터)**: 처리 함수의 둘째 인자로 `{ source, project? }`가 옵니다. 0.2.12 이하의 앱에서는 둘째 인자가 없으니 `meta?.project`처럼 없을 때를 견디게 씁니다(그때는 기본 업무의 것을 주면 됩니다). 업무마다 다른 설정(예: 업무별 개발 스펙)을 주는 도구는 `meta.project`로 그 업무의 것을 고릅니다.
 
 | 값 | 뜻 |
@@ -1689,7 +1696,7 @@ DB의 안전 장치가 그대로 걸립니다(6장): 조회만(임시 테이블�
 
 #### `db.sources` (읽기)
 
-DB 플러그인에 등록한 데이터 소스(데이터베이스) 가운데 이 업무가 쓰는 것의 목록. id, 이름, 종류(mssql·mysql·postgres), 데이터베이스, AI에 보내는 행 수(aiRows), AI가 부를 수 있게 체크한 프로시저·함수(procs, 스키마.이름. 체크하지 않은 사용자 정의 함수는 쿼리에서도 막힌다). 다른 db.* 명령에 source로 id를 넣는다. 비밀번호는 보이지 않는다
+DB 플러그인에 등록한 데이터 소스(데이터베이스) 가운데 이 업무가 쓰는 것의 목록. id, 이름, 종류(mssql·mysql·postgres), 데이터베이스, AI에 보내는 행 수(aiRows), AI가 부를 수 있게 체크한 프로시저·함수(procs, 스키마.이름. 체크하지 않은 사용자 정의 함수는 쿼리에서도 막힌다). 다른 db.* 명령에 source로 id를 넣는다. 서버 주소·포트·계정·비밀번호는 보이지 않는다
 
 - 인자 없음: `{}`
 

@@ -112,14 +112,14 @@ export function registerDb(d: DbModuleDeps, commands: CommandRegistry): { object
     id: 'db.sources',
     title: 'List database data sources',
     readOnly: true,
-    help: 'DB 플러그인에 등록한 데이터 소스(데이터베이스) 가운데 이 업무가 쓰는 것의 목록. id, 이름, 종류(mssql·mysql·postgres), 데이터베이스, AI에 보내는 행 수(aiRows), AI가 부를 수 있게 체크한 프로시저·함수(procs, 스키마.이름. 체크하지 않은 사용자 정의 함수는 쿼리에서도 막힌다). 다른 db_ 도구에 source로 id를 넣는다. 비밀번호는 보이지 않는다',
+    help: 'DB 플러그인에 등록한 데이터 소스(데이터베이스) 가운데 이 업무가 쓰는 것의 목록. id, 이름, 종류(mssql·mysql·postgres), 데이터베이스, AI에 보내는 행 수(aiRows), AI가 부를 수 있게 체크한 프로시저·함수(procs, 스키마.이름. 체크하지 않은 사용자 정의 함수는 쿼리에서도 막힌다). 다른 db_ 도구에 source로 id를 넣는다. 서버 주소·포트·계정·비밀번호는 보이지 않는다',
     args: z.object({}),
     run: async (_a, ctx) => {
       const only = scope(ctx)
       const mine = projectList(ctx)
       const list = only ? d.sources.list().filter((s) => s.id === only) : mine ? d.sources.list().filter((s) => mine.includes(s.id)) : d.sources.list()
-      // 다른 플러그인에게는 연결 주소·계정을 주지 않는다(무엇이 있고 무엇을 할 수 있는지만)
-      return byPlugin(ctx) ? list.map((s) => ({ id: s.id, name: s.name, kind: s.kind, database: s.database, aiRows: s.aiRows, procs: [...s.procs] })) : list
+      // AI와 다른 플러그인에게는 연결 주소·포트·계정을 주지 않는다(무엇이 있고 무엇을 할 수 있는지만). 다 보는 것은 앱 화면과 DB 플러그인 화면뿐
+      return byPlugin(ctx) || ctx.source === 'ai' ? list.map((s) => ({ id: s.id, name: s.name, kind: s.kind, database: s.database, aiRows: s.aiRows, procs: [...s.procs] })) : list
     },
   })
 
