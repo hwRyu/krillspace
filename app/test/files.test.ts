@@ -14,7 +14,7 @@ import { matchesMeta, matchesQuery, parseDate, parseFileQuery, parseSize } from 
 import { FileRegistry, type FilesFile } from '../src/main/files/registry'
 import { nameScopeOf } from '../src/main/core/settings'
 import { FileSearch } from '../src/main/files/search'
-import type { FileHit, FilePreview } from '../src/shared/api'
+import type { FileHit, FilePreview, FileScope } from '../src/shared/api'
 import { makeLogger, tmp } from './helpers'
 
 /** 홈 폴더를 ~로 줄인 폴더. 구분자는 OS의 것(Windows는 \\) */
@@ -24,7 +24,7 @@ const ui: { opId: string; source: 'ui' | 'ai' } = { opId: 'op-f', source: 'ui' }
 const code = (c: string) => expect.objectContaining({ code: c })
 
 /** 임시 폴더에 파일을 만들고, 그 폴더를 훑는 파일 모듈을 세운다 */
-function setup(opts: { files?: Record<string, string | Buffer>; platform?: string; open?: (p: string) => Promise<string>; noteAsset?: (note: string, src: string) => { path: string } | { problem: 'missing' | 'outside' } } = {}) {
+function setup(opts: { files?: Record<string, string | Buffer>; platform?: string; open?: (p: string) => Promise<string>; noteAsset?: (note: string, src: string) => { path: string } | { problem: 'missing' | 'outside' }; wholeDrive?: () => { indexing: boolean; own?: boolean } | undefined; everything?: () => 'found' | 'missing' | undefined } = {}) {
   const root = tmp()
   const state = tmp()
   for (const [rel, body] of Object.entries(opts.files ?? {})) {
@@ -54,6 +54,8 @@ function setup(opts: { files?: Record<string, string | Buffer>; platform?: strin
       quickLook: (p) => looked.push(p),
       thumbnail: async () => undefined,
       noteAsset: opts.noteAsset,
+      wholeDrive: opts.wholeDrive,
+      everything: opts.everything,
     },
     commands,
     links,
@@ -70,6 +72,28 @@ describe('찾는 곳 알리기', () => {
     expect(await run('file.scope', {})).toMatchObject({ tool: 'scan', folders: 1, deep: 0, names: [basename(root)], content: false, roots: [{ name: basename(root), deep: false }] })
     // 폴더 이름이 들어 있어 AI에게는 주지 않는다
     await expect(run('file.scope', {}, { opId: 'op-ai', source: 'ai' })).rejects.toEqual(code('CORE-0011'))
+  })
+
+  it('윈도우에서 앱이 드라이브 전체를 색인하면 drives, 만드는 중인지와 설정에서 고른 것인지를 붙인다', async () => {
+    let drive: { indexing: boolean; own?: boolean } | undefined = { indexing: true }
+    const { run } = setup({ wholeDrive: () => drive })
+    const a = await run<FileScope>('file.scope', {})
+    expect([a.tool, a.indexing, a.own]).toEqual(['drives', true, undefined])
+    drive = { indexing: false, own: true }
+    const b = await run<FileScope>('file.scope', {})
+    expect([b.tool, b.indexing, b.own]).toEqual(['drives', undefined, true])
+    drive = undefined
+    expect((await run<FileScope>('file.scope', {})).tool).toBe('scan')
+  })
+
+  it('윈도우에서 Everything을 알아본 결과를 함께 알린다(알아보기 전이면 없음)', async () => {
+    let state: 'found' | 'missing' | undefined
+    const { run } = setup({ everything: () => state })
+    expect((await run<FileScope>('file.scope', {})).everything).toBeUndefined()
+    state = 'missing'
+    expect((await run<FileScope>('file.scope', {})).everything).toBe('missing')
+    state = 'found'
+    expect((await run<FileScope>('file.scope', {})).everything).toBe('found')
   })
 })
 

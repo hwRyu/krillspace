@@ -40,7 +40,7 @@ export const bridge = window.krillspace
 interface Commands {
   'app.info': [Record<string, never>, AppInfo]
   'settings.get': [Record<string, never>, AppSettingsView]
-  'settings.set': [{ language?: AppSettingsView['language']; theme?: AppSettingsView['theme']; notify?: boolean; syncPort?: number; lan?: boolean; rtc?: boolean; termFontSize?: number; termDock?: 'bottom' | 'right'; termSize?: number; termRestore?: boolean; contentIndex?: boolean; nameScope?: 'all' | 'folders'; filesTab?: boolean; pluginDev?: boolean; shell?: string; meetingHold?: boolean; meetingShare?: boolean; agentCommand?: string; agentLimitMode?: AppSettingsView['agent']['limit']['mode']; agentLimitMin?: number; threadKeep?: number; threadPrune?: boolean; autoUpdate?: boolean }, AppSettingsView]
+  'settings.set': [{ language?: AppSettingsView['language']; theme?: AppSettingsView['theme']; notify?: boolean; syncPort?: number; lan?: boolean; rtc?: boolean; termFontSize?: number; termDock?: 'bottom' | 'right'; termSize?: number; termRestore?: boolean; contentIndex?: boolean; nameScope?: 'all' | 'folders'; ownIndex?: boolean; filesTab?: boolean; pluginDev?: boolean; shell?: string; meetingHold?: boolean; meetingShare?: boolean; agentCommand?: string; agentLimitMode?: AppSettingsView['agent']['limit']['mode']; agentLimitMin?: number; threadKeep?: number; threadPrune?: boolean; autoUpdate?: boolean }, AppSettingsView]
   'meeting.status': [Record<string, never>, MeetingStatus]
   'meeting.release': [Record<string, never>, MeetingStatus]
   'meeting.unhold': [Record<string, never>, MeetingStatus]

@@ -688,6 +688,10 @@ async function main() {
   await page.click('[data-testid=file-scope-note-settings]')
   await page.waitForSelector('[data-testid=settings-tab-files][aria-selected=true]')
   await page.waitForSelector('[data-testid=settings-roots]')
+  // 지금 쓰는 검색 도구: 설정 값이 아니라 실제로 쓰는 것(시험 폴더는 앱 색인으로 훑는다). 맥에는 Everything 칸이 없다
+  await page.waitForSelector('[data-testid=settings-search-now-tool]:has-text("앱 색인(아래 폴더만)")')
+  assert.equal(await page.locator('[data-testid=settings-everything-state]').count(), 0)
+  await page.locator('[data-testid=settings]').screenshot({ path: join(shots, '04c-settings-search-now.png') })
   // 파일 탭을 메뉴에 늘 보이게 하는 것은 설정이 아니라 메뉴 편집에서: 처음에는 숨김이고, 숨김을 풀면 다른 탭으로 가도 남는다
   assert.equal(await page.locator('[data-testid=settings-files-tab]').count(), 0, '설정에는 파일 탭 표시가 없다')
   await page.keyboard.press('Escape')

@@ -983,7 +983,8 @@ li:hover > .pin-btn, li:focus-within > .pin-btn, .pin-btn.on { opacity: 1; }
 .doc-tab.pinned .doc-tab-pin { opacity: 0.75; }
 .doc-tab.pinned .doc-tab-pin svg { transform: rotate(45deg); }
 .doc-tab > svg { width: 13px; height: 13px; flex: none; opacity: 0.7; }
-.doc-tab-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 이름이 남는 자리를 차지해 닫기 단추가 탭 오른쪽 끝에 붙게(이름이 짧아도) */
+.doc-tab-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .doc-tab-dirty { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
 .doc-tab .doc-tab-close { flex: none; width: 20px; height: 20px; padding: 0; opacity: 0; }
 .doc-tab .doc-tab-close svg { width: 12px; height: 12px; }
@@ -2393,3 +2394,15 @@ button.link.pick-tag { border: 0; cursor: pointer; }
   padding-left: 20px;
   line-height: 1.6;
 }
+
+/* 설정: 바로 위 선택지에 딸린 체크 상자(들여 씀) */
+.settings-sub {
+  margin: 2px 0 6px 24px;
+}
+/* 설정: 지금 쓰는 검색 도구 */
+.settings-now { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 13px; }
+.settings-now b { margin-left: 4px; }
+.settings-now div { margin-top: 3px; font-size: 12px; }
+.settings-missing { color: var(--danger); font-size: 12.5px; }
+/* 파일 보기: 끄는 동안 마우스 옆에 보이는 작은 표(화면 밖에 잠깐 그려 그림만 찍는다) */
+.xp-drag-ghost { position: fixed; top: -1000px; left: -1000px; max-width: 260px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }

@@ -55,6 +55,8 @@ export interface SettingsData {
   contentIndex?: false
   /** 파일 이름을 찾는 곳: all 이 컴퓨터 전체(OS 검색 도구), folders 훑을 폴더만. 없으면 폴더를 직접 골랐을 때 folders, 아니면 all */
   nameScope?: 'all' | 'folders'
+  /** 윈도우: 이 컴퓨터 전체를 찾을 때 Everything이 있어도 앱이 드라이브를 직접 색인한다. 없으면 Everything을 쓸 수 있으면 그것으로 */
+  ownIndex?: true
   /** 파일 탭을 왼쪽 메뉴에 늘 보인다. 없으면 파일을 열었을 때만 */
   filesTab?: true
   /** 서명 없는 플러그인을 설치하고 실행하기(개발자 모드). 없으면 끔 */
@@ -285,7 +287,7 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
       notify: forced.notify ?? d.data.notify !== false,
       vault: { path: d.vaultDir(), custom: d.data.vault !== undefined },
       sync: { port: forced.syncPort ?? d.data.syncPort ?? d.defaults.syncPort, lan: forced.lan ?? d.data.lan !== false, rtc: forced.rtc ?? d.data.rtc !== false, listening: d.listening() },
-      scan: { roots: roots.map((path) => ({ id: pathId(path), path, ok: isDir(path), deep: forced.scanRoots ? true : (d.data.scanDeep?.includes(path) ?? false) })), custom: !forced.scanRoots && d.data.scanRoots !== undefined, content: d.data.contentIndex !== false, names: nameScopeOf(d.data), tab: d.data.filesTab === true },
+      scan: { roots: roots.map((path) => ({ id: pathId(path), path, ok: isDir(path), deep: forced.scanRoots ? true : (d.data.scanDeep?.includes(path) ?? false) })), custom: !forced.scanRoots && d.data.scanRoots !== undefined, content: d.data.contentIndex !== false, names: nameScopeOf(d.data), own: d.data.ownIndex === true, tab: d.data.filesTab === true },
       ...(d.platform === 'win32' ? { searchTool: { path: d.data.esPath ?? null } } : {}),
       term: {
         fontSize: d.data.termFontSize ?? TERM_FONT_DEFAULT,
@@ -353,6 +355,7 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
       termRestore: z.boolean().optional(),
       contentIndex: z.boolean().optional(),
       nameScope: z.enum(['all', 'folders']).optional(),
+      ownIndex: z.boolean().optional(),
       filesTab: z.boolean().optional(),
       pluginDev: z.boolean().optional(),
       language: z.enum(['en', 'ko']).optional(),
@@ -390,6 +393,7 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
       if (a.termRestore !== undefined) d.data.termRestore = a.termRestore ? undefined : false
       if (a.contentIndex !== undefined) d.data.contentIndex = a.contentIndex ? undefined : false
       if (a.nameScope !== undefined) d.data.nameScope = a.nameScope
+      if (a.ownIndex !== undefined) d.data.ownIndex = a.ownIndex ? true : undefined
       if (a.filesTab !== undefined) d.data.filesTab = a.filesTab ? true : undefined
       if (a.pluginDev !== undefined) d.data.pluginDev = a.pluginDev ? true : undefined
       if (a.shell !== undefined) d.data.shell = shell

@@ -12,6 +12,7 @@ import { CalendarSettings } from './Calendar'
 import { Help, Icon, IconButton } from './Icon'
 import { commandTitle } from './Palette'
 import { useAllowedActions } from './allowed'
+import { useFileScope } from './SearchScope'
 import { canBeGlobal, defaultKey, isMacUi, keyFromEvent, keyLabel, keyOfCode, SHORTCUTS } from '../../shared/shortcuts'
 import { AgentSetup, type TerminalTyper } from './AgentSetup'
 
@@ -523,7 +524,7 @@ export function SettingsDialog(p: Props) {
             <>
               <h3>
                 {t('Where to find file names')}{' '}
-                <Help testid="settings-names-help" text={t("All of this computer uses the computer's own file search (Spotlight on Mac, Everything on Windows). On Windows without Everything, the app indexes the file names on the drives itself. Only the folders below searches just those folders, with the app's own index of their file names.")} />
+                <Help testid="settings-names-help" text={t("All of this computer uses the computer's own file search (Spotlight on Mac, Everything on Windows). On Windows without Everything, or if you choose to, the app indexes the file names on the drives itself. Only the folders below searches just those folders, with the app's own index of their file names.")} />
               </h3>
               <div className="settings-radio" role="radiogroup" data-testid="settings-name-scope">
                 <label className="check">
@@ -535,6 +536,13 @@ export function SettingsDialog(p: Props) {
                   {t('All of this computer')}
                 </label>
               </div>
+              {s.searchTool && s.scan.names === 'all' && (
+                <label className="check settings-sub" title={t("Index the drives with the app's own index instead of Everything. Uses some memory (about 50 MB per million files).")}>
+                  <input type="checkbox" data-testid="settings-own-index" checked={s.scan.own} onChange={(e) => apply(cmd('settings.set', { ownIndex: e.target.checked }))} />
+                  {t("Use the app's own index even if Everything is installed")}
+                </label>
+              )}
+              <SearchNow />
               <h3>
                 {t('Folders to scan')} <Help testid="settings-scan-help" text={t('File names are searched in these folders when "Only the folders below" is chosen, and document contents are always searched only in these folders. Tick Subfolders to include the folders inside.')} />
               </h3>
@@ -580,10 +588,11 @@ export function SettingsDialog(p: Props) {
               {s.scan.content && <ContentIndexState onError={onError} />}
               {s.searchTool && (
                 <>
-                  <h3>{t('Search tool (Everything)')}</h3>
+                  <h3>{t('Where Everything is (es.exe)')}</h3>
                   <div className="dialog-row folder-row">
-                    <span className="mono">{s.searchTool.path ?? t('es.exe (found in PATH)')}</span>
+                    {s.searchTool.path ? <span className="mono">{s.searchTool.path}</span> : <span className="faint">{t('Not chosen. The app looks for es.exe in PATH.')}</span>}
                   </div>
+                  <EverythingState />
                   <div className="dialog-row">
                     <button onClick={() => apply(cmd('settings.pickSearchTool', {}))}>{t('Choose es.exe')}</button>
                     {s.searchTool.path && (
@@ -911,5 +920,48 @@ function StartupSettings({ onError }: { onError(e: unknown): void }) {
       {!v.available && <p className="faint" data-testid="settings-login-item-off">{t('Not available when Krillspace runs from the developer build.')}</p>}
       {v.needsApproval && <p className="warn">{t('Allow Krillspace in System Settings > General > Login Items so it can start.')}</p>}
     </>
+  )
+}
+
+/** 윈도우: Everything(es.exe)을 실제로 찾았는지 */
+function EverythingState() {
+  const scope = useFileScope(0)
+  if (!scope?.everything) return null
+  return (
+    <p className={scope.everything === 'found' ? 'faint' : 'settings-missing'} data-testid="settings-everything-state">
+      {scope.everything === 'found' ? t('Everything was found.') : t("Everything wasn't found (not installed, or not running).")}
+    </p>
+  )
+}
+
+/** 지금 파일 이름을 무엇으로 찾는지(설정 값이 아니라 실제로 쓰는 것) */
+function SearchNow() {
+  const scope = useFileScope(0)
+  if (!scope) return null
+  const tool =
+    scope.tool === 'spotlight'
+      ? 'Spotlight'
+      : scope.tool === 'everything'
+        ? 'Everything'
+        : scope.tool === 'drives'
+          ? scope.indexing
+            ? t("The app's own index of the drives (building)")
+            : t("The app's own index of the drives")
+          : t("The app's own index of the folders below")
+  const why =
+    scope.tool === 'drives'
+      ? scope.own
+        ? t("You chose the app's own index above.")
+        : scope.everything === 'missing'
+          ? t("Everything wasn't found, so the app indexes the drives itself.")
+          : t("Everything can't be used right now, so the app indexes the drives itself.")
+      : scope.tool === 'scan' && !scope.chosen
+        ? t("This computer's search tool can't be used, so only the folders below are searched.")
+        : ''
+  return (
+    <div className="settings-now" data-testid="settings-search-now">
+      <span className="faint">{t('Searching with')}</span> <b data-testid="settings-search-now-tool">{tool}</b>
+      {why && <div className="faint">{why}</div>}
+    </div>
   )
 }

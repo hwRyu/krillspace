@@ -37,6 +37,7 @@ const settingsShape = z
     termRestore: z.literal(false).optional(),
     contentIndex: z.literal(false).optional(),
     nameScope: z.enum(['all', 'folders']).optional(),
+    ownIndex: z.literal(true).optional(),
     filesTab: z.literal(true).optional(),
     language: z.enum(['en', 'ko']).optional(),
     quickKey: z.string().max(60).optional(),
@@ -63,7 +64,7 @@ const settingsShape = z
 
 type Portable = z.infer<typeof settingsShape>
 /** 경로가 아닌 옮기는 항목. 내보낸 파일에 없으면 기본값으로 돌린다(옛 PC가 기본값이었다는 뜻) */
-const PLAIN_KEYS = ['theme', 'notify', 'syncPort', 'lan', 'rtc', 'termFontSize', 'termDock', 'termSize', 'termRestore', 'contentIndex', 'nameScope', 'filesTab', 'language', 'quickKey', 'meetingHold', 'meetingShare', 'agentCommand', 'agentLimitMode', 'agentLimitMin', 'threadKeep', 'threadPrune', 'autoUpdate', 'keys', 'globalKeys', 'aiTools'] as const
+const PLAIN_KEYS = ['theme', 'notify', 'syncPort', 'lan', 'rtc', 'termFontSize', 'termDock', 'termSize', 'termRestore', 'contentIndex', 'nameScope', 'ownIndex', 'filesTab', 'language', 'quickKey', 'meetingHold', 'meetingShare', 'agentCommand', 'agentLimitMode', 'agentLimitMin', 'threadKeep', 'threadPrune', 'autoUpdate', 'keys', 'globalKeys', 'aiTools'] as const
 
 const fileShape = z.object({
   kind: z.literal(TRANSFER_KIND),

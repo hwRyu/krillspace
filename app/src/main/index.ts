@@ -427,10 +427,13 @@ async function main() {
         ? [new EverythingProvider(settings.esPath ?? 'es.exe', app.getPath('temp'))]
         : []
   // 윈도우에서 찾는 곳이 "이 컴퓨터 전체"인데 Everything을 쓸 수 없으면(설치 안 됨, 꺼짐) 앱이 드라이브 전체의 이름을 색인한다(wholeDrive)
+  // 설정에서 "Everything이 있어도 앱이 직접 색인"을 켜면(ownIndex) Everything을 쓰지 않고 늘 그렇게 한다
   let everythingMissing = false
+  let everythingProbed = false
   let drives = ['C:\\']
   let searchRef: FileSearch | undefined
-  const wholeDrive = () => process.platform === 'win32' && !envRoots && nameScopeOf(settings) === 'all' && (everythingMissing || !!searchRef?.isDown('everything'))
+  const ownIndex = () => process.platform === 'win32' && settings.ownIndex === true
+  const wholeDrive = () => process.platform === 'win32' && !envRoots && nameScopeOf(settings) === 'all' && (ownIndex() || everythingMissing || !!searchRef?.isDown('everything'))
   /** 드라이브 전체를 훑을 때 건너뛰는 곳: 윈도우 폴더, 휴지통, 시스템 폴더, 사용자마다의 AppData(늘 바뀌어 다시 훑게 만든다) */
   const driveSkip = (path: string) => wholeDrive() && /^[a-z]:\\(windows|\$recycle\.bin|system volume information|recovery|users\\[^\\]+\\appdata)$/i.test(path)
   const indexRoots = (): ScanRoot[] => (wholeDrive() ? drives.map((path) => ({ path, deep: true })) : scanRoots())
@@ -457,10 +460,12 @@ async function main() {
   app.on('will-quit', () => nameIndex.close())
   const scanProvider = new IndexedScanProvider(nameIndex, new FolderScanProvider(scanRoots))
   // 설정의 찾는 곳이 "고른 폴더만"이면 OS 검색 도구를 쓰지 않고 그 폴더의 이름 색인에서 찾는다
-  const providers = (): FileSearchProvider[] => (nameScopeOf(settings) === 'folders' ? [scanProvider] : [...osProviders, scanProvider])
+  // 앱이 직접 색인하기로 했거나(ownIndex) Everything을 찾지 못했으면 Everything을 쓰지 않는다(찾는 곳 표시도 앱 색인으로)
+  const osUsed = (): FileSearchProvider[] => (nameScopeOf(settings) === 'folders' || ownIndex() || (process.platform === 'win32' && everythingMissing) ? [] : osProviders)
+  const providers = (): FileSearchProvider[] => [...osUsed(), scanProvider]
   files = new FileRegistry(new JsonFile<FilesFile>(join(dataDir, 'files.json'), () => ({ v: 1, files: [] }), log), logger.module('file'))
   // 칸마다 폴더 안 찾기: 이름 색인이 덮는 폴더는 색인에서, 아니면 OS 도구를 그 폴더로 좁혀서(찾는 곳이 "이 컴퓨터 전체"일 때), 그것도 안 되면 직접 훑는다
-  const fileSearch = new FileSearch(providers, logger.module('file'), { index: nameIndex, os: () => (nameScopeOf(settings) === 'folders' ? [] : osProviders) })
+  const fileSearch = new FileSearch(providers, logger.module('file'), { index: nameIndex, os: osUsed })
   searchRef = fileSearch
   if (process.platform === 'win32' && !envRoots) {
     // Everything을 쓸 수 있는지 켤 때와 10분마다 알아본다. 없으면 드라이브 전체 색인으로, 생기면 다시 Everything으로
@@ -474,6 +479,7 @@ async function main() {
         .then((missing) => {
           if (missing !== everythingMissing) bus.emit({ name: 'file.scope.changed' })
           everythingMissing = missing
+          everythingProbed = true
         })
         .then(() => void nameIndex.refresh())
     void localDrives().then((d) => {
@@ -520,7 +526,8 @@ async function main() {
       registry: files,
       search: fileSearch,
       chosenOnly: () => !envRoots && nameScopeOf(settings) === 'folders',
-      wholeDrive: () => (wholeDrive() ? { indexing: !nameIndex.ready } : undefined),
+      wholeDrive: () => (wholeDrive() ? { indexing: !nameIndex.ready, ...(ownIndex() ? { own: true } : {}) } : undefined),
+      everything: () => (process.platform !== 'win32' || envRoots || !everythingProbed ? undefined : everythingMissing || searchRef?.isDown('everything') ? 'missing' : 'found'),
       preview: previews,
       extractor,
       content,
@@ -1235,7 +1242,9 @@ async function main() {
         void nameIndex.build()
       }
       // 찾는 곳이 바뀌면 파일 탭·파일 찾기 창의 표시와 결과를 바로 바꾸게 알린다
-      if (keys.includes('nameScope') || keys.includes('scanRoots') || keys.includes('searchTool')) bus.emit({ name: 'file.scope.changed' })
+      if (keys.includes('nameScope') || keys.includes('ownIndex') || keys.includes('scanRoots') || keys.includes('searchTool')) bus.emit({ name: 'file.scope.changed' })
+      // 윈도우: 드라이브 전체를 색인할지가 바뀌면 색인할 곳도 바뀐다(같으면 refresh는 아무것도 하지 않는다)
+      if (process.platform === 'win32' && (keys.includes('nameScope') || keys.includes('ownIndex'))) void nameIndex.refresh()
       // 워크스페이스 동기화는 아래에서 만든다. 설정을 바꾸는 것은 창이 뜬 뒤라 이미 있다
       if (keys.includes('rtc')) sync.setRtc(settings.rtc !== false)
       // 전역 단축키: 키나 전역 여부가 바뀌면 달라진 것만 다시 건다

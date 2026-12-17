@@ -24,7 +24,9 @@ export interface FilesDeps {
   /** 설정에서 "고른 폴더만" 찾기로 정했는가(그때는 OS 검색 도구를 쓰지 않는다) */
   chosenOnly?: () => boolean
   /** 윈도우에서 Everything 없이 앱이 드라이브 전체를 색인하는가, 그 색인이 아직 없는가 */
-  wholeDrive?: () => { indexing: boolean } | undefined
+  wholeDrive?: () => { indexing: boolean; own?: boolean } | undefined
+  /** 윈도우: Everything을 쓸 수 있는가(켤 때와 10분마다 알아본 결과) */
+  everything?: () => 'found' | 'missing' | undefined
   preview: PreviewServer
   /** 문서(Word, Excel, PowerPoint, HWP)의 글 뽑기. 없으면 문서는 PREVIEW-0008 */
   extractor?: DocExtractor
@@ -166,6 +168,8 @@ export function registerFiles(d: FilesDeps, commands: CommandRegistry, links: Li
       return {
         tool: tool === 'spotlight' || tool === 'everything' ? tool : drive ? 'drives' : 'scan',
         ...(drive?.indexing ? { indexing: true } : {}),
+        ...(drive?.own ? { own: true } : {}),
+        ...(d.everything?.() ? { everything: d.everything() } : {}),
         folders: roots.length,
         deep: roots.filter((r) => r.deep).length,
         names: roots.slice(0, 3).map((r) => basename(r.path).normalize('NFC').slice(0, 40)),

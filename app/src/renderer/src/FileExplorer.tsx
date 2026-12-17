@@ -459,7 +459,11 @@ function Pane(p: {
   const findInput = useRef<HTMLInputElement>(null)
   const focusFind = useCallback(() => {
     setFinding(true)
+    // 검색 칸은 다음 그림에서 생긴다. 그사이 다른 곳(명령 팔레트 등)이 초점을 가져갔으면 빼앗지 않는다
+    const before = document.activeElement
     requestAnimationFrame(() => {
+      const now = document.activeElement
+      if (now !== before && now !== document.body && now !== findInput.current) return
       findInput.current?.focus()
       findInput.current?.select()
     })
@@ -1022,6 +1026,7 @@ function Pane(p: {
                 setDragLink(e, { link: h.link, title: h.name, path: `${h.dir.replace(/\/+$/, '')}/${h.name}` })
                 e.dataTransfer.setData(FILES_MIME, JSON.stringify(ids))
                 e.dataTransfer.effectAllowed = 'copyMove'
+                dragGhost(e, ids.length > 1 ? t('{name} and {count} more', { name: h.name, count: ids.length - 1 }) : h.name)
               }}
               onDragOver={(e) => h.kind === 'folder' && over(e, h.id)}
               onDrop={(e) => h.kind === 'folder' && drop(e, h.id)}
@@ -1240,3 +1245,15 @@ export function FilesSplitter({ onWidth }: { onWidth(w: number, done: boolean): 
     />
   )
 }
+
+/** 끄는 동안 보이는 모양: 줄 전체(칸 너비)가 아니라 이름만 담은 작은 표 */
+function dragGhost(e: React.DragEvent, label: string): void {
+  const el = document.createElement('div')
+  el.className = 'xp-drag-ghost'
+  el.textContent = label
+  document.body.appendChild(el)
+  e.dataTransfer.setDragImage(el, 12, 12)
+  // 그림은 지금 찍어 가므로 다음 차례에 치운다
+  setTimeout(() => el.remove())
+}
+

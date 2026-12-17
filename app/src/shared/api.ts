@@ -55,6 +55,10 @@ export interface FileScope {
   tool: 'spotlight' | 'everything' | 'drives' | 'scan'
   /** drives인데 아직 색인을 만드는 중(그동안은 훑을 폴더만 찾는다) */
   indexing?: boolean
+  /** drives인데 Everything이 있어도 설정에서 앱 색인을 고른 것 */
+  own?: boolean
+  /** 윈도우: Everything(es.exe)을 알아본 결과. found 쓸 수 있음, missing 설치되지 않았거나 꺼짐. 아직 알아보지 않았으면 없음 */
+  everything?: 'found' | 'missing'
   /** 설정에서 "고른 폴더만"을 골라 OS 검색 도구를 쓰지 않는다(tool은 scan) */
   chosen?: boolean
   /** 앱이 훑는 폴더들(차례가 file.search의 root). dir은 그 폴더를 보여 주는 경로(홈은 ~) */
@@ -1356,7 +1360,7 @@ export type InvokeResult<T = unknown> = { ok: true; value: T } | { ok: false; er
 export type MenuAction = 'note.new' | 'event.quick' | 'palette.open' | 'search.here' | 'files.focus' | 'chat.focus' | 'term.toggle' | 'term.new' | 'term.next' | 'term.prev' | 'term.openIn' | 'term.splitRow' | 'term.splitCol' | 'term.paneNext' | 'term.panePrev' | 'term.dock' | 'term.groupNew' | 'term.groupNext' | 'term.groupPrev' | 'settings.open' | 'side.toggle' | 'tab.close' | 'tab.next' | 'tab.prev' | 'agent.board' | 'view.work' | 'view.notes' | 'view.chat' | 'view.calendar' | 'view.plugins' | 'focus.next' | 'focus.prev' | 'guide.quick' | 'guide.move'
 
 /** 앱 설정의 항목 이름. 환경 변수로 고정된 것(locked)과 다시 켜야 적용되는 것(restart)을 가리킬 때 쓴다 */
-export type SettingKey = 'theme' | 'notify' | 'syncPort' | 'lan' | 'rtc' | 'termFontSize' | 'termDock' | 'termSize' | 'termRestore' | 'contentIndex' | 'nameScope' | 'filesTab' | 'pluginDev' | 'language' | 'shell' | 'scanRoots' | 'searchTool' | 'vault' | 'quickKey' | 'meetingHold' | 'meetingShare' | 'agentCommand' | 'agentLimit' | 'threadKeep' | 'threadPrune' | 'autoUpdate' | 'shortcuts' | 'globalKeys' | 'aiTools'
+export type SettingKey = 'theme' | 'notify' | 'syncPort' | 'lan' | 'rtc' | 'termFontSize' | 'termDock' | 'termSize' | 'termRestore' | 'contentIndex' | 'nameScope' | 'ownIndex' | 'filesTab' | 'pluginDev' | 'language' | 'shell' | 'scanRoots' | 'searchTool' | 'vault' | 'quickKey' | 'meetingHold' | 'meetingShare' | 'agentCommand' | 'agentLimit' | 'threadKeep' | 'threadPrune' | 'autoUpdate' | 'shortcuts' | 'globalKeys' | 'aiTools'
 
 /** 설정 창에 주는 앱 설정. 경로가 들어 있어 화면에만 준다(settings.get은 화면 전용) */
 export interface AppSettingsView {
@@ -1368,7 +1372,7 @@ export interface AppSettingsView {
   sync: { port: number; lan: boolean; rtc: boolean; listening: number | null }
   /** 검색 도구를 쓸 수 없을 때 직접 훑는 폴더. ok가 거짓이면 지금 없는 폴더, deep은 하위 폴더까지 훑는가. content는 이 폴더들의 파일 내용을 색인하는가 */
   /** tab: 파일 탭을 왼쪽 메뉴에 늘 보인다(끄면 파일을 열었을 때만) */
-  scan: { roots: { id: string; path: string; ok: boolean; deep: boolean }[]; custom: boolean; content: boolean; names: 'all' | 'folders'; tab: boolean }
+  scan: { roots: { id: string; path: string; ok: boolean; deep: boolean }[]; custom: boolean; content: boolean; names: 'all' | 'folders'; own: boolean; tab: boolean }
   /** Windows에만: Everything 명령줄 도구의 위치(null이면 PATH에서 찾음) */
   searchTool?: { path: string | null }
   /** shell은 shells에서 고른 것의 id. 첫 항목(default)이 OS의 기본 셸. dock은 패널을 두는 곳, size는 그 방향으로 차지하는 몫, restore는 다시 켰을 때 탭을 되살리는가 */
