@@ -1,6 +1,6 @@
 // 뒤에서 도는 에이전트의 명령(모두 화면 전용): 작업 탭이 질문·맡긴 일을 돌리고, 지난 실행을 보고, 멈춘다
 import { z } from 'zod'
-import type { AgentAttachment, AgentCheck, AgentRun, ThreadPlugins } from '../../shared/api'
+import { AGENT_MODES, type AgentAttachment, type AgentCheck, type AgentMode, type AgentRun, type ThreadPlugins } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import { t } from '../../shared/i18n'
 import type { CommandRegistry } from '../core/commands'
@@ -98,7 +98,9 @@ export function registerAgent(
       // 이 대화에서 뺀 업무 서버는 넣지 않는다(앱에 더한 서버는 MCP 서버 쪽에서 거른다)
       const off = threads.pluginsOf(o.projectId ?? 'default', b.thread)?.mcpOff
       if (off?.length && o.ownMcp) o = { ...o, ownMcp: Object.fromEntries(Object.entries(o.ownMcp).filter(([n]) => !off.includes(n))) }
-      run = runner.start(x.kind, x.prompt, x.title, opId, { ...o, thread: b.thread, ask: x.ask, ...(b.resume ? { resume: b.resume } : {}) })
+      // 대화의 모드(보통·계획만·묻지 않고). 대화의 차례에만: 결과 카드로 가는 실행은 늘 보통
+      const mode = threads.modeOf(o.projectId ?? 'default', b.thread)
+      run = runner.start(x.kind, x.prompt, x.title, opId, { ...o, thread: b.thread, ask: x.ask, ...(b.resume ? { resume: b.resume } : {}), ...(mode !== 'default' ? { mode } : {}) })
       threads.record(run)
     }
     again.set(run.id, x)
@@ -284,6 +286,26 @@ export function registerAgent(
       uiOnly: true,
       args: z.object({ project: projectId }),
       run: (a): ThreadPlugins => threads.pluginsOf(a.project) ?? {},
+    })
+    // 모드는 사람이 화면에서만 바꾼다(AI 도구가 아니다): 묻지 않고 하는 범위를 AI가 스스로 넓히지 못한다
+    commands.register({
+      id: 'agent.setThreadMode',
+      title: 'Choose the mode of an AI conversation',
+      module: 'agent',
+      readOnly: false,
+      uiOnly: true,
+      help: '대화의 모드: default(보통), plan(계획만: 바꾸지 않고 계획을 답한다), bypass(묻지 않고: 에이전트의 권한 묻기를 건너뛴다. 앱 기능의 쓰기는 그래도 묻는다). id가 new면 아직 시작하지 않은 새 대화의 것',
+      args: z.object({ project: projectId, id: z.union([runId, z.literal('new')]), mode: z.enum(AGENT_MODES as [AgentMode, ...AgentMode[]]) }),
+      run: (a, ctx) => threads.setMode(a.project, a.id, a.mode, ctx.opId),
+    })
+    commands.register({
+      id: 'agent.threadMode',
+      title: 'Mode chosen for a new AI conversation',
+      module: 'agent',
+      readOnly: true,
+      uiOnly: true,
+      args: z.object({ project: projectId }),
+      run: (a): AgentMode => threads.modeOf(a.project),
     })
     commands.register({
       id: 'agent.removeThread',

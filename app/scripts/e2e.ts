@@ -2229,8 +2229,8 @@ async function main() {
       // 에이전트 점검: --version, auth status(로그인 표시 파일이 있으면 로그인됨), auth login(표시 파일을 만듦)
       'case "$1" in --version) echo "9.9.9 (Claude Code)"; exit 0;; auth) if [ "$2" = login ]; then touch "$0.in"; echo e2e-login-done; exit 0; fi; if [ -f "$0.in" ]; then echo \'{"loggedIn":true}\'; else echo \'{"loggedIn":false}\'; fi; exit 0;; esac',
       'cfg=""',
-      'sysf=""; model=default; resume=none; allowed=""; strict=0; dirs=0; plug=0; ppt=none',
-      'while [ $# -gt 0 ]; do case "$1" in --mcp-config) cfg="$2";; --append-system-prompt-file) sysf="$2";; --model) model="$2";; --resume) resume="$2";; --allowedTools) allowed=$(printf %s "$2" | tr -d _);; --strict-mcp-config) strict=1;; --add-dir) dirs=$((dirs+1));; --plugin-dir) plug=$((plug+1));; --permission-prompt-tool) ppt="$2";; esac; shift; done',
+      'sysf=""; model=default; resume=none; allowed=""; strict=0; dirs=0; plug=0; ppt=none; pm=none',
+      'while [ $# -gt 0 ]; do case "$1" in --permission-mode) pm="$2";; --mcp-config) cfg="$2";; --append-system-prompt-file) sysf="$2";; --model) model="$2";; --resume) resume="$2";; --allowedTools) allowed=$(printf %s "$2" | tr -d _);; --strict-mcp-config) strict=1;; --add-dir) dirs=$((dirs+1));; --plugin-dir) plug=$((plug+1));; --permission-prompt-tool) ppt="$2";; esac; shift; done',
       'sys=0; if [ -n "$sysf" ]; then sys=$(grep -c "e2e-instructions" "$sysf"); fi',
       'ownmd=0; if [ -n "$sysf" ]; then ownmd=$(grep -c "e2e-own-md" "$sysf"); fi',
       'ownmcp=$(grep -c "mcp.e2e.example" "$cfg")',
@@ -2260,6 +2260,11 @@ async function main() {
       // 사용 한도: 처음에는 한도 글로 끝나고, 다시 보내면 답한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-limit"; then if [ -f .e2e-limit ]; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-limit-ok"}'; exit 0; fi; : > .e2e-limit`,
       String.raw`  printf '%s\n' '{"type":"system","session_id":"e2e-limit-sess"}' '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 11:59pm (Asia/Seoul)"}'; exit 1; fi`,
+      // 대화의 모드: 받은 --permission-mode, 맡긴 글 끝의 계획 지시, 모드가 있으면 앱의 쓰기 도구(노트 만들기)를 불러 본다(계획만이면 막힌다)
+      String.raw`if printf "%s" "$q" | grep -q "e2e-mode"; then pn=$(printf "%s" "$q" | grep -c "Plan mode:"); w=skip`,
+      String.raw`  if [ "$pm" != none ]; then r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"note_create","arguments":{"title":"e2e-mode note","content":"x"}}}'); w=ok; if printf "%s" "$r" | grep -q AGENT-0035; then w=blocked; fi; fi`,
+      String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-mode pm=%s write=%s plannote=%s"}
+' "$pm" "$w" "$pn"; exit 0; fi`,
       String.raw`if printf "%s" "$q" | grep -q "e2e-filewrite"; then`,
       String.raw`  r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"agent_permission","arguments":{"tool_name":"Write","input":{"file_path":"plan.md","content":"# e2e plan"},"tool_use_id":"tu1"}}}')`,
       String.raw`  w=deny; if printf "%s" "$r" | grep -q updatedInput; then w=allow; fi`,
@@ -2999,6 +3004,43 @@ async function main() {
   // 휴지통으로 거두면 다음부터 다시 묻는다
   await page.click(`${fwAllowed} [data-testid=project-allowed-item]:has-text("파일 만들기·덮어쓰기") [data-testid=project-allowed-remove]`)
   await page.waitForSelector(`${fwAllowed} [data-testid=project-allowed-item]:has-text("파일 만들기·덮어쓰기")`, { state: 'detached' })
+
+  // 대화의 모드: 맡기는 칸의 단추로 고른다(새 대화는 보통). 계획만은 바꾸지 않고 계획을 답하고(앱의 쓰기도 막힌다),
+  // 계획 아래 "이대로 진행"을 누르면 보통으로 같은 대화에 이어 실행한다. 묻지 않고는 에이전트의 권한 묻기를 건너뛰지만 앱 기능의 쓰기는 그래도 묻는다
+  await page.waitForSelector('[data-testid=agent-mode][data-mode=default]')
+  await page.click('[data-testid=agent-mode]')
+  await page.waitForSelector('[data-testid=agent-mode-menu] [data-testid=agent-mode-default][aria-checked=true]')
+  await page.screenshot({ path: join(shots, '43e5-agent-mode-menu.png') })
+  await page.click('[data-testid=agent-mode-plan]')
+  await page.waitForSelector('[data-testid=agent-mode][data-mode=plan]')
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-mode 계획 세워 줘')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-mode pm=plan write=blocked plannote=1")')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-turn-mode]:has-text("계획만")')
+  assert.equal(await page.locator('[data-testid=approval]').count(), 0, '계획만에서는 묻지도 않고 막는다')
+  await page.locator('[data-testid=agent-plan-proceed]').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '43e6-agent-plan.png') })
+  await page.click('[data-testid=agent-plan-proceed]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-run]:has([data-testid=agent-turn-ask]:has-text("위 계획대로 진행해 줘.")) [data-testid=agent-answer]:has-text("e2e-answer")')
+  // 진행한 차례는 보통 모드로 돌았다(계획만 표시는 앞 차례에만)
+  assert.equal(await page.locator('[data-testid=agent-conv] [data-testid=agent-turn-mode]').count(), 1)
+  const proceeded = (await value<{ ask?: string; mode?: string }[]>(page, 'agent.runs')).find((r) => r.ask === '위 계획대로 진행해 줘.')
+  assert.ok(proceeded && proceeded.mode === undefined, `이대로 진행은 보통으로: ${JSON.stringify(proceeded?.mode)}`)
+  await page.waitForSelector('[data-testid=agent-mode][data-mode=default]')
+  assert.equal(await page.locator('[data-testid=agent-plan-proceed]').count(), 0, '진행하면 단추가 없어진다')
+  await page.click('[data-testid=agent-mode]')
+  await page.click('[data-testid=agent-mode-bypass]')
+  await page.waitForSelector('[data-testid=agent-mode][data-mode=bypass]')
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-mode 묻지 말고 해 줘')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=approval]:has-text("새 노트")')
+  await page.click('[data-testid=approval-allow]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-mode pm=bypassPermissions write=ok plannote=0")')
+  for (const n of (await value<{ id: string; title: string }[]>(page, 'note.list')).filter((x) => x.title === 'e2e-mode note')) await value(page, 'note.delete', { id: n.id })
+  // 뒤 단계는 보통으로
+  await page.click('[data-testid=agent-mode]')
+  await page.click('[data-testid=agent-mode-default]')
+  await page.waitForSelector('[data-testid=agent-mode][data-mode=default]')
 
   // 작업 탭 대화의 AI가 보여 준 것(ui_show)은 화면을 옮기지 않고 오른쪽 칸에 탭으로 쌓인다. 그 화면으로는 단추를 눌러야 간다
   await page.fill('[data-testid=agent-ask-input]', `e2e-uishow ${undoNote.id} 보여 줘`)
@@ -4204,12 +4246,14 @@ async function main() {
       ['note.update', 'allowed'],
       // 작업 탭 AI의 파일 쓰기(항상 허용을 고름)
       ['agent.Write', 'allowed'],
+      // 묻지 않고 모드에서도 앱 기능의 쓰기(노트 만들기)는 묻는다
+      ['note.create', 'allowed'],
     ],
   )
   for (const e of ['connector.added', 'connector.connected', 'connector.tools.skipped', 'connector.removed', 'connector.auth.started', 'connector.auth.done']) assert.ok(lines.some((l) => l['module'] === 'connector' && l['event'] === e), `로그에 있어야 할 사건: ${e}`)
   for (const e of ['plugin.inspected', 'plugin.installed', 'plugin.started', 'plugin.toggled', 'plugin.stopped']) assert.ok(lines.some((l) => l['module'] === 'plugin' && l['event'] === e), `로그에 있어야 할 사건: ${e}`)
   assert.ok(mcpLines.some((l) => l['event'] === 'mcp.tools.changed' && (l['streams'] as number) >= 1), 'mcp.tools.changed 기록')
-  assert.deepEqual([...new Set(mcpLines.filter((l) => l['event'] === 'mcp.blocked').map((l) => l['code']))].sort(), ['MCP-0002', 'MCP-0003', 'MCP-0004'])
+  assert.deepEqual([...new Set(mcpLines.filter((l) => l['event'] === 'mcp.blocked').map((l) => l['code']))].sort(), ['AGENT-0035', 'MCP-0002', 'MCP-0003', 'MCP-0004'])
   for (const e of ['term.opened', 'term.exited', 'term.closed', 'mcp.started', 'ai.approval.asked', 'ai.link.cleaned', 'note.pdf.exported', 'file.names.indexed', 'settings.changed', 'term.attention', 'term.renamed', 'term.moved', 'term.split', 'term.restored', 'term.group.opened', 'term.group.renamed', 'term.group.closed', 'term.regrouped']) assert.ok(lines.some((l) => l['event'] === e), `로그에 있어야 할 사건: ${e}`)
   // debug를 켠 동안(터미널 상태 단계)의 기록은 빼고 본다
   assert.ok(!lines.some((l) => l['command'] === 'term.write' && l['event'] === 'command.finished' && l['level'] !== 'debug'), '터미널 입력은 기록을 쌓지 않는다')

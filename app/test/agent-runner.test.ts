@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
-import { AgentRunner, applyCodexLine, applyLine, authFailed, codexArgs, isClaude, isCodex, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
+import { AgentRunner, PLAN_NOTE, applyCodexLine, applyLine, authFailed, codexArgs, isClaude, isCodex, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
 import { makeLogger, tmp } from './helpers'
 
 class FakeProc extends EventEmitter {
@@ -96,6 +96,28 @@ describe('뒤에서 도는 에이전트', () => {
     expect(log).toContain('agent.finished')
     expect(log).not.toContain('비밀')
     expect(log).not.toContain('예산')
+  })
+
+  it('대화의 모드: 계획만은 plan 모드와 계획을 답으로 쓰라는 말, 묻지 않고는 bypassPermissions. 보통은 넘기지 않는다', async () => {
+    const t = setup()
+    const plan = t.runner.start('task', '정리해 줘', '🤖 t', undefined, { thread: '0123456789ab', ask: '정리해 줘', mode: 'plan' })
+    expect(plan.mode).toBe('plan')
+    expect(t.runner.modeOf(plan.id)).toBe('plan')
+    const a = t.launches[0].args
+    expect(a.slice(a.indexOf('--permission-mode'), a.indexOf('--permission-mode') + 2)).toEqual(['--permission-mode', 'plan'])
+    await wait()
+    expect(t.procs[0].input).toBe(`정리해 줘\n\n${PLAN_NOTE}`)
+    const by = t.runner.start('task', '고쳐 줘', '🤖 t', undefined, { mode: 'bypass' })
+    const b = t.launches[1].args
+    expect(b.slice(b.indexOf('--permission-mode'), b.indexOf('--permission-mode') + 2)).toEqual(['--permission-mode', 'bypassPermissions'])
+    expect(by.mode).toBe('bypass')
+    const plain = t.runner.start('task', '보통', '🤖 t', undefined, { mode: 'default' })
+    expect(t.launches[2].args).not.toContain('--permission-mode')
+    expect(plain.mode).toBeUndefined()
+    expect(t.runner.modeOf(plain.id)).toBe('default')
+    await wait()
+    expect(t.procs[2].input).toBe('보통')
+    expect(t.logText()).toContain('"mode":"plan"')
   })
 
   it('로그인이 풀린 오류 글은 AGENT-0030으로 알아본다', () => {
@@ -234,6 +256,15 @@ describe('Codex CLI', () => {
     a.procs[0].line({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })
     await a.procs[0].end(0)
     expect(a.runner.list()[0]).toMatchObject({ state: 'done', answer: '끝났습니다', steps: ['notes_search', 'Bash'], session: '0199a213-81c0-7800-8aa1-bbab2a035a53' })
+  })
+
+  it('대화의 모드: 계획만은 읽기만 되는 샌드박스, 묻지 않고는 승인·샌드박스를 끈다', () => {
+    expect(codexArgs({ access: 'full', mode: 'plan' }).join(' ')).toContain('--sandbox read-only -c approval_policy="never"')
+    const bypass = codexArgs({ access: 'app', mode: 'bypass' })
+    expect(bypass).toContain('--dangerously-bypass-approvals-and-sandbox')
+    expect(bypass).not.toContain('--sandbox')
+    expect(bypass.join(' ')).not.toContain('approval_policy')
+    expect(codexArgs({ access: 'edit', mode: 'default' }).join(' ')).toContain('--sandbox workspace-write')
   })
 
   it('이어 받기는 resume <ID>, 실패는 오류 코드로', () => {

@@ -659,6 +659,8 @@ async function main() {
       const thread = id.startsWith('agent-') ? agents.threadOf(id.slice(6)) : undefined
       return (thread ? threadPlugins(list, all, agentThreads.pluginsOf(project, thread)) : list).includes(pid)
     },
+    // 계획만 모드의 작업 탭 실행: 바꾸는 일은 막는다
+    planOnly: (id) => id.startsWith('agent-') && agents.modeOf(id.slice(6)) === 'plan',
     // 터미널의 에이전트: 그 업무의 지침과 팀 지침, 내 지시문. 작업 탭 실행은 지침을 파일로 따로 받는다
     instructions: (id) => (id.startsWith('agent-') ? '' : (aiMod?.terminalInstructions(term.dirOf(id), term.channelOf(id)) ?? '')),
     record: (e) =>

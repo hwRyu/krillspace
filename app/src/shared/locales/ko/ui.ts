@@ -2247,4 +2247,13 @@ export const ui: Record<string, string> = {
   "Remove the API key": "API 키 지우기",
   "API key": "API 키",
   "Send requests to every address under {domain}, such as your own company address there (it can send what it received to those addresses)": "{domain} 아래의 모든 주소(그곳의 우리 회사 주소 등)에 요청 보내기(받은 것을 그 주소로 보낼 수 있음)",
+  "Normal": "보통",
+  "Plan only": "계획만",
+  "Without asking": "묻지 않고",
+  "Mode: {name}": "모드: {name}",
+  "Does what the project settings allow on its own and asks before anything else (Codex does not ask; it just does not do it).": "업무 설정에서 허락한 일은 스스로 하고, 그 밖의 일은 먼저 묻습니다(Codex는 묻지 않고 하지 않습니다).",
+  "Changes nothing and answers with a plan. Press Go ahead under the plan to carry it out.": "아무것도 바꾸지 않고 계획만 답합니다. 계획 아래의 \"이대로 진행\"을 누르면 실행합니다.",
+  "Edits files and runs commands without asking. Use it only for folders you trust. App actions such as posting to chat still ask.": "파일 고치기와 명령 실행을 묻지 않고 합니다. 믿을 수 있는 폴더에서만 쓰세요. 채팅에 글 올리기 같은 앱 기능은 그래도 묻습니다.",
+  "Go ahead with this plan": "이대로 진행",
+  "Go ahead with the plan above.": "위 계획대로 진행해 줘.",
 }

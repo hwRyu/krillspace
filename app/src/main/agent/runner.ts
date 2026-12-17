@@ -10,7 +10,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentRun, AiAccess } from '../../shared/api'
+import type { AgentMode, AgentRun, AiAccess } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
@@ -59,6 +59,8 @@ export interface RunOptions {
   model?: string
   /** 미리 허락할 도구 범위. 없으면 앱 도구만 */
   access?: AiAccess
+  /** 업무 대화의 모드(없으면 보통) */
+  mode?: AgentMode
   /** 덧붙일 시스템 지침(지시문들). Claude Code에는 파일로, 다른 프로그램에는 맡길 글 앞에 붙인다 */
   system?: string
   /** 이 실행의 업무 ID(MCP 도구 권한을 이 업무로 본다) */
@@ -87,6 +89,14 @@ export interface RunOptions {
   /** DB 화면 옆 AI 칸의 실행: 쓸 수 있는 데이터 소스 하나. 앱의 MCP 서버가 db 도구만 주고 이 소스만 쓰게 한다 */
   dbSource?: string
 }
+
+/**
+ * 계획만 모드에서 맡길 글 끝에 붙이는 말. Claude Code의 plan 모드는 계획을 ExitPlanMode 도구로 내려 하는데,
+ * 뒤에서 도는 실행에서는 그 계획이 답에 남지 않으므로 답으로 쓰게 한다(그래도 부르면 앱이 거절하며 같은 말을 한다: mcp/server.ts).
+ * Codex에는 계획 모드가 없어 이 말과 읽기만 되는 샌드박스로 대신한다
+ */
+export const PLAN_NOTE =
+  'Plan mode: do not change anything yet. No file edits, no commands that change things, no app actions that write. Look around with read-only tools as much as you need, then write your plan in full as your answer and stop. Do not call ExitPlanMode. The user reviews the plan and will tell you to go ahead.'
 
 /** 허락 범위마다 미리 허락하는 Claude Code 도구(앱 도구는 늘). 그 폴더의 .claude 설정이 허락한 것도 쓴다. 작업 폴더의 MCP 서버는 claudeArgs가 더한다 */
 export const ACCESS_TOOLS: Record<AiAccess, string[]> = {
@@ -126,8 +136,10 @@ export const CODEX_TOKEN_ENV = 'KRILLSPACE_MCP_TOKEN'
 export const CODEX_SANDBOX: Record<AiAccess, string> = { app: 'read-only', read: 'read-only', edit: 'workspace-write', full: 'danger-full-access' }
 
 /** Codex CLI(codex exec)에 줄 인자. 맡길 글은 표준 입력(-)으로 준다 */
-export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: string; resume?: string; addDirs?: string[] } = {}): string[] {
-  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', CODEX_SANDBOX[o.access ?? 'app'], '-c', 'approval_policy="never"']
+export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: string; resume?: string; addDirs?: string[]; mode?: AgentMode } = {}): string[] {
+  // 묻지 않고: 승인과 샌드박스를 모두 끈다. 계획만: 읽기만 되는 샌드박스(계획하라는 말은 맡길 글에 붙인다). 보통: 업무의 허락 범위
+  const guard = o.mode === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app'], '-c', 'approval_policy="never"']
+  const args = ['exec', '--json', '--skip-git-repo-check', ...guard]
   // 앱의 MCP 서버. 주소는 이 기기의 127.0.0.1이라 따옴표 밖 글자가 없다. 토큰은 환경 변수로
   if (o.mcpUrl && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/.test(o.mcpUrl)) {
     args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`)
@@ -192,7 +204,7 @@ export function applyCodexLine(run: AgentRun, line: string): boolean {
 export const isClaude = (words: string[]): boolean => /(^|[\\/])claude(\.exe|\.cmd)?$/i.test(words[0] ?? '')
 
 /** Claude Code에 줄 인자. 앱 도구의 쓰기는 앱이 따로 승인을 묻는다. 나머지 도구는 허락 범위(access)만큼 미리 허락하고, 그 밖은 앱의 승인 창으로 묻는다 */
-export function claudeArgs(config: string, o: { access?: AiAccess; model?: string; systemFile?: string; resume?: string; mcpServers?: string[]; ownMcp?: string[]; strictMcp?: boolean; addDirs?: string[]; pluginDirs?: string[]; permissionTool?: boolean } = {}): string[] {
+export function claudeArgs(config: string, o: { access?: AiAccess; model?: string; systemFile?: string; resume?: string; mcpServers?: string[]; ownMcp?: string[]; strictMcp?: boolean; addDirs?: string[]; pluginDirs?: string[]; permissionTool?: boolean; mode?: AgentMode } = {}): string[] {
   // 다른 MCP 서버는 서버 이름으로 허락한다(그 서버의 모든 도구). 이름은 명령줄로 가므로 모양을 다시 본다. 앱 자신의 이름은 받지 않는다.
   // 업무가 앱에 보관하는 서버(ownMcp)는 연결 설정 파일에 함께 들어 있으므로 작업 폴더의 서버를 껐어도(strictMcp) 허락한다
   const others = [...new Set([...(o.strictMcp ? [] : (o.mcpServers ?? [])), ...(o.ownMcp ?? [])])].filter((n) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(n) && !n.includes('__') && n.toLowerCase() !== 'krillspace')
@@ -201,6 +213,9 @@ export function claudeArgs(config: string, o: { access?: AiAccess; model?: strin
   if (o.strictMcp) args.push('--strict-mcp-config')
   // 허락 범위 밖의 도구(파일 쓰기, 명령 실행 등)는 거절하지 않고 앱의 승인 창으로 묻는다(앱의 MCP 서버가 연결됐을 때)
   if (o.permissionTool) args.push('--permission-prompt-tool', `mcp__krillspace__${PERMISSION_TOOL}`)
+  // 대화의 모드: 계획만은 plan, 묻지 않고는 bypassPermissions(앱 도구의 쓰기는 앱이 따로 묻는다)
+  if (o.mode === 'plan') args.push('--permission-mode', 'plan')
+  else if (o.mode === 'bypass') args.push('--permission-mode', 'bypassPermissions')
   if (o.model) args.push('--model', o.model)
   if (o.systemFile) args.push('--append-system-prompt-file', o.systemFile)
   // 대화 ID는 에이전트가 준 것만 받아 둔다(applyLine). 그래도 인자로 넘기기 전에 모양을 본다
@@ -321,6 +336,11 @@ export class AgentRunner {
     return this.runs.get(id)?.run.thread
   }
 
+  /** 그 실행의 모드(보통이면 default). 계획만이면 앱의 MCP 서버가 쓰기 도구를 막는다 */
+  modeOf(id: string): AgentMode {
+    return this.runs.get(id)?.run.mode ?? 'default'
+  }
+
   /** 그 실행이 묶인 데이터 소스(DB 화면 옆 AI 칸의 실행) */
   dbSourceOf(id: string): string | undefined {
     return this.runs.get(id)?.dbSource
@@ -346,7 +366,10 @@ export class AgentRunner {
       ...(o.folder ? { folder: o.folder } : {}),
       ...(o.thread ? { thread: o.thread, ...(o.ask ? { ask: o.ask } : {}) } : {}),
       ...(o.attach?.length ? { attach: o.attach.slice(0, 20).map((x) => ({ name: x.name.slice(0, 200), ...(x.link ? { link: x.link.slice(0, 500) } : {}) })) } : {}),
+      ...(o.mode && o.mode !== 'default' ? { mode: o.mode } : {}),
     }
+    // 계획만: 계획을 답으로 쓰라는 말을 맡길 글 끝에 붙인다
+    if (run.mode === 'plan') prompt = `${prompt}\n\n${PLAN_NOTE}`
     const live: Live = { run, ...(o.projectId ? { projectId: o.projectId } : {}), ...(o.dbSource ? { dbSource: o.dbSource } : {}) }
     this.runs.set(id, live)
     this.trim()
@@ -369,17 +392,17 @@ export class AgentRunner {
         live.system = join(this.d.tmpDir, `${id}.md`)
         writeFileSync(live.system, o.system, { mode: 0o600 })
       }
-      args = claudeArgs(live.config, { access: o.access, model: o.model, systemFile: live.system, resume: o.resume, mcpServers: o.mcpServers, ownMcp: Object.keys(o.ownMcp ?? {}), strictMcp: o.strictMcp, addDirs: o.addDirs, pluginDirs: o.pluginDirs, permissionTool: !!mcp })
+      args = claudeArgs(live.config, { access: o.access, model: o.model, systemFile: live.system, resume: o.resume, mcpServers: o.mcpServers, ownMcp: Object.keys(o.ownMcp ?? {}), strictMcp: o.strictMcp, addDirs: o.addDirs, pluginDirs: o.pluginDirs, permissionTool: !!mcp, mode: run.mode })
       if (o.resume) run.resumed = true
       input = prompt
     } else if (codex) {
       const mcp = this.d.mcp(id)
       if (mcp) env[CODEX_TOKEN_ENV] = mcp.token
-      args = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs })
+      args = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs, mode: run.mode })
       if (o.resume) run.resumed = true
       input = o.system?.trim() ? `${o.system.trim()}\n\n---\n\n${prompt}` : prompt
     } else args = [o.system?.trim() ? `${o.system.trim()}\n\n${prompt}` : prompt]
-    this.d.log.info('agent.started', { opId, run: id, kind, claude, codex, access: o.access ?? 'app', model: !!o.model, folder: !!o.cwd, mcp: (o.strictMcp ? 0 : (o.mcpServers?.length ?? 0)) + Object.keys(o.ownMcp ?? {}).length, own: o.pluginDirs?.length ?? 0, system: !!o.system?.trim(), thread: !!o.thread, resumed: !!run.resumed, attach: o.attach?.length ?? 0 })
+    this.d.log.info('agent.started', { opId, run: id, kind, claude, codex, access: o.access ?? 'app', model: !!o.model, folder: !!o.cwd, mcp: (o.strictMcp ? 0 : (o.mcpServers?.length ?? 0)) + Object.keys(o.ownMcp ?? {}).length, own: o.pluginDirs?.length ?? 0, system: !!o.system?.trim(), thread: !!o.thread, mode: run.mode ?? 'default', resumed: !!run.resumed, attach: o.attach?.length ?? 0 })
     try {
       live.cwd = o.cwd ?? this.d.cwd()
       live.proc = this.d.spawn({ words, args, input, env, cwd: live.cwd })

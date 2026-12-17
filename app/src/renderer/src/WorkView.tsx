@@ -23,6 +23,7 @@ import { askAgent, briefPrompt, meetingPrepPrompt, missedPrompt, promptRequest, 
 import { AskChips, dropHandlers, runRefs, useAskAttachments } from './AskAttach'
 import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type ActionItem } from './TagPicker'
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
+import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
 import { ChangeList, changesByRun, useAiChanges } from './AiChanges'
 import { SchedulesView } from './Schedules'
 import { AiHistoryList, useAiConfig } from './AiSettings'
@@ -187,7 +188,7 @@ function LimitCard({ run, onError }: { run: AgentRun; onError(e: unknown): void 
 }
 
 /** 업무 대화의 한 차례: 사용자가 쓴 말과 에이전트의 답 */
-function Turn({ run, changes, last, onOpenLink, onError, onContinue }: { run: AgentRun; changes?: AiChange[]; last: boolean; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void }) {
+function Turn({ run, changes, last, onOpenLink, onError, onContinue, onProceed }: { run: AgentRun; changes?: AiChange[]; last: boolean; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed?(): void }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     if (run.state !== 'running') return
@@ -196,6 +197,8 @@ function Turn({ run, changes, last, onOpenLink, onError, onContinue }: { run: Ag
   }, [run.state])
   const secs = Math.max(0, Math.round(((run.endedAt ?? now) - run.startedAt) / 1000))
   const last3 = run.steps.slice(-3)
+  // 계획만으로 받은 마지막 답: 이대로 진행하면 보통 모드로 같은 대화에 이어 실행한다
+  const canProceed = last && !!onProceed && run.mode === 'plan' && run.state === 'done' && !!run.answer
   return (
     <li className={`agent-turn ${run.state}`} data-testid="agent-run" data-state={run.state}>
       <div className="agent-turn-ask" data-testid="agent-turn-ask">
@@ -220,6 +223,11 @@ function Turn({ run, changes, last, onOpenLink, onError, onContinue }: { run: Ag
         <div className="agent-turn-meta">
           <span className={`term-dot ${run.state === 'running' ? 'working' : run.state === 'done' ? 'done' : 'waiting'}`} />
           {run.state !== 'done' && <span className={`agent-state ${run.state}`}>{RUN_STATE[run.state]()}</span>}
+          {run.mode && (
+            <span className={`agent-turn-mode mode-${run.mode}`} data-testid="agent-turn-mode" data-tip={MODE_INFO[run.mode].detail()}>
+              <Icon name={MODE_INFO[run.mode].icon} /> {MODE_INFO[run.mode].name()}
+            </span>
+          )}
           {run.steps.length > 0 && (
             <span className="faint agent-steps" data-testid="agent-steps" title={run.steps.join(', ')}>
               {t('Used {n} tools', { n: run.steps.length })}: {last3.join(', ')}
@@ -235,6 +243,13 @@ function Turn({ run, changes, last, onOpenLink, onError, onContinue }: { run: Ag
         {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
         {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
         {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
+        {canProceed && (
+          <div className="agent-proceed">
+            <button className="primary" data-testid="agent-plan-proceed" onClick={onProceed}>
+              <Icon name="check" /> {t('Go ahead with this plan')}
+            </button>
+          </div>
+        )}
       </div>
     </li>
   )
@@ -332,7 +347,7 @@ function ConvHead({ thread, onError }: { thread: AgentThread; onError(e: unknown
 }
 
 /** 업무 대화: 차례들(오래된 것이 위). 새 차례가 오면 맨 아래로 */
-function Conversation({ thread, changes, onOpenLink, onError, onContinue }: { thread: AgentThread; changes: Map<string, AiChange[]>; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void }) {
+function Conversation({ thread, changes, onOpenLink, onError, onContinue, onProceed }: { thread: AgentThread; changes: Map<string, AiChange[]>; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed(): void }) {
   const box = useRef<HTMLOListElement>(null)
   const last = thread.runs.at(-1)
   // 스크롤은 본문 하나다. 새 차례가 오면 맨 아래로 가고, 답이 쓰이는 동안에는 아래를 보고 있을 때만 따라 내려간다(위를 읽는 중이면 두지 않는다)
@@ -350,7 +365,7 @@ function Conversation({ thread, changes, onOpenLink, onError, onContinue }: { th
       <ConvHead thread={thread} onError={onError} />
       <ol className="agent-turns" ref={box}>
         {thread.runs.map((r) => (
-          <Turn key={r.id} run={r} changes={changes.get(r.id)} last={r === last} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} />
+          <Turn key={r.id} run={r} changes={changes.get(r.id)} last={r === last} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={onProceed} />
         ))}
       </ol>
       {last && last.state !== 'running' && !thread.remembers && (
@@ -887,6 +902,18 @@ export function WorkMain({
     setText('')
     setView(project ? 'chat' : 'results')
   }
+  // 대화의 모드: 지금 대화의 것, 아직 시작하지 않은 새 대화면 미리 고른 것
+  const pendingMode = usePendingMode(project, onError)
+  const mode = thread ? (thread.mode ?? 'default') : pendingMode
+  /** 계획만으로 받은 계획을 실행: 대화를 보통 모드로 바꾸고 같은 대화에 이어 보낸다 */
+  const proceed = () => {
+    if (!project || !thread || answering) return
+    const body = t('Go ahead with the plan above.')
+    void cmd('agent.setThreadMode', { project, id: thread.id, mode: 'default' }).then(
+      () => askAgent({ kind: 'task', prompt: taskPrompt(body), title: `🤖 ${body.slice(0, 30)}`, ...converse, ask: body }),
+      onError,
+    )
+  }
   const newThread = () => {
     if (!project) return
     void cmd('agent.newThread', { project }).then(() => input.current?.focus(), onError)
@@ -1061,7 +1088,7 @@ export function WorkMain({
                 </p>
               )
             ) : thread && turns > 0 ? (
-              <Conversation thread={thread} changes={changes} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} />
+              <Conversation thread={thread} changes={changes} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={proceed} />
             ) : (
               <div className="work-hero" data-testid="work-hero">
                 <p className="work-date">{date}</p>
@@ -1156,6 +1183,7 @@ export function WorkMain({
                 }}
               />
               <div className="agent-ask-actions">
+                {project && <AgentModeButton project={project} thread={thread?.id ?? 'new'} mode={mode} onError={onError} />}
                 <IconButton icon="attach" label={t('Attach files (you can also drag or paste)')} data-testid="agent-ask-attach" disabled={attach.busy > 0} onClick={attach.pick} />
                 {project && <ComposerPluginButton plugins={threadUsed} where="work" context={{ project, ...(thread ? { thread: thread.id } : {}) }} onDraft={draftIn} testid="agent-ask" onOpenLink={onOpenLink} />}
                 <IconButton icon="hash" label={t('Point to a channel, message, form, note, file or event (or type #)')} data-testid="agent-ask-channel" aria-pressed={picker?.sigil === '#'} onClick={() => togglePicker('#')} />

@@ -2070,6 +2070,20 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .composer-plugins-menu { top: auto; bottom: calc(100% + 4px); }
 .composer-plugins-menu button { justify-content: flex-start; align-items: center; }
 .composer-plugins-menu button .faint { margin-left: auto; }
+.agent-mode-menu { min-width: 280px; }
+.agent-mode-menu button { align-items: flex-start; }
+.agent-mode-menu button > svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.agent-mode-menu { left: auto; right: 0; }
+.agent-mode-menu button.on { background: var(--hover); }
+.agent-mode-text { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.agent-mode-menu .agent-mode-text .faint { margin-left: 0; white-space: normal; line-height: 1.35; }
+.agent-mode .icon-btn.mode-bypass { color: var(--danger); }
+.agent-turn-mode { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--accent); }
+.agent-turn-mode svg { width: 12px; height: 12px; flex: none; }
+.agent-turn-mode.mode-bypass { color: var(--danger); }
+.agent-proceed { margin-top: 8px; }
+.agent-proceed button { display: inline-flex; align-items: center; gap: 6px; }
+.agent-proceed button svg { width: 14px; height: 14px; flex: none; }
 .note-head .composer-plugins-menu { top: calc(100% + 4px); bottom: auto; left: auto; right: 0; }
 
 /* 튜토리얼(Tour.tsx): 어둡게 하고 한 곳을 밝혀 말풍선으로 알린다 */

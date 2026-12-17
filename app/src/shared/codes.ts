@@ -1635,6 +1635,13 @@ export const CODES = {
     user: "This can't be sent again from here. Type it again in the box below.",
     retryable: false,
   },
+  'AGENT-0035': {
+    meaning: '계획만 모드라 바꾸는 일을 막음',
+    when: '업무 대화의 모드가 계획만(plan)인 차례에서 에이전트가 앱의 쓰기 도구를 부르거나, Claude Code가 파일 고치기·명령 실행 같은 권한을 물음(mcp/server.ts, index.ts의 planOnly)',
+    check: '로그 mcp.blocked의 command 또는 tool. 계획을 보고 "이대로 진행"을 누르거나 모드를 보통으로 바꿔 다시 보낸다',
+    user: 'This conversation is in plan-only mode, so nothing was changed.',
+    retryable: false,
+  },
   'AGENT-0029': {
     meaning: '작업 폴더의 MCP 서버 목록(.mcp.json)으로 쓸 글의 모양이 맞지 않아 저장하지 않음',
     when: '업무 칸의 ✏️에서 .mcp.json을 고쳐 저장하는데 JSON이 아니거나, 맨 위가 객체가 아니거나, mcpServers가 객체가 아니거나, 서버 하나가 객체가 아님',

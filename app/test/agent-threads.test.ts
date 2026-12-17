@@ -42,6 +42,46 @@ const run = (thread: string, o: Partial<AgentRun> = {}): AgentRun => ({
   ...o,
 })
 
+describe('대화의 모드', () => {
+  it('새 대화에서 미리 고른 모드는 첫 말을 보낼 때 그 대화의 것이 되고, 대화마다 따로 바꾼다. 빠른 질의 창의 새 대화는 가져가지 않는다', () => {
+    const { threads, logger } = store()
+    expect(threads.modeOf('default')).toBe('default')
+    threads.setMode('default', 'new', 'plan')
+    expect(threads.modeOf('default')).toBe('plan')
+    // 빠른 질의 창(새 대화를 따로 만듦)은 앱 창에서 미리 고른 것을 가져가지 않는다
+    const quick = threads.begin('default', '', '빠른 질문', 'new')
+    expect(threads.modeOf('default', quick.thread)).toBe('default')
+    const a = threads.begin('default', '', '계획 세워 줘')
+    expect(threads.modeOf('default', a.thread)).toBe('plan')
+    expect(threads.get('default')!.mode).toBe('plan')
+    expect(threads.modeOf('default')).toBe('default') // 미리 고른 것은 옮겨 갔다
+    threads.setMode('default', a.thread, 'bypass')
+    expect(threads.modeOf('default', a.thread)).toBe('bypass')
+    threads.setMode('default', a.thread, 'default')
+    expect(threads.get('default')!.mode).toBeUndefined()
+    expect(codeOf(() => threads.setMode('default', 'ffffffffffff', 'plan'))).toBe('AGENT-0004')
+    expect(logger.query({ event: 'agent.thread.mode' })).toContainEqual(expect.objectContaining({ mode: 'default', fresh: false }))
+  })
+
+  it('모드·한도 카드·대화에서 뺀 MCP 서버가 든 대화도 다시 켜면 그대로 읽는다(예전에는 모양 검사에 걸려 모두 비웠다)', () => {
+    const file = join(tmp(), 'agent-threads.json')
+    const logger = makeLogger()
+    const a = store(file, logger).threads
+    a.setMode('default', 'new', 'plan')
+    const b = a.begin('default', '', '계획')
+    a.record(run(b.thread, { state: 'failed', mode: 'plan', limit: { resetAt: 5, auto: true } }))
+    a.setPlugins('default', b.thread, { mcpOff: ['c0123', 'shop-db'] })
+    a.setMode('0123456789ab', 'new', 'bypass')
+    a.flush()
+    const again = store(file, logger).threads
+    expect(logger.query({ event: 'agent.threads.invalid' })).toHaveLength(0)
+    const th = again.get('default')!
+    expect(th).toMatchObject({ mode: 'plan', plugins: { mcpOff: ['c0123', 'shop-db'] } })
+    expect(th.runs[0]).toMatchObject({ mode: 'plan', limit: { resetAt: 5, auto: true } })
+    expect(again.modeOf('0123456789ab')).toBe('bypass')
+  })
+})
+
 describe('업무 대화', () => {
   it('첫 말에 대화를 만들고, 다음 말은 앞 차례가 남긴 대화 ID로 이어 받는다', () => {
     const { threads } = store()
@@ -325,6 +365,52 @@ describe('agent.run의 대화', () => {
     expect(runner.list().find((r) => r.title === '오늘')).toMatchObject({ state: 'running' })
     expect(runner.list().find((r) => r.title === '오늘')!.thread).toBeUndefined()
     expect(threads.get('default')!.runs).toHaveLength(2)
+  })
+
+  it('대화의 차례는 그 대화의 모드로 돈다(결과 카드는 늘 보통). 모드는 화면만 바꾼다', async () => {
+    const dir = tmp()
+    const launches: AgentLaunch[] = []
+    const procs: FakeProc[] = []
+    const { threads } = store()
+    const runner = new AgentRunner({
+      command: () => 'claude',
+      spawn: (l) => {
+        launches.push(l)
+        const p = new FakeProc()
+        procs.push(p)
+        return p
+      },
+      mcp: () => undefined,
+      revoke: () => {},
+      env: () => ({}),
+      cwd: () => dir,
+      tmpDir: join(dir, 'runs'),
+      log: makeLogger().module('agent'),
+      changed: (r) => threads.record(r),
+    })
+    const commands = new CommandRegistry(makeLogger())
+    const ui = { opId: 'op', source: 'ui' as const }
+    registerAgent(commands, runner, () => ({ projectId: 'default' }), undefined, threads)
+    // AI 도구가 아니다: AI가 묻지 않고 하는 범위를 스스로 넓히지 못한다
+    expect(commands.aiTools().map((x) => x.id)).not.toContain('agent.setThreadMode')
+    expect(commands.has('agent.setThreadMode')).toBe(true)
+    await commands.execute('agent.setThreadMode', { project: 'default', id: 'new', mode: 'plan' }, ui)
+    expect(await commands.execute('agent.threadMode', { project: 'default' }, ui)).toBe('plan')
+    const first = (await commands.execute('agent.run', { kind: 'task', prompt: '지시', title: '🤖 첫', ask: '계획 세워 줘' }, ui)) as AgentRun
+    expect(first.mode).toBe('plan')
+    expect(launches[0].args).toContain('plan')
+    procs[0].emit('close', 0)
+    await new Promise((r) => setTimeout(r, 10))
+    // 이대로 진행: 화면이 보통으로 바꾸고 같은 대화에 보낸다
+    await commands.execute('agent.setThreadMode', { project: 'default', id: first.thread, mode: 'default' }, ui)
+    const next = (await commands.execute('agent.run', { kind: 'task', prompt: '진행', title: '🤖 둘', ask: '위 계획대로 진행해 줘.' }, ui)) as AgentRun
+    expect(next.thread).toBe(first.thread)
+    expect(next.mode).toBeUndefined()
+    expect(launches[1].args).not.toContain('--permission-mode')
+    // 결과 카드(대화 밖)는 대화의 모드와 상관없이 보통
+    await commands.execute('agent.setThreadMode', { project: 'default', id: 'new', mode: 'bypass' }, ui)
+    await commands.execute('agent.run', { kind: 'task', prompt: '브리핑', title: '오늘' }, ui)
+    expect(launches[2].args).not.toContain('--permission-mode')
   })
 })
 

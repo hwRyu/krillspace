@@ -37,7 +37,7 @@ const fakeSecrets = (available = true) => ({
   },
 })
 
-async function setup(opts: { hasWindow?: boolean; timeoutMs?: number; max?: number; auto?: 'allow' | 'deny'; secrets?: boolean; allowDir?: string; extra?: (term: string) => string; policy?: Partial<Record<AiToolGroup, AiToolPolicy>>; policyOf?: (g: AiToolGroup, term?: string) => AiToolPolicy; connector?: (id: string, term?: string) => boolean; projects?: Record<string, string>; projectOf?: (term?: string) => string } = {}) {
+async function setup(opts: { hasWindow?: boolean; timeoutMs?: number; max?: number; auto?: 'allow' | 'deny'; secrets?: boolean; allowDir?: string; extra?: (term: string) => string; policy?: Partial<Record<AiToolGroup, AiToolPolicy>>; policyOf?: (g: AiToolGroup, term?: string) => AiToolPolicy; connector?: (id: string, term?: string) => boolean; planOnly?: (term: string) => boolean; projects?: Record<string, string>; projectOf?: (term?: string) => string } = {}) {
   const s = await makeStore()
   const commands = new CommandRegistry(s.logger)
   const links = new LinkRegistry()
@@ -73,6 +73,7 @@ async function setup(opts: { hasWindow?: boolean; timeoutMs?: number; max?: numb
     record: (e) => records.push(e),
     policy: (g, term) => opts.policyOf?.(g, term) ?? opts.policy?.[g] ?? 'ask',
     ...(opts.connector ? { connector: opts.connector } : {}),
+    ...(opts.planOnly ? { planOnly: opts.planOnly } : {}),
   })
   registerAi({ server, approvals, allow, ...(projects ? { projects: () => new Map(Object.entries(projects)) } : {}), log: s.logger.module('mcp') }, commands)
   await server.start()
@@ -754,6 +755,30 @@ describe('터미널의 claude를 앱에 잇기', () => {
       chmodSync(dir, 0o700)
     }
     expect(logger.query({ event: 'mcp.failed' })).toMatchObject([{ code: 'MCP-0015', reason: 'write' }])
+  })
+})
+
+describe('작업 탭 대화의 계획만 모드', () => {
+  it('앱의 쓰기 도구와 에이전트의 권한 요청을 묻지 않고 막고(AGENT-0035), 읽기는 된다. 계획 끝내기(ExitPlanMode)는 답으로 쓰라고 돌려보낸다', async () => {
+    const t = await setup({ auto: 'allow', planOnly: (term) => term === 'agent-0123456789ab' })
+    const client = await connect(t.url, t.server.issueToken('agent-0123456789ab'))
+    const w = await client.callTool({ name: 'note_create', arguments: { title: '계획에서 만든 노트', content: 'x' } })
+    expect(w.isError).toBe(true)
+    expect(JSON.stringify(w.content)).toContain('AGENT-0035')
+    expect(t.store.list()).toHaveLength(0)
+    expect(textOf(await client.callTool({ name: 'note_search', arguments: { query: 'x' } }))).toEqual([])
+    const ask = (tool_name: string, input: unknown) => client.callTool({ name: 'agent_permission', arguments: { tool_name, input, tool_use_id: 'x' } }).then(textOf)
+    const edit = await ask('Edit', { file_path: 'a.md', old_string: 'a', new_string: 'b' })
+    expect(edit).toMatchObject({ behavior: 'deny' })
+    expect(edit.message).toMatch(/AGENT-0035/)
+    const exit = await ask('ExitPlanMode', { plan: '1. 고친다' })
+    expect(exit.behavior).toBe('deny')
+    expect(exit.message).toMatch(/answer/)
+    expect(t.asked).toHaveLength(0)
+    expect(t.logger.query({ event: 'mcp.blocked' }).map((x) => x['code'])).toEqual(['AGENT-0035', 'AGENT-0035'])
+    // 같은 서버의 다른 실행(보통 모드)은 그대로 쓴다
+    const other = await connect(t.url, t.server.issueToken('agent-0123456789ac'))
+    expect((await other.callTool({ name: 'note_create', arguments: { title: '보통', content: 'x' } })).isError).toBeFalsy()
   })
 })
 

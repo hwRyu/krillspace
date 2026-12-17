@@ -198,6 +198,15 @@ export type ApprovalResult = 'allowed' | 'denied' | 'timeout'
 
 /** AI가 요청한 쓰기 명령 하나. 사용자가 허용해야 실행한다 */
 /** 앱이 뒤에서 돌린 에이전트 한 번(질문이나 맡긴 일). 답은 앱의 작업 탭에 보인다 */
+/**
+ * 업무 대화의 모드(대화마다, 새 대화는 default로 시작).
+ * default: 업무의 허락 범위 안은 묻지 않고 밖은 묻는다(Codex는 묻지 못해 막힌다).
+ * plan: 바꾸지 않고 계획만 답한다(Claude Code의 plan 모드, Codex는 읽기만 되는 샌드박스 + 지시. 앱의 쓰기 도구도 막는다: AGENT-0035).
+ * bypass: 에이전트 자신의 권한 묻기를 건너뛴다(Claude Code bypassPermissions, Codex의 승인·샌드박스 끄기). 앱 기능의 쓰기는 그래도 앱이 묻는다
+ */
+export type AgentMode = 'default' | 'plan' | 'bypass'
+export const AGENT_MODES: readonly AgentMode[] = ['default', 'plan', 'bypass']
+
 export interface AgentRun {
   id: string
   kind: 'question' | 'task'
@@ -231,6 +240,8 @@ export interface AgentRun {
    * auto: 풀리면 앱이 다시 보낸다(agent.autoRetry), retried: 이미 다시 보냄(agent.retry)
    */
   limit?: { resetAt?: number; auto?: boolean; retried?: boolean }
+  /** 이 차례를 돌린 모드(보통이면 없음). 계획만으로 돈 차례에는 "이대로 진행" 단추가 붙는다 */
+  mode?: Exclude<AgentMode, 'default'>
 }
 
 /** 맡기는 칸에 올려 둔 파일(아직 보내지 않음) */
@@ -260,6 +271,8 @@ export interface AgentThread {
   pinned: boolean
   /** 업무가 쓰는 플러그인에서 이 대화만 더하거나 뺀 것, 위에 보일 위젯 */
   plugins?: ThreadPlugins
+  /** 이 대화의 모드(보통이면 없음) */
+  mode?: Exclude<AgentMode, 'default'>
 }
 
 /** 대화마다의 플러그인: 업무가 쓰는 것에서 더하고(add) 빼고(remove), 대화 위에 보일 위젯(widgets) */

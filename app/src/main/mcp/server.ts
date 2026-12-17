@@ -63,6 +63,8 @@ export interface McpDeps {
   connector?(id: string, term?: string): boolean
   /** 그 터미널(작업 탭 실행이면 그 대화)의 업무가 그 플러그인(plugin.<id>.*)을 쓰는가. 없으면 모두 쓴다 */
   plugin?(id: string, term?: string): boolean
+  /** 그 작업 탭 실행이 계획만 모드인가: 앱의 쓰기 도구와 에이전트의 권한 요청을 모두 막는다(AGENT-0035) */
+  planOnly?(term: string): boolean
   /** 에이전트가 연결함(터미널 탭에 표시한다). client는 에이전트가 스스로 밝힌 이름 */
   connected?(term: string, client: string): void
 }
@@ -209,6 +211,13 @@ export class McpServer {
       this.blockedLog('MCP-0005', { reason: 'permission', term })
       return answer({ behavior: 'deny', message: 'Krillspace could not read this permission request.' })
     }
+    // 계획을 다 세움: 뒤에서 도는 실행이라 이 도구의 계획은 답에 남지 않는다. 답으로 쓰게 한다(맡길 글에도 같은 말을 붙였다: runner.ts의 PLAN_NOTE)
+    if (tool === 'ExitPlanMode') return answer({ behavior: 'deny', message: 'Do not call this. Write your plan in full as your answer and stop. The user reviews it and will tell you to go ahead.' })
+    // 계획만: 바꾸는 일은 묻지도 않고 막는다
+    if (this.d.planOnly?.(term)) {
+      this.blockedLog('AGENT-0035', { tool, term })
+      return answer({ behavior: 'deny', message: `${new AppError('AGENT-0035').serialize().meaning} (AGENT-0035) Do not retry it; put it in your plan instead.` })
+    }
     const title = AGENT_TOOL_TITLES[tool] ?? tool
     try {
       await this.d.approve({ command: `agent.${tool}`, title: t(title), rawTitle: title, origin: 'Claude Code', term, opId: newOpId(), fields: describeArgs(input), ...(tool === 'Bash' ? { alwaysAsk: true } : {}) })
@@ -328,6 +337,12 @@ export class McpServer {
     if (!tool) {
       this.blockedLog('MCP-0008', { peerText: name.slice(0, 80), term })
       return rpcError(id, -32602, `Unknown tool: ${name.slice(0, 80)}`, 'MCP-0008')
+    }
+    // 계획만 모드의 실행은 앱의 쓰기 도구를 쓰지 못한다(읽기는 된다)
+    if (!tool.readOnly && this.d.planOnly?.(term)) {
+      const err = new AppError('AGENT-0035', { command: tool.id })
+      this.blockedLog('AGENT-0035', { command: tool.id, term })
+      return rpcResult(id, toolError(err, newOpId()))
     }
     const opId = newOpId()
     let approval: 'asked' | 'always' | 'denied' | 'none' = 'none'

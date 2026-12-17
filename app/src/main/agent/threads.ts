@@ -10,7 +10,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import type { AgentRun, AgentThread, AgentThreadInfo, ThreadPlugins } from '../../shared/api'
+import type { AgentMode, AgentRun, AgentThread, AgentThreadInfo, ThreadPlugins } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import { describeCause, type ModuleLogger } from '../core/log'
 import type { JsonFile } from '../core/store'
@@ -51,6 +51,8 @@ interface Stored {
   unread?: boolean
   /** 업무가 쓰는 플러그인에서 이 대화만 더하거나 뺀 것, 대화 위에 보일 위젯 */
   plugins?: ThreadPlugins
+  /** 이 대화의 모드(보통이면 없음) */
+  mode?: Exclude<AgentMode, 'default'>
 }
 
 interface Data {
@@ -59,10 +61,14 @@ interface Data {
   current: Record<string, string>
   /** 아직 시작하지 않은 새 대화에서 고른 플러그인(업무 ID → 고른 것). 그 업무에서 새 대화가 생기면 그 대화의 것이 된다 */
   pending?: Record<string, ThreadPlugins>
+  /** 아직 시작하지 않은 새 대화에서 고른 모드(업무 ID → 모드, 보통이면 없음) */
+  pendingMode?: Record<string, Exclude<AgentMode, 'default'>>
 }
 
 const pluginIds = z.array(z.string().regex(/^[a-z][a-z0-9]{1,30}$/)).max(64)
-const pluginsShape = z.object({ add: pluginIds.optional(), remove: pluginIds.optional(), widgets: pluginIds.optional() }).strict()
+const modeShape = z.enum(['plan', 'bypass'])
+// 저장하는 것(ThreadPlugins·AgentRun)에 칸을 더하면 여기도 더한다: 모르는 칸이 있으면 읽지 못하고 대화를 모두 비운다(AGENT-0017)
+const pluginsShape = z.object({ add: pluginIds.optional(), remove: pluginIds.optional(), widgets: pluginIds.optional(), mcpOff: z.array(z.string().max(100)).max(64).optional() }).strict()
 
 const errShape = z.object({ code: z.string().max(20), meaning: z.string().max(2000), user: z.string().max(2000), retryable: z.boolean(), context: z.record(z.string(), z.unknown()) }).strict()
 const runShape = z
@@ -84,6 +90,8 @@ const runShape = z
     ask: z.string().max(MAX_ASK).optional(),
     resumed: z.boolean().optional(),
     attach: z.array(z.object({ name: z.string().max(200), link: z.string().max(500).optional() }).strict()).max(20).optional(),
+    limit: z.object({ resetAt: z.number().optional(), auto: z.boolean().optional(), retried: z.boolean().optional() }).strict().optional(),
+    mode: modeShape.optional(),
   })
   .strict()
 const dataShape = z.object({
@@ -102,12 +110,14 @@ const dataShape = z.object({
         pinned: z.boolean().optional(),
         unread: z.boolean().optional(),
         plugins: pluginsShape.optional(),
+        mode: modeShape.optional(),
       }),
     )
     // 오래된 대화를 지우지 않기로 하면 수에 한도가 없다
     .max(1_000_000),
   current: z.record(z.string(), z.string()),
   pending: z.record(z.string(), pluginsShape).optional(),
+  pendingMode: z.record(z.string(), modeShape).optional(),
 })
 
 export class AgentThreads {
@@ -247,6 +257,27 @@ export class AgentThreads {
     return this.data.threads.find((x) => x.id === id && x.project === project)?.plugins
   }
 
+  /** 대화의 모드를 정한다. id가 'new'면 아직 시작하지 않은 새 대화의 것(첫 말을 보내면 그 대화의 것이 된다) */
+  setMode(project: string, id: string, mode: AgentMode, opId?: string): void {
+    if (id === 'new') {
+      this.data.pendingMode ??= {}
+      if (mode === 'default') delete this.data.pendingMode[project]
+      else this.data.pendingMode[project] = mode
+    } else {
+      const t = this.find(project, id)
+      if (mode === 'default') delete t.mode
+      else t.mode = mode
+    }
+    this.d.log.info('agent.thread.mode', { opId, project: project.slice(0, 12), mode, fresh: id === 'new' })
+    this.touched(project)
+  }
+
+  /** 그 대화(또는 아직 시작하지 않은 새 대화)의 모드 */
+  modeOf(project: string, id?: string): AgentMode {
+    if (!id || id === 'new') return this.data.pendingMode?.[project] ?? 'default'
+    return this.data.threads.find((x) => x.id === id && x.project === project)?.mode ?? 'default'
+  }
+
   /** 그 실행이 도는 대화의 ID */
   threadOfRun(run: string): string | undefined {
     return this.data.threads.find((t) => t.runs.some((r) => r.id === run))?.id
@@ -278,6 +309,11 @@ export class AgentThreads {
       if (pre) {
         t.plugins = pre
         delete this.data.pending![project]
+      }
+      const mode = target === undefined ? this.data.pendingMode?.[project] : undefined
+      if (mode) {
+        t.mode = mode
+        delete this.data.pendingMode![project]
       }
       this.data.threads.push(t)
       if (target === undefined) this.data.current[project] = t.id
@@ -346,7 +382,7 @@ export class AgentThreads {
   }
 
   private view(t: Stored): AgentThread {
-    return { id: t.id, project: t.project, title: t.title, startedAt: t.startedAt, runs: t.runs.map((r) => ({ ...r, steps: [...r.steps] })), remembers: !!t.session, done: !!t.done, pinned: !!t.pinned, ...(t.plugins ? { plugins: t.plugins } : {}) }
+    return { id: t.id, project: t.project, title: t.title, startedAt: t.startedAt, runs: t.runs.map((r) => ({ ...r, steps: [...r.steps] })), remembers: !!t.session, done: !!t.done, pinned: !!t.pinned, ...(t.plugins ? { plugins: t.plugins } : {}), ...(t.mode ? { mode: t.mode } : {}) }
   }
 
   /** 업무마다 정한 수까지(설정. 지우지 않기로 했으면 그대로 둔다). 완료한 것 중 오래된 것부터, 그다음 오래된 것부터 뺀다(도는 것, 지금 대화, 방금 만든 것, 고정한 것은 남긴다) */
