@@ -1137,7 +1137,7 @@ export const ui: Record<string, string> = {
   'Default project': '기본 업무',
   'Delete the project "{name}"? The files in its work folder stay.': '"{name}" 업무를 지울까요? 작업 폴더의 파일은 그대로 남습니다.',
   "Adds {channel}'s team guidelines": '{channel} 채널의 팀 지침도 함께 씁니다',
-  'Pick the project to work with. Everything you hand to the AI, here or from ✨ in chat, notes and the calendar, uses it. Press + and choose a folder to make a project for it.': '어느 업무로 일할지 고릅니다. 여기서든 대화·노트·일정의 ✨에서든 AI에게 맡기는 일은 모두 고른 업무로 합니다. +를 누르고 폴더를 고르면 그 폴더의 업무가 생깁니다.',
+  'Open a conversation of a project, or start a new one, to work with that project. Everything you hand to the AI, here or from ✨ in chat, notes and the calendar, uses it. Opening its other groups does not switch. Press + and choose a folder to make a project for it.': '업무 아래 대화를 고르거나 새 대화를 열면 그 업무로 일합니다. 여기서든 대화·노트·일정의 ✨에서든 AI에게 맡기는 일은 모두 그 업무로 합니다. 업무 이름이나 플러그인 같은 다른 묶음은 눌러도 업무가 바뀌지 않습니다. +를 누르고 폴더를 고르면 그 폴더의 업무가 생깁니다.',
   'New project from a folder': '폴더로 새 업무',
   'Change it in the AI tab.': 'AI 탭에서 바꿉니다.',
   'Works as: {project}': '업무: {project}',

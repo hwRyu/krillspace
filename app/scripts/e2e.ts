@@ -2574,12 +2574,19 @@ async function main() {
   await page.keyboard.press('Escape')
   await page.waitForSelector('[data-testid=settings-body]', { state: 'detached' })
   assert.ok(answer.includes('sys=1') && answer.includes('model=default'), `내 지시문이 지침 파일로 갔다: ${answer}`)
-  // 왼쪽 칸에서 업무를 누르면 지금 업무가 되고(앱이 기억), 프롬프트 단추로 돌리면 그 업무의 모델로 돌고 결과 카드에 업무 이름이 보인다
-  await page.click('[data-testid=project-item]:has-text("e2e 업무")')
-  await page.waitForSelector('[data-testid=project-current]:has-text("e2e 업무")')
-  // 업무 목록 접기: 지금 업무를 다시 누르면 접고, 오른쪽 꺾쇠로 편다. 묶음(대화 등)도 접는다. 모두 펼치기·모두 접기
+  // 왼쪽 칸에서 업무 이름을 누르면 펴기만 하고, 그 아래 묶음(플러그인·MCP 서버·항상 허용한 동작)을 눌러도 업무가 바뀌지 않는다.
+  // 대화를 고르거나 새 대화를 열면 그 업무가 지금 업무가 되고(앱이 기억), 프롬프트 단추로 돌리면 그 업무의 모델로 돌고 결과 카드에 업무 이름이 보인다
   const row = '[data-testid=project-list] > li:has([data-testid=project-item]:has-text("e2e 업무"))'
-  await page.waitForSelector(`${row} [data-testid=project-threads]`)
+  const curBefore = (await value<{ current: string }>(page, 'ai.config')).current
+  await page.click('[data-testid=project-item]:has-text("e2e 업무")')
+  await page.waitForSelector(`${row}[data-open=yes] [data-testid=project-threads]`)
+  for (const g of ['project-plugins', 'work-mcp', 'project-allowed']) await page.click(`${row} [data-testid=${g}-fold]`)
+  await page.waitForTimeout(300)
+  assert.equal((await value<{ current: string }>(page, 'ai.config')).current, curBefore, '업무 이름·묶음을 눌러도 지금 업무는 그대로다')
+  assert.equal(await page.locator('[data-testid=project-current]:has-text("e2e 업무")').count(), 0)
+  await page.click(`${row} [data-testid=project-threads-new]`)
+  await page.waitForSelector('[data-testid=project-current]:has-text("e2e 업무")')
+  // 업무 목록 접기: 업무 이름이나 오른쪽 꺾쇠로 접고 편다. 묶음(대화 등)도 접는다. 모두 펼치기·모두 접기
   await page.click('[data-testid=project-item]:has-text("e2e 업무")')
   await page.waitForSelector(`${row} [data-testid=project-threads]`, { state: 'detached' })
   await page.click(`${row} [data-testid=project-fold]`)

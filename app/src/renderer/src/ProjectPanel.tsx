@@ -38,14 +38,20 @@ function useThreadList(onError: (e: unknown) => void): AgentThreadInfo[] {
 
 const dotOf = (x: { running: boolean; unread: boolean }) => (x.running ? 'working' : x.unread ? 'done' : 'none')
 
-/** 지금 업무 아래의 대화들: 진행 중인 것, 접어 둔 완료. 누르면 그 대화로 */
-function ThreadList({ project, threads, onError }: { project: string; threads: AgentThreadInfo[]; onError(e: unknown): void }) {
+/** 업무를 바꾸는 것은 대화를 고르거나 새 대화를 열 때뿐이다: 다른 업무의 것이면 먼저 그 업무로 바꾸고 그 대화로 간다.
+ *  묶음(플러그인·MCP 서버·항상 허용한 동작)을 펴거나 고치고 업무 이름을 눌러 접고 펴는 것으로는 바꾸지 않는다(살펴보기만 하다가 대화방이 바뀌지 않게) */
+function goThread(project: string, current: string | undefined, then: () => Promise<unknown>, onError: (e: unknown) => void): void {
+  void (project === current ? Promise.resolve() : cmd('ai.setCurrent', { project })).then(then).catch(onError)
+}
+
+/** 업무 아래의 대화들: 진행 중인 것, 접어 둔 완료. 누르면 그 대화로(다른 업무의 것이면 그 업무로 바꾸고) */
+function ThreadList({ project, current, threads, onError }: { project: string; current: string | undefined; threads: AgentThreadInfo[]; onError(e: unknown): void }) {
   const [showDone, setShowDone] = useState(false)
   const open = threads.filter((x) => !x.done)
   const done = threads.filter((x) => x.done)
   const row = (x: AgentThreadInfo) => (
     <li key={x.id} className={x.current ? 'on' : undefined}>
-      <button data-testid="thread-item" data-state={x.running ? 'running' : x.unread ? 'unread' : 'idle'} aria-current={x.current || undefined} title={x.title} onClick={() => void cmd('agent.openThread', { project, id: x.id }).catch(onError)}>
+      <button data-testid="thread-item" data-state={x.running ? 'running' : x.unread ? 'unread' : 'idle'} aria-current={x.current || undefined} title={x.title} onClick={() => goThread(project, current, () => cmd('agent.openThread', { project, id: x.id }), onError)}>
         <span className={`term-dot ${dotOf(x)}`} aria-label={x.running ? t('Answering') : x.unread ? t('New answer') : undefined} />
         {x.pinned && (
           <span className="thread-pinned" data-testid="thread-pinned" aria-label={t('Pinned')}>
@@ -79,7 +85,7 @@ function ThreadList({ project, threads, onError }: { project: string; threads: A
   return (
     <ul className="thread-list" data-testid="thread-list">
       <li className={threads.some((x) => x.current) ? undefined : 'on'}>
-        <button data-testid="thread-new" onClick={() => void cmd('agent.newThread', { project }).catch(onError)}>
+        <button data-testid="thread-new" onClick={() => goThread(project, current, () => cmd('agent.newThread', { project }), onError)}>
           <Icon name="plus" />
           <span className="thread-title">{t('New conversation')}</span>
         </button>
@@ -201,19 +207,13 @@ export function ProjectList({ config, plugins, onError }: { config: AiConfigView
   const allOpen = config.projects.every((p) => isOpen(p.id) && !GROUPS.some((g) => shut(p.id, g)))
   const allShut = config.projects.every((p) => !isOpen(p.id))
   const pickRaw = (id: string) => void cmd('ai.setCurrent', { project: id }).catch(onError)
-  // 다른 업무를 누르면 그 업무로 바꾸고 편다. 지금 업무를 다시 누르면 접고 편다
-  const pick = (id: string) => {
-    if (id === config.current) return setOpen(id, !isOpen(id))
-    if (!isOpen(id)) setOpen(id, true)
-    pickRaw(id)
-  }
   const add = () =>
     void cmd('ai.newProject', {}).then((r) => r && pickRaw(r.id), onError)
   return (
     <>
       <h4 className="side-label side-label-row">
         {t('Projects')}
-        <Help text={t('Pick the project to work with. Everything you hand to the AI, here or from ✨ in chat, notes and the calendar, uses it. Press + and choose a folder to make a project for it.')} />
+        <Help text={t('Open a conversation of a project, or start a new one, to work with that project. Everything you hand to the AI, here or from ✨ in chat, notes and the calendar, uses it. Opening its other groups does not switch. Press + and choose a folder to make a project for it.')} />
         <span className="spacer" />
         <IconButton icon="expandAll" label={t('Expand all')} data-testid="project-expand-all" disabled={allOpen} onClick={() => all(true)} />
         <IconButton icon="collapseAll" label={t('Collapse all')} data-testid="project-collapse-all" disabled={allShut} onClick={() => all(false)} />
@@ -230,7 +230,7 @@ export function ProjectList({ config, plugins, onError }: { config: AiConfigView
               data-testid="project-fold"
               onClick={() => setOpen(p.id, !isOpen(p.id))}
             />
-            <button data-testid="project-item" aria-current={p.id === config.current} disabled={!config.available} onClick={() => pick(p.id)} title={folderOf(config, p)}>
+            <button data-testid="project-item" aria-current={p.id === config.current} disabled={!config.available} onClick={() => setOpen(p.id, !isOpen(p.id))} title={folderOf(config, p)}>
               <Icon name={p.folder ? 'files' : 'notes'} />
               <span className="reach-text">
                 <span className="reach-name">{nameOf(p)}</span>
@@ -243,9 +243,9 @@ export function ProjectList({ config, plugins, onError }: { config: AiConfigView
                 return state === 'none' ? null : <span className={`term-dot ${state}`} data-testid="project-dot" data-state={state} />
               })()}
             </button>
-            {/* 편 업무 아래: 쓰는 플러그인, MCP 서버, 그다음 대화들. 다른 업무의 것을 누르면 먼저 그 업무로 바꾼다 */}
+            {/* 편 업무 아래: 쓰는 플러그인, MCP 서버, 대화들, 항상 허용한 동작. 업무를 바꾸는 것은 대화를 고르거나 새 대화를 열 때뿐(goThread) */}
             {isOpen(p.id) && (
-              <div className="project-groups" onClickCapture={() => p.id !== config.current && pickRaw(p.id)}>
+              <div className="project-groups">
                 <ProjectPluginList config={config} project={p.id} plugins={plugins} onError={onError} folded={shut(p.id, 'plugins')} onFold={() => toggleGroup(p.id, 'plugins')} />
                 <ProjectMcpList config={config} project={p.id} plugins={projectPluginsOf(config, plugins, p.id)} onError={onError} folded={shut(p.id, 'mcp')} onFold={() => toggleGroup(p.id, 'mcp')} />
                 {(() => {
@@ -262,9 +262,9 @@ export function ProjectList({ config, plugins, onError }: { config: AiConfigView
                         testid="project-threads"
                         folded={shut(p.id, 'threads')}
                         onFold={() => toggleGroup(p.id, 'threads')}
-                        right={<IconButton icon="plus" label={t('New conversation')} data-testid="project-threads-new" onClick={() => void cmd('agent.newThread', { project: p.id }).catch(onError)} />}
+                        right={<IconButton icon="plus" label={t('New conversation')} data-testid="project-threads-new" onClick={() => goThread(p.id, config.current, () => cmd('agent.newThread', { project: p.id }), onError)} />}
                       />
-                      {!shut(p.id, 'threads') && <ThreadList project={p.id} threads={mine} onError={onError} />}
+                      {!shut(p.id, 'threads') && <ThreadList project={p.id} current={config.current} threads={mine} onError={onError} />}
                     </div>
                   )
                 })()}
