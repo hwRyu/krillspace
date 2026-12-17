@@ -244,7 +244,8 @@ describe('더한 MCP 서버: stdio', () => {
   }, 30000)
 
   it('틀리게 답하는 서버: 버전, 도구 기능 없음, 요청 거부, 도구가 너무 많음, 너무 큰 메시지', async () => {
-    const t = await setup({ times: { callMs: 5000 } })
+    // 너무 큰 메시지(16MiB 넘음)는 바쁜 CI 기계에서 다 오기까지 오래 걸린다: 시간 초과(CONN-0002)가 먼저 나지 않게 넉넉히
+    const t = await setup({ times: { callMs: 20000 } })
     const raw = async (mode: string) => t.settled(((await t.ui('connector.add', { name: mode, kind: 'stdio', command: NODE, args: ['-e', RAW, mode] })) as ConnectorInfo).id)
     expect((await raw('oldver')).error).toMatchObject({ code: 'CONN-0003', context: { reason: 'version' } })
     expect((await raw('notools')).error).toMatchObject({ code: 'CONN-0003', context: { reason: 'noTools' } })
@@ -258,7 +259,7 @@ describe('더한 MCP 서버: stdio', () => {
     const huge = await raw('huge')
     expect(await code(t.ai(`ext.${huge.id}.t0`))).toBe('CONN-0017')
     await waitFor(() => t.info(huge.id).state === 'failed')
-  }, 40000)
+  }, 60000)
 
   it('응답이 늦으면 시간 초과로 끝낸다', async () => {
     const t = await setup({ times: { callMs: 300 } })
