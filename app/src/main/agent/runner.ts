@@ -180,7 +180,9 @@ export function applyCodexLine(run: AgentRun, line: string): boolean {
     const text = typeof err === 'string' ? err : ''
     if (text && !run.answer) run.answer = text.slice(0, MAX_ANSWER)
     run.state = 'failed'
-    run.error = new AppError(authFailed(text) ? 'AGENT-0030' : 'AGENT-0003', { sub: String(e.type) }).serialize()
+    const limit = limitHit(text)
+    if (limit) run.limit = limit
+    run.error = new AppError(authFailed(text) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003', { sub: String(e.type) }).serialize()
     return true
   }
   return false
@@ -239,13 +241,43 @@ export function applyLine(run: AgentRun, line: string): boolean {
     if (typeof e.result === 'string') run.answer = e.result.slice(0, MAX_ANSWER)
     if (e.is_error === true) {
       run.state = 'failed'
-      // 로그인이 풀린 경우(401, 토큰 취소·만료)는 고칠 방법을 알려 주는 코드로
-      const code = authFailed(run.answer) ? 'AGENT-0030' : 'AGENT-0003'
+      // 로그인이 풀린 경우(401, 토큰 취소·만료)는 고칠 방법을 알려 주는 코드로. 사용 한도에 닿았으면 풀리는 시각을 둔다(화면이 다시 시도·자동 계속 카드로 보인다)
+      const limit = limitHit(run.answer)
+      if (limit) run.limit = limit
+      const code = authFailed(run.answer) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003'
       run.error = new AppError(code, { sub: typeof e.subtype === 'string' ? e.subtype.slice(0, 40) : undefined }).serialize()
     } else run.state = 'done'
     return true
   }
   return e.type === 'system'
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+/**
+ * 에이전트가 쓴 오류 글이 사용 한도에 닿은 것인가. 그렇다면 글에 적힌 풀리는 시각(이 컴퓨터의 시각으로 읽음, 읽지 못하면 없음).
+ * Claude Code: "You've hit your 5-hour limit · resets 6:20pm (Asia/Seoul)", "… resets Dec 18, 3pm". Codex: "… try again at 6:20 PM"
+ */
+export function limitHit(text: string | undefined, now = Date.now()): { resetAt?: number } | undefined {
+  if (!text || !/hit your [\w -]{0,40}limit|usage limit|limit (reached|exceeded)|rate[_ ]limit/i.test(text)) return undefined // i18n-ok
+  const m = /(?:resets|try again)(?:\s+(?:at|on))?\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?/i.exec(text)
+  if (!m) return {}
+  let hour = Number(m[3])
+  const min = m[4] ? Number(m[4]) : 0
+  const half = m[5]?.toLowerCase().replace(/\./g, '')
+  if (half === 'pm' && hour < 12) hour += 12
+  if (half === 'am' && hour === 12) hour = 0
+  if (hour > 23 || min > 59) return {}
+  const at = new Date(now)
+  at.setSeconds(0, 0)
+  at.setHours(hour, min)
+  const month = m[1] ? MONTHS.indexOf(m[1].toLowerCase()) : -1
+  if (month >= 0) {
+    at.setMonth(month, Number(m[2]))
+    // 해가 바뀐 날짜(12월에 1월 날짜)
+    if (at.getTime() < now - 12 * 60 * 60_000) at.setFullYear(at.getFullYear() + 1)
+  } else if (at.getTime() <= now) at.setDate(at.getDate() + 1)
+  return { resetAt: at.getTime() }
 }
 
 /** 에이전트가 쓴 오류 글이 로그인 문제(인증 실패)인가 */
@@ -426,6 +458,17 @@ export class AgentRunner {
     if (!live) return
     if (live.run.state === 'running') this.stop(id)
     this.runs.delete(id)
+  }
+
+  /** 그 실행이 사용 한도에 닿았을 때의 상태를 고친다(자동 계속, 다시 보냄). 없거나 한도로 끝난 것이 아니면 AGENT-0004 */
+  patchLimit(id: string, patch: { auto?: boolean; retried?: boolean }): AgentRun {
+    const live = this.runs.get(id)
+    if (!live?.run.limit) throw new AppError('AGENT-0004', { run: id.slice(0, 16), reason: 'limit' })
+    live.run.limit = { ...live.run.limit, ...patch }
+    if (!live.run.limit.auto) delete live.run.limit.auto
+    const copy = { ...live.run, steps: [...live.run.steps] }
+    this.d.changed(copy)
+    return copy
   }
 
   /** 앱을 끌 때 */

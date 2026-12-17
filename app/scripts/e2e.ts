@@ -2257,6 +2257,9 @@ async function main() {
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e 정리\n\n| 항목 | 값 |\n|---|---|\n| uishow | 7 |\n","title":"e2e 정리"}}}' > /dev/null`,
       String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown"}'; exit 0; fi`,
       // 허락 범위 밖의 파일 쓰기: Claude Code처럼 권한 묻기 도구를 부르고(앱이 승인 창으로 묻는다) 답을 알린다
+      // 사용 한도: 처음에는 한도 글로 끝나고, 다시 보내면 답한다
+      String.raw`if printf "%s" "$q" | grep -q "e2e-limit"; then if [ -f .e2e-limit ]; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-limit-ok"}'; exit 0; fi; : > .e2e-limit`,
+      String.raw`  printf '%s\n' '{"type":"system","session_id":"e2e-limit-sess"}' '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 11:59pm (Asia/Seoul)"}'; exit 1; fi`,
       String.raw`if printf "%s" "$q" | grep -q "e2e-filewrite"; then`,
       String.raw`  r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"agent_permission","arguments":{"tool_name":"Write","input":{"file_path":"plan.md","content":"# e2e plan"},"tool_use_id":"tu1"}}}')`,
       String.raw`  w=deny; if printf "%s" "$r" | grep -q updatedInput; then w=allow; fi`,
@@ -3012,6 +3015,22 @@ async function main() {
   await until('하나 남음', async () => (await page.locator('[data-testid=work-show-tab]').count()) === 1)
   await page.click('[data-testid=work-show-tab-close]')
   await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
+
+  // 사용 한도에 닿으면 그 차례가 카드로: 풀리는 시각, 자동 계속 체크, 오른쪽 아래 다시 시도. 다시 시도하면 같은 말을 같은 대화에 다시 보낸다
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-limit 해 줘')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-limit-card]')
+  assert.ok(((await page.textContent('[data-testid=agent-limit-when]')) ?? '').includes('풀립니다'), '풀리는 시각이 보인다')
+  await page.click('[data-testid=agent-limit-auto]')
+  await until('자동 계속 켬', async () => await page.isChecked('[data-testid=agent-limit-auto]'))
+  await page.locator('[data-testid=agent-limit-card]').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '43g-limit-card.png') })
+  await page.click('[data-testid=agent-limit-auto]')
+  await until('자동 계속 끔', async () => !(await page.isChecked('[data-testid=agent-limit-auto]')))
+  await page.click('[data-testid=agent-limit-retry]')
+  await page.waitForSelector('[data-testid=agent-limit-retried]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-limit-ok")')
+  assert.equal(await page.locator('[data-testid=agent-conv] [data-testid=agent-turn-ask]:has-text("e2e-limit 해 줘")').count(), 2, '같은 말이 같은 대화에 다시 갔다')
   // AI 기록에서도 같은 건이 되돌림으로 보인다. 되돌리기와 예약은 AI의 도구가 아니다
   await page.click('[data-testid=agent-history-toggle]')
   await page.waitForSelector('[data-testid=ai-history-item]:has(.ai-change-done)')

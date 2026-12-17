@@ -225,6 +225,11 @@ export interface AgentRun {
   resumed?: boolean
   /** 맡길 때 붙인 것: 파일(이름만)과 앱의 자료(링크가 있으면 누를 수 있다) */
   attach?: { name: string; link?: string }[]
+  /**
+   * 에이전트의 사용 한도에 닿아 끝남(AGENT-0033). resetAt: 에이전트가 알린 풀리는 시각(읽지 못하면 없음),
+   * auto: 풀리면 앱이 다시 보낸다(agent.autoRetry), retried: 이미 다시 보냄(agent.retry)
+   */
+  limit?: { resetAt?: number; auto?: boolean; retried?: boolean }
 }
 
 /** 맡기는 칸에 올려 둔 파일(아직 보내지 않음) */

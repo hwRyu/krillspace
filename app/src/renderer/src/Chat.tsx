@@ -2186,11 +2186,19 @@ function PinList({ ws, channel, onOpen, onUnpin, onError, onClose }: { ws: strin
   )
 }
 
+/** 워크스페이스가 아직 없을 때의 채팅 탭 튜토리얼(따로 기록한다: 워크스페이스가 생긴 뒤 채널 튜토리얼이 처음 한 번 뜨게) */
+export function chatStartTour(): TourStep[] {
+  return [
+    { target: '[data-testid=chat-blank]', title: t('Chat with your team'), body: t("Chat works in a workspace: your team's own space with channels and direct messages. Everyone's devices connect to each other directly, without a server, so you need one first.") },
+    { target: '[data-testid=ws-create]', title: t('Create a workspace'), body: t('Make a workspace for your team. You choose a name and a group password, and get an invite code to give to the others.') },
+    { target: '[data-testid=ws-join]', title: t('Join a workspace'), body: t('Got an invite code from a teammate? Join with it and the group password. Your devices connect directly; no server is involved.') },
+    { target: '[data-testid=chat-tour]', title: t('See this again'), body: t('Press this whenever you want to go through the tutorial again.') },
+  ]
+}
+
 /** 채팅 탭 튜토리얼의 단계(화면에 없는 것은 건너뛴다) */
 export function chatTour(): TourStep[] {
   return [
-    { target: '[data-testid=ws-create]', title: t('Create a workspace'), body: t('Make a workspace for your team. You choose a name and a group password, and get an invite code to give to the others.') },
-    { target: '[data-testid=ws-join]', title: t('Join a workspace'), body: t('Got an invite code from a teammate? Join with it and the group password. Your devices connect directly; no server is involved.') },
     { target: '[data-testid=ws-select]', title: t('Workspace'), body: t('A workspace is your team. Switch between them here; ⚙ opens its settings, such as people, forms and the plugins of the input box.') },
     { target: '[data-testid=channels]', title: t('Channels'), body: t('Talk by topic in channels. Right-click a channel to pin it, put it in a section, choose its input box plugins or leave it.') },
     { target: '[data-testid=channel-add]', title: t('New channel'), body: t('Make a channel for a topic or a team. It can be open to everyone in the workspace or private.') },
@@ -2220,9 +2228,10 @@ export function ChatMain({ chat, onOpenLink, onSettings, onThreadToNote, flash, 
   const refs = useMemo(() => refCands(chat.channels, chat.notes), [chat.channels, chat.notes])
   const [dialog, setDialog] = useState<ChannelTab | null>(null)
   const [pinsOpen, setPinsOpen] = useState(false)
-  // 튜토리얼: 채널이 처음 보일 때 한 번, 머리 줄의 💡로 다시
-  // 워크스페이스가 없으면 만들기·참여만, 있으면 채널이 보일 때(화면에 없는 단계는 건너뛴다)
-  const tour = useTour('chat', !ws || !!channel)
+  // 튜토리얼: 워크스페이스가 없을 때(무엇인지, 만들기·참여)와 채널이 처음 보일 때를 따로 한 번씩. 💡로 다시
+  // 따로 적으므로 처음 것을 본 뒤에도 워크스페이스가 생기면 채널 튜토리얼이 뜬다(화면에 없는 단계는 건너뛴다)
+  const startTour = useTour('chat-start', !ws)
+  const tour = useTour('chat', !!channel)
   useEffect(() => (setDialog(null), setPinsOpen(false)), [channel?.id])
   // 채널 탭: 지금 보는 탭(null이면 메시지)과 노트 탭에서 고른 노트, 탭을 더하거나 고치는 창
   const [tabId, setTabId] = useState<string | null>(null)
@@ -2340,10 +2349,10 @@ export function ChatMain({ chat, onOpenLink, onSettings, onThreadToNote, flash, 
 
   if (!ws)
     return (
-      <div className="blank">
-        {tour.open && <Tour steps={chatTour()} onClose={tour.close} testid="tour-chat" />}
+      <div className="blank" data-testid="chat-blank">
+        {startTour.open && <Tour steps={chatStartTour()} onClose={startTour.close} testid="tour-chat" />}
         <span className="blank-icon"><Icon name="chat" /></span>
-        <IconButton icon="tour" label={t('Tutorial: what each part of Chat does')} data-testid="chat-tour" onClick={tour.start} />
+        <IconButton icon="tour" label={t('Tutorial: what each part of Chat does')} data-testid="chat-tour" onClick={startTour.start} />
         <p>{t('Create a workspace or join with an invite code.')}</p>
         <p className="faint">{t('Devices in the same workspace connect directly to chat. No server is involved.')}</p>
       </div>

@@ -1441,6 +1441,15 @@ button.brief-main:hover { background: var(--hover); }
 .agent-answer.md th { background: var(--panel); font-weight: 600; white-space: nowrap; }
 .agent-answer.md tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--panel) 55%, transparent); }
 .agent-error { margin: 2px 0 6px; color: #d05050; }
+/* 사용 한도에 닿은 차례(WorkView.tsx LimitCard): 시각, 자동 계속, 오른쪽 아래 다시 시도 */
+.agent-limit-card { margin: 4px 0 8px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid #d9902f; border-radius: 10px; background: var(--panel); }
+.agent-limit-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.agent-limit-head svg { width: 16px; height: 16px; color: #d9902f; }
+.agent-limit-when { margin: 6px 0 2px; font-size: 13px; }
+.agent-limit-said { margin: 2px 0 6px; font-size: 12px; white-space: pre-wrap; }
+.agent-limit-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.agent-limit-foot .spacer { flex: 1; }
+.agent-limit-foot .check { font-size: 12.5px; }
 .agent-state.running { color: var(--accent); }
 .agent-state.failed, .agent-state.stopped { color: #d05050; }
 

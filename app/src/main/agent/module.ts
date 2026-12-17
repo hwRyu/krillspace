@@ -1,6 +1,7 @@
 // 뒤에서 도는 에이전트의 명령(모두 화면 전용): 작업 탭이 질문·맡긴 일을 돌리고, 지난 실행을 보고, 멈춘다
 import { z } from 'zod'
 import type { AgentAttachment, AgentCheck, AgentRun, ThreadPlugins } from '../../shared/api'
+import { AppError } from '../../shared/codes'
 import { t } from '../../shared/i18n'
 import type { CommandRegistry } from '../core/commands'
 import { MAX_ATTACH, MAX_ATTACH_BYTES, type AgentAttachments } from './attach'
@@ -10,6 +11,18 @@ import type { AgentThreads } from './threads'
 const runId = z.string().regex(/^[0-9a-f]{12}$/)
 const projectId = z.string().regex(/^(default|[0-9a-f]{12})$/)
 const pluginId = z.string().regex(/^[a-z][a-z0-9]{1,30}$/)
+
+/** 다시 보낼 수 있게 기억해 두는 것(메모리에만, 최근 것만). 붙인 파일은 이미 준비한 폴더를 그대로 쓴다 */
+interface Again {
+  kind: AgentRun['kind']
+  prompt: string
+  title: string
+  o: RunOptions
+  ask?: string
+}
+const KEEP_AGAIN = 40
+/** 한도가 풀린 시각보다 이만큼 늦게 다시 보낸다(시계가 조금 어긋나도 풀린 뒤에 가게) */
+export const AUTO_RETRY_SLACK_MS = 60_000
 
 /** prepare: 업무·채널 잇기·지시문으로 실행 조건을 만든다(ai/module.ts). 없으면 지금까지처럼 앱 도구만, 노트 폴더에서 */
 export function registerAgent(
@@ -69,14 +82,79 @@ export function registerAgent(
         o = { ...o, addDirs: got.dirs }
       }
       if (shown.length) o = { ...o, attach: shown }
-      if (!a.ask || !threads) return runner.start(a.kind, prompt, a.title, ctx.opId, o)
-      const b = threads.begin(o.projectId ?? 'default', o.cwd ?? '', a.ask, a.thread)
+      return launch({ kind: a.kind, prompt, title: a.title, o, ...(a.ask ? { ask: a.ask } : {}) }, a.thread, ctx.opId)
+    },
+  })
+
+  // 한도에 닿은 차례를 다시 보내기: 같은 글을 같은 대화(대화의 차례면)로. 자동 계속은 풀리는 시각에 앱이 대신 보낸다(앱이 켜져 있는 동안)
+  const again = new Map<string, Again>()
+  const timers = new Map<string, NodeJS.Timeout>()
+  function launch(x: Again, thread: string | undefined, opId?: string): AgentRun {
+    let run: AgentRun
+    if (!x.ask || !threads) run = runner.start(x.kind, x.prompt, x.title, opId, x.o)
+    else {
+      let o = x.o
+      const b = threads.begin(o.projectId ?? 'default', o.cwd ?? '', x.ask, thread)
       // 이 대화에서 뺀 업무 서버는 넣지 않는다(앱에 더한 서버는 MCP 서버 쪽에서 거른다)
       const off = threads.pluginsOf(o.projectId ?? 'default', b.thread)?.mcpOff
       if (off?.length && o.ownMcp) o = { ...o, ownMcp: Object.fromEntries(Object.entries(o.ownMcp).filter(([n]) => !off.includes(n))) }
-      const run = runner.start(a.kind, prompt, a.title, ctx.opId, { ...o, thread: b.thread, ask: a.ask, ...(b.resume ? { resume: b.resume } : {}) })
+      run = runner.start(x.kind, x.prompt, x.title, opId, { ...o, thread: b.thread, ask: x.ask, ...(b.resume ? { resume: b.resume } : {}) })
       threads.record(run)
-      return run
+    }
+    again.set(run.id, x)
+    while (again.size > KEEP_AGAIN) again.delete(again.keys().next().value!)
+    return run
+  }
+  function retry(id: string, opId?: string): AgentRun {
+    const x = again.get(id)
+    const old = runner.list().find((r) => r.id === id)
+    if (!x || !old) throw new AppError('AGENT-0034', { run: id })
+    if (old.state === 'running' || old.limit?.retried) throw new AppError('AGENT-0034', { run: id, reason: old.state === 'running' ? 'running' : 'retried' })
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    if (old.limit) runner.patchLimit(id, { retried: true, auto: false })
+    return launch(x, old.thread, opId)
+  }
+
+  commands.register({
+    id: 'agent.retry',
+    title: 'Send an agent request again',
+    module: 'agent',
+    readOnly: false,
+    uiOnly: true,
+    help: '사용 한도 등으로 끝난 차례를 같은 글로 다시 보낸다(대화의 차례면 그 대화에 새 차례로). 앱을 다시 켰거나 오래된 것이면 AGENT-0034',
+    args: z.object({ id: runId }),
+    run: (a, ctx) => retry(a.id, ctx.opId),
+  })
+  commands.register({
+    id: 'agent.autoRetry',
+    title: 'Continue automatically when the limit resets',
+    module: 'agent',
+    readOnly: false,
+    uiOnly: true,
+    help: '사용 한도에 닿은 차례(limit.resetAt이 있는 것)를 풀리는 시각에 앱이 다시 보내게 하거나 끈다. 앱이 켜져 있는 동안만',
+    args: z.object({ id: runId, on: z.boolean() }),
+    run: (a, ctx): AgentRun => {
+      const run = runner.list().find((r) => r.id === a.id)
+      if (!run?.limit) throw new AppError('AGENT-0004', { run: a.id, reason: 'limit' })
+      if (a.on && (!run.limit.resetAt || run.limit.retried || !again.has(a.id))) throw new AppError('AGENT-0034', { run: a.id, reason: !run.limit.resetAt ? 'noReset' : run.limit.retried ? 'retried' : 'gone' })
+      clearTimeout(timers.get(a.id))
+      timers.delete(a.id)
+      if (a.on) {
+        const wait = Math.max(0, run.limit.resetAt! - Date.now()) + AUTO_RETRY_SLACK_MS
+        timers.set(
+          a.id,
+          setTimeout(() => {
+            timers.delete(a.id)
+            try {
+              retry(a.id)
+            } catch {
+              // 그 사이 사용자가 다시 보냈거나 지웠다
+            }
+          }, wait),
+        )
+      }
+      return runner.patchLimit(a.id, { auto: a.on })
     },
   })
   if (files) {

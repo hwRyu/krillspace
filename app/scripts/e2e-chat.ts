@@ -172,7 +172,9 @@ async function main() {
   step('튜토리얼: 워크스페이스가 없을 때는 만들기와 참여를 알려 준다')
   await a.page.waitForSelector('[data-testid=ws-create]')
   const emptySeen = await walkTour(a.page, 'chat-tour', 'tour-chat', join(shots, 'chat-0t-tour-empty.png'))
-  assert.equal(emptySeen, 3, '만들기, 참여, 다시 보기')
+  assert.equal(emptySeen, 4, '워크스페이스란, 만들기, 참여, 다시 보기')
+  // 따로 적는다: 워크스페이스가 생긴 뒤 채널 튜토리얼이 처음 한 번 저절로 뜰 수 있게
+  assert.deepEqual(await a.page.evaluate(() => [localStorage.getItem('krillspace.tour.chat-start'), localStorage.getItem('krillspace.tour.chat')]), ['done', null])
 
   step('워크스페이스를 만들면 초대 코드가 나온다. 받는 포트는 이 컴퓨터 안에서만 연다')
   await a.page.click('[data-testid=ws-create]')

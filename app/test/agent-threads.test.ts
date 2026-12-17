@@ -3,12 +3,12 @@ import { EventEmitter } from 'node:events'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
-import { registerAgent } from '../src/main/agent/module'
-import { AgentRunner, type AgentLaunch } from '../src/main/agent/runner'
+import { AUTO_RETRY_SLACK_MS, registerAgent } from '../src/main/agent/module'
+import { AgentRunner, limitHit, type AgentLaunch } from '../src/main/agent/runner'
 import { AgentThreads, MAX_THREADS, type ThreadsFile } from '../src/main/agent/threads'
 import { makeLogger, tmp } from './helpers'
 import { codeOf } from './sync-helpers'
@@ -267,6 +267,11 @@ class FakeProc extends EventEmitter {
   stdout = new PassThrough()
   stderr = new PassThrough()
   stdin = new PassThrough()
+  input = ''
+  constructor() {
+    super()
+    this.stdin.on('data', (c: Buffer) => (this.input += c.toString()))
+  }
   kill() {}
 }
 
@@ -320,5 +325,104 @@ describe('agent.run의 대화', () => {
     expect(runner.list().find((r) => r.title === '오늘')).toMatchObject({ state: 'running' })
     expect(runner.list().find((r) => r.title === '오늘')!.thread).toBeUndefined()
     expect(threads.get('default')!.runs).toHaveLength(2)
+  })
+})
+
+describe('사용 한도에 닿은 차례', () => {
+  it('글에서 한도와 풀리는 시각을 읽는다(이 컴퓨터의 시각)', () => {
+    const now = new Date(2026, 11, 17, 14, 0).getTime()
+    const at = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo, d, h, mi).getTime()
+    expect(limitHit("You've hit your 5-hour limit · resets 6:20pm (Asia/Seoul)", now)).toEqual({ resetAt: at(2026, 11, 17, 18, 20) })
+    // 이미 지난 시각이면 다음 날
+    expect(limitHit("You've hit your limit · resets 9am", now)).toEqual({ resetAt: at(2026, 11, 18, 9) })
+    expect(limitHit("You've hit your weekly limit · resets Dec 20, 3pm", now)).toEqual({ resetAt: at(2026, 11, 20, 15) })
+    expect(limitHit("You've hit your weekly limit · resets Jan 2 at 12am", now)).toEqual({ resetAt: at(2027, 0, 2, 0) })
+    expect(limitHit("You've hit your usage limit. Upgrade to Pro or try again at 6:20 PM.", now)).toEqual({ resetAt: at(2026, 11, 17, 18, 20) })
+    // 한도이지만 시각을 모름
+    expect(limitHit('Claude AI usage limit reached', now)).toEqual({})
+    expect(limitHit("You've hit your limit · resets tomorrow", now)).toEqual({})
+    // 한도가 아님
+    expect(limitHit('API Error: 500 Internal server error', now)).toBeUndefined()
+    expect(limitHit(undefined, now)).toBeUndefined()
+  })
+
+  it('한도 카드: 다시 시도는 같은 말을 같은 대화에 다시 보내고, 자동 계속을 켜면 풀린 뒤에 보낸다. 끄면 보내지 않는다', async () => {
+    const dir = tmp()
+    const launches: AgentLaunch[] = []
+    const procs: FakeProc[] = []
+    const { threads } = store()
+    const runner = new AgentRunner({
+      command: () => 'claude',
+      spawn: (l) => {
+        launches.push(l)
+        const p = new FakeProc()
+        procs.push(p)
+        return p
+      },
+      mcp: () => undefined,
+      revoke: () => {},
+      env: () => ({}),
+      cwd: () => dir,
+      tmpDir: join(dir, 'runs'),
+      log: makeLogger().module('agent'),
+      changed: (r) => threads.record(r),
+    })
+    const commands = new CommandRegistry(makeLogger())
+    const exec = <T>(id: string, args: unknown) => commands.execute(id, args, { opId: 'op', source: 'ui' }) as Promise<T>
+    registerAgent(commands, runner, () => ({ projectId: 'default' }), undefined, threads)
+    const hit = async (i: number, fake = false) => {
+      procs[i].stdout.write(JSON.stringify({ type: 'system', session_id: 'sess-1' }) + '\n')
+      procs[i].stdout.write(JSON.stringify({ type: 'result', is_error: true, subtype: 'success', result: "You've hit your 5-hour limit · resets 6:20pm (Asia/Seoul)" }) + '\n')
+      if (fake) await vi.advanceTimersByTimeAsync(10)
+      else await new Promise((r) => setTimeout(r, 10))
+      procs[i].emit('close', 1)
+    }
+    const first = await exec<AgentRun>('agent.run', { kind: 'task', prompt: '긴 지시문', title: '🤖 첫', ask: '첫 말' })
+    await hit(0)
+    const failed = runner.list().find((r) => r.id === first.id)!
+    expect(failed).toMatchObject({ state: 'failed', error: { code: 'AGENT-0033' }, limit: { resetAt: expect.any(Number) } })
+    // 대화에도 남는다
+    expect(threads.get('default')!.runs[0].limit?.resetAt).toBeDefined()
+
+    // 다시 시도: 같은 지시문으로, 같은 대화에 새 차례. 앞 차례는 다시 보냄으로 바뀌고 또 보낼 수 없다
+    const again = await exec<AgentRun>('agent.retry', { id: first.id })
+    expect(again).toMatchObject({ thread: first.thread, ask: '첫 말' })
+    expect(procs[1].input).toBe('긴 지시문')
+    expect(launches[1].args.slice(-2)).toEqual(['--resume', 'sess-1'])
+    expect(runner.list().find((r) => r.id === first.id)!.limit).toMatchObject({ retried: true })
+    expect(codeOf(() => runner.patchLimit('ffffffffffff', { auto: true }))).toBe('AGENT-0004')
+    await expect(exec('agent.retry', { id: first.id })).rejects.toMatchObject({ code: 'AGENT-0034' })
+
+    // 자동 계속: 켜면 풀리는 시각(+여유)에 보내고, 끄면 보내지 않는다
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      vi.setSystemTime(new Date(2026, 11, 17, 14, 0))
+      await hit(1, true)
+      const second = runner.list().find((r) => r.id === again.id)!
+      expect(second.limit?.resetAt).toBe(new Date(2026, 11, 17, 18, 20).getTime())
+      expect((await exec<AgentRun>('agent.autoRetry', { id: again.id, on: true })).limit).toMatchObject({ auto: true })
+      expect(threads.get('default')!.runs.find((r) => r.id === again.id)!.limit?.auto).toBe(true)
+      // 꺼 두면 시각이 지나도 그대로
+      await exec('agent.autoRetry', { id: again.id, on: false })
+      vi.advanceTimersByTime(5 * 60 * 60_000)
+      expect(launches).toHaveLength(2)
+      // 다시 켜면(이미 지난 시각) 여유만큼 뒤에 보낸다
+      await exec('agent.autoRetry', { id: again.id, on: true })
+      vi.advanceTimersByTime(AUTO_RETRY_SLACK_MS - 1)
+      expect(launches).toHaveLength(2)
+      vi.advanceTimersByTime(2)
+      expect(launches).toHaveLength(3)
+      await vi.advanceTimersByTimeAsync(10)
+      expect(procs[2].input).toBe('긴 지시문')
+      expect(runner.list().find((r) => r.id === again.id)!.limit).toEqual({ resetAt: expect.any(Number), retried: true })
+    } finally {
+      vi.useRealTimers()
+    }
+    // 시각을 모르는 한도는 자동 계속을 켤 수 없다
+    procs[2].stdout.write(JSON.stringify({ type: 'result', is_error: true, result: 'Claude AI usage limit reached' }) + '\n')
+    await new Promise((r) => setTimeout(r, 10))
+    const third = runner.list().find((r) => r.state === 'failed' && !r.limit?.retried)!
+    expect(third.limit).toEqual({})
+    await expect(exec('agent.autoRetry', { id: third.id, on: true })).rejects.toMatchObject({ code: 'AGENT-0034' })
   })
 })

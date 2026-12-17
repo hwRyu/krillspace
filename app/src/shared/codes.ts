@@ -1621,6 +1621,20 @@ export const CODES = {
     user: 'The agent ran past the time limit set in Settings > AI and was stopped.',
     retryable: true,
   },
+  'AGENT-0033': {
+    meaning: '에이전트의 사용 한도에 닿아 끝남',
+    when: '에이전트가 답 대신 한도 초과를 알림(Claude Code "You\'ve hit your … limit · resets …", Codex "usage limit … try again at …"). runner.ts의 limitHit가 글에서 풀리는 시각을 읽어 AgentRun.limit.resetAt에 둔다',
+    check: '로그 agent.failed의 sub. 대화의 한도 카드에서 다시 시도하거나 "한도가 풀리면 자동으로 이어서 하기"를 켠다(앱이 켜져 있어야 한다). 풀리는 시각을 못 읽었으면 resetAt이 없다',
+    user: "You've reached the agent's usage limit.",
+    retryable: true,
+  },
+  'AGENT-0034': {
+    meaning: '다시 보낼 수 없는 차례',
+    when: 'agent.retry·agent.autoRetry: 앱을 다시 켜 다시 보낼 글을 잊었거나(메모리에만 최근 40개), 이미 다시 보냈거나, 아직 도는 중이거나, 풀리는 시각을 몰라 자동 계속을 켤 수 없음',
+    check: 'reason(running, retried, noReset, gone). 입력 칸에 같은 말을 다시 써서 보낸다',
+    user: "This can't be sent again from here. Type it again in the box below.",
+    retryable: false,
+  },
   'AGENT-0029': {
     meaning: '작업 폴더의 MCP 서버 목록(.mcp.json)으로 쓸 글의 모양이 맞지 않아 저장하지 않음',
     when: '업무 칸의 ✏️에서 .mcp.json을 고쳐 저장하는데 JSON이 아니거나, 맨 위가 객체가 아니거나, mcpServers가 객체가 아니거나, 서버 하나가 객체가 아님',

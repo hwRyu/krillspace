@@ -129,12 +129,60 @@ function RunCard({ run, changes, open, onToggle, onOpenLink, onError, onContinue
               {run.steps.length > last.length ? '…' : ''}
             </p>
           )}
-          {run.error && <p className="agent-error">{run.error.user}</p>}
-          {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+          {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
+          {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
           {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
         </div>
       )}
     </li>
+  )
+}
+
+/** 풀리는 시각: 오늘이면 시각만, 다른 날이면 날짜와 시각 */
+function resetText(at: number): string {
+  const d = new Date(at)
+  const same = d.toDateString() === new Date().toDateString()
+  return same ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+/**
+ * 에이전트의 사용 한도에 닿은 차례(AGENT-0033): 풀리는 시각, 풀리면 자동으로 이어서 할지(켜면 앱이 그 시각에 다시 보낸다),
+ * 오른쪽 아래의 다시 시도(같은 말을 같은 대화에 다시 보낸다). 다시 보낸 뒤에는 그렇다고만 보인다
+ */
+function LimitCard({ run, onError }: { run: AgentRun; onError(e: unknown): void }) {
+  const limit = run.limit!
+  const [busy, setBusy] = useState(false)
+  const act = (p: Promise<unknown>) => {
+    setBusy(true)
+    void p.catch(onError).finally(() => setBusy(false))
+  }
+  return (
+    <div className="agent-limit-card" data-testid="agent-limit-card">
+      <div className="agent-limit-head">
+        <Icon name="clock" />
+        <strong>{t("You've reached the agent's usage limit")}</strong>
+      </div>
+      <p className="agent-limit-when" data-testid="agent-limit-when">
+        {limit.resetAt ? t('It resets at {time}.', { time: resetText(limit.resetAt) }) : t("The agent didn't say when it resets.")}
+      </p>
+      {run.answer && <p className="faint agent-limit-said">{run.answer}</p>}
+      {limit.retried ? (
+        <p className="faint" data-testid="agent-limit-retried">
+          {t('Sent again below.')}
+        </p>
+      ) : (
+        <div className="agent-limit-foot">
+          <label className="check" title={limit.resetAt ? undefined : t("The agent didn't say when it resets.")}>
+            <input type="checkbox" data-testid="agent-limit-auto" checked={!!limit.auto} disabled={busy || !limit.resetAt} onChange={(e) => act(cmd('agent.autoRetry', { id: run.id, on: e.target.checked }))} />
+            <span>{t('Continue automatically when the limit resets')}</span>
+          </label>
+          <span className="spacer" />
+          <button className="primary" data-testid="agent-limit-retry" disabled={busy} onClick={() => act(cmd('agent.retry', { id: run.id }))}>
+            {t('Retry')}
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -184,8 +232,8 @@ function Turn({ run, changes, last, onOpenLink, onError, onContinue }: { run: Ag
           {run.state !== 'running' && run.answer && <IconButton icon="copy" label={t('Copy the answer')} onClick={() => void navigator.clipboard.writeText(run.answer)} />}
           {last && run.state !== 'running' && run.session && <IconButton icon="terminal" label={t('Continue in the terminal')} data-testid="agent-run-continue" onClick={() => onContinue(run)} />}
         </div>
-        {run.error && <p className="agent-error">{run.error.user}</p>}
-        {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
+        {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
         {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
       </div>
     </li>
