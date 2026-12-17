@@ -102,7 +102,7 @@ import { AgentThreads, type ThreadsFile } from './agent/threads'
 import { execFile, spawn } from 'node:child_process'
 import { reminderWhen } from '../shared/remind'
 import { registerSync } from './sync/module'
-import { resolveWindowsCommand, windowsSpawn } from './core/winspawn'
+import { resolveWindowsCommand, windowsSpawn, withUserBins } from './core/winspawn'
 
 /** 앱 아이콘(크릴 떼). 원본과 후보는 resources/icon/ */
 const APP_ICON = join(__dirname, '../../resources/icon/icon.png')
@@ -2478,7 +2478,8 @@ function baseEnv(): Record<string, string> {
   }
   // Finder에서 띄운 앱에는 LANG이 없어 한글이 깨진다
   if (process.platform !== 'win32' && !env['LANG'] && !env['LC_ALL']) env['LANG'] = 'en_US.UTF-8'
-  return env
+  // 윈도우: Claude Code·npm의 기본 설치 폴더가 PATH에 없어도 claude·codex를 찾게 한다
+  return process.platform === 'win32' ? withUserBins(env) : env
 }
 
 /**

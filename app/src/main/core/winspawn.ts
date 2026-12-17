@@ -27,6 +27,23 @@ const isFile = (p: string): boolean => {
   }
 }
 
+/**
+ * 에이전트 명령이 흔히 깔리는 폴더를 PATH 끝에 더한다(이미 있거나 없는 폴더는 빼고). 고친 env를 돌려준다.
+ *   %USERPROFILE%\.local\bin  Claude Code의 설치 프로그램(install.ps1). 설치 프로그램이 PATH에 넣지 않는 때가 있다
+ *   %APPDATA%\npm            npm으로 깐 명령(claude, codex)
+ * PATH를 고친 뒤 앱을 다시 켜지 않아도 찾게 한다(앱이 켜질 때의 PATH만 물려받으므로).
+ */
+export function withUserBins(env: Record<string, string>, isDir: (p: string) => boolean = (p) => existsSync(p) && statSync(p).isDirectory()): Record<string, string> {
+  const home = envGet(env, 'USERPROFILE')
+  const appData = envGet(env, 'APPDATA')
+  const want = [home && win32.join(home, '.local', 'bin'), appData && win32.join(appData, 'npm')].filter((d): d is string => !!d)
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'Path'
+  const have = (env[key] ?? '').split(';').map((d) => d.trim().replace(/^"(.*)"$/, '$1').replace(/[\\/]+$/, '').toLowerCase())
+  const add = want.filter((d) => !have.includes(d.toLowerCase()) && isDir(d))
+  if (add.length) env[key] = [env[key], ...add].filter(Boolean).join(';')
+  return env
+}
+
 /** 실행할 수 있는 확장자(PATHEXT, 소문자) */
 export function runnableExts(env: Record<string, string | undefined> = process.env): string[] {
   return (envGet(env, 'PATHEXT') ?? DEFAULT_EXT)

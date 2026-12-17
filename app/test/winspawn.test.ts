@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cmdQuote, resolveWindowsCommand, runnableExts, windowsSpawn } from '../src/main/core/winspawn'
+import { cmdQuote, resolveWindowsCommand, runnableExts, windowsSpawn, withUserBins } from '../src/main/core/winspawn'
 
 // Windows에서 명령을 셸 문법으로 해석하지 않고 띄우는 규칙(파일 찾기는 가짜 exists로)
 describe('Windows 명령 띄우기', () => {
@@ -36,5 +36,18 @@ describe('Windows 명령 띄우기', () => {
     expect(cmdQuote('C:\\dir\\', false)).toBe('^"C:\\dir\\\\^"')
     const w = windowsSpawn('C:\\p\\node_modules\\.bin\\srv.cmd', ['x|y'], env)
     expect(w.args[3]).toContain('^^^"x^^^|y^^^"')
+  })
+})
+
+describe('윈도우에서 에이전트 설치 폴더를 PATH에 더하기', () => {
+  const dirs = new Set(['C:\\Users\\me\\.local\\bin', 'C:\\Users\\me\\AppData\\Roaming\\npm'])
+  const isDir = (p: string) => dirs.has(p)
+  it('없는 것만 끝에 더하고, Path처럼 이름의 대소문자가 달라도 그 키를 고친다', () => {
+    const env = withUserBins({ USERPROFILE: 'C:\\Users\\me', APPDATA: 'C:\\Users\\me\\AppData\\Roaming', Path: 'C:\\Windows;C:\\Users\\me\\AppData\\Roaming\\npm\\' }, isDir)
+    expect(env['Path']).toBe('C:\\Windows;C:\\Users\\me\\AppData\\Roaming\\npm\\;C:\\Users\\me\\.local\\bin')
+    expect(env['PATH']).toBeUndefined()
+  })
+  it('폴더가 없으면 그대로 둔다', () => {
+    expect(withUserBins({ USERPROFILE: 'D:\\x', PATH: 'C:\\Windows' }, isDir)).toEqual({ USERPROFILE: 'D:\\x', PATH: 'C:\\Windows' })
   })
 })
