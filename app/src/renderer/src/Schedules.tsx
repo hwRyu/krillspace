@@ -1,14 +1,30 @@
 // 예약(작업 탭의 시계 단추): 맡길 글을 미리 적어 두면 정한 때에 앱이 AI에게 맡긴다. 결과는 그 업무의 대화로 남는다.
-// 시작하는 때: 시간(매일·요일), 일정 알림이 울릴 때, 채널에 새 글이 올 때. '한 번만'을 켜면 한 번 돈 뒤 꺼지고, 시간 예약은 날짜를 정한다.
+// 시작하는 때: 시간(매일·요일, 또는 매달 며칠·몇째 주 무슨 요일), 일정 알림이 울릴 때, 채널에 새 글이 올 때. '한 번만'을 켜면 한 번 돈 뒤 꺼지고, 시간 예약은 날짜를 정한다.
+// 요청 내용 칸에서는 작업 탭처럼 #(채널·메시지·양식·노트 등)과 @(사람)로 붙인다. 붙인 것은 예약에 저장되고 돌 때마다 그때 기준으로 글이 된다(메인).
 // 저장과 실행은 메인이 한다(agent/schedules.ts).
 import { useCallback, useEffect, useState } from 'react'
-import type { AgentSchedule, ChannelInfo, ScheduleWhen, WorkspaceInfo } from '../../shared/api'
+import type { AgentSchedule, ChannelInfo, ScheduleMonth, ScheduleWhen, WorkspaceInfo } from '../../shared/api'
+import type { RefLine } from '../../shared/askRefs'
 import { t } from '../../shared/i18n'
 import { bridge, cmd } from './api'
 import { channelTitle } from './ChatExtras'
+import { MAX_REFS, refTitle, type AskRef } from './AskAttach'
 import { Help, Icon, IconButton } from './Icon'
+import { PeoplePicker, sigilAt, TagPicker, TagRulesButton } from './TagPicker'
 
 const DAYS = [() => t('Sun'), () => t('Mon'), () => t('Tue'), () => t('Wed'), () => t('Thu'), () => t('Fri'), () => t('Sat')]
+const WEEKDAYS = [() => t('Sunday'), () => t('Monday'), () => t('Tuesday'), () => t('Wednesday'), () => t('Thursday'), () => t('Friday'), () => t('Saturday')]
+/** 몇째 주: 1~4, -1은 마지막 */
+const NTH: Record<string, () => string> = { '1': () => t('First'), '2': () => t('Second'), '3': () => t('Third'), '4': () => t('Fourth'), '-1': () => t('Last') }
+
+/** 매달 도는 날을 짧게: "15일", "마지막 날", "첫째 월요일" */
+export function monthText(m: ScheduleMonth): string {
+  if ('day' in m) {
+    const day = m.day === -1 ? t('the last day') : t('day {n}', { n: m.day })
+    return m.workday ? t('{day} (the weekday before, if it falls on a weekend)', { day }) : day
+  }
+  return t('the {nth} {weekday}', { nth: NTH[String(m.week)](), weekday: WEEKDAYS[m.weekday]() })
+}
 const KIND_ICON: Record<ScheduleWhen['kind'], string> = { time: 'clock', event: 'calendar', chat: 'chat' }
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -29,6 +45,7 @@ export function whenText(w: ScheduleWhen, channelName?: string, once = false): s
   }
   const base = (() => {
     if (w.kind === 'time') {
+      if (w.month) return t('Every month on {day} at {time}', { day: monthText(w.month), time: w.at })
       if (!w.days.length || w.days.length === 7) return t('Every day at {time}', { time: w.at })
       return t('{days} at {time}', { days: w.days.map((d) => DAYS[d]()).join('·'), time: w.at })
     }
@@ -62,9 +79,19 @@ interface Draft {
   name: string
   project: string
   prompt: string
+  /** #·@로 붙인 것 */
+  refs: AskRef[]
   kind: ScheduleWhen['kind']
   at: string
   days: number[]
+  /** 시간 예약의 반복: 매주(요일, 안 고르면 매일) 또는 매달 */
+  repeat: 'week' | 'month'
+  /** 매달: 며칠로(day) 또는 몇째 주 무슨 요일로(nth) */
+  monthBy: 'day' | 'nth'
+  mday: number
+  workday: boolean
+  mweek: number
+  mweekday: number
   match: string
   ws: string
   channel: string
@@ -80,9 +107,11 @@ const draftOf = (s: AgentSchedule | undefined, project: string): Draft => ({
   name: s?.name ?? '',
   project: s?.project ?? project,
   prompt: s?.prompt ?? '',
+  refs: (s?.refs ?? []).map((r) => ({ ...r })),
   kind: s?.when.kind ?? 'time',
   at: s?.when.kind === 'time' ? s.when.at : '09:00',
   days: s?.when.kind === 'time' ? s.when.days : [],
+  ...monthDraft(s?.when.kind === 'time' ? s.when.month : undefined),
   match: s?.when.kind === 'event' ? (s.when.match ?? '') : '',
   ws: s?.when.kind === 'chat' ? s.when.ws : '',
   channel: s?.when.kind === 'chat' ? s.when.channel : '',
@@ -92,11 +121,35 @@ const draftOf = (s: AgentSchedule | undefined, project: string): Draft => ({
   date: s?.when.kind === 'time' ? (s.when.date ?? '') : '',
 })
 
+function monthDraft(m: ScheduleMonth | undefined): Pick<Draft, 'repeat' | 'monthBy' | 'mday' | 'workday' | 'mweek' | 'mweekday'> {
+  const base = { repeat: 'week' as const, monthBy: 'day' as const, mday: 1, workday: false, mweek: 1, mweekday: 1 }
+  if (!m) return base
+  return 'day' in m ? { ...base, repeat: 'month', mday: m.day, workday: !!m.workday } : { ...base, repeat: 'month', monthBy: 'nth', mweek: m.week, mweekday: m.weekday }
+}
+
+/** 붙인 것 중 예약에 저장할 것(글로 바꿀 때 쓰는 것만. 업무 대화는 붙이지 않는다) */
+const refLines = (refs: AskRef[]): RefLine[] =>
+  refs
+    .filter((r) => r.kind !== 'thread')
+    .map((r) => ({
+      title: r.title,
+      link: r.link,
+      ...(r.kind ? { kind: r.kind as RefLine['kind'] } : {}),
+      ...(r.range ? { range: r.range } : {}),
+      ...(r.read ? { read: r.read } : {}),
+      ...(r.ws ? { ws: r.ws } : {}),
+      ...(r.channel ? { channel: r.channel } : {}),
+      ...(r.form ? { form: r.form } : {}),
+      ...(r.user ? { user: r.user } : {}),
+      ...(r.people ? { people: r.people } : {}),
+    }))
+
 const whenOf = (d: Draft): ScheduleWhen | undefined => {
   if (d.kind === 'time') {
     if (!/^\d\d:\d\d$/.test(d.at)) return undefined
     // 한 번만: 날짜를 정한다(요일은 쓰지 않는다)
     if (d.once) return /^\d{4}-\d\d-\d\d$/.test(d.date) ? { kind: 'time', at: d.at, days: [], date: d.date } : undefined
+    if (d.repeat === 'month') return { kind: 'time', at: d.at, days: [], month: d.monthBy === 'day' ? { day: d.mday, ...(d.workday ? { workday: true } : {}) } : { week: d.mweek, weekday: d.mweekday } }
     return { kind: 'time', at: d.at, days: d.days }
   }
   if (d.kind === 'event') return { kind: 'event', ...(d.match.trim() ? { match: d.match.trim() } : {}) }
@@ -128,7 +181,20 @@ function useChannels(onError: (e: unknown) => void): { spaces: WorkspaceInfo[]; 
 function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { draft: Draft; projects: { id: string; name: string }[]; spaces: WorkspaceInfo[]; channels: Map<string, ChannelInfo[]>; onDone(): void; onError(e: unknown): void }) {
   const [d, setD] = useState(draft)
   const [busy, setBusy] = useState(false)
+  // #·@ 고르기: key면 글자를 쳐서 연 것(Esc로 닫으면 그 글자를 넣는다)
+  const [tag, setTag] = useState<{ sigil: '#' | '@'; key: boolean } | null>(null)
   const set = (p: Partial<Draft>) => setD((v) => ({ ...v, ...p }))
+  const addRef = (r: AskRef) =>
+    setD((v) => {
+      const next = { ...r, title: r.title || r.link }
+      // 같은 것을 다시 고르면 그 자리의 것을 바꾼다(채널의 기간을 바꿔 고를 때)
+      if (v.refs.some((x) => x.link === r.link)) return { ...v, refs: v.refs.map((x) => (x.link === r.link ? next : x)) }
+      return v.refs.length >= MAX_REFS ? v : { ...v, refs: [...v.refs, next] }
+    })
+  const closeTag = (literal?: boolean) => {
+    if (literal && tag?.key) setD((v) => ({ ...v, prompt: v.prompt + tag.sigil }))
+    setTag(null)
+  }
   const when = whenOf(d)
   // 켜 두는 한 번짜리의 때가 이미 지났으면 저장하지 않는다(돌 일이 없다)
   const past = d.enabled && when?.kind === 'time' && !!when.date && !(momentOf(when.date, when.at) > Date.now())
@@ -136,7 +202,7 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
   const save = () => {
     if (!ok || busy) return
     setBusy(true)
-    void cmd('agent.saveSchedule', { ...(d.id ? { id: d.id } : {}), name: d.name.trim(), project: d.project, prompt: d.prompt.trim(), when: when!, enabled: d.enabled, ...(d.once ? { once: true } : {}) })
+    void cmd('agent.saveSchedule', { ...(d.id ? { id: d.id } : {}), name: d.name.trim(), project: d.project, prompt: d.prompt.trim(), refs: refLines(d.refs), when: when!, enabled: d.enabled, ...(d.once ? { once: true } : {}) })
       .then(onDone, onError)
       .finally(() => setBusy(false))
   }
@@ -147,13 +213,44 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
         <span>{t('Name')}</span>
         <input data-testid="sched-name" value={d.name} maxLength={80} autoFocus placeholder={t('For example: Morning summary')} onChange={(e) => set({ name: e.target.value })} />
       </label>
-      <label>
-        <span>
-          {t('What to hand to the AI')}
-          <Help text={t('Write it the way you would type it in the ask box. The AI starts fresh each time, so say everything it needs.')} />
-        </span>
-        <textarea data-testid="sched-prompt" value={d.prompt} rows={4} maxLength={20000} placeholder={t('For example: Summarize today’s schedule, tasks due and unread chat.')} onChange={(e) => set({ prompt: e.target.value })} />
-      </label>
+      <div className="sched-prompt">
+        <div className="sched-prompt-head">
+          <span>
+            {t('Request')}
+            <Help text={t('Write it the way you would in the Work tab. The AI starts a new conversation each time, so include everything it needs. Use # to point to a channel, message, form, note or file, and @ for a person.')} />
+          </span>
+          <span className="spacer" />
+          <IconButton icon="hash" label={t('Point to a channel, message, form, note, file or event (or type #)')} data-testid="sched-tag" aria-pressed={tag?.sigil === '#'} onClick={() => setTag((v) => (v?.sigil === '#' ? null : { sigil: '#', key: false }))} />
+          <IconButton icon="at" label={t('Point to a person (or type @)')} data-testid="sched-person" aria-pressed={tag?.sigil === '@'} onClick={() => setTag((v) => (v?.sigil === '@' ? null : { sigil: '@', key: false }))} />
+          <TagRulesButton />
+        </div>
+        <textarea
+          data-testid="sched-prompt"
+          value={d.prompt}
+          rows={4}
+          maxLength={20000}
+          aria-label={t('Request')}
+          placeholder={t('For example: Summarize today’s schedule, tasks due and unread chat.')}
+          onChange={(e) => set({ prompt: e.target.value })}
+          onKeyDown={(e) => {
+            const sig = e.nativeEvent.isComposing ? null : sigilAt(e.currentTarget, e.key)
+            if (sig === '#' || sig === '@') (e.preventDefault(), e.stopPropagation(), setTag({ sigil: sig, key: true }))
+          }}
+        />
+        {tag?.sigil === '#' && <TagPicker onPick={(r) => (addRef(r), setTag(null))} onClose={closeTag} />}
+        {tag?.sigil === '@' && <PeoplePicker onPick={(r) => (addRef(r), setTag(null))} onClose={closeTag} />}
+        {d.refs.length > 0 && (
+          <ul className="ask-chips" data-testid="sched-refs" aria-label={t('Attached')}>
+            {d.refs.map((r) => (
+              <li key={r.link} className="ask-chip" data-testid="sched-ref" title={r.link}>
+                <Icon name={r.kind === 'person' || r.kind === 'group' ? 'at' : r.kind === 'form' ? 'form' : r.range || r.kind === 'message' ? 'chat' : 'link'} />
+                <span className="ask-chip-name">{refTitle(r)}</span>
+                <IconButton icon="close" label={t('Remove')} data-testid="sched-ref-remove" onClick={() => set({ refs: d.refs.filter((x) => x.link !== r.link) })} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <div className="sched-row">
         <label>
           <span>{t('Project')}</span>
@@ -188,7 +285,16 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
               <input type="date" data-testid="sched-date" value={d.date} min={dayText(new Date())} onChange={(e) => set({ date: e.target.value })} />
             </label>
           )}
-          <div className="sched-days" role="group" aria-label={t('Days')} hidden={d.once}>
+          {!d.once && (
+            <label>
+              <span>{t('Repeat')}</span>
+              <select data-testid="sched-repeat" value={d.repeat} onChange={(e) => set({ repeat: e.target.value as Draft['repeat'] })}>
+                <option value="week">{t('Every week')}</option>
+                <option value="month">{t('Every month')}</option>
+              </select>
+            </label>
+          )}
+          <div className="sched-days" role="group" aria-label={t('Days')} hidden={d.once || d.repeat === 'month'}>
             <span>
               {t('Days')}
               <Help text={t('Pick none to run every day. If the app was closed at that time, it runs once when you open it within 12 hours.')} />
@@ -201,6 +307,62 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
               ))}
             </div>
           </div>
+        </div>
+      )}
+      {d.kind === 'time' && !d.once && d.repeat === 'month' && (
+        <div className="sched-row" data-testid="sched-month">
+          <label>
+            <span>
+              {t('Which day')}
+              <Help text={t('For example, the 1st, the last day, or the first Monday. A day the month doesn’t have (like the 31st) means its last day. If the app was closed at that time, it runs once when you open it within 12 hours.')} />
+            </span>
+            <select data-testid="sched-month-by" value={d.monthBy} onChange={(e) => set({ monthBy: e.target.value as Draft['monthBy'] })}>
+              <option value="day">{t('A date')}</option>
+              <option value="nth">{t('A weekday')}</option>
+            </select>
+          </label>
+          {d.monthBy === 'day' ? (
+            <>
+              <label>
+                <span>{t('Date')}</span>
+                <select data-testid="sched-mday" value={d.mday} onChange={(e) => set({ mday: Number(e.target.value) })}>
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>
+                      {t('day {n}', { n })}
+                    </option>
+                  ))}
+                  <option value={-1}>{t('the last day')}</option>
+                </select>
+              </label>
+              <label className="sched-on sched-workday">
+                <input type="checkbox" data-testid="sched-workday" checked={d.workday} onChange={(e) => set({ workday: e.target.checked })} />
+                {t('On a weekend, the Friday before')}
+              </label>
+            </>
+          ) : (
+            <>
+              <label>
+                <span>{t('Week')}</span>
+                <select data-testid="sched-mweek" value={d.mweek} onChange={(e) => set({ mweek: Number(e.target.value) })}>
+                  {[1, 2, 3, 4, -1].map((n) => (
+                    <option key={n} value={n}>
+                      {NTH[String(n)]()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>{t('Weekday')}</span>
+                <select data-testid="sched-mweekday" value={d.mweekday} onChange={(e) => set({ mweekday: Number(e.target.value) })}>
+                  {[1, 2, 3, 4, 5, 6, 0].map((n) => (
+                    <option key={n} value={n}>
+                      {WEEKDAYS[n]()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
         </div>
       )}
       {d.kind === 'event' && (
@@ -291,7 +453,8 @@ export function SchedulesView({ projects, project, onOpenThread, onError }: { pr
     const c = channels.get(w.ws)?.find((x) => x.id === w.channel)
     return c ? channelTitle(c) : undefined
   }
-  const toggle = (s: AgentSchedule) => void cmd('agent.saveSchedule', { id: s.id, name: s.name, project: s.project, prompt: s.prompt, when: s.when, enabled: !s.enabled, ...(s.once ? { once: true } : {}) }).catch(onError)
+  // 켜고 끌 때도 붙인 것은 그대로(빼면 지워진다)
+  const toggle = (s: AgentSchedule) => void cmd('agent.saveSchedule', { id: s.id, name: s.name, project: s.project, prompt: s.prompt, ...(s.refs ? { refs: s.refs } : {}), when: s.when, enabled: !s.enabled, ...(s.once ? { once: true } : {}) }).catch(onError)
   const remove = (s: AgentSchedule) => {
     if (window.confirm(t('Delete the schedule “{name}”? Its past results stay in the conversation.', { name: s.name }))) void cmd('agent.removeSchedule', { id: s.id }).catch(onError)
   }
@@ -303,7 +466,7 @@ export function SchedulesView({ projects, project, onOpenThread, onError }: { pr
     <div className="sched" data-testid="sched-view">
       <div className="sched-head">
         <h3>{t('Schedules')}</h3>
-        <Help text={t('Write once what to hand to the AI and when. The app starts it at that time while it is open, and the answer lands in that project’s conversations with a notification. Schedules can only be made here, not by the AI.')} testid="sched-help" />
+        <Help text={t('Set a request and when to run it. While the app is open, it sends the request to the AI at that time; the answer goes to that project’s conversations and you get a notification. Only you can make schedules here; the AI can’t.')} testid="sched-help" />
         <span className="spacer" />
         {!edit && <IconButton icon="plus" label={t('New schedule')} data-testid="sched-new" onClick={() => setEdit(draftOf(undefined, project))} />}
       </div>

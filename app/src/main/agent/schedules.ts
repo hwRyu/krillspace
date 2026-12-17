@@ -13,7 +13,8 @@
 
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import type { AgentRun, AgentSchedule, ScheduleWhen } from '../../shared/api'
+import type { AgentRun, AgentSchedule, ScheduleMonth, ScheduleWhen } from '../../shared/api'
+import { ASK_RANGES, refsText, type RefLine } from '../../shared/askRefs'
 import { AppError } from '../../shared/codes'
 import { t } from '../../shared/i18n'
 import { reminderWhen } from '../../shared/remind'
@@ -34,12 +35,43 @@ export const CHAT_COOLDOWN_MS = 5 * 60_000
 
 const whenShape = z.discriminatedUnion('kind', [
   // days: 0(일)~6(토). 비면 매일. date(YYYY-MM-DD, 한 번만 도는 예약): 그날 그 시각에만(days는 쓰지 않는다)
-  z.object({ kind: z.literal('time'), at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), days: z.array(z.number().int().min(0).max(6)).max(7), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict(),
+  // month: 매달 그날(며칠 또는 몇째 주 무슨 요일). 이때는 days·date를 쓰지 않는다
+  z
+    .object({
+      kind: z.literal('time'),
+      at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      days: z.array(z.number().int().min(0).max(6)).max(7),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      month: z
+        .union([
+          z.object({ day: z.number().int().refine((n) => n === -1 || (n >= 1 && n <= 31)), workday: z.boolean().optional() }).strict(),
+          z.object({ week: z.number().int().refine((n) => n === -1 || (n >= 1 && n <= 4)), weekday: z.number().int().min(0).max(6) }).strict(),
+        ])
+        .optional(),
+    })
+    .strict(),
   // match: 제목에 이 말이 들어간 일정만
   z.object({ kind: z.literal('event'), match: z.string().max(100).optional() }).strict(),
   z.object({ kind: z.literal('chat'), ws: z.string().min(1).max(80), channel: z.string().regex(/^[0-9a-f]{32}$/), on: z.enum(['mention', 'message']) }).strict(),
 ])
 const idShape = z.string().regex(/^[0-9a-f]{12}$/)
+/** #·@로 붙인 것 하나(화면의 AskRef에서 글로 바꿀 때 쓰는 것만). 링크는 앱 안의 것만 */
+const refShape = z
+  .object({
+    title: z.string().max(300),
+    link: z.string().max(2000).regex(/^krillspace:\/\//),
+    kind: z.enum(['channel', 'message', 'form', 'person', 'group']).optional(),
+    range: z.enum(ASK_RANGES).optional(),
+    read: z.object({ tool: z.string().regex(/^[a-z][a-z0-9_]{0,80}$/), id: z.string().max(300) }).strict().optional(),
+    ws: z.string().max(80).optional(),
+    channel: z.string().max(80).optional(),
+    form: z.string().max(80).optional(),
+    user: z.string().max(80).optional(),
+    people: z.array(z.string().max(100)).max(100).optional(),
+  })
+  .strict()
+export const MAX_SCHEDULE_REFS = 10
+const refsShape = z.array(refShape).max(MAX_SCHEDULE_REFS)
 const projectShape = z.string().regex(/^(default|[0-9a-f]{12})$/)
 const itemShape = z
   .object({
@@ -47,6 +79,7 @@ const itemShape = z
     name: z.string().min(1).max(80),
     project: projectShape,
     prompt: z.string().min(1).max(MAX_SCHEDULE_PROMPT),
+    refs: refsShape.optional(),
     when: whenShape,
     enabled: z.boolean(),
     /** 한 번 돌면 스스로 꺼진다 */
@@ -70,6 +103,7 @@ export const scheduleInput = z.object({
   name: z.string().trim().min(1).max(80),
   project: projectShape,
   prompt: z.string().trim().min(1).max(MAX_SCHEDULE_PROMPT),
+  refs: refsShape.optional(),
   when: whenShape,
   enabled: z.boolean(),
   once: z.boolean().optional(),
@@ -110,7 +144,34 @@ export interface ScheduleDeps {
   ready?(): boolean
 }
 
-type TimeWhen = { at: string; days: number[]; date?: string }
+type TimeWhen = { at: string; days: number[]; date?: string; month?: ScheduleMonth }
+
+/** 그달(y년 mo월, 0부터)에 매달 규칙이 가리키는 날의 그 시각. 그달에 없는 날(31일 등)은 그달 마지막 날 */
+export function monthMoment(rule: ScheduleMonth, y: number, mo: number, h: number, m: number): number {
+  const last = new Date(y, mo + 1, 0).getDate()
+  if ('day' in rule) {
+    const d = new Date(y, mo, rule.day === -1 ? last : Math.min(rule.day, last), h, m, 0, 0)
+    // 평일만: 토·일이면 앞의 금요일로
+    if (rule.workday) while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1)
+    return d.getTime()
+  }
+  if (rule.week === -1) {
+    const d = new Date(y, mo, last, h, m, 0, 0)
+    while (d.getDay() !== rule.weekday) d.setDate(d.getDate() - 1)
+    return d.getTime()
+  }
+  const first = new Date(y, mo, 1).getDay()
+  return new Date(y, mo, 1 + ((rule.weekday - first + 7) % 7) + (rule.week - 1) * 7, h, m, 0, 0).getTime()
+}
+
+/** 매달 규칙의 그 시각들(지금 달을 가운데로 앞뒤 몇 달) */
+function monthMoments(when: TimeWhen & { month: ScheduleMonth }, now: number, from: number, to: number): number[] {
+  const [h, m] = when.at.split(':').map(Number)
+  const d = new Date(now)
+  const out: number[] = []
+  for (let k = from; k <= to; k++) out.push(monthMoment(when.month, d.getFullYear(), d.getMonth() + k, h, m))
+  return out
+}
 
 /** 날짜를 정한 예약의 그때(이 컴퓨터의 시간대). 없는 날짜(2월 31일 등)면 undefined */
 export function momentOf(when: { at: string; date: string }): number | undefined {
@@ -125,6 +186,10 @@ export function dueAt(when: TimeWhen, now: number): number | undefined {
   if (when.date) {
     const at = momentOf({ at: when.at, date: when.date })
     return at !== undefined && at <= now ? at : undefined
+  }
+  if (when.month) {
+    const past = monthMoments({ ...when, month: when.month }, now, -1, 0).filter((x) => x <= now)
+    return past.length ? Math.max(...past) : undefined
   }
   const [h, m] = when.at.split(':').map(Number)
   for (let back = 0; back <= 7; back++) {
@@ -143,6 +208,10 @@ export function nextAt(when: TimeWhen, now: number): number | undefined {
   if (when.date) {
     const at = momentOf({ at: when.at, date: when.date })
     return at !== undefined && at > now ? at : undefined
+  }
+  if (when.month) {
+    const ahead = monthMoments({ ...when, month: when.month }, now, 0, 2).filter((x) => x > now)
+    return ahead.length ? Math.min(...ahead) : undefined
   }
   const [h, m] = when.at.split(':').map(Number)
   for (let ahead = 0; ahead <= 8; ahead++) {
@@ -173,13 +242,17 @@ export class AgentSchedules {
   }
 
   /** 만들거나(id 없음) 고친다. by: 플러그인이 부른 것이면 그 ID(자기가 만든 것만 고친다) */
-  save(a: { id?: string; name: string; project: string; prompt: string; when: ScheduleWhen; enabled: boolean; once?: boolean }, opId?: string, by?: string): AgentSchedule {
+  save(a: { id?: string; name: string; project: string; prompt: string; refs?: RefLine[]; when: ScheduleWhen; enabled: boolean; once?: boolean }, opId?: string, by?: string): AgentSchedule {
     if (!this.d.projectOk(a.project)) throw new AppError('AGENT-0026', { reason: 'project' })
     if (a.when.kind === 'chat' && !this.d.aiAllowed(a.when.ws)) throw new AppError('CHAT-0004', { ws: a.when.ws.slice(0, 16) })
     const once = !!a.once
     // 날짜는 한 번만 도는 시간 예약에만 둔다(그때는 요일을 쓰지 않는다)
     const dated = a.when.kind === 'time' && once && a.when.date ? a.when.date : undefined
-    const when = whenShape.parse(a.when.kind === 'time' ? { kind: 'time', at: a.when.at, days: dated ? [] : [...new Set(a.when.days)].sort(), ...(dated ? { date: dated } : {}) } : a.when)
+    // 매달: 날짜를 정한 한 번짜리가 아닐 때만(그때는 요일을 쓰지 않는다)
+    const month = a.when.kind === 'time' && !dated ? a.when.month : undefined
+    const when = whenShape.parse(a.when.kind === 'time' ? { kind: 'time', at: a.when.at, days: dated || month ? [] : [...new Set(a.when.days)].sort(), ...(dated ? { date: dated } : {}), ...(month ? { month } : {}) } : a.when)
+    // #·@로 붙인 것은 사용자가 화면에서 고른 것만 받는다(플러그인이 만든 예약은 붙이지 않는다)
+    const refs = by ? [] : refsShape.parse(a.refs ?? [])
     // 켜 두는데 그때가 이미 지났으면(또는 없는 날짜면) 돌 일이 없다
     if (when.kind === 'time' && when.date && a.enabled) {
       const at = momentOf({ at: when.at, date: when.date })
@@ -191,13 +264,15 @@ export class AgentSchedules {
     if (!s) {
       if (this.items.length >= MAX_SCHEDULES) throw new AppError('AGENT-0026', { reason: 'count', max: MAX_SCHEDULES })
       if (by && this.items.filter((x) => x.by === by).length >= MAX_PLUGIN_SCHEDULES) throw new AppError('AGENT-0026', { reason: 'count', max: MAX_PLUGIN_SCHEDULES, plugin: by })
-      s = { id: randomBytes(6).toString('hex'), name: a.name, project: a.project, prompt: a.prompt, when, enabled: a.enabled, ...(once ? { once } : {}), armedAt: this.now(), ...(by ? { by } : {}) }
+      s = { id: randomBytes(6).toString('hex'), name: a.name, project: a.project, prompt: a.prompt, ...(refs.length ? { refs } : {}), when, enabled: a.enabled, ...(once ? { once } : {}), armedAt: this.now(), ...(by ? { by } : {}) }
       this.items.push(s)
     } else {
       // 때를 고치거나 다시 켜면 그 전의 때는 돌지 않는다. 업무를 바꾸면 그 업무에 새 대화를 만든다
       if (JSON.stringify(s.when) !== JSON.stringify(when) || (!s.enabled && a.enabled)) s.armedAt = this.now()
       if (s.project !== a.project) delete s.thread
       Object.assign(s, { name: a.name, project: a.project, prompt: a.prompt, when, enabled: a.enabled })
+      if (refs.length) s.refs = refs
+      else delete s.refs
       if (once) s.once = true
       else delete s.once
     }
@@ -309,8 +384,9 @@ export class AgentSchedules {
   }
 
   private fire(s: Stored, by: 'time' | 'event' | 'chat' | 'manual', x?: { note?: string; label?: string; ws?: string; channel?: string }, opId?: string, direct = false): AgentRun | undefined {
-    // 남이 쓴 글을 읽고 도는 것(일정 알림·채널 글)과 플러그인이 맡길 글을 쓴 것은 조심해서 돈다
-    const guarded = by === 'event' || by === 'chat' || !!s.by
+    // 남이 쓴 글을 읽고 도는 것(일정 알림·채널 글, #·@로 채널·메시지·양식·사람을 붙인 것)과 플러그인이 맡길 글을 쓴 것은 조심해서 돈다
+    const readsOthers = (s.refs ?? []).some((r) => r.kind !== undefined)
+    const guarded = by === 'event' || by === 'chat' || !!s.by || readsOthers
     s.lastAt = this.now()
     delete s.lastCode
     let run: AgentRun | undefined
@@ -323,7 +399,8 @@ export class AgentSchedules {
         ...(guarded ? [t('Only read and report unless the request above clearly asks for a change. Every change will ask the user first.')] : []),
       ].filter(Boolean)
       run = this.d.start(this.view(s), {
-        prompt: `${s.prompt}\n\n${tail.join('\n\n')}`,
+        // 붙인 것은 도는 그때 기준으로 적는다(채널의 '지난달' 등이 그날에 맞게)
+        prompt: `${s.prompt}${refsText(s.refs ?? [], new Date(this.now()))}\n\n${tail.join('\n\n')}`,
         ask: `⏰ ${s.name}${x?.label ? ` · ${x.label}` : ''}`,
         ...(s.thread ? { thread: s.thread } : {}),
         guarded,
@@ -358,6 +435,7 @@ export class AgentSchedules {
       name: s.name,
       project: s.project,
       prompt: s.prompt,
+      ...(s.refs?.length ? { refs: s.refs } : {}),
       when: s.when,
       enabled: s.enabled,
       ...(s.once ? { once: true } : {}),

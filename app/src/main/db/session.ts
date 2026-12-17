@@ -111,7 +111,7 @@ export class DbSessions {
       try {
         s.tunnel = await (this.d.openTunnel ?? realTunnel)(src, sec)
       } catch (e) {
-        throw this.connectFailed(src, e)
+        throw this.connectFailed(src, e, s.key)
       }
       if (!src.ssh.hostKey && s.tunnel.hostKey) this.d.sources.rememberHostKey(src.id, s.tunnel.hostKey)
       ep = { host: s.tunnel.host, port: s.tunnel.port, servername: src.host, tunnel: s.tunnel }
@@ -121,19 +121,21 @@ export class DbSessions {
     } catch (e) {
       s.tunnel?.close()
       s.tunnel = undefined
-      throw this.connectFailed(src, e)
+      throw this.connectFailed(src, e, s.key)
     }
     s.temps.clear()
     this.d.log.info('db.connected', { source: src.id, kind: src.kind, ssh: !!src.ssh, session: s.key.split(':')[0] })
     return s.conn
   }
 
-  private connectFailed(src: StoredSource, e: unknown): AppError {
+  private connectFailed(src: StoredSource, e: unknown, key: string): AppError {
     const err = toServerError(e, 'connect')
     const code = err.dbCode === 'SSH_HOSTKEY' ? 'DB-0006' : 'DB-0005'
     // 서버의 글은 화면에만(로그에는 코드만)
     this.d.log.warn('db.failed', { code, source: src.id, kind: src.kind, ssh: !!src.ssh, dbCode: err.dbCode?.slice(0, 40) })
-    return new AppError(code, { source: src.id, detail: err.message.slice(0, 500) })
+    // 서버의 글(주소·포트·계정 이름이 든다)은 AI·다른 플러그인의 세션에는 두지 않는다.
+    // 화면과 함께 쓰는 목록용 세션(meta)은 두고, 명령(db/module.ts의 hideServerText)이 부른 쪽을 보고 뺀다
+    return new AppError(code, { source: src.id, ...(key.startsWith('ai:') || key.startsWith('plugin:') ? {} : { detail: err.message.slice(0, 500) }) })
   }
 
   private drop(s: Session): void {

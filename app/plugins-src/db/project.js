@@ -25,6 +25,21 @@ const errText = (e) => `${(e && e.message) || tr('Something went wrong.')}${e &&
 
 const state = { project: '', sources: [], folders: [], chosen: new Set(), all: true }
 
+// app.js와 같은 선 아이콘(폴더·데이터 소스)
+const PATHS = { folder: ['M3 6h6l2 2h10v11H3z'], db: ['M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z', 'M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6', 'M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3'] }
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('class', 'i')
+  for (const d of PATHS[name] || []) {
+    const p = document.createElementNS(ns, 'path')
+    p.setAttribute('d', d)
+    svg.appendChild(p)
+  }
+  return svg
+}
+
 function note(kind, text) {
   const n = $('project-out')
   n.className = `note ${kind}`
@@ -66,7 +81,8 @@ function render() {
         render()
       })
       row.appendChild(c)
-      row.appendChild(el('span', 'nm', `📁 ${leafOf(p)}`))
+      row.appendChild(icon('folder'))
+      row.appendChild(el('span', 'nm', leafOf(p)))
       row.appendChild(el('span', 'count', String(list.length)))
       box.appendChild(row)
       walk(p, depth + 1)
@@ -84,8 +100,9 @@ function render() {
         render()
       })
       row.appendChild(c)
+      row.appendChild(icon('db'))
       row.appendChild(el('span', 'nm', s.name))
-      row.appendChild(el('span', 'faint small', `${s.kind} · ${s.database}`))
+      row.appendChild(el('span', 'sub', `${s.kind} · ${s.database}`))
       box.appendChild(row)
     }
   }

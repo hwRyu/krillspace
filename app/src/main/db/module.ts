@@ -55,7 +55,30 @@ function sessionOf(ctx: CommandContext, tab?: string): string {
   return `ui:${tab ?? 'main'}`
 }
 
-export function registerDb(d: DbModuleDeps, commands: CommandRegistry): { objects(id: string, refresh?: boolean): Promise<DbObject[]> } {
+/** 연결 오류에 든 서버의 글(주소·포트·계정 이름)은 AI와 다른 플러그인에게 주지 않는다. 코드와 데이터 소스만 남긴다 */
+export function hideServerText(e: unknown, ctx: CommandContext): unknown {
+  if (!(e instanceof AppError) || !(ctx.source === 'ai' || byPlugin(ctx))) return e
+  if (e.code !== 'DB-0005' && e.code !== 'DB-0006' && e.code !== 'DB-0008') return e
+  if (e.context.detail === undefined) return e
+  const { detail: _detail, ...rest } = e.context
+  return new AppError(e.code, rest)
+}
+
+export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { objects(id: string, refresh?: boolean): Promise<DbObject[]> } {
+  // 모든 DB 명령이 오류를 내보내기 전에 부른 쪽을 보고 서버의 글을 뺀다
+  const commands = {
+    register: ((def) =>
+      registry.register({
+        ...def,
+        run: async (a, ctx) => {
+          try {
+            return await def.run(a, ctx)
+          } catch (e) {
+            throw hideServerText(e, ctx)
+          }
+        },
+      })) as CommandRegistry['register'],
+  }
   const cache = new Map<string, { at: number; list: DbObject[] }>()
   const now = () => (d.now ?? Date.now)()
   const meta = async (src: StoredSource, sqls: string[], maxRows?: number): Promise<ResultSet[][]> => {

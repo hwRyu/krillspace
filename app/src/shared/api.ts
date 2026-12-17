@@ -1,5 +1,6 @@
 // 메인과 화면이 함께 쓰는 형식.
 
+import type { RefLine } from './askRefs'
 import type { SerializedError } from './codes'
 import type { FilledForm, MessageFlow } from './forms'
 import type { HookEntry } from './aifiles'
@@ -476,10 +477,14 @@ export interface AiHistoryItem {
   change?: string
 }
 
+/** 매달 도는 날: 며칠(day 1~31, -1은 그달 마지막 날. 그달에 없는 날이면 마지막 날), 또는 몇째 주 무슨 요일(week 1~4, -1은 마지막 주; weekday 0(일)~6(토)).
+ * workday: 며칠로 정했을 때 그날이 토·일이면 앞의 금요일로 당긴다(예: 마지막 평일) */
+export type ScheduleMonth = { day: number; workday?: boolean } | { week: number; weekday: number }
+
 /** 예약이 시작하는 때 */
 export type ScheduleWhen =
-  /** 몇 시(HH:MM). days는 0(일)~6(토), 비면 매일. date(YYYY-MM-DD)는 한 번만 도는 예약의 날짜(그날 그 시각에만) */
-  | { kind: 'time'; at: string; days: number[]; date?: string }
+  /** 몇 시(HH:MM). days는 0(일)~6(토), 비면 매일. date(YYYY-MM-DD)는 한 번만 도는 예약의 날짜(그날 그 시각에만). month가 있으면 매달 그날(days·date는 쓰지 않는다) */
+  | { kind: 'time'; at: string; days: number[]; date?: string; month?: ScheduleMonth }
   /** 일정 알림이 울릴 때. match가 있으면 제목에 그 말이 들어간 일정만 */
   | { kind: 'event'; match?: string }
   /** 채널에 다른 사람의 새 글이 올 때. mention은 나를 부른 글만 */
@@ -492,6 +497,8 @@ export interface AgentSchedule {
   /** 업무 ID */
   project: string
   prompt: string
+  /** #·@로 붙인 앱의 자료와 사람. 돌 때마다 그때 기준(채널의 기간 등)으로 맡길 글에 적는다 */
+  refs?: RefLine[]
   when: ScheduleWhen
   enabled: boolean
   /** 한 번 돌면 스스로 꺼진다 */

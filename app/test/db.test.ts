@@ -9,7 +9,7 @@ import { JsonFile } from '../src/main/core/store'
 import type { Conn, ResultSet } from '../src/main/db/drivers'
 import { cell, DbServerError } from '../src/main/db/drivers'
 import { databasesSql, lit, parseDatabases, parseDefinition, parseSearch, searchSql } from '../src/main/db/meta'
-import { procName, registerDb } from '../src/main/db/module'
+import { hideServerText, procName, registerDb } from '../src/main/db/module'
 import { dbSystem, importedThread } from '../src/main/db/chat'
 import { DbSessions, type RunResult } from '../src/main/db/session'
 import { DbSources, procAllowed, type DbSourcesFile } from '../src/main/db/sources'
@@ -251,6 +251,20 @@ describe('세션', () => {
     } catch (e) {
       expect((e as AppError).code).toBe('DB-0005')
       expect((e as AppError).context.detail).toMatch(/password authentication failed/)
+    }
+    // 명령에서는 부른 쪽을 본다: 화면은 서버의 글까지, AI·다른 플러그인은 코드만(목록용 세션은 화면과 함께 쓴다)
+    const err = new AppError('DB-0005', { source: src.id, detail: 'connect ECONNREFUSED 10.0.0.5:5432' })
+    expect((hideServerText(err, { opId: 'o', source: 'ui' }) as AppError).context.detail).toMatch(/10\.0\.0\.5/)
+    expect((hideServerText(err, { opId: 'o', source: 'ai', term: 't' }) as AppError).context).toEqual({ source: src.id })
+    expect((hideServerText(err, { opId: 'o', source: 'plugin', plugin: 'other' }) as AppError).context.detail).toBeUndefined()
+    expect((hideServerText(err, { opId: 'o', source: 'plugin', plugin: 'db', builtin: true }) as AppError).context.detail).toBeDefined()
+    // AI의 세션에는 서버의 글(주소·계정 이름이 든다)을 주지 않는다
+    try {
+      await sessions.run(src.id, 'ai:term1', 'SELECT 1', { maxRows: 1, procs: false })
+      expect.unreachable()
+    } catch (e) {
+      expect((e as AppError).code).toBe('DB-0005')
+      expect((e as AppError).context.detail).toBeUndefined()
     }
   })
 })

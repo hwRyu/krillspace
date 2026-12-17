@@ -93,13 +93,15 @@ export function tokenize(sql: string, dialect: Dialect, o: { backslash?: boolean
       continue
     }
     // 줄 주석: --, MySQL의 #
-    if ((c === '-' && d === '-') || (c === '#' && dialect === 'mysql')) {
+    // MySQL의 --는 뒤에 빈칸(또는 글 끝)이 있어야 주석이다(--1은 빼기 두 번). 서버와 똑같이 읽어야 숨은 글이 없다
+    if ((c === '-' && d === '-' && (dialect !== 'mysql' || i + 2 >= n || /\s/.test(sql[i + 2]!))) || (c === '#' && dialect === 'mysql')) {
       while (i < n && sql[i] !== '\n') i++
       continue
     }
     // 덩어리 주석. PostgreSQL은 겹칠 수 있다. MySQL의 /*! … */는 MySQL이 실행하는 글이라 따로 알린다
     if (c === '/' && d === '*') {
-      if (dialect === 'mysql' && sql[i + 2] === '!') return undefined
+      // MySQL의 /*! … */와 MariaDB의 /*M! … */는 서버가 실행하는 글이다
+      if (dialect === 'mysql' && (sql[i + 2] === '!' || ((sql[i + 2] === 'M' || sql[i + 2] === 'm') && sql[i + 3] === '!'))) return undefined
       let depth = 1
       i += 2
       while (i < n && depth > 0) {
@@ -195,7 +197,7 @@ export function tokenize(sql: string, dialect: Dialect, o: { backslash?: boolean
       continue
     }
     // 낱말: MSSQL은 #임시, ##전역 임시도 낱말
-    const w = /^(?:#{1,2}[A-Za-z0-9_@$#]*|[A-Za-z_À-￿][A-Za-z0-9_$#@À-￿]*)/.exec(sql.slice(i, i + 300))
+    const w = (dialect === 'mssql' ? /^(?:#{1,2}[A-Za-z0-9_@$#]*|[A-Za-z_À-￿][A-Za-z0-9_$#@À-￿]*)/ : /^[A-Za-z_À-￿][A-Za-z0-9_$À-￿]*/).exec(sql.slice(i, i + 300))
     if (w && (c !== '#' || dialect === 'mssql')) {
       push('word', i, i + w[0].length)
       i += w[0].length
@@ -275,7 +277,59 @@ const PG_FUNCTIONS = new Set([
   'TABLE_TO_XML', 'CURSOR_TO_XML', 'XPATH_TABLE', 'PG_NOTIFY',
 ])
 /** MySQL에서 막는 함수(서버의 파일을 읽는 것) */
-const MY_FUNCTIONS = new Set(['LOAD_FILE', 'SYS_EXEC', 'SYS_EVAL'])
+const MY_FUNCTIONS = new Set(['LOAD_FILE', 'SYS_EXEC', 'SYS_EVAL', 'GET_LOCK', 'RELEASE_LOCK', 'RELEASE_ALL_LOCKS'])
+/** 이 말로 시작하는 PostgreSQL 함수도 막는다(잠금, 서버 파일·디렉터리, 통계 지우기, 큰 객체, 다른 연결) */
+const PG_PREFIXES = ['DBLINK', 'LO_', 'PG_ADVISORY', 'PG_TRY_ADVISORY', 'PG_LS_', 'PG_STAT_RESET', 'PG_STAT_STATEMENTS_RESET', 'PG_READ_', 'PG_FILE_', 'PG_REPLICATION_', 'PG_CREATE_', 'PG_DROP_', 'PG_LOGICAL_', 'PG_WAL_REPLAY_', 'PG_IMPORT_SYSTEM_COLLATIONS']
+/** 다른 SQL 글을 받아 실행하는 PostgreSQL 함수(검사를 거치지 않는 글이 된다) */
+const PG_RUNS_SQL = ['TS_STAT', 'CROSSTAB', 'CONNECTBY', 'DATABASE_TO_XML', 'DATABASE_TO_XMLSCHEMA', 'DATABASE_TO_XML_AND_XMLSCHEMA', 'SCHEMA_TO_XML', 'SCHEMA_TO_XMLSCHEMA', 'SCHEMA_TO_XML_AND_XMLSCHEMA', 'QUERY_TO_XMLSCHEMA', 'TABLE_TO_XMLSCHEMA', 'TABLE_TO_XML_AND_XMLSCHEMA', 'CURSOR_TO_XMLSCHEMA', 'NEXTVAL', 'SETVAL', 'LOWRITE', 'LOREAD', 'LOOPEN']
+
+/** 막는 함수인가. name은 마지막 마디(따옴표를 벗겨 대문자로). 스키마를 붙이거나(pg_catalog.x) 따옴표로 감싸도("x") 같다 */
+function blockedFunction(dialect: Dialect, name: string): boolean {
+  if (dialect === 'postgres') return PG_FUNCTIONS.has(name) || PG_RUNS_SQL.includes(name) || PG_PREFIXES.some((p) => name.startsWith(p))
+  if (dialect === 'mysql') return MY_FUNCTIONS.has(name)
+  return false
+}
+
+/** MSSQL에서 묶음 어디에 있든 막는 낱말: 표 잠금 힌트, 묵시적 트랜잭션(ROLLBACK을 못 하니 잠금이 남는다), 권한·서명·대화 조작 */
+const MSSQL_EXTRA = new Set(['TABLOCKX', 'TABLOCK', 'XLOCK', 'UPDLOCK', 'HOLDLOCK', 'PAGLOCK', 'IMPLICIT_TRANSACTIONS', 'SETUSER', 'SENSITIVITY', 'SIGNATURE', 'CONVERSATION', 'REMOTE_PROC_TRANSACTIONS', 'CONTEXT_INFO', 'SESSION_CONTEXT'])
+/** #이름 앞에 올 수 있는 낱말(진짜 임시 테이블을 가리키는 자리) */
+const TEMP_BEFORE = new Set(['FROM', 'JOIN', 'INTO', 'TABLE', 'INSERT', 'UPDATE', 'DELETE', 'EXISTS', 'APPLY'])
+
+/**
+ * MSSQL 묶음 전체를 본다. 걸린 낱말을 돌려준다(통과면 undefined).
+ * - #이름을 별칭(AS [#a], dbo.T [#a])이나 CTE 이름(WITH [#c] AS …)으로 쓰면 진짜 표를 임시 테이블처럼 고칠 수 있으므로 막는다
+ * - ##전역 임시 테이블(다른 세션의 것)과 3마디 이상의 이름(다른 데이터베이스, 연결 서버)을 막는다(tempdb는 괜찮다)
+ * - SELECT NEXT VALUE FOR(시퀀스를 쓴다), 표 잠금 힌트 등
+ */
+function mssqlBatch(toks: Token[]): string | undefined {
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]!
+    const prev = toks[k - 1]
+    const next = toks[k + 1]
+    if (t.kind === 'word' && MSSQL_EXTRA.has(t.text)) return t.text
+    if (t.kind === 'word' && t.text === 'NEXT' && next?.kind === 'word' && next.text === 'VALUE') return 'NEXT VALUE'
+    const hash = (t.kind === 'word' || t.kind === 'quoted') && nameText(t).startsWith('#')
+    if (hash) {
+      if (nameText(t).startsWith('##')) return '##'
+      // 이름 뒤에 점: #a.col 꼴로 가리키기만 하는 것은 괜찮다(별칭을 만드는 자리는 아래에서 걸린다)
+      if (next?.kind === 'punct' && next.text === '.') continue
+      if (prev?.kind === 'punct' && prev.text === '.') return '#'
+      if (next?.kind === 'word' && next.text === 'AS') return '#'
+      const okPrev = !prev || (prev.kind === 'word' && TEMP_BEFORE.has(prev.text)) || (prev.kind === 'punct' && (prev.text === ',' || prev.text === ')' || prev.text === '('))
+      if (!okPrev) return '#'
+      // (열 목록) 뒤의 AS: WITH a AS (…), [#c] (x) AS (…)
+      if (next?.kind === 'punct' && next.text === '(' && !(prev?.kind === 'word' && (prev.text === 'TABLE' || prev.text === 'INTO'))) return '#'
+    }
+    // 이름 마디가 셋 이상이면 다른 데이터베이스나 연결 서버를 가리킨다(첫 마디가 tempdb면 괜찮다)
+    if ((t.kind === 'word' || t.kind === 'quoted') && !(prev?.kind === 'punct' && prev.text === '.')) {
+      const { parts, next: after } = readName(toks, k)
+      const dots = toks.slice(k, after).filter((x) => x.kind === 'punct').length
+      if ((parts.length >= 3 || dots >= 2 || toks[after]?.text === '.') && nameText(parts[0]!).toLowerCase() !== 'tempdb') return parts.map(nameText).join('.').toUpperCase().slice(0, 60)
+      k = Math.max(k, after - 1)
+    }
+  }
+  return undefined
+}
 
 /** SET 문장에서 막는 낱말(권한·읽기 전용을 바꾸거나 서버 전체에 남는 것) */
 const SET_BLOCKED = new Set(['ROLE', 'AUTHORIZATION', 'PASSWORD', 'GLOBAL', 'PERSIST', 'PERSIST_ONLY', 'TRANSACTION_READ_ONLY', 'DEFAULT_TRANSACTION_READ_ONLY', 'TX_READ_ONLY', 'READ_ONLY', 'CHARACTERISTICS', 'WRITE', 'SQL_LOG_BIN', 'CONTEXT_INFO',
@@ -330,9 +384,14 @@ export function checkSql(sql: string, dialect: Dialect, o: GuardOptions = {}): G
 function checkWith(sql: string, dialect: Dialect, o: GuardOptions, backslash: boolean): GuardResult {
   if (sql.length > MAX_SQL) return blocked(1, 'SIZE', 'parse')
   const toks = tokenize(sql, dialect, { backslash })
-  if (!toks) return blocked(1, dialect === 'mysql' && sql.includes('/*!') ? '/*!' : 'QUOTE', dialect === 'mysql' && sql.includes('/*!') ? 'comment' : 'parse')
+  const exec = dialect === 'mysql' && /\/\*M?!/i.test(sql)
+  if (!toks) return blocked(1, exec ? '/*!' : 'QUOTE', exec ? 'comment' : 'parse')
   const groups = dialect === 'mssql' ? (toks.length ? [toks] : []) : splitStatements(toks)
   if (!groups.length) return blocked(1, '', 'empty')
+  if (dialect === 'mssql') {
+    const bad = mssqlBatch(toks)
+    if (bad) return blocked(1, bad, 'keyword')
+  }
   const temps = new Set(o.tempTables ?? [])
   const statements: Statement[] = []
   for (let g = 0; g < groups.length; g++) {
@@ -493,6 +552,11 @@ function checkStatement(sql: string, toks: Token[], dialect: Dialect, temps: Set
         if (o.userFunction(names) === false) return blocked(no, names.join('.').toUpperCase().slice(0, 120), 'func')
       }
     }
+    // 함수 부르기는 이름의 마지막 마디로 본다(pg_catalog.pg_read_file(, "pg_read_file"( 도 같다)
+    if ((t.kind === 'word' || t.kind === 'quoted') && toks[k + 1]?.kind === 'punct' && toks[k + 1]!.text === '(') {
+      const fname = (t.kind === 'quoted' ? t.text : t.raw).toUpperCase()
+      if (blockedFunction(dialect, fname)) return blocked(no, fname, 'function')
+    }
     if (t.kind !== 'word') continue
     const prev = toks[k - 1]
     const next = toks[k + 1]
@@ -500,8 +564,6 @@ function checkStatement(sql: string, toks: Token[], dialect: Dialect, temps: Set
     if (prev?.kind === 'punct' && prev.text === '.') continue
     const call = next?.kind === 'punct' && next.text === '('
     if (call) {
-      if (dialect === 'postgres' && PG_FUNCTIONS.has(t.text)) return blocked(no, t.text, 'function')
-      if (dialect === 'mysql' && MY_FUNCTIONS.has(t.text)) return blocked(no, t.text, 'function')
       if (t.text === 'EXEC' || t.text === 'EXECUTE' || t.text === 'OPENROWSET' || t.text === 'OPENQUERY' || t.text === 'OPENDATASOURCE') return blocked(no, t.text, 'keyword')
       continue
     }
@@ -614,18 +676,21 @@ function procCall(toks: Token[], at: number, no: number, o: GuardOptions, dialec
   if (!name.parts.length || name.parts.some((p) => p.kind === 'var') || toks[name.next]?.text === '.') return blocked(no, 'EXEC', 'proc')
   const parts = name.parts.map(nameText)
   if (!o.procAllowed?.(parts)) return blocked(no, parts.join('.').toUpperCase(), 'proc')
-  // 인자 안에 다른 문장이 숨지 않게 남은 낱말도 본다(값, 변수, OUTPUT, 괄호 안의 식)
+  // 인자는 값만 받는다: 문자열, 숫자, 변수, NULL·DEFAULT·TRUE·FALSE, OUTPUT, 형 바꿈(::형). 함수·다른 이름·;는 막는다
+  // (프로시저는 읽기 전용 트랜잭션 밖에서 돌므로, 인자에 숨긴 함수가 데이터를 바꿀 수 있다)
   for (let k = name.next; k < toks.length; k++) {
     const t = toks[k]!
-    if (t.kind !== 'word') continue
-    if (toks[k - 1]?.text === '.') continue
-    if (toks[k + 1]?.text === '(') {
-      if (dialect === 'postgres' && PG_FUNCTIONS.has(t.text)) return blocked(no, t.text, 'function')
-      if (dialect === 'mysql' && MY_FUNCTIONS.has(t.text)) return blocked(no, t.text, 'function')
+    if (t.kind === 'string' || t.kind === 'number' || (t.kind === 'var' && !t.text.startsWith('@@'))) continue
+    if (t.kind === 'punct') {
+      if (t.text === ';') return blocked(no, ';', 'proc')
       continue
     }
-    if (/^(OUTPUT|OUT|NULL|DEFAULT|TRUE|FALSE|WITH|RECOMPILE|ARRAY)$/.test(t.text)) continue
-    if (BLOCKED[dialect].has(t.text) || t.text === 'SELECT') return blocked(no, t.text, 'keyword')
+    if (t.kind === 'word') {
+      // PostgreSQL의 'x'::text 같은 형 바꿈
+      if (dialect === 'postgres' && toks[k - 1]?.text === ':' && toks[k - 2]?.text === ':') continue
+      if (toks[k + 1]?.text !== '(' && /^(OUTPUT|OUT|NULL|DEFAULT|TRUE|FALSE|WITH|RECOMPILE)$/.test(t.text)) continue
+    }
+    return blocked(no, (t.kind === 'quoted' ? t.text : t.text).toUpperCase().slice(0, 40), 'proc')
   }
   return { ok: true, statement: { kind: 'proc', sql: text, run: text, proc: parts } }
 }

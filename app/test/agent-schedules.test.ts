@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentRun, AgentSchedule } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
 import type { AiConfigFile } from '../src/main/ai/config'
-import { AgentSchedules, CATCHUP_MS, CHAT_COOLDOWN_MS, dueAt, MAX_SCHEDULES, nextAt, registerSchedules, type ScheduleStart } from '../src/main/agent/schedules'
+import { AgentSchedules, CATCHUP_MS, CHAT_COOLDOWN_MS, dueAt, MAX_SCHEDULES, monthMoment, nextAt, registerSchedules, type ScheduleStart } from '../src/main/agent/schedules'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
 import { makeLogger, tmp } from './helpers'
@@ -63,7 +63,69 @@ describe('예약한 때 계산', () => {
   })
 })
 
+describe('매달 예약한 때 계산', () => {
+  it('며칠: 그달에 없는 날은 마지막 날, -1은 마지막 날, 평일만이면 주말에서 앞 금요일로', () => {
+    expect(monthMoment({ day: 15 }, 2026, 11, 9, 0)).toBe(at(2026, 12, 15, 9, 0))
+    expect(monthMoment({ day: 31 }, 2027, 1, 9, 0)).toBe(at(2027, 2, 28, 9, 0)) // 2월에는 28일
+    expect(monthMoment({ day: -1 }, 2028, 1, 9, 0)).toBe(at(2028, 2, 29, 9, 0)) // 윤년
+    // 2027-01-31은 일요일: 평일만이면 1월 29일 금요일
+    expect(monthMoment({ day: -1, workday: true }, 2027, 0, 18, 0)).toBe(at(2027, 1, 29, 18, 0))
+    expect(monthMoment({ day: 1, workday: true }, 2026, 10, 9, 0)).toBe(at(2026, 10, 30, 9, 0)) // 11/1 일 → 10/30 금
+  })
+  it('몇째 주 무슨 요일, 마지막 주', () => {
+    expect(monthMoment({ week: 1, weekday: 1 }, 2026, 11, 9, 0)).toBe(at(2026, 12, 7, 9, 0)) // 12월 첫째 월요일
+    expect(monthMoment({ week: 3, weekday: 5 }, 2026, 11, 9, 0)).toBe(at(2026, 12, 18, 9, 0))
+    expect(monthMoment({ week: -1, weekday: 5 }, 2026, 11, 9, 0)).toBe(at(2026, 12, 25, 9, 0)) // 마지막 금요일
+    expect(monthMoment({ week: -1, weekday: 4 }, 2026, 11, 9, 0)).toBe(at(2026, 12, 31, 9, 0))
+  })
+  it('지난 때와 다음 때: 이번 달 그날이 지났으면 다음 달, 해를 넘겨도', () => {
+    const now = at(2026, 12, 15, 8, 0)
+    expect(nextAt({ at: '09:00', days: [], month: { day: 15 } }, now)).toBe(at(2026, 12, 15, 9, 0))
+    expect(nextAt({ at: '09:00', days: [], month: { day: 1 } }, now)).toBe(at(2027, 1, 1, 9, 0))
+    expect(dueAt({ at: '09:00', days: [], month: { day: 1 } }, now)).toBe(at(2026, 12, 1, 9, 0))
+    expect(dueAt({ at: '09:00', days: [], month: { day: 20 } }, now)).toBe(at(2026, 11, 20, 9, 0))
+  })
+})
+
 describe('예약', () => {
+  it('매달 예약: 저장하면 요일은 버리고, 그날 한 번 돈다', () => {
+    const t = setup()
+    const s = t.schedules.save({ name: '월간 보고', project: 'default', prompt: '지난달 보고서를 써 줘', when: { kind: 'time', at: '09:00', days: [1, 2], month: { day: -1, workday: true } }, enabled: true })
+    expect(s.when).toEqual({ kind: 'time', at: '09:00', days: [], month: { day: -1, workday: true } })
+    expect(s.next).toBe(at(2026, 12, 31, 9, 0)) // 12/31 목
+    t.set(at(2026, 12, 31, 9, 0) + 5_000)
+    t.schedules.tick()
+    t.schedules.tick()
+    expect(t.started).toHaveLength(1)
+    expect(t.schedules.list()[0].next).toBe(at(2027, 1, 29, 9, 0)) // 1/31 일 → 1/29 금
+  })
+
+  it('#·@로 붙인 것: 저장되고, 돌 때 그날 기준의 기간으로 글에 붙으며, 남의 글을 읽으니 조심해서 돈다. 플러그인 예약은 붙일 수 없다', () => {
+    const t = setup()
+    const chan = { title: '# 운영', link: `krillspace://chat/${WS}/${CH}`, kind: 'channel' as const, range: 'lastMonth' as const, ws: WS, channel: CH }
+    const note = { title: '보고 양식', link: 'krillspace://note/0123456789abcdef' }
+    t.schedules.save({ name: '월간 보고', project: 'default', prompt: '보고서를 써 줘', refs: [chan, note], when: { kind: 'time', at: '09:00', days: [], month: { day: 1 } }, enabled: true })
+    expect(t.schedules.list()[0].refs).toEqual([chan, note])
+    t.set(at(2027, 1, 1, 9, 0) + 1_000)
+    t.schedules.tick()
+    const x = t.started[0].x
+    expect(x.guarded).toBe(true)
+    // 1월 1일에 돈 '지난달'은 12월 1일부터 1월 1일 전까지
+    expect(x.prompt).toContain(new Date(2026, 11, 1).toISOString())
+    expect(x.prompt).toContain(new Date(2027, 0, 1).toISOString())
+    expect(x.prompt).toContain('krillspace://note/0123456789abcdef')
+    // 앱 밖 링크는 받지 않는다
+    expect(() => t.schedules.save({ name: 'x', project: 'default', prompt: 'y', refs: [{ title: 'x', link: 'https://evil.example' }], when: { kind: 'event' }, enabled: true })).toThrow()
+    // 플러그인이 만든 예약에는 붙지 않는다
+    const p = t.schedules.save({ name: 'p', project: 'default', prompt: 'y', refs: [note], when: { kind: 'event' }, enabled: true }, undefined, 'myplugin')
+    expect(p.refs).toBeUndefined()
+    // 노트만 붙인 시간 예약은 조심 실행이 아니다
+    t.schedules.save({ name: 'n', project: 'default', prompt: 'y', refs: [note], when: { kind: 'time', at: '10:00', days: [] }, enabled: true })
+    t.set(at(2027, 1, 1, 10, 0) + 1_000)
+    t.schedules.tick()
+    expect(t.started.at(-1)!.x.guarded).toBe(false)
+  })
+
   it('시간 예약: 만든 뒤의 때에 한 번 돌고, 같은 때에 다시 돌지 않는다. 결과는 같은 대화에 모인다', () => {
     const t = setup()
     const s = t.schedules.save({ name: '아침 정리', project: 'default', prompt: '오늘 할 일을 정리해 줘', when: { kind: 'time', at: '09:00', days: [] }, enabled: true })

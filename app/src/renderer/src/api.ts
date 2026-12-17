@@ -1,5 +1,6 @@
 // 화면에서 메인의 명령을 부른다. 화면이 메인에 할 수 있는 일은 이것뿐이다.
 
+import type { RefLine } from '../../shared/askRefs'
 import type { ChannelForm, FormDraft, FormValue } from '../../shared/forms'
 import type { AiConnectorRef, AgentAttachment, AgentCheck, AgentRun, AgentSchedule, AiChange, ScheduleWhen, AgentThread, AgentThreadInfo, ThreadPlugins, AiAccess, AiBuiltinId, AiConfigView, AiCopyPart, AiCopyResult, AiExportResult, AiImportPick, AiImportResult, AiFolder, AiHistoryItem, AiInspect, AiProject, AiPrompt, AiSharedLayer, AiStatus, AllowedAction, AppInfo, AppSettingsView, ApprovalInfo, BackupPicked, BackupStatus, Bridge, CalendarEvent, CalendarEventsView, CalendarSource, ChannelInfo, ChannelSettings, ChatActivity, ChatFileHit, ChatGroup, ChatMessage, ChatNotifyMode, ChatOlder, ChatPage, ChatPin, ChatSection, CommandInfo, ConnectorInfo, ConnectorInput, ContentIndexStatus, FileHit, FilePreview, FileProps, FileScope, FolderView, Place, ExplorerSession, IdentityStatus, InviteInfo, LinkTarget, MeetingStatus, MemberInfo, NetServers, NetServersInput, NoteDoc, NoteMeta, NoteRootsView, SearchHit, SettingKey, StagedFile, SyncFolder, SyncPeer, TaskItem, TaskSource, TasksView, TermInfo, TermTabs, UpdateResult, UpdateStatus, ViewerStage, WorkspaceInfo, WsDevice, WsNoteDoc, WsNoteFolder, WsNoteInfo, WsNoteOpen, WsRecovery } from '../../shared/api'
 import type { FolderFile, FolderUiKind } from '../../shared/aifiles'
@@ -179,7 +180,7 @@ interface Commands {
   'agent.removeThread': [{ project: string; id: string }, void]
   'agent.check': [Record<string, never>, AgentCheck]
   'agent.schedules': [Record<string, never>, AgentSchedule[]]
-  'agent.saveSchedule': [{ id?: string; name: string; project: string; prompt: string; when: ScheduleWhen; enabled: boolean; once?: boolean }, AgentSchedule]
+  'agent.saveSchedule': [{ id?: string; name: string; project: string; prompt: string; refs?: RefLine[]; when: ScheduleWhen; enabled: boolean; once?: boolean }, AgentSchedule]
   'agent.removeSchedule': [{ id: string }, void]
   'agent.runSchedule': [{ id: string }, AgentRun]
   'agent.stop': [{ id: string }, void]

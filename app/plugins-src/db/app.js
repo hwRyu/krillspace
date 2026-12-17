@@ -1076,6 +1076,7 @@ function newSqlTab(text, title) {
   pane.appendChild(split)
   const results = el('div', 'results')
   results.dataset.testid = 'db-results'
+  results.appendChild(el('div', 'results-empty', tr('Run a statement and its results show here.')))
   pane.appendChild(results)
   dragRows(split, results, pane)
   t.pane = pane

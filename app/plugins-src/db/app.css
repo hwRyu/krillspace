@@ -67,15 +67,18 @@ textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, C
 .explorer .objects { padding-left: 12px; }
 .explorer .objects .tree { flex: none; overflow: visible; padding: 0 0 4px; }
 .explorer.drop-root { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 6px; }
-.src-row { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 5px; white-space: nowrap; cursor: pointer; position: relative; user-select: none; }
+/* 줄 높이는 단추가 있든 없든 같다: 단추(acts)는 줄 오른쪽 위에 겹쳐 띄우고 보이기만 바꾼다(마우스를 올려도 줄이 밀리지 않게) */
+.src-row { display: flex; align-items: center; gap: 5px; height: 28px; box-sizing: border-box; padding: 0 6px; border-radius: 6px; white-space: nowrap; cursor: pointer; position: relative; user-select: none; }
 .src-row:hover { background: var(--hover); }
 .src-row.on { background: var(--sel); }
 .src-row.drop { box-shadow: inset 0 0 0 2px var(--accent); }
 .src-row .caret { width: 10px; color: var(--muted); font-size: 10px; flex: none; text-align: center; }
 .src-row .nm { overflow: hidden; text-overflow: ellipsis; }
 .src-row .sub { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
-.src-row .acts { display: none; margin-left: auto; background: inherit; }
-.src-row:hover .acts, .src-row.on .acts { display: inline-flex; }
+.src-row .acts { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; padding-left: 10px; background: linear-gradient(to right, transparent, var(--row-bg, var(--hover)) 10px); opacity: 0; pointer-events: none; transition: opacity 0.1s; }
+.src-row:hover .acts, .src-row.on .acts, .src-row:focus-within .acts { opacity: 1; pointer-events: auto; }
+.src-row:hover { --row-bg: var(--hover); }
+.src-row.on { --row-bg: var(--sel); }
 .src-row .acts button.icon { width: 22px; height: 22px; padding: 2px; }
 .src-row .acts svg.i { width: 14px; height: 14px; }
 .src-row.folder svg.i { color: var(--warn); }
@@ -92,19 +95,19 @@ textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, C
 .divider { width: 4px; cursor: col-resize; margin-left: -2px; margin-right: -2px; z-index: 2; }
 .divider:hover { background: var(--accent); opacity: 0.4; }
 
-details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 5px; white-space: nowrap; }
+details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 5px; height: 26px; box-sizing: border-box; padding: 0 6px; border-radius: 5px; white-space: nowrap; }
 details > summary::-webkit-details-marker { display: none; }
 details > summary::before { content: '▸'; color: var(--muted); font-size: 10px; width: 10px; }
 details[open] > summary::before { content: '▾'; }
 details > summary:hover { background: var(--hover); }
 details details { margin-left: 12px; }
 .count { color: var(--muted); font-size: 11px; }
-.item { display: flex; align-items: center; gap: 5px; padding: 2px 6px 2px 22px; border-radius: 5px; white-space: nowrap; cursor: pointer; position: relative; }
+.item { display: flex; align-items: center; gap: 5px; height: 26px; box-sizing: border-box; padding: 0 6px 0 22px; border-radius: 5px; white-space: nowrap; cursor: pointer; position: relative; }
 .item:hover { background: var(--hover); }
 .item .name { overflow: hidden; text-overflow: ellipsis; }
 .item .args { color: var(--muted); overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
-.item .acts { display: none; margin-left: auto; gap: 0; background: var(--hover); }
-.item:hover .acts { display: flex; }
+.item .acts { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 0; padding-left: 10px; background: linear-gradient(to right, transparent, var(--hover) 10px); opacity: 0; pointer-events: none; transition: opacity 0.1s; }
+.item:hover .acts, .item:focus-within .acts { opacity: 1; pointer-events: auto; }
 .item .acts button.icon { width: 22px; height: 22px; padding: 2px; }
 .item svg.i { color: var(--muted); }
 .item .ok { color: var(--str); }
@@ -122,7 +125,9 @@ mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: inhe
 
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tabbar { display: flex; align-items: center; border-bottom: 1px solid var(--border); padding: 0 4px; min-height: 34px; }
-.tabs { display: flex; overflow-x: auto; flex: 1; gap: 2px; padding-top: 4px; }
+/* 탭이 넘치면 옆으로만 밀린다(세로 스크롤 막대가 생기지 않게, 가로 막대도 숨김) */
+.tabs { display: flex; overflow-x: auto; overflow-y: hidden; flex: 1; gap: 2px; padding-top: 4px; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
 .tab { display: flex; align-items: center; gap: 4px; padding: 4px 6px 5px 10px; border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; color: var(--muted); max-width: 220px; border: 1px solid transparent; border-bottom: none; }
 .tab .t { overflow: hidden; text-overflow: ellipsis; }
 .tab.on { color: var(--text); background: var(--bg); border-color: var(--border); margin-bottom: -1px; }
@@ -153,6 +158,9 @@ button.run { color: var(--str); }
 .error { margin: 8px; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); white-space: pre-wrap; font-size: 12px; }
 .error.blocked { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
 .msg { margin: 10px; color: var(--muted); }
+.results-empty { margin: auto; padding: 16px; color: var(--muted); font-size: 12px; text-align: center; }
+/* 트리 안의 연결 오류는 작게(데이터 소스 줄의 ↻로 다시 시도) */
+.tree .error { margin: 4px 6px 6px; padding: 6px 9px; font-size: 11.5px; line-height: 1.45; }
 .defhead { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
 .badge { font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--hover); color: var(--muted); }
 .badge.ok { color: var(--str); }
@@ -164,7 +172,9 @@ button.run { color: var(--str); }
 
 .dlg { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); padding: 18px 20px; width: min(640px, 94vw); max-height: 92vh; overflow: auto; }
 .dlg::backdrop { background: rgba(0, 0, 0, 0.35); }
-.dlg h2 { font-size: 15px; margin: 0 0 12px; }
+.dlg h2 { font-size: 15px; margin: 0 0 4px; }
+.dlg p { margin: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
 .dlg form { display: flex; flex-direction: column; gap: 10px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
 .field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
@@ -181,14 +191,18 @@ button.run { color: var(--str); }
 .toast { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 6px 14px; border-radius: 8px; font-size: 12px; z-index: 20; max-width: 80vw; }
 
 /* 업무 > 플러그인 > Databases 창(project.html) */
-body.project-page { overflow: auto; }
-.project-box { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+/* 앱이 정한 칸 높이를 다 쓴다: 나무가 남는 높이를 채우고 단추는 늘 맨 아래(아래에 빈 곳이 크게 남지 않게) */
+body.project-page { overflow: hidden; height: 100vh; }
+.project-box { box-sizing: border-box; height: 100%; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .project-box > label.row { gap: 6px; }
-.project-tree { border: 1px solid var(--border); border-radius: 8px; padding: 6px; max-height: 320px; overflow: auto; }
+.project-tree { flex: 1; min-height: 60px; border: 1px solid var(--border); border-radius: 8px; padding: 6px; overflow: auto; }
 .project-tree.off { opacity: 0.5; }
 .project-row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
 .project-row:hover { background: var(--hover); }
 .project-row .nm { overflow: hidden; text-overflow: ellipsis; }
+.project-row svg.i { width: 15px; height: 15px; color: var(--muted); }
+.project-row.folder svg.i { color: var(--warn); }
+.project-row .sub { color: var(--muted); font-size: 12px; }
 .project-buttons { margin-top: 4px; }
 
 /* 오른쪽 클릭 메뉴 */

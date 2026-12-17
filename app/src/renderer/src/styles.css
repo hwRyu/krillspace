@@ -1488,6 +1488,14 @@ button.brief-main:hover { background: var(--hover); }
 .sched-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 .sched-row > label { min-width: 140px; }
 .sched-days { display: flex; flex-direction: column; gap: 4px; }
+/* 요청 내용: 머리 줄(이름·#·@·?), 칸, 붙인 것. #·@ 고르기 창은 칸 아래로 연다(위는 예약 창 머리에 가린다) */
+.sched-prompt { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.sched-prompt-head { display: flex; align-items: center; gap: 2px; }
+.sched-prompt-head > span:first-child { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.sched-prompt-head .icon-button { width: 24px; height: 24px; }
+.sched-prompt .ask-refs { top: calc(100% + 4px); bottom: auto; }
+.sched-prompt .tag-rules-pop { top: calc(100% + 6px); bottom: auto; right: 0; }
+.sched-form .sched-workday { flex: none; flex-direction: row; align-self: flex-end; padding-bottom: 6px; }
 .sched-days > div { display: flex; gap: 4px; }
 .sched-days button { min-width: 30px; height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .sched-days button.on { background: var(--accent); border-color: var(--accent); color: #fff; }

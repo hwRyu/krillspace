@@ -942,7 +942,7 @@ export const CODES = {
   },
   'DB-0005': {
     meaning: '데이터베이스에 연결하지 못함',
-    when: '주소·포트에 닿지 못함, 로그인 거절, SSL 실패, SSH 터널 실패. 서버의 글은 context.detail로 화면에만 가고 로그에는 dbCode만',
+    when: '주소·포트에 닿지 못함, 로그인 거절, SSL 실패, SSH 터널 실패. 서버의 글은 context.detail로 화면에만 가고(AI·다른 플러그인이 부른 명령에서는 db/module.ts의 hideServerText가 뺀다), 로그에는 dbCode만',
     check: '로그의 dbCode, kind, ssh. 주소·포트·계정·SSL 설정, 방화벽. SSH면 SSH 계정과 키',
     user: "Couldn't connect to the database.",
     retryable: true,

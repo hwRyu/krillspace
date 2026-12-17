@@ -151,6 +151,7 @@ const I18N = (() => {
     'Open in a new query': '새 쿼리로 열기', // i18n-ok
     'Line {n}': '{n}번째 줄', // i18n-ok
     'Running…': '실행 중…', // i18n-ok
+    'Run a statement and its results show here.': '문장을 실행하면 결과가 여기에 나옵니다.', // i18n-ok
     '{ms} ms': '{ms}ms', // i18n-ok
     'Started a new session. Temporary tables were dropped.': '새 세션을 시작했습니다. 임시 테이블은 지워졌습니다.', // i18n-ok
     'Blocked: only queries run on this data source. INSERT, UPDATE, DELETE, CREATE, DROP and the like work only on temporary tables.':
