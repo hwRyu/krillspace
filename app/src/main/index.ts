@@ -29,7 +29,7 @@ import { registerPins, type PinFile } from './core/pins'
 import { registerCore } from './core/module'
 import { SearchRegistry } from './core/search'
 import { globalsOf, shortcutsOf } from '../shared/shortcuts'
-import { agentCommandOf, autoUpdateOf, globalPlan, threadLimitOf, isRunnable, languageOf, nameScopeOf, registerSettings, type SettingsData } from './core/settings'
+import { agentCommandOf, agentLimitOf, autoUpdateOf, globalPlan, threadLimitOf, isRunnable, languageOf, nameScopeOf, registerSettings, type SettingsData } from './core/settings'
 import { QuickWindow } from './core/quick'
 import { GlobalKeys } from './core/globalkeys'
 import { setLang, t } from '../shared/i18n'
@@ -800,6 +800,7 @@ async function main() {
   let answered: ((run: AgentRun) => void) | undefined
   const agents = new AgentRunner({
     command: () => agentCommandOf(settings),
+    limit: () => agentLimitOf(settings),
     spawn: (l) => agentSpawn(l),
     mcp: (run) => (mcp.url ? { url: mcp.url, token: mcp.issueToken(`agent-${run}`) } : undefined),
     revoke: (run) => mcp.revoke(`agent-${run}`),

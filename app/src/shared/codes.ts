@@ -1426,10 +1426,10 @@ export const CODES = {
     retryable: true,
   },
   'AGENT-0002': {
-    meaning: '에이전트가 제한 시간 안에 끝나지 않음',
-    when: '뒤에서 도는 에이전트가 15분 안에 답을 내지 않아 멈춤',
-    check: '로그 agent.failed의 ms, steps. 승인 창을 기다리고 있었는지',
-    user: 'The agent took too long and was stopped.',
+    meaning: '에이전트가 오래 아무 진행이 없어 멈춤',
+    when: '설정 > AI의 "긴 작업"이 "에이전트가 멈췄을 때만"(기본, 20분)인데 뒤에서 도는 에이전트가 그 분 동안 아무것도 출력하지 않음. 진행하는 동안은 멈추지 않음',
+    check: '로그 agent.failed의 min, ms, idleMs, steps. 출력 없이 오래 도는 명령(긴 빌드·설치)을 돌리고 있었는지, 네트워크가 끊겼는지. 그런 일이면 분을 늘리거나 "끊지 않기"',
+    user: 'The agent put out nothing for the time set in Settings > AI, so it was treated as hung and stopped.',
     retryable: true,
   },
   'AGENT-0003': {
@@ -1613,6 +1613,13 @@ export const CODES = {
     check: 'reason(json: JSON으로 읽히지 않음, shape: 모양이 틀림(사건 이름, matcher가 글자, command가 빈 글 등), many: 너무 많음). 파일은 바뀌지 않았다',
     user: 'These hooks are not valid, so they were not saved. It must be JSON shaped like { "hooks": { "PreToolUse": [ { "matcher": "Bash", "hooks": [ { "type": "command", "command": "…" } ] } ] } }, with at most 100 hooks.',
     retryable: false,
+  },
+  'AGENT-0032': {
+    meaning: '에이전트 실행이 정한 전체 시간을 넘어 멈춤',
+    when: '설정 > AI의 "긴 작업"이 "전체 시간"이고, 진행과 상관없이 실행 하나가 그 분을 넘음',
+    check: '로그 agent.failed의 min, ms, steps. 일을 나눠 맡기거나 설정에서 "에이전트가 멈췄을 때만"으로 바꾼다',
+    user: 'The agent ran past the time limit set in Settings > AI and was stopped.',
+    retryable: true,
   },
   'AGENT-0029': {
     meaning: '작업 폴더의 MCP 서버 목록(.mcp.json)으로 쓸 글의 모양이 맞지 않아 저장하지 않음',

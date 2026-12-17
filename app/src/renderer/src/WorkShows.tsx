@@ -80,13 +80,13 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items])
   const cur = items.find((x) => x.id === sel) ?? items[0]
-  if (!cur) return <p className="faint work-show-empty">{t('Nothing yet. What the AI shows you appears here.')}</p>
+  if (!cur) return <p className="faint work-show-empty">{t('Nothing yet. Files and tables the AI opens in the conversation appear here.')}</p>
   const link = cur.kind === 'markdown' ? undefined : cur.link
   const fileId = link ? FILE.exec(link)?.[1] : undefined
   const noteId = link ? NOTE.exec(link)?.[1] : undefined
   return (
     <div className="work-shows" data-testid="work-shows">
-      <div className="work-show-tabs" role="tablist" aria-label={t('What the AI showed')}>
+      <div className="work-show-tabs" role="tablist" aria-label={t('Preview')}>
         {items.map((x) => (
           <span key={x.id} className={`work-show-tab${x.id === cur.id ? ' on' : ''}`}>
             <button role="tab" aria-selected={x.id === cur.id} data-testid="work-show-tab" title={nameOf(x, titles[x.id])} onClick={() => setSel(x.id)}>
@@ -97,7 +97,7 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
         ))}
       </div>
       <div className="work-show-actions">
-        <span className="faint work-show-kind">{cur.kind === 'markdown' ? t('Text from the AI') : noteId ? t('Note') : fileId ? t('File') : t('Link')}</span>
+        <span className="faint work-show-kind">{cur.kind === 'markdown' ? t('Text') : noteId ? t('Note') : fileId ? t('File') : t('Link')}</span>
         <span className="spacer" />
         {link ? (
           <IconButton icon="external" label={t('Open in its tab')} data-testid="work-show-open" onClick={() => onOpenLink(link)} />

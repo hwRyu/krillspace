@@ -91,6 +91,18 @@ function ThreadKeep({ value, disabled, onSave }: { value: number; disabled: bool
   return <input id="settings-thread-keep" data-testid="settings-thread-keep" type="number" min={10} max={2000} step={10} disabled={disabled} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
 }
 
+/** 긴 작업을 끊는 분(1~1440). 칸을 떠나거나 Enter를 누르면 저장 */
+function LimitMinutes({ value, disabled, onSave }: { value: number; disabled: boolean; onSave(v: number): void }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const save = () => {
+    const v = Math.round(Number(text))
+    if (Number.isFinite(v) && v !== value) onSave(Math.max(1, Math.min(1440, v)))
+    else setText(String(value))
+  }
+  return <input id="settings-agent-limit-min" data-testid="settings-agent-limit-min" type="number" min={1} max={1440} step={5} disabled={disabled} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
+}
+
 /** 파일 내용 색인의 상태: 넣은 파일 수, 만드는 중인지, 지금 다시 훑기 */
 type FirewallState = 'allowed' | 'missing' | 'off' | 'unsupported' | 'dev'
 
@@ -686,6 +698,37 @@ export function SettingsDialog(p: Props) {
                   </button>
                 </div>
               )}
+
+              <h3>
+                {t('Long tasks')} <Help text={t('How long the agent may run when you hand it work in the Work tab, a schedule or the DB AI. When it is stopped, the conversation shows why and you can ask it to continue.')} />
+              </h3>
+              <div className="settings-line agent-limit" role="radiogroup" aria-label={t('Long tasks')}>
+                {(
+                  [
+                    ['idle', t('Stop only if the agent hangs')],
+                    ['total', t('Stop after a set time')],
+                    ['off', t("Don't stop")],
+                  ] as const
+                ).map(([v, label]) => (
+                  <label key={v} className="check">
+                    <input type="radio" name="agent-limit" data-testid={`settings-agent-limit-${v}`} checked={s.agent.limit.mode === v} onChange={() => apply(cmd('settings.set', { agentLimitMode: v }))} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              {s.agent.limit.mode !== 'off' && (
+                <div className="dialog-row">
+                  <label htmlFor="settings-agent-limit-min">{s.agent.limit.mode === 'idle' ? t('Treat as hung after (minutes)') : t('Time limit (minutes)')}</label>
+                  <LimitMinutes value={s.agent.limit.min} disabled={false} onSave={(v) => apply(cmd('settings.set', { agentLimitMin: v }))} />
+                </div>
+              )}
+              <p className="faint" data-testid="settings-agent-limit-note">
+                {s.agent.limit.mode === 'idle'
+                  ? t('This is a timeout for one task you handed over. While the agent keeps working (reading, writing, running commands), it is not stopped however long it takes. It is stopped only when the agent itself puts out nothing for this long, for example a command that hangs. Pausing the conversation yourself does not count.')
+                  : s.agent.limit.mode === 'total'
+                    ? t('One task is stopped when this much time passes from its start, even if the agent is still working.')
+                    : t('The agent runs until it finishes. Stop it yourself with the stop button if it hangs.')}
+              </p>
 
               <h3>
                 {t('AI conversations')} <Help text={t('Conversations are kept on this device, locked. You can always delete one yourself: open it in the AI tab and use the trash button, or use the trash button next to it in the list on the left.')} />

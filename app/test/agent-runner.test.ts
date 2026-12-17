@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
-import { AgentRunner, applyCodexLine, applyLine, authFailed, codexArgs, isClaude, isCodex, RUN_LIMIT_MS, type AgentLaunch } from '../src/main/agent/runner'
+import { AgentRunner, applyCodexLine, applyLine, authFailed, codexArgs, isClaude, isCodex, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
 import { makeLogger, tmp } from './helpers'
 
 class FakeProc extends EventEmitter {
@@ -30,7 +30,7 @@ class FakeProc extends EventEmitter {
   }
 }
 
-function setup(command = 'claude') {
+function setup(command = 'claude', limit?: () => AgentLimit) {
   const dir = tmp()
   const logs = join(dir, 'logs')
   const procs: FakeProc[] = []
@@ -52,6 +52,7 @@ function setup(command = 'claude') {
     tmpDir: join(dir, 'agent-runs'),
     log: makeLogger(logs).module('agent'),
     changed: (r) => changed.push(r),
+    ...(limit ? { limit } : {}),
   })
   const logText = () => readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join('')
   return { runner, procs, launches, changed, revoked, logText, dir }
@@ -153,9 +154,52 @@ describe('뒤에서 도는 에이전트', () => {
     try {
       const s = setup()
       s.runner.start('task', 'x', 'slow')
-      vi.advanceTimersByTime(RUN_LIMIT_MS + 1)
+      vi.advanceTimersByTime(20 * 60_000 + 60_000)
       expect(s.runner.list()[0]).toMatchObject({ state: 'failed', error: { code: 'AGENT-0002' } })
       expect(s.procs[0].killed).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('긴 작업 제한: 기본은 진행이 20분 없을 때만, 설정에 따라 전체 시간으로 끊거나 끊지 않는다', async () => {
+    vi.useFakeTimers()
+    const tick = (p: FakeProc) => p.line({ type: 'assistant', message: { content: [{ type: 'text', text: '.' }] } })
+    try {
+      // 기본(진행이 없을 때만 20분): 10분마다 진행이 있으면 1시간이 지나도 돈다(예전에는 15분에 멈췄다)
+      const s = setup()
+      s.runner.start('task', 'x', 'long')
+      for (let i = 0; i < 6; i++) {
+        tick(s.procs[0])
+        await vi.advanceTimersByTimeAsync(10 * 60_000)
+      }
+      expect(s.runner.list()[0].state).toBe('running')
+      await vi.advanceTimersByTimeAsync(20 * 60_000)
+      expect(s.runner.list()[0]).toMatchObject({ state: 'failed', error: { code: 'AGENT-0002' } })
+
+      // 기준은 볼 때마다 읽는다: 전체 30분이면 진행이 있어도 30분에 AGENT-0032
+      let limit: AgentLimit = { mode: 'total', min: 30 }
+      const u = setup(undefined, () => limit)
+      u.runner.start('task', 'x', 'total')
+      for (let i = 0; i < 4; i++) {
+        tick(u.procs[0])
+        await vi.advanceTimersByTimeAsync(5 * 60_000)
+      }
+      expect(u.runner.list()[0].state).toBe('running')
+      await vi.advanceTimersByTimeAsync(11 * 60_000)
+      expect(u.runner.list()[0]).toMatchObject({ state: 'failed', error: { code: 'AGENT-0032' } })
+      expect(u.procs[0].killed).toBe(true)
+
+      // 끊지 않기: 진행이 없어도 하루가 지나도 돈다
+      limit = { mode: 'off', min: 1 }
+      const w = setup(undefined, () => limit)
+      w.runner.start('task', 'x', 'off')
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+      expect(w.runner.list()[0].state).toBe('running')
+      // 도는 중에 바꾸면 따른다
+      limit = { mode: 'idle', min: 5 }
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(w.runner.list()[0]).toMatchObject({ state: 'failed', error: { code: 'AGENT-0002' } })
     } finally {
       vi.useRealTimers()
     }

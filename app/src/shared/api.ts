@@ -1322,7 +1322,7 @@ export type InvokeResult<T = unknown> = { ok: true; value: T } | { ok: false; er
 export type MenuAction = 'note.new' | 'event.quick' | 'palette.open' | 'search.here' | 'files.focus' | 'chat.focus' | 'term.toggle' | 'term.new' | 'term.next' | 'term.prev' | 'term.openIn' | 'term.splitRow' | 'term.splitCol' | 'term.paneNext' | 'term.panePrev' | 'term.dock' | 'term.groupNew' | 'term.groupNext' | 'term.groupPrev' | 'settings.open' | 'side.toggle' | 'tab.close' | 'tab.next' | 'tab.prev' | 'agent.board' | 'view.work' | 'view.notes' | 'view.chat' | 'view.calendar' | 'view.plugins' | 'focus.next' | 'focus.prev' | 'guide.quick' | 'guide.move'
 
 /** 앱 설정의 항목 이름. 환경 변수로 고정된 것(locked)과 다시 켜야 적용되는 것(restart)을 가리킬 때 쓴다 */
-export type SettingKey = 'theme' | 'notify' | 'syncPort' | 'lan' | 'rtc' | 'termFontSize' | 'termDock' | 'termSize' | 'termRestore' | 'contentIndex' | 'nameScope' | 'filesTab' | 'pluginDev' | 'language' | 'shell' | 'scanRoots' | 'searchTool' | 'vault' | 'quickKey' | 'meetingHold' | 'meetingShare' | 'agentCommand' | 'threadKeep' | 'threadPrune' | 'autoUpdate' | 'shortcuts' | 'globalKeys' | 'aiTools'
+export type SettingKey = 'theme' | 'notify' | 'syncPort' | 'lan' | 'rtc' | 'termFontSize' | 'termDock' | 'termSize' | 'termRestore' | 'contentIndex' | 'nameScope' | 'filesTab' | 'pluginDev' | 'language' | 'shell' | 'scanRoots' | 'searchTool' | 'vault' | 'quickKey' | 'meetingHold' | 'meetingShare' | 'agentCommand' | 'agentLimit' | 'threadKeep' | 'threadPrune' | 'autoUpdate' | 'shortcuts' | 'globalKeys' | 'aiTools'
 
 /** 설정 창에 주는 앱 설정. 경로가 들어 있어 화면에만 준다(settings.get은 화면 전용) */
 export interface AppSettingsView {
@@ -1346,7 +1346,8 @@ export interface AppSettingsView {
   /** 일정에 따른 회의 중: hold 채팅 알림을 모아 두었다가 끝나면 알림, share 멤버에게 회의 중으로 보임 */
   meeting: { hold: boolean; share: boolean }
   /** 일을 맡길 때 터미널에서 띄우는 에이전트 명령 */
-  agent: { command: string }
+  /** limit: 뒤에서 도는 에이전트를 끊는 기준(idle: 진행이 min분 없으면, total: 모두 min분이 지나면, off: 끊지 않음) */
+  agent: { command: string; limit: { mode: 'idle' | 'total' | 'off'; min: number } }
   /** AI 대화: keep 업무마다 두는 수, prune 넘으면 오래된 것부터 스스로 지우는가(끄면 지우지 않음) */
   threads: { keep: number; prune: boolean }
   /** 앱 업데이트: auto 새 버전을 스스로 알아보고(설치할 수 있는 곳이면 내려받아) 알리는가. 상태는 update.status */

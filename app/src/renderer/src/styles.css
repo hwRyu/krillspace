@@ -258,6 +258,10 @@ select.ghost:hover { background-color: var(--hover); }
 .settings-line input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); font-size: 13px; outline: none; min-width: 0; }
 .settings-line select { max-width: 360px; }
 .settings-line input { width: 90px; }
+/* 라디오·체크 상자는 글 칸의 너비·여백을 받지 않는다(에이전트 고르기, 긴 작업) */
+.settings-line input[type=radio], .settings-line input[type=checkbox] { width: auto; padding: 0; border: 0; }
+.settings-line.agent-pick { gap: 18px; }
+.settings-line.agent-limit { flex-direction: column; align-items: flex-start; gap: 6px; }
 .settings-line select:focus, .settings-line input:focus { border-color: var(--accent); }
 .settings-path { overflow-wrap: anywhere; font-size: 12px; }
 .settings-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 12px; }
@@ -1272,7 +1276,7 @@ html.quick-root, html.quick-root body { background: var(--bg); overflow: hidden;
 .work-today-sides .icon-btn.on { color: var(--accent); }
 .work-today-head { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 10px; }
 .work-today-head .spacer { flex: 1; }
-/* 오른쪽 칸의 "AI가 보여 준 것"(WorkShows.tsx): 위에 탭, 그 아래 단추 줄과 본문. 문서를 보므로 기본 너비를 넓힌다(끌어 바꾼 너비가 이긴다) */
+/* 오른쪽 칸의 미리 보기(WorkShows.tsx): 위에 탭, 그 아래 단추 줄과 본문. 문서를 보므로 기본 너비를 넓힌다(끌어 바꾼 너비가 이긴다) */
 .work-view:not(.today-top):not(.today-bottom) .work-today[data-shown=shows] { width: 440px; }
 .work-shows { display: flex; flex-direction: column; min-height: 0; }
 .work-show-tabs { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 6px; border-bottom: 1px solid var(--border); }

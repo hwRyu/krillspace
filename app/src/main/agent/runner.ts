@@ -15,8 +15,15 @@ import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
 
-/** 이만큼 지나도 끝나지 않으면 멈춘다(승인을 오래 기다릴 수 있어 넉넉히) */
-export const RUN_LIMIT_MS = 15 * 60_000
+/**
+ * 언제 멈추는가(설정 > AI의 "긴 작업", limit이 없으면 이것).
+ * idle: 아무 진행(출력)이 min분 없으면 멈춘다. 진행하는 동안은 오래 걸려도 둔다(승인 창은 2분 안에 닫히므로 승인을 기다리는 동안은 넘지 않는다).
+ * total: 진행과 상관없이 모두 min분이 지나면 멈춘다. off: 멈추지 않는다(사용자가 멈춘다)
+ */
+export const DEFAULT_LIMIT: AgentLimit = { mode: 'idle', min: 20 }
+export type AgentLimit = { mode: 'idle' | 'total' | 'off'; min: number }
+/** 멈출 때가 되었는지 보는 간격 */
+const LIMIT_CHECK_MS = 30_000
 /** 기억해 두는 지난 실행 수(메모리에만. 앱을 다시 켜면 사라짐) */
 export const KEEP_RUNS = 20
 const MAX_ANSWER = 200_000
@@ -104,6 +111,8 @@ export interface AgentRunnerDeps {
   tmpDir: string
   log: ModuleLogger
   changed(run: AgentRun): void
+  /** 언제 멈추는가(설정 > AI). 없으면 DEFAULT_LIMIT */
+  limit?(): AgentLimit
   now?: () => number
 }
 
@@ -254,6 +263,8 @@ interface Live {
   dbSource?: string
   /** 이 실행이 도는 폴더(ui.show가 상대 경로를 풀 때) */
   cwd?: string
+  /** 마지막으로 출력이 온 때(진행이 멈췄는지 볼 때) */
+  lastAt?: number
 }
 
 export class AgentRunner {
@@ -347,7 +358,9 @@ export class AgentRunner {
     const proc = live.proc
     let buf = ''
     let plain = ''
+    live.lastAt = this.now()
     proc.stdout.on('data', (chunk: Buffer | string) => {
+      live.lastAt = this.now()
       const text = chunk.toString()
       if (!claude && !codex) {
         plain = (plain + text).slice(-MAX_ANSWER)
@@ -384,10 +397,18 @@ export class AgentRunner {
     } catch {
       // 이미 끝난 프로세스: close에서 처리한다
     }
-    live.timer = setTimeout(() => {
+    // 설정의 기준에 따라 멈춘다. 기준은 볼 때마다 읽는다(도는 중에 바꿔도 따른다)
+    const watch = () => {
       if (run.state !== 'running') return
-      this.fail(live, new AppError('AGENT-0002', { run: id, ms: RUN_LIMIT_MS }))
-    }, RUN_LIMIT_MS)
+      const limit = this.d.limit?.() ?? DEFAULT_LIMIT
+      const now = this.now()
+      const ms = limit.min * 60_000
+      const idle = now - (live.lastAt ?? run.startedAt)
+      if (limit.mode === 'total' && now - run.startedAt >= ms) return this.fail(live, new AppError('AGENT-0032', { run: id, ms: now - run.startedAt, min: limit.min, steps: run.steps.length }))
+      if (limit.mode === 'idle' && idle >= ms) return this.fail(live, new AppError('AGENT-0002', { run: id, ms: now - run.startedAt, idleMs: idle, min: limit.min, steps: run.steps.length }))
+      live.timer = setTimeout(watch, LIMIT_CHECK_MS)
+    }
+    live.timer = setTimeout(watch, LIMIT_CHECK_MS)
     return { ...run }
   }
 

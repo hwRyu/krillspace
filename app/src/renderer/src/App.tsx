@@ -1111,7 +1111,7 @@ export function App() {
           if (work) {
             // 작업 탭 대화에서 부름: 작업 탭 오른쪽 칸에 탭으로 쌓는다. 옮기는 것은 사용자가 그 탭에서 고른다
             setWorkShows((s) => ({ list: addWorkShow(s.list, { ...v, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
-            if (cur.mode !== 'work') flash(t('The AI put something for you in the Work tab'))
+            if (cur.mode !== 'work') flash(t('New preview in the Work tab'))
           }
           // 앱 링크(노트·채널)는 그 화면을 열고, 파일과 마크다운은 오른쪽 칸에 띄운다
           else if (v.kind === 'link') cur.openLink(v.link)

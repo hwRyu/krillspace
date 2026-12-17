@@ -2548,6 +2548,26 @@ async function main() {
     return th.keep === 50 && th.prune
   })
   await page.screenshot({ path: join(shots, '40f-thread-settings.png') })
+  // 긴 작업 제한: 기본은 진행이 없을 때만 20분. 정한 시간으로 바꾸고 분을 넣고, 끊지 않기에서는 분 칸이 없다. 기본으로 돌린다
+  assert.equal(await page.isChecked('[data-testid=settings-agent-limit-idle]'), true)
+  await page.click('[data-testid=settings-agent-limit-total]')
+  await page.fill('[data-testid=settings-agent-limit-min]', '90')
+  await page.press('[data-testid=settings-agent-limit-min]', 'Enter')
+  await until('긴 작업 제한 저장', async () => {
+    const l = (await value<{ agent: { limit: { mode: string; min: number } } }>(page, 'settings.get')).agent.limit
+    return l.mode === 'total' && l.min === 90
+  })
+  await page.click('[data-testid=settings-agent-limit-off]')
+  await page.waitForSelector('[data-testid=settings-agent-limit-min]', { state: 'detached' })
+  await page.click('[data-testid=settings-agent-limit-idle]')
+  await page.fill('[data-testid=settings-agent-limit-min]', '20')
+  await page.press('[data-testid=settings-agent-limit-min]', 'Enter')
+  await until('기본으로', async () => {
+    const l = (await value<{ agent: { limit: { mode: string; min: number } } }>(page, 'settings.get')).agent.limit
+    return l.mode === 'idle' && l.min === 20
+  })
+  await page.locator('[data-testid=settings-agent-limit-note]').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '40g-agent-limit.png') })
   await page.keyboard.press('Escape')
   await page.waitForSelector('[data-testid=settings-body]', { state: 'detached' })
   assert.ok(answer.includes('sys=1') && answer.includes('model=default'), `내 지시문이 지침 파일로 갔다: ${answer}`)

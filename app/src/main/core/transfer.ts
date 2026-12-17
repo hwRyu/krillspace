@@ -43,6 +43,8 @@ const settingsShape = z
     meetingHold: z.literal(false).optional(),
     meetingShare: z.literal(false).optional(),
     agentCommand: z.string().regex(AGENT_COMMAND).optional(),
+    agentLimitMode: z.enum(['total', 'off']).optional(),
+    agentLimitMin: z.number().int().min(1).max(1440).optional(),
     threadKeep: z.number().int().min(10).max(2000).optional(),
     threadPrune: z.literal(false).optional(),
     autoUpdate: z.literal(false).optional(),
@@ -61,7 +63,7 @@ const settingsShape = z
 
 type Portable = z.infer<typeof settingsShape>
 /** 경로가 아닌 옮기는 항목. 내보낸 파일에 없으면 기본값으로 돌린다(옛 PC가 기본값이었다는 뜻) */
-const PLAIN_KEYS = ['theme', 'notify', 'syncPort', 'lan', 'rtc', 'termFontSize', 'termDock', 'termSize', 'termRestore', 'contentIndex', 'nameScope', 'filesTab', 'language', 'quickKey', 'meetingHold', 'meetingShare', 'agentCommand', 'threadKeep', 'threadPrune', 'autoUpdate', 'keys', 'globalKeys', 'aiTools'] as const
+const PLAIN_KEYS = ['theme', 'notify', 'syncPort', 'lan', 'rtc', 'termFontSize', 'termDock', 'termSize', 'termRestore', 'contentIndex', 'nameScope', 'filesTab', 'language', 'quickKey', 'meetingHold', 'meetingShare', 'agentCommand', 'agentLimitMode', 'agentLimitMin', 'threadKeep', 'threadPrune', 'autoUpdate', 'keys', 'globalKeys', 'aiTools'] as const
 
 const fileShape = z.object({
   kind: z.literal(TRANSFER_KIND),

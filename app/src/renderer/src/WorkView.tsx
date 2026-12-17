@@ -938,7 +938,7 @@ export function WorkMain({
             {shows.list.length > 0 && (
               <IconButton
                 icon="agent"
-                label={today && shown === 'shows' ? t('Hide what the AI showed') : t('What the AI showed ({count})', { count: shows.list.length })}
+                label={today && shown === 'shows' ? t('Hide preview') : t('Preview ({count})', { count: shows.list.length })}
                 aria-pressed={today && shown === 'shows'}
                 data-testid="work-side-shows"
                 className={today && shown === 'shows' ? 'on' : undefined}
@@ -1133,7 +1133,7 @@ export function WorkMain({
         >
           <div className="work-today-head">
             <div>
-              <h3>{sidePlugin ? t(sidePlugin.places.workPanel!.title) : sideShows ? t('What the AI showed') : t('Today')}</h3>
+              <h3>{sidePlugin ? t(sidePlugin.places.workPanel!.title) : sideShows ? t('Preview') : t('Today')}</h3>
               <p className="faint">{sidePlugin ? sidePlugin.name : sideShows ? t('{count} items', { count: shows.list.length }) : date}</p>
             </div>
             <span className="spacer" />

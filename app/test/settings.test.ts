@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppSettingsView, SettingKey } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
 import { CommandRegistry } from '../src/main/core/commands'
-import { MAX_SCAN_ROOTS, autoUpdateOf, lockedKeys, pathId, registerSettings, threadLimitOf, type SettingsData } from '../src/main/core/settings'
+import { MAX_SCAN_ROOTS, agentLimitOf, autoUpdateOf, lockedKeys, pathId, registerSettings, threadLimitOf, type SettingsData } from '../src/main/core/settings'
 import { JsonFile } from '../src/main/core/store'
 import { FolderScanProvider } from '../src/main/files/providers'
 import { parseFileQuery } from '../src/main/files/query'
@@ -151,6 +151,23 @@ describe('앱 설정', () => {
     expect(t.saved()).toEqual({ v: 1 })
     // 손으로 고친 틀린 값은 기본값으로 읽는다
     expect(threadLimitOf({ v: 1, threadKeep: 3 } as SettingsData)).toBe(200)
+  })
+
+  it('에이전트 긴 작업 제한: 기본은 진행이 20분 없을 때만, 전체 시간이나 끊지 않기로 바꾼다', async () => {
+    const t = setup()
+    expect((await t.run('settings.get')).agent.limit).toEqual({ mode: 'idle', min: 20 })
+    expect((await t.run('settings.set', { agentLimitMode: 'total', agentLimitMin: 90 })).agent.limit).toEqual({ mode: 'total', min: 90 })
+    expect(t.saved()).toEqual({ v: 1, agentLimitMode: 'total', agentLimitMin: 90 })
+    expect(agentLimitOf(t.data)).toEqual({ mode: 'total', min: 90 })
+    await t.run('settings.set', { agentLimitMode: 'off' })
+    expect(agentLimitOf(t.data).mode).toBe('off')
+    expect(await t.code('settings.set', { agentLimitMin: 0 })).toBe('CORE-0002')
+    expect(await t.code('settings.set', { agentLimitMin: 2000 })).toBe('CORE-0002')
+    expect(await t.code('settings.set', { agentLimitMode: 'forever' })).toBe('CORE-0002')
+    expect((await t.run('settings.reset', { key: 'agentLimit' })).agent.limit).toEqual({ mode: 'idle', min: 20 })
+    expect(t.saved()).toEqual({ v: 1 })
+    // 손으로 고친 틀린 값은 기본값으로 읽는다
+    expect(agentLimitOf({ v: 1, agentLimitMode: 'x', agentLimitMin: -3 } as unknown as SettingsData)).toEqual({ mode: 'idle', min: 20 })
   })
 
   it('터미널 패널의 위치와 크기를 기억한다', async () => {

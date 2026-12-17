@@ -69,6 +69,10 @@ export interface SettingsData {
   meetingShare?: false
   /** 일을 맡길 때 터미널에서 띄우는 에이전트 명령(뒤에 맡길 글을 인자로 붙인다). 없으면 AGENT_DEFAULT */
   agentCommand?: string
+  /** 뒤에서 도는 에이전트를 언제 끊는가: idle(진행이 이만큼 없으면), total(모두 이만큼 지나면), off(끊지 않음). 없으면 idle */
+  agentLimitMode?: AgentLimitMode
+  /** 위의 분. 없으면 AGENT_LIMIT_DEFAULT_MIN */
+  agentLimitMin?: number
   /** 업무마다 두는 AI 대화 수(넘으면 오래된 것부터 지운다). 없으면 THREAD_KEEP_DEFAULT */
   threadKeep?: number
   /** 대화 수를 넘으면 오래된 대화를 스스로 지우는가. 없으면 켬. 끄면 지우지 않고 모두 둔다 */
@@ -145,6 +149,16 @@ export const globalPlan = (data: SettingsData, env: Record<string, string | unde
   return SHORTCUTS.filter((s) => on[s.id] && keys[s.id]).map((s) => ({ id: s.id, key: keys[s.id] }))
 }
 
+export const AGENT_LIMIT_MODES = ['idle', 'total', 'off'] as const
+export type AgentLimitMode = (typeof AGENT_LIMIT_MODES)[number]
+export const AGENT_LIMIT_DEFAULT_MIN = 20
+export const AGENT_LIMIT_MIN = 1
+export const AGENT_LIMIT_MAX = 24 * 60
+/** 에이전트를 끊는 기준. 파일을 손으로 고쳤을 수 있어 다시 확인한다 */
+export const agentLimitOf = (data: SettingsData): { mode: AgentLimitMode; min: number } => ({
+  mode: (AGENT_LIMIT_MODES as readonly string[]).includes(data.agentLimitMode ?? '') ? data.agentLimitMode! : 'idle',
+  min: typeof data.agentLimitMin === 'number' && Number.isInteger(data.agentLimitMin) && data.agentLimitMin >= AGENT_LIMIT_MIN && data.agentLimitMin <= AGENT_LIMIT_MAX ? data.agentLimitMin : AGENT_LIMIT_DEFAULT_MIN,
+})
 export const THREAD_KEEP_DEFAULT = 200
 export const THREAD_KEEP_MIN = 10
 export const THREAD_KEEP_MAX = 2000
@@ -285,7 +299,7 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
       plugins: { dev: d.data.pluginDev === true },
       language: languageOf(d.data, d.env),
       meeting: { hold: d.data.meetingHold !== false, share: d.data.meetingShare !== false },
-      agent: { command: agentCommandOf(d.data) },
+      agent: { command: agentCommandOf(d.data), limit: agentLimitOf(d.data) },
       threads: { keep: threadKeepOf(d.data), prune: d.data.threadPrune !== false },
       update: { auto: autoUpdateOf(d.data, d.env) },
       aiTools: aiToolsOf(d.data.aiTools),
@@ -347,12 +361,15 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
       meetingHold: z.boolean().optional(),
       meetingShare: z.boolean().optional(),
       agentCommand: z.string().trim().regex(AGENT_COMMAND).optional(),
+      agentLimitMode: z.enum(AGENT_LIMIT_MODES).optional(),
+      agentLimitMin: z.number().int().min(AGENT_LIMIT_MIN).max(AGENT_LIMIT_MAX).optional(),
       threadKeep: z.number().int().min(THREAD_KEEP_MIN).max(THREAD_KEEP_MAX).optional(),
       threadPrune: z.boolean().optional(),
       autoUpdate: z.boolean().optional(),
     }),
     run: (a, ctx): AppSettingsView => {
-      const keys = (Object.keys(a) as (keyof typeof a)[]).filter((k) => a[k] !== undefined)
+      // 두 칸(agentLimitMode·agentLimitMin)은 설정 하나(agentLimit)로 친다
+      const keys = [...new Set((Object.keys(a) as (keyof typeof a)[]).filter((k) => a[k] !== undefined).map((k): SettingKey => (k === 'agentLimitMode' || k === 'agentLimitMin' ? 'agentLimit' : k)))]
       for (const k of keys) requireFree(k)
       // 다 확인한 뒤에 고친다(하나가 틀리면 아무것도 바뀌지 않게)
       let shell: string | undefined
@@ -379,6 +396,8 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
       if (a.meetingHold !== undefined) d.data.meetingHold = a.meetingHold ? undefined : false
       if (a.meetingShare !== undefined) d.data.meetingShare = a.meetingShare ? undefined : false
       if (a.agentCommand !== undefined) d.data.agentCommand = a.agentCommand === AGENT_DEFAULT ? undefined : a.agentCommand
+      if (a.agentLimitMode !== undefined) d.data.agentLimitMode = a.agentLimitMode === 'idle' ? undefined : a.agentLimitMode
+      if (a.agentLimitMin !== undefined) d.data.agentLimitMin = a.agentLimitMin === AGENT_LIMIT_DEFAULT_MIN ? undefined : a.agentLimitMin
       if (a.threadKeep !== undefined) d.data.threadKeep = a.threadKeep === THREAD_KEEP_DEFAULT ? undefined : a.threadKeep
       if (a.threadPrune !== undefined) d.data.threadPrune = a.threadPrune ? undefined : false
       if (a.autoUpdate !== undefined) d.data.autoUpdate = a.autoUpdate ? undefined : false
@@ -392,7 +411,7 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
     module: 'core',
     readOnly: false,
     uiOnly: true,
-    args: z.object({ key: z.enum(['theme', 'notify', 'syncPort', 'lan', 'rtc', 'termFontSize', 'termDock', 'termSize', 'termRestore', 'contentIndex', 'pluginDev', 'language', 'shell', 'scanRoots', 'searchTool', 'quickKey', 'meetingHold', 'meetingShare', 'agentCommand', 'threadKeep', 'threadPrune', 'autoUpdate', 'shortcuts']) }),
+    args: z.object({ key: z.enum(['theme', 'notify', 'syncPort', 'lan', 'rtc', 'termFontSize', 'termDock', 'termSize', 'termRestore', 'contentIndex', 'pluginDev', 'language', 'shell', 'scanRoots', 'searchTool', 'quickKey', 'meetingHold', 'meetingShare', 'agentCommand', 'agentLimit', 'threadKeep', 'threadPrune', 'autoUpdate', 'shortcuts']) }),
     run: (a, ctx): AppSettingsView => {
       requireFree(a.key)
       if (a.key === 'searchTool') d.data.esPath = undefined
@@ -415,6 +434,10 @@ export function registerSettings(commands: CommandRegistry, d: SettingsDeps): { 
         }
         d.data.quickKey = undefined
         return changed(['quickKey', 'shortcuts'], ctx.opId)
+      }
+      else if (a.key === 'agentLimit') {
+        d.data.agentLimitMode = undefined
+        d.data.agentLimitMin = undefined
       }
       else d.data[a.key] = undefined
       return changed([a.key], ctx.opId)
