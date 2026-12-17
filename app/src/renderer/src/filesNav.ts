@@ -36,7 +36,7 @@ interface FilesNav {
   tab: string
   root: number | null
   /** 왼쪽 목록에서 고른 폴더: 지금 칸이 그 폴더로 간다(n이 바뀔 때마다) */
-  go: { id: string; n: number } | null
+  go: { id: string; n: number; select?: string } | null
   /** 탐색기의 지금 칸이 보고 있는 폴더(왼쪽 목록이 그 줄을 밝힌다) */
   at: string | null
   /** 복사·옮기기 뒤에 모든 칸이 다시 읽는다 */
@@ -96,7 +96,8 @@ export const setFilesPane = (pane: number) => state.pane !== pane && set({ pane 
 /** 지금 칸에서 고른 탭(탐색기가 알린다) */
 export const setFilesTab = (tab: string) => state.tab !== tab && set({ tab, query: searchOf(state.searches, tab).q })
 export const setFilesRoot = (root: number | null) => set({ root })
-export const goFolder = (id: string) => putSearch(CLEARED, state.tab, { go: { id, n: (state.go?.n ?? 0) + 1 } })
+/** 지금 칸이 그 폴더로 간다. select: 가서 고를 항목(파일 탭에서 보기) */
+export const goFolder = (id: string, select?: string) => putSearch(CLEARED, state.tab, { go: { id, n: (state.go?.n ?? 0) + 1, ...(select ? { select } : {}) } })
 export const setFilesAt = (at: string | null) => state.at !== at && set({ at })
 export const fsChanged = () => set({ fsTick: state.fsTick + 1 })
 export const setClip = (clip: FilesNav['clip']) => set({ clip })

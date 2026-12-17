@@ -6,6 +6,8 @@ import { cmd } from './api'
 import { Editor } from './Editor'
 import { FileView } from './FileView'
 import { IconButton } from './Icon'
+import { FullButton, useFullView } from './fullview'
+import { showInFiles, showInNotes } from './showIn'
 
 export type WorkShow = ({ kind: 'file'; title: string; link: string } | { kind: 'link'; title: string; link: string } | { kind: 'markdown'; title: string; text: string }) & { id: string }
 
@@ -63,6 +65,7 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
   const first = items[0]?.id
   useEffect(() => setSel(first), [first])
   const [titles, setTitles] = useState<Record<string, string>>({})
+  const full = useFullView()
   // 제목 없이 온 링크(노트·파일 등)는 탭 이름으로 쓸 제목을 읽어 둔다
   useEffect(() => {
     let live = true
@@ -85,7 +88,7 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
   const fileId = link ? FILE.exec(link)?.[1] : undefined
   const noteId = link ? NOTE.exec(link)?.[1] : undefined
   return (
-    <div className="work-shows" data-testid="work-shows">
+    <div className={`work-shows${full.cls}`} data-testid="work-shows">
       <div className="work-show-tabs" role="tablist" aria-label={t('Preview')}>
         {items.map((x) => (
           <span key={x.id} className={`work-show-tab${x.id === cur.id ? ' on' : ''}`}>
@@ -99,7 +102,13 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
       <div className="work-show-actions">
         <span className="faint work-show-kind">{cur.kind === 'markdown' ? t('Text') : noteId ? t('Note') : fileId ? t('File') : t('Link')}</span>
         <span className="spacer" />
-        {link ? (
+        <FullButton full={full.full} onToggle={full.toggle} testid="work-show-full" />
+        {noteId ? (
+          <>
+            <IconButton icon="notes" label={t('Show in the Notes tab')} data-testid="work-show-in-notes" onClick={() => (full.exit(), showInNotes(noteId))} />
+            <IconButton icon="files" label={t('Show in the Files tab')} data-testid="work-show-in-files" onClick={() => (full.exit(), showInFiles({ note: noteId }))} />
+          </>
+        ) : fileId ? null : link ? (
           <IconButton icon="external" label={t('Open in its tab')} data-testid="work-show-open" onClick={() => onOpenLink(link)} />
         ) : (
           <IconButton icon="notes" label={t('Save as a note')} data-testid="work-show-save" onClick={() => cur.kind === 'markdown' && onSaveNote(cur.title || t('From the AI'), cur.text)} />
@@ -111,7 +120,7 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
             <Editor key={cur.id} initialText={cur.text} preview readOnly onLocalEdit={() => {}} onOpenLink={onOpenLink} />
           </div>
         ) : fileId ? (
-          <FileView key={fileId} id={fileId} onOpenLink={onOpenLink} onError={onError} flash={flash} />
+          <FileView key={fileId} id={fileId} inFiles onOpenLink={onOpenLink} onError={onError} flash={flash} />
         ) : noteId ? (
           <NoteView key={noteId} id={noteId} onOpenLink={onOpenLink} />
         ) : (

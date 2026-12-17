@@ -2348,7 +2348,7 @@ async function main() {
       String.raw`if printf "%s" "$q" | grep -q "e2e-uishow"; then sid=$(printf "%s" "$q" | sed -n 's/.*e2e-uishow \([0-9a-z]*\).*/\1/p' | head -n 1)`,
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ui_show\",\"arguments\":{\"link\":\"krillspace://note/$sid\"}}}" > /dev/null`,
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e 정리\n\n| 항목 | 값 |\n|---|---|\n| uishow | 7 |\n","title":"e2e 정리"}}}' > /dev/null`,
-      String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown"}'; exit 0; fi`,
+      String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown [e2e 링크](krillspace://note/%s)"}\n' "$sid"; exit 0; fi`,
       // 허락 범위 밖의 파일 쓰기: Claude Code처럼 권한 묻기 도구를 부르고(앱이 승인 창으로 묻는다) 답을 알린다
       // 사용 한도: 처음에는 한도 글로 끝나고, 다시 보내면 답한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-limit"; then if [ -f .e2e-limit ]; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-limit-ok"}'; exit 0; fi; : > .e2e-limit`,
@@ -3149,12 +3149,43 @@ async function main() {
   // 노트 탭: 노트를 그 자리에서 읽어 보인다
   await page.click('[data-testid=work-show-tab]:has-text("e2e 되돌리기")')
   await page.waitForSelector('[data-testid=work-show-note]:has-text("first line")')
-  await page.click('[data-testid=work-show-open]')
+  // 전체 화면: 켜면 창을 덮고, Esc로 끄면 원래 자리 그대로
+  await page.click('[data-testid=work-show-full]')
+  await page.waitForSelector('[data-testid=work-shows].full-view [data-testid=work-show-note]:has-text("first line")')
+  await page.screenshot({ path: join(shots, '43f2-work-show-full.png') })
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('[data-testid=work-shows]:not(.full-view) [data-testid=work-show-note]')
+  // 노트 탭에서 보기: 복사하지 않고 그 노트를 노트 탭에 연다
+  const notesBefore = (await value<unknown[]>(page, 'note.list')).length
+  await page.click('[data-testid=work-show-in-notes]')
   await until('노트 탭으로', async () => (await page.getAttribute('[data-testid=tab-notes]', 'aria-selected')) === 'true')
+  await page.waitForSelector('[data-testid=note-tabs] .doc-tab.on:has-text("e2e 되돌리기")')
+  assert.equal((await value<unknown[]>(page, 'note.list')).length, notesBefore, '노트를 새로 만들지 않는다')
+  // 노트도 전체 화면으로 보고 끈다
+  await page.click('[data-testid=note-full]')
+  await page.waitForSelector('[data-testid=notes-area].full-view')
+  await page.screenshot({ path: join(shots, '43f3-note-full.png') })
+  await page.click('[data-testid=note-full]')
+  await page.waitForSelector('[data-testid=notes-area]:not(.full-view)')
+  // 파일 탭에서 보기: 파일 탭이 그 노트 파일이 든 폴더로 가서 그 파일을 고른다
+  await page.click('[data-testid=note-in-files]')
+  await page.waitForSelector('[data-testid=tab-files][aria-selected=true]')
+  await page.waitForSelector('[data-testid=file-row][aria-selected=true]:has-text("e2e 되돌리기")')
+  await page.screenshot({ path: join(shots, '43f4-note-in-files.png') })
   await goTab(page, 'work')
   // 닫으면 하나 남고, 다 닫으면 아이콘도 없어진다
   await page.click('[data-testid=work-show-tab]:has-text("e2e 정리") >> xpath=.. >> [data-testid=work-show-tab-close]')
   await until('하나 남음', async () => (await page.locator('[data-testid=work-show-tab]').count()) === 1)
+  await page.click('[data-testid=work-show-tab-close]')
+  await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
+  // AI 답의 노트 링크: 그냥 누르면 오른쪽 칸에 띄우고(작업 탭에 머문다), ⌘/Ctrl+클릭이면 노트 탭에서 연다
+  const answerLink = page.locator('[data-testid=agent-conv] [data-testid=agent-answer] a:has-text("e2e 링크")').last()
+  await answerLink.click()
+  await page.waitForSelector('[data-testid=work-shows] [data-testid=work-show-note]:has-text("first line")')
+  assert.equal(await page.getAttribute('[data-testid=tab-work]', 'aria-selected'), 'true', '그냥 누르면 작업 탭에 머문다')
+  await answerLink.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })
+  await until('⌘/Ctrl+클릭은 노트 탭으로', async () => (await page.getAttribute('[data-testid=tab-notes]', 'aria-selected')) === 'true')
+  await goTab(page, 'work')
   await page.click('[data-testid=work-show-tab-close]')
   await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
 

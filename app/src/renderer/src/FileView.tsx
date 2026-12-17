@@ -8,6 +8,8 @@ import { t, getLang } from '../../shared/i18n'
 import { Editor, type EditorHandle } from './Editor'
 import { formatSize, KIND_LABEL } from './FilesPane'
 import { IconButton } from './Icon'
+import { FullButton } from './fullview'
+import { showInFiles, showInNotes } from './showIn'
 
 interface Props {
   id: string
@@ -18,6 +20,10 @@ interface Props {
   insertTitle?: string
   /** 노트 폴더 밖의 마크다운 파일을 노트로 복사해 연다 */
   onImport?: (name: string, text: string) => void
+  /** 전체 화면 켜고 끄기(이 미리보기를 담은 칸이 덮는다) */
+  full?: { full: boolean; onToggle(): void }
+  /** "파일 탭에서 보기" 단추(파일 탭 밖에서 볼 때) */
+  inFiles?: boolean
   /** 파일 정보를 받았다(탭 이름) */
   onLoaded?: (file: FilePreview) => void
   onError(e: unknown): void
@@ -113,6 +119,9 @@ export function FileView(props: Props) {
                   }
                 />
               )}
+              {props.full && <FullButton full={props.full.full} onToggle={props.full.onToggle} testid="file-full" />}
+              {file.note && <IconButton icon="notes" label={t('Show in the Notes tab')} data-testid="file-in-notes" onClick={() => (props.full?.full && props.full.onToggle(), showInNotes(file.note!))} />}
+              {props.inFiles && <IconButton icon="files" label={t('Show in the Files tab')} data-testid="file-in-files" onClick={() => (props.full?.full && props.full.onToggle(), showInFiles({ file: props.id }))} />}
               {file.kind === 'markdown' && <IconButton icon="search" label={t('Find in this file')} data-testid="file-find" onClick={() => md.current?.toggleFind()} />}
               <IconButton icon="link" label={t('Copy link')} onClick={() => void linkInto((md) => navigator.clipboard.writeText(md).then(() => props.flash(t('Copied the link'))))} />
               {isMac && file.kind !== 'folder' && <IconButton icon="eye" label={t('Quick Look')} onClick={() => void act(cmd('file.quickLook', { id: props.id }))} />}

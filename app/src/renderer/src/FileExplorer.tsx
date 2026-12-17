@@ -307,16 +307,22 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
   )
 
   // 왼쪽 목록에서 고른 폴더: 지금 칸이 그리로 간다
+  // 다른 화면의 "파일 탭에서 보기"는 가서 그 항목을 고른다(reveal). 칸을 아직 되살리지 않았으면 되살린 뒤에 간다
   const goN = useRef(0)
+  const [reveal, setReveal] = useState<{ pane: number; id: string; n: number } | null>(null)
+  const ready = panes.length > 0
   useEffect(() => {
-    if (!nav.go || nav.go.n === goN.current) return
+    if (!ready || !nav.go || nav.go.n === goN.current) return
     goN.current = nav.go.n
     const go = nav.go
     void cmd('fs.list', { id: go.id }).then(
-      (v) => navigate(active, v.id, v.name),
+      (v) => {
+        navigate(active, v.id, v.name)
+        if (go.select) setReveal({ pane: active, id: go.select, n: go.n })
+      },
       (e) => cb.current.onError(e),
     )
-  }, [nav.go, active, navigate])
+  }, [nav.go, active, navigate, ready])
 
   const flash = useCallback((text: string, error = false) => setMsg({ text, error }), [])
   const visible = panes.slice(0, count)
@@ -382,6 +388,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             filter={searchAt(i)}
             scope={scope}
             onScopeSettings={props.onScopeSettings}
+            reveal={reveal?.pane === i ? reveal : undefined}
             onNavigate={(id, name) => navigate(i, id, name)}
             onUpdate={(f) => updatePane(i, f)}
             other={otherOf(i)}
@@ -427,6 +434,8 @@ function Pane(p: {
   filter: PaneSearch
   scope: ReturnType<typeof useFileScope>
   onScopeSettings(): void
+  /** 이 항목을 골라 보인다(파일 탭에서 보기). n이 바뀔 때마다 한 번 */
+  reveal?: { id: string; n: number }
   onNavigate(id: string, name: string): void
   onUpdate(f: (s: PaneState) => PaneState): void
   other?: Tab
@@ -517,6 +526,19 @@ function Pane(p: {
     return searching ? base : [...base.filter((h) => h.kind === 'folder'), ...base.filter((h) => h.kind !== 'folder')]
   }, [base, p.prefs.col, p.prefs.desc, searching])
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
+  // 파일 탭에서 보기: 목록에 그 항목이 들어오면 고르고 보이게 한다(폴더를 막 옮겨 목록이 늦게 올 수 있다)
+  const revealSeen = useRef(0)
+  useEffect(() => {
+    const r = p.reveal
+    if (!r || r.n === revealSeen.current) return
+    const at = ids.indexOf(r.id)
+    if (at < 0) return
+    revealSeen.current = r.n
+    setChosen(new Set([r.id]))
+    setCursor(at)
+    setAnchor(at)
+    list.current?.focus()
+  }, [p.reveal, ids])
   const marks = useMemo(() => (searching ? markTerms(p.search!.query) : []), [searching, p.search])
 
   useEffect(() => {

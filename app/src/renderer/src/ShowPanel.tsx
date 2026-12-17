@@ -4,6 +4,7 @@ import { t } from '../../shared/i18n'
 import { Editor } from './Editor'
 import { FileView } from './FileView'
 import { IconButton } from './Icon'
+import { FullButton, useFullView } from './fullview'
 
 export type ShowItem = { kind: 'file'; title: string; link: string } | { kind: 'markdown'; title: string; text: string }
 
@@ -21,21 +22,20 @@ export function ShowPanel(props: Props) {
   const { item } = props
   const fileId = item.kind === 'file' ? item.link.replace(/^krillspace:\/\/file\//, '') : undefined
   const title = item.title || (item.kind === 'file' ? t('File from the AI') : t('From the AI'))
+  const full = useFullView()
   return (
-    <aside className="show-panel" data-testid="show-panel" aria-label={title}>
+    <aside className={`show-panel${full.cls}`} data-testid="show-panel" aria-label={title}>
       <div className="show-panel-head">
         <span className="show-panel-title" title={title}>✨ {title}</span>
         <span className="spacer" />
-        {item.kind === 'file' ? (
-          <IconButton icon="files" label={t('Open in a file tab')} data-testid="show-open" onClick={() => props.onOpenLink(item.link)} />
-        ) : (
-          <IconButton icon="notes" label={t('Save as a note')} data-testid="show-save" onClick={() => props.onSaveNote(item.title || t('From the AI'), item.text)} />
-        )}
+        <FullButton full={full.full} onToggle={full.toggle} testid="show-full" />
+        {/* 파일은 본문(FileView)의 "파일 탭에서 보기"·"노트 탭에서 보기"로 옮긴다 */}
+        {item.kind !== 'file' && <IconButton icon="notes" label={t('Save as a note')} data-testid="show-save" onClick={() => props.onSaveNote(item.title || t('From the AI'), item.text)} />}
         <IconButton icon="close" label={t('Close')} data-testid="show-close" onClick={props.onClose} />
       </div>
       <div className="show-panel-body">
         {item.kind === 'file' ? (
-          <FileView key={fileId} id={fileId!} onOpenLink={props.onOpenLink} onError={props.onError} flash={props.flash} />
+          <FileView key={fileId} id={fileId!} inFiles onOpenLink={props.onOpenLink} onError={props.onError} flash={props.flash} />
         ) : (
           <div className="show-panel-md" data-testid="show-markdown">
             <Editor key={item.text} initialText={item.text} preview readOnly onLocalEdit={() => {}} onOpenLink={props.onOpenLink} />

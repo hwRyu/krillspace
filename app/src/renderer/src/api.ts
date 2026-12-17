@@ -94,6 +94,7 @@ interface Commands {
   'fs.session.save': [{ active: number; panes: { at: number; tabs: string[] }[] }, { ok: true }]
   'fs.session.load': [Record<string, never>, ExplorerSession | null]
   'fs.list': [{ id: string; hidden?: boolean }, FolderView]
+  'fs.locate': [{ note: string } | { file: string }, { folder: string; file: string }]
   'fs.copy': [{ ids: string[]; to: string }, { done: number; ids: string[] }]
   'fs.move': [{ ids: string[]; to: string }, { done: number; ids: string[] }]
   'fs.rename': [{ id: string; name: string }, FileHit]

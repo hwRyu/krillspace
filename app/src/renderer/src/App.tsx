@@ -46,6 +46,9 @@ import { TerminalPanel, type TermDock, type TerminalHandle } from './TerminalPan
 import { askAgent, onAskAgent, onChannelAi, onOpenBoard, promptRequest, setBuiltinOverrides } from './agentAsk'
 import { useAiConfig } from './AiSettings'
 import { ShowPanel, type ShowItem } from './ShowPanel'
+import { modClick, setShowHandlers, showInFiles } from './showIn'
+import { goFolder } from './filesNav'
+import { FullButton, useFullView } from './fullview'
 import { WorkMain, WorkSide } from './WorkView'
 import { addWorkShow, type WorkShow } from './WorkShows'
 import { NoteAgent } from './NoteAgent'
@@ -816,6 +819,47 @@ export function App() {
   useEffect(() => {
     if (mode === 'files') setFilesSeen(true)
   }, [mode])
+  // 노트 탭에서 보기·파일 탭에서 보기(AI가 보여 준 것, 노트, 파일 미리보기에서 부른다)
+  useEffect(
+    () =>
+      setShowHandlers({
+        files: (x) => {
+          void cmd('fs.locate', x).then((r) => {
+            setSide((s) => ({ ...s, hidden: false }))
+            // 미리보기 탭에도 연다(파일 탭에서 보던 그대로)
+            openFile(r.file, true)
+            goFolder(r.folder, r.file)
+          }, showError)
+        },
+        notes: (id) => {
+          setMode('notes')
+          void openNote(id)
+        },
+      }),
+    [openNote, showError, openFile],
+  )
+  // 작업 탭 AI 답의 노트·파일 링크: 그냥 누르면 오른쪽 칸에 띄우고, ⌘/Ctrl+클릭이면 그 탭(노트 탭, 파일 탭)에서 연다
+  const workLink = useCallback(
+    (link: string) => {
+      const note = /^krillspace:\/\/note\/[^/]+$/.test(link)
+      const file = /^krillspace:\/\/file\/[^/]+$/.test(link)
+      if ((note || file) && !modClick()) {
+        setWorkShows((s) => ({ list: addWorkShow(s.list, { kind: note ? 'link' : 'file', title: '', link, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
+        return
+      }
+      openLink(link)
+    },
+    [openLink],
+  )
+  // 전체 화면(켜고 끄기): 노트와 파일 미리보기. 다른 탭으로 가면 끈다
+  const noteFull = useFullView()
+  const fileFull = useFullView()
+  const { exit: noteExit } = noteFull
+  const { exit: fileExit } = fileFull
+  useEffect(() => {
+    if (mode !== 'notes') noteExit()
+    if (mode !== 'files') fileExit()
+  }, [mode, noteExit, fileExit])
   const [opened, setOpened] = useState<string[]>([])
   useEffect(() => {
     if (mode === 'plugins' && panel && !opened.includes(panel.id)) setOpened((o) => [...o, panel.id])
@@ -1627,7 +1671,7 @@ export function App() {
               focusSignal={workFocus}
               context={workChannel}
               plugins={plugins}
-              onOpenLink={openLink}
+              onOpenLink={workLink}
               onError={showError}
               onCalendar={() => setMode('calendar')}
               onTerminal={typeInTerminal}
@@ -1693,7 +1737,7 @@ export function App() {
               )}
           </div>
         )}
-        <div className="main-top doc-area" hidden={mode !== 'notes'}>
+        <div className={`main-top doc-area${noteFull.cls}`} hidden={mode !== 'notes'} data-testid="notes-area">
         {noteTabs.tabs.length > 0 && (
           <DocTabBar
             testid="note-tabs"
@@ -1748,12 +1792,14 @@ export function App() {
               />
               <span className={`state state-${saveState}`}>{STATE_LABEL[saveState]}</span>
               <PreviewToggle />
+              <FullButton full={noteFull.full} onToggle={noteFull.toggle} testid="note-full" />
               <IconButton icon="search" label={t('Find in this note')} data-testid="note-find" onClick={() => editor.current?.toggleFind()} />
               <IconButton icon="pin" className={pins.has(noteLink(doc.meta.id)) ? 'on' : ''} label={pins.has(noteLink(doc.meta.id)) ? t('Unpin') : t('Pin to top')} onClick={() => void run(pins.set(noteLink(doc.meta.id), !pins.has(noteLink(doc.meta.id))))} />
               <NoteAgent note={{ kind: 'local', id: doc.meta.id, title: doc.meta.title, link: noteLink(doc.meta.id) }} lines={() => editor.current?.selectedLines()} />
               {/* 입력 칸 확장 플러그인: 채운 글은 커서 자리에 들어간다 */}
               {!preview && <ComposerPluginButton plugins={plugins} where="note" context={{ note: doc.meta.id }} testid="note" onDraft={(body) => editor.current?.insertText(body)} onOpenLink={openLink} />}
               <IconButton icon="link" label={t('Copy link')} onClick={() => void navigator.clipboard.writeText(`[${doc.meta.title}](${noteLink(doc.meta.id)})`).then(() => flash(t('Copied link')))} />
+              <IconButton icon="files" label={t('Show in the Files tab')} data-testid="note-in-files" onClick={() => (noteFull.exit(), showInFiles({ note: doc.meta.id }))} />
               <IconButton icon="folderOpen" label={bridge.platform === 'darwin' ? t('Show in Finder') : t('Show in File Explorer')} data-testid="note-reveal" onClick={() => void run(cmd('note.reveal', { id: doc.meta.id }))} />
               <IconButton
                 icon="download"
@@ -1803,7 +1849,7 @@ export function App() {
             }}
           />
         )}
-        <div className="files-preview" data-testid="files-preview-pane" hidden={!filesPreview || fileTabs.tabs.length === 0} style={filesPreviewW ? { flexBasis: filesPreviewW } : undefined}>
+        <div className={`files-preview${fileFull.cls}`} data-testid="files-preview-pane" hidden={!filesPreview || fileTabs.tabs.length === 0} style={filesPreviewW && !fileFull.full ? { flexBasis: filesPreviewW } : undefined}>
         {fileTabs.tabs.length > 0 && (
           <DocTabBar
             testid="file-tabs"
@@ -1826,15 +1872,9 @@ export function App() {
             onInsert={doc ? (markdown) => insertToNote(markdown) : undefined}
             insertTitle={doc?.meta.title}
             onImport={(name, text) => void importFile(name, text)}
-            onLoaded={(f) => {
-              const key = tabKey({ kind: 'file', id: f.id })
-              if (f.note) {
-                // 노트 폴더의 노트 파일: 노트 쪽의 탭으로 연다
-                fileTabs.close(key)
-                setMode('notes')
-                void openNote(f.note)
-              } else fileTabs.setTitle(f.id, f.name)
-            }}
+            full={{ full: fileFull.full, onToggle: fileFull.toggle }}
+            // 노트 폴더의 노트 파일은 여기서 미리 보고, 고치려면 "노트 탭에서 보기"로 노트 탭에 연다
+            onLoaded={(f) => fileTabs.setTitle(f.id, f.name)}
             onError={(e) => {
               // 더는 찾을 수 없는 파일(예전에 남긴 임시 ID 등): 탭을 닫고 조용히 알린다
               if (errorCode(e) === 'SEARCH-0004' && fileTabs.current) {

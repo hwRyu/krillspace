@@ -1811,6 +1811,20 @@ async function main() {
       await shell.openPath(r.dir)
     },
   })
+  // 파일 탭에서 보기: 노트나 파일이 든 폴더와 그 항목의 ID(파일 탭은 그 폴더로 가서 그 항목을 고른다)
+  commands.register({
+    id: 'fs.locate',
+    title: 'Find a note or file in the Files tab',
+    module: 'file',
+    readOnly: true,
+    uiOnly: true,
+    quiet: true,
+    args: z.union([z.object({ note: z.string().min(1).max(64) }), z.object({ file: z.string().min(1).max(64) })]),
+    run: (a): { folder: string; file: string } => {
+      const path = 'note' in a ? store.absPath(a.note) : files.get(a.file).path
+      return { folder: files.handle(dirname(path)), file: files.handle(path) }
+    },
+  })
   commands.register({
     id: 'note.reveal',
     title: 'Show note in folder',
