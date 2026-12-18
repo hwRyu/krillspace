@@ -166,7 +166,8 @@ export function codexServerArgs(o: { access?: AiAccess; mcpUrl?: string; addDirs
   const sandbox = o.mode === 'bypass' ? 'danger-full-access' : o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app']
   const args = ['-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"']
   if (o.mcpUrl && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/.test(o.mcpUrl)) {
-    args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`)
+    // 앱의 도구는 Codex가 묻지 않게 한다: 쓰기는 앱이 승인 창으로 묻는다(Codex가 물으면 approval_policy never라 모두 거절됨)
+    args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', 'mcp_servers.krillspace.default_tools_approval_mode="approve"')
   }
   // 붙인 파일이 든 폴더(앱이 만든 경로): 쓰기 샌드박스면 그 폴더도 쓸 수 있게(읽기는 어디든 된다). TOML의 작은따옴표 글은 \를 풀지 않는다
   const dirs = (o.addDirs ?? []).filter((d) => !/['\n\r]/.test(d))
@@ -224,7 +225,7 @@ export function applyCodexEvent(run: AgentRun, msg: { method?: unknown; params?:
         run.state = 'failed'
         const limit = limitHit(text)
         if (limit) run.limit = limit
-        run.error = new AppError(authFailed(text) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003', { sub: 'turn.failed' }).serialize()
+        run.error = new AppError(failCode(text, limit), { sub: 'turn.failed' }).serialize()
       }
       return { changed: true, end: true, turn: idOf(turn?.id) }
     }
@@ -275,7 +276,7 @@ export function applyCodexLine(run: AgentRun, line: string): boolean {
     run.state = 'failed'
     const limit = limitHit(text)
     if (limit) run.limit = limit
-    run.error = new AppError(authFailed(text) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003', { sub: String(e.type) }).serialize()
+    run.error = new AppError(failCode(text, limit), { sub: String(e.type) }).serialize()
     return true
   }
   return false
@@ -343,7 +344,7 @@ export function applyLine(run: AgentRun, line: string): boolean {
       // 로그인이 풀린 경우(401, 토큰 취소·만료)는 고칠 방법을 알려 주는 코드로. 사용 한도에 닿았으면 풀리는 시각을 둔다(화면이 다시 시도·자동 계속 카드로 보인다)
       const limit = limitHit(run.answer)
       if (limit) run.limit = limit
-      const code = authFailed(run.answer) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003'
+      const code = failCode(run.answer, limit)
       run.error = new AppError(code, { sub: typeof e.subtype === 'string' ? e.subtype.slice(0, 40) : undefined }).serialize()
     } else run.state = 'done'
     return true
@@ -377,6 +378,16 @@ export function limitHit(text: string | undefined, now = Date.now()): { resetAt?
     if (at.getTime() < now - 12 * 60 * 60_000) at.setFullYear(at.getFullYear() + 1)
   } else if (at.getTime() <= now) at.setDate(at.getDate() + 1)
   return { resetAt: at.getTime() }
+}
+
+/** 에이전트가 쓴 오류 글이 모델을 쓸 수 없다는 것인가(업무 설정이나 에이전트 설정 파일의 모델이 이 계정에서 안 됨) */
+export function modelRefused(text: string | undefined): boolean {
+  return !!text && /model is not supported|model[^.]{0,80}(does not exist|not found|is not available|you do not have access)|unknown model|invalid model|not_found_error[^.]{0,40}model/i.test(text) // i18n-ok
+}
+
+/** 오류로 끝난 차례의 코드: 로그인 > 모델 > 사용 한도 > 그 밖 */
+export function failCode(text: string | undefined, limit?: unknown): 'AGENT-0030' | 'AGENT-0037' | 'AGENT-0033' | 'AGENT-0003' {
+  return authFailed(text) ? 'AGENT-0030' : modelRefused(text) ? 'AGENT-0037' : limit ? 'AGENT-0033' : 'AGENT-0003'
 }
 
 /** 에이전트가 쓴 오류 글이 로그인 문제(인증 실패)인가 */
@@ -595,7 +606,7 @@ export class AgentRunner {
             const tid = (t.result?.thread as { id?: unknown } | undefined)?.id
             if (t.error || typeof tid !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(tid)) {
               if (t.error?.message && !run.answer) run.answer = t.error.message.slice(0, MAX_ANSWER)
-              return this.fail(live, new AppError(authFailed(t.error?.message) ? 'AGENT-0030' : 'AGENT-0003', { run: id, sub: resume ? 'thread.resume' : 'thread.start' }))
+              return this.fail(live, new AppError(failCode(t.error?.message), { run: id, sub: resume ? 'thread.resume' : 'thread.start' }))
             }
             threadId = tid
             run.session = tid
@@ -604,7 +615,7 @@ export class AgentRunner {
                 if (u.error.message && !run.answer) run.answer = u.error.message.slice(0, MAX_ANSWER)
                 const limit = limitHit(u.error.message)
                 if (limit) run.limit = limit
-                return this.fail(live, new AppError(authFailed(u.error.message) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003', { run: id, sub: 'turn.start' }))
+                return this.fail(live, new AppError(failCode(u.error.message, limit), { run: id, sub: 'turn.start' }))
               }
               const uid = (u.result?.turn as { id?: unknown } | undefined)?.id
               if (!turnId && typeof uid === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(uid)) ((turnId = uid), flushQueued())

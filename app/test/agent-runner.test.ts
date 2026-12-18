@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
-import { AgentRunner, PLAN_NOTE, applyCodexLine, applyLine, authFailed, codexArgs, codexServerArgs, isClaude, isCodex, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
+import { AgentRunner, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, isClaude, isCodex, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
 import { makeLogger, tmp } from './helpers'
 
 class FakeProc extends EventEmitter {
@@ -161,6 +161,14 @@ describe('뒤에서 도는 에이전트', () => {
     expect(authFailed('Failed to authenticate. API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth access token has been revoked."}}')).toBe(true)
     expect(authFailed('Invalid API key · Please run /login')).toBe(true)
     expect(authFailed('Please log in')).toBe(false)
+    // 모델을 쓸 수 없다는 오류는 고칠 곳을 알려 주는 코드로(Codex·Claude Code)
+    expect(failCode("The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.")).toBe('AGENT-0037')
+    expect(failCode('API Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-x"}}')).toBe('AGENT-0037')
+    expect(failCode('Something else broke')).toBe('AGENT-0003')
+    expect(failCode('rate limit', { resetAt: 1 })).toBe('AGENT-0033')
+    const run = { id: 'r', kind: 'question', title: 't', state: 'running', startedAt: 0, steps: [], answer: '' } as never as Parameters<typeof applyCodexEvent>[0]
+    applyCodexEvent(run, { method: 'turn/completed', params: { turn: { id: 't1', status: 'failed', error: { message: "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account." } } } })
+    expect(run.error?.code).toBe('AGENT-0037')
     expect(authFailed(undefined)).toBe(false)
   })
   it('에이전트가 오류를 알리면 AGENT-0003, 답 없이 끝나면 AGENT-0001(프로그램 이름과 종료 코드만 남김)', async () => {
@@ -383,6 +391,9 @@ describe('Codex CLI', () => {
     expect(codexServerArgs({ access: 'app', mode: 'bypass' })).toContain('sandbox_mode="danger-full-access"')
     expect(codexServerArgs({ access: 'edit', addDirs: ['/a/b', "/x'y"] })).toContain("sandbox_workspace_write.writable_roots=['/a/b']")
     expect(codexServerArgs({ access: 'app', addDirs: ['/a/b'] }).join(' ')).not.toContain('writable_roots')
+    // 앱의 도구는 Codex가 묻지 않는다(쓰기는 앱이 승인 창으로 묻고, Codex가 물으면 approval_policy never라 거절됨)
+    expect(codexServerArgs({ mcpUrl: 'http://127.0.0.1:5000/mcp' })).toContain('mcp_servers.krillspace.default_tools_approval_mode="approve"')
+    expect(codexServerArgs({}).join(' ')).not.toContain('default_tools_approval_mode')
     expect(codexServerArgs({ mcpUrl: 'http://evil.example/mcp' }).join(' ')).not.toContain('evil')
   })
 

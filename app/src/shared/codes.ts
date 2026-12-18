@@ -1747,6 +1747,13 @@ export const CODES = {
     user: 'Could not pass this to the agent while it was working. Send it again after the answer finishes.',
     retryable: true,
   },
+  'AGENT-0037': {
+    meaning: '에이전트가 정한 모델을 쓸 수 없다고 함',
+    when: '에이전트가 모델 오류로 끝남(예: Codex의 "The \'gpt-5.5\' model is not supported when using Codex with a ChatGPT account", Claude Code의 없는 모델). 모델은 업무 설정의 모델 칸, 없으면 에이전트 자기 설정(Codex: ~/.codex/config.toml의 model, Claude Code: settings.json의 model)에서 온다',
+    check: '답에 보인 에이전트의 글. 업무 설정의 모델을 비우거나 이 계정에서 되는 모델로 바꾼다. 업무에 모델이 없으면 에이전트 설정 파일의 model을 고치거나 지운다(앱은 그 파일을 바꾸지 않는다)',
+    user: "The agent can't use the chosen model with this account. Clear or change the model in the project settings, or in the agent's own settings file (Codex: ~/.codex/config.toml).",
+    retryable: false,
+  },
   'AGENT-0029': {
     meaning: '작업 폴더의 MCP 서버 목록(.mcp.json)으로 쓸 글의 모양이 맞지 않아 저장하지 않음',
     when: '업무 칸의 ✏️에서 .mcp.json을 고쳐 저장하는데 JSON이 아니거나, 맨 위가 객체가 아니거나, mcpServers가 객체가 아니거나, 서버 하나가 객체가 아님',
