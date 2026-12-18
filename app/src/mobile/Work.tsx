@@ -1,0 +1,174 @@
+// 폰의 작업 탭: 업무 고르기 → 대화 목록 → 대화(말 보내기·파일 붙이기·일하는 중 끼어들기·멈추기)
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { AgentRun, AgentThread, AgentThreadInfo } from '../shared/api'
+import { t } from '../shared/i18n'
+import { Md } from './md'
+import { ago, Composer, Head, useApp, useAttach } from './ui'
+
+type Project = { id: string; name: string }
+
+const PROJECT_KEY = 'krillspace-mobile-project'
+
+export function WorkTab() {
+  const { client, state, fail } = useApp()
+  const [projects, setProjects] = useState<Project[]>([])
+  const [project, setProject] = useState(() => localStorage.getItem(PROJECT_KEY) ?? 'default')
+  const [threads, setThreads] = useState<AgentThreadInfo[]>([])
+  const [open, setOpen] = useState<string | null>(null)
+
+  const loadThreads = useCallback(() => void client.call<AgentThreadInfo[]>({ m: 'threads', project }).then((l) => setThreads(l.filter((x) => !x.done)), fail), [client, project, fail])
+  useEffect(() => {
+    if (state !== 'ready') return
+    void client.call<Project[]>({ m: 'projects' }).then((l) => {
+      setProjects(l)
+      if (!l.some((p) => p.id === project)) setProject('default')
+    }, fail)
+  }, [state, client, fail, project])
+  useEffect(() => {
+    localStorage.setItem(PROJECT_KEY, project)
+    if (state === 'ready') loadThreads()
+  }, [project, state, loadThreads])
+  useEffect(
+    () =>
+      client.onEvent((e) => {
+        if (e.ev === 'agent.threads' && (e.data as { project?: string }).project === project) loadThreads()
+      }),
+    [client, project, loadThreads],
+  )
+
+  if (open !== null)
+    return (
+      <>
+        <Head back={() => (setOpen(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? projects.find((p) => p.id === project)?.name} />
+        <Conversation key={open} project={project} id={open} onOpen={setOpen} />
+      </>
+    )
+  return (
+    <>
+      <Head>
+        <select className="m-project" value={project} aria-label={t('Work')} onChange={(e) => setProject(e.target.value)}>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </Head>
+      <main className="m-list">
+        <button className="m-new" onClick={() => setOpen('new')}>
+          + {t('New conversation')}
+        </button>
+        {threads.length === 0 && <p className="m-faint m-pad">{t('No conversations in this work yet.')}</p>}
+        <ul>
+          {threads.map((x) => (
+            <li key={x.id}>
+              <button onClick={() => setOpen(x.id)}>
+                <span className={`m-dot ${x.running ? 'running' : x.unread ? 'unread' : 'idle'}`} />
+                <span className="m-row-title">
+                  {x.pinned ? '📌 ' : ''}
+                  {x.title}
+                </span>
+                <span className="m-faint">{ago(x.at)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </main>
+    </>
+  )
+}
+
+function Conversation({ project, id, onOpen }: { project: string; id: string; onOpen(id: string): void }) {
+  const { client, fail } = useApp()
+  const [thread, setThread] = useState<AgentThread | null>(null)
+  const bottom = useRef<HTMLDivElement>(null)
+  const load = useCallback(() => {
+    if (id === 'new') return
+    void client.call<AgentThread | null>({ m: 'thread', project, id }).then(setThread, fail)
+  }, [client, project, id, fail])
+  useEffect(load, [load])
+  useEffect(
+    () =>
+      client.onEvent((e) => {
+        if (e.ev === 'agent.changed' && (e.data as AgentRun).thread === id) {
+          const run = e.data as AgentRun
+          // 진행은 바로 고치고, 끝나면 다시 읽는다(대화에 남은 그대로)
+          setThread((th) => (th ? { ...th, runs: th.runs.some((r) => r.id === run.id) ? th.runs.map((r) => (r.id === run.id ? run : r)) : [...th.runs, run] } : th))
+          if (run.state !== 'running') load()
+        }
+      }),
+    [client, id, load],
+  )
+  const runs = thread?.runs ?? []
+  const running = runs.find((r) => r.state === 'running')
+  const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []))
+  useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.steers?.length])
+  const send = (text: string, files: string[]) =>
+    client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}) }).then(
+      (r) => {
+        if (id === 'new' && r?.thread) onOpen(r.thread)
+        else load()
+      },
+      (e) => {
+        fail(e)
+        throw e
+      },
+    )
+  return (
+    <>
+      <main className="m-conv">
+        {id === 'new' && <p className="m-faint m-pad">{t('Ask a question or give the AI a task. It runs on your PC.')}</p>}
+        {runs.map((r) => (
+          <Turn key={r.id} run={r} />
+        ))}
+        <div ref={bottom} />
+      </main>
+      <Composer
+        placeholder={running ? t('Tell the AI while it works (it reads this at its next step)') : t('Message the AI')}
+        // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다
+        attach={running ? null : attach}
+        onSend={send}
+      />
+    </>
+  )
+}
+
+const STATE: Record<AgentRun['state'], () => string> = { running: () => t('Working…'), done: () => '', failed: () => t('Failed'), stopped: () => t('Stopped') }
+
+function Turn({ run }: { run: AgentRun }) {
+  const { client, fail } = useApp()
+  const steps = useMemo(() => run.steps.slice(-3).join(', '), [run.steps])
+  return (
+    <section className={`m-turn ${run.state}`}>
+      <div className="m-ask">
+        {run.ask ?? run.title}
+        {run.attach?.length ? <span className="m-steer-tag">📎 {run.attach.map((a) => a.name).join(', ')}</span> : null}
+      </div>
+      {run.steers?.map((s, i) => (
+        <div key={i} className={`m-ask m-steer${s.failed ? ' failed' : ''}`}>
+          <span className="m-steer-tag">{s.failed ? t('Not passed on') : t('Sent while working')}</span>
+          {s.text}
+        </div>
+      ))}
+      <div className="m-reply">
+        <div className="m-meta">
+          <span className={`m-dot ${run.state === 'running' ? 'running' : 'idle'}`} />
+          {STATE[run.state]()}
+          {run.steps.length > 0 && (
+            <span className="m-faint">
+              {' '}
+              {t('Used {n} tools', { n: run.steps.length })}: {steps}
+            </span>
+          )}
+          {run.state === 'running' && (
+            <button className="m-stop" onClick={() => void client.call({ m: 'stop', id: run.id }).catch(fail)}>
+              {t('Stop')}
+            </button>
+          )}
+        </div>
+        {run.error && <p className="m-err">{run.error.user}</p>}
+        {run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
+      </div>
+    </section>
+  )
+}

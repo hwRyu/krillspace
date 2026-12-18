@@ -13,10 +13,11 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { AgentThread, AiConfigView, MobileDevice, MobileStatus } from '../../shared/api'
+import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, MobileDevice, MobileStatus, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
+import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import { AppError } from '../../shared/codes'
-import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_FRAME, MOBILE_PROTO, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_FRAME, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
 import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
@@ -87,7 +88,7 @@ export function tailnetAddress(ifaces: ReturnType<typeof networkInterfaces> = ne
 }
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 interface Conn {
   ws: WebSocket
@@ -97,7 +98,14 @@ interface Conn {
   alive: boolean
   /** 거절함(닫는 중에 더 온 메시지는 보지 않고, 실패도 한 번만 센다) */
   dead?: boolean
+  /** 올리는 중인 파일(조각). 연결이 끊기면 버린다 */
+  uploads: Map<string, { parts: Buffer[]; bytes: number }>
 }
+
+/** 폰에 보이는 노트 목록의 길이, 노트 본문의 상한(글자) */
+const NOTE_LIST = 80
+const NOTE_CHARS = 1_000_000
+const UP_ID = /^[0-9a-f]{16}$/
 
 export class MobileGateway {
   private server?: Server
@@ -121,6 +129,11 @@ export class MobileGateway {
       else if (e.name === 'agent.threads') this.broadcast({ ev: 'agent.threads', data: { project: e.project } })
       else if (e.name === 'ai.approval') this.broadcast({ ev: 'ai.approval', data: e.request })
       else if (e.name === 'ai.approvalClosed') this.broadcast({ ev: 'ai.approvalClosed', data: { id: e.id } })
+      else if (e.name === 'chat.changed') this.broadcast({ ev: 'chat.changed', data: { ws: e.ws, channel: e.channel, thread: e.thread } })
+      else if (e.name === 'ws.changed') this.broadcast({ ev: 'ws.changed', data: { ws: e.ws } })
+      else if (e.name === 'calendar.changed') this.broadcast({ ev: 'calendar.changed', data: {} })
+      else if (e.name === 'note.changed' || e.name === 'note.created' || e.name === 'note.renamed') this.broadcast({ ev: 'note.changed', data: { id: e.meta.id } })
+      else if (e.name === 'note.deleted') this.broadcast({ ev: 'note.changed', data: { id: e.id } })
     })
   }
 
@@ -332,7 +345,7 @@ export class MobileGateway {
   }
 
   private accept(ws: WebSocket): void {
-    const c: Conn = { ws, ready: false, alive: true }
+    const c: Conn = { ws, ready: false, alive: true, uploads: new Map() }
     this.conns.add(c)
     const challenge = new Uint8Array(randomBytes(32))
     let stage: 'auth' | 'proof' | 'ready' = 'auth'
@@ -347,6 +360,7 @@ export class MobileGateway {
     ws.on('close', () => {
       clearTimeout(timer)
       clearInterval(ping)
+      c.uploads.clear()
       this.conns.delete(c)
       if (c.ready) this.changed()
     })
@@ -443,17 +457,19 @@ export class MobileGateway {
     if (!c.ready || !c.channel || typeof req?.id !== 'number') return
     const opId = newOpId()
     try {
-      const value = await this.call(req.call, opId)
+      const value = await this.call(c, req.call, opId)
       this.send(c, { id: req.id, ok: true, value: value ?? null })
     } catch (e) {
       const err = e instanceof AppError ? e : new AppError('CORE-0003', {}, e)
       const s = err.serialize()
+      // 명령이 낸 오류는 명령 쪽이 남긴다. 여기서는 폰 연결이 직접 거절한 것만
+      if (s.code.startsWith('MOBILE-') || !(e instanceof AppError)) this.d.log.warn('mobile.call.failed', { opId, code: s.code, method: String((req.call as { m?: unknown })?.m ?? '').slice(0, 20), ...err.context })
       this.send(c, { id: req.id, ok: false, error: { code: s.code, user: s.user } })
     }
   }
 
   /** 폰이 부르는 것: 명령으로 바꾼다(폰은 사용자 자신이라 승인 없이, 그러나 이 몇 가지만) */
-  private async call(call: MobileCall, opId: string): Promise<unknown> {
+  private async call(c: Conn, call: MobileCall, opId: string): Promise<unknown> {
     const exec = (id: string, args: unknown) => this.d.commands.execute(id, args, { opId, source: 'mobile' })
     const s = (v: unknown, max: number) => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : undefined)
     switch (call?.m) {
@@ -470,9 +486,12 @@ export class MobileGateway {
         if (!text) throw new AppError('CORE-0002', { command: 'mobile.send' })
         const thread = call.thread === 'new' ? null : ((await exec('agent.readThread', { project: call.project, id: call.thread })) as AgentThread | null)
         const running = thread?.runs.find((r) => r.state === 'running')
+        const attach = Array.isArray(call.attach) && call.attach.length ? call.attach : undefined
+        // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다(PC 화면과 같다)
+        if (running && attach) throw new AppError('AGENT-0036', { reason: 'attach' })
         if (running) return exec('agent.steer', { id: running.id, text })
         const first = text.split('\n')[0].slice(0, 30)
-        return exec('agent.run', { kind: 'task', prompt: taskPrompt(text), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread })
+        return exec('agent.run', { kind: 'task', prompt: taskPrompt(text), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread, ...(attach ? { attach } : {}) })
       }
       case 'stop':
         return exec('agent.stop', { id: call.id })
@@ -480,6 +499,112 @@ export class MobileGateway {
         return exec('ai.pending', {})
       case 'answer':
         return exec('ai.answer', { id: call.id, allow: call.allow === true })
+      // ── 채팅 ──
+      case 'workspaces': {
+        const [list, unread] = await Promise.all([exec('ws.list', {}) as Promise<WorkspaceInfo[]>, exec('chat.unread', {}) as Promise<{ ws: string; unread: number; mentions: number }[]>])
+        return list.map((w) => {
+          const u = unread.find((x) => x.ws === w.id)
+          return { id: w.id, name: w.name, active: w.phase === 'active', unread: u?.unread ?? 0, mentions: u?.mentions ?? 0 }
+        })
+      }
+      case 'channels': {
+        const list = (await exec('chat.channels', { ws: call.ws })) as ChannelInfo[]
+        return list
+          .filter((ch) => !ch.forgotten && !ch.left)
+          .map((ch) => ({ id: ch.id, kind: ch.kind, name: ch.name, unread: ch.unread, mentions: ch.mentions, lastAt: ch.lastAt, canPost: ch.canPost, ready: ch.ready !== false, archived: !!ch.archived, description: ch.description }))
+      }
+      case 'messages':
+        return exec('chat.messages', { ws: call.ws, channel: call.channel, limit: 40, ...(call.before ? { before: call.before } : {}) })
+      case 'chatThread':
+        return exec('chat.thread', { ws: call.ws, message: call.message })
+      case 'post': {
+        const text = typeof call.text === 'string' ? call.text.trim() : ''
+        const files = Array.isArray(call.files) && call.files.length ? call.files : undefined
+        if (!text && !files) throw new AppError('CORE-0002', { command: 'mobile.post' })
+        return exec('chat.post', { ws: call.ws, channel: call.channel, text, ...(call.thread ? { thread: call.thread } : {}), ...(files ? { files } : {}) })
+      }
+      case 'markRead': {
+        await exec('chat.markRead', { ws: call.ws, channel: call.channel })
+        // 읽지 않은 수(아래 탭의 배지)를 폰이 다시 읽게 한다
+        this.send(c, { ev: 'ws.changed', data: { ws: call.ws } })
+        return null
+      }
+      case 'chatImage':
+        return exec('chat.fileData', { ws: call.ws, message: call.message, index: call.index })
+      // ── 일정 ──
+      case 'events':
+        return (await exec('calendar.events', { from: call.from, to: call.to })) as CalendarEventsView
+      // ── 노트(읽기만) ──
+      case 'notes': {
+        const q = typeof call.query === 'string' ? call.query.trim().slice(0, 200) : ''
+        const slim = (m: NoteMeta) => ({ id: m.id, title: m.title, folder: m.folder, mtime: m.mtime })
+        if (q) {
+          const hits = (await exec('note.search', { query: q, limit: 40 })) as { meta: NoteMeta; snippet: string }[]
+          return hits.map((h) => ({ ...slim(h.meta), snippet: h.snippet }))
+        }
+        const list = (await exec('note.list', {})) as NoteMeta[]
+        return [...list]
+          .sort((a, b) => b.mtime - a.mtime)
+          .slice(0, NOTE_LIST)
+          .map(slim)
+      }
+      case 'note': {
+        const doc = (await exec('note.read', { id: call.id })) as NoteDoc
+        return { id: doc.meta.id, title: doc.meta.title, folder: doc.meta.folder, path: doc.meta.path, mtime: doc.meta.mtime, content: doc.content.slice(0, NOTE_CHARS), cut: doc.content.length > NOTE_CHARS }
+      }
+      case 'noteLink': {
+        // 노트 본문의 상대 경로 링크(다른 노트.md)를 노트 ID로 푼다
+        if (typeof call.from !== 'string' || typeof call.href !== 'string' || !isNoteHref(call.href)) return null
+        const path = resolveNoteHref(call.from, call.href)
+        if (!path) return null
+        const hit = findNoteByPath((await exec('note.list', {})) as NoteMeta[], path)
+        return hit ? { id: hit.id } : null
+      }
+      case 'wsnotes': {
+        const list = (await exec('wsnote.list', { ws: call.ws })) as WsNoteInfo[]
+        return [...list]
+          .sort((a, b) => b.edited - a.edited)
+          .slice(0, NOTE_LIST)
+          .map((n) => ({ id: n.id, title: n.title, edited: n.edited, channel: n.channel }))
+      }
+      case 'wsnote': {
+        const doc = (await exec('wsnote.read', { ws: call.ws, note: call.note })) as WsNoteDoc
+        return { id: doc.info.id, title: doc.info.title, edited: doc.info.edited, content: doc.content.slice(0, NOTE_CHARS), cut: doc.content.length > NOTE_CHARS }
+      }
+      // ── 파일 올리기 ──
+      case 'upload': {
+        if (typeof call.up !== 'string' || !UP_ID.test(call.up) || typeof call.data !== 'string') throw new AppError('MOBILE-0008', { reason: 'shape' })
+        let up = c.uploads.get(call.up)
+        if (!up) {
+          if (call.part !== 0) throw new AppError('MOBILE-0008', { reason: 'order' })
+          if (c.uploads.size >= MOBILE_UPLOADS) throw new AppError('MOBILE-0008', { reason: 'count' })
+          up = { parts: [], bytes: 0 }
+          c.uploads.set(call.up, up)
+        }
+        if (call.part !== up.parts.length) {
+          c.uploads.delete(call.up)
+          throw new AppError('MOBILE-0008', { reason: 'order' })
+        }
+        const part = Buffer.from(call.data, 'base64')
+        if (part.length > MOBILE_UPLOAD_PART || up.bytes + part.length > MOBILE_UPLOAD_MAX) {
+          c.uploads.delete(call.up)
+          throw new AppError('MOBILE-0008', { reason: 'size', bytes: up.bytes + part.length })
+        }
+        up.parts.push(part)
+        up.bytes += part.length
+        return { bytes: up.bytes }
+      }
+      case 'stage': {
+        const up = typeof call.up === 'string' ? c.uploads.get(call.up) : undefined
+        if (!up || up.bytes === 0) throw new AppError('MOBILE-0008', { reason: 'missing' })
+        c.uploads.delete(call.up)
+        const name = typeof call.name === 'string' && call.name.trim() ? call.name.trim().slice(0, 200) : 'file'
+        const data = Buffer.concat(up.parts).toString('base64')
+        const type = typeof call.type === 'string' && call.type ? call.type.slice(0, 200) : undefined
+        if (call.to === 'agent') return exec('agent.attach', { name, data, ...(type ? { type } : {}) })
+        if (call.to === 'chat') return exec('chat.stageFile', { ws: call.ws, name, data, ...(type ? { type } : {}) })
+        throw new AppError('MOBILE-0008', { reason: 'target' })
+      }
     }
     throw new AppError('MOBILE-0007', { method: String((call as { m?: unknown })?.m ?? '').slice(0, 20) })
   }

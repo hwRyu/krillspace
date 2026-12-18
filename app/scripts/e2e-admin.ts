@@ -48,6 +48,8 @@ async function launch(name: string): Promise<Inst> {
     KRILLSPACE_SYNC_HOST: '127.0.0.1',
     KRILLSPACE_SYNC_PORT: '0',
     KRILLSPACE_SYNC_LAN: '0',
+    // 폰 연결은 Tailscale 대신 이 컴퓨터 안에서만 듣는다
+    KRILLSPACE_MOBILE_HOST: '127.0.0.1',
     KRILLSPACE_NOTIFY: '0',
     // 화면 글의 처음 언어. 이 시험은 한국어 화면의 글로 단추를 찾는다(영어 화면은 e2e.ts의 언어 단계가 따로 봄)
     KRILLSPACE_LANG: 'ko',
@@ -157,6 +159,32 @@ async function main() {
   await value(a.page, 'sync.addPeer', { ws, addr: `127.0.0.1:${portB}` })
   await until('b와 c가 서로 연결', async () => (await info(c)).peers >= 2 && (await info(b)).peers >= 2)
   assert.equal((await info(a)).adminDevice, 'admin')
+
+  step('폰(b의 앱에 이은 웹 앱)의 채팅 탭: 채널을 열어 글을 올리면 a에게 가고, a의 글은 폰에 바로 뜬다')
+  const general = await value<{ id: string }>(a.page, 'chat.createChannel', { ws, name: '일반' })
+  await until('b가 채널을 받음', async () => (await value<{ id: string; ready?: boolean }[]>(b.page, 'chat.channels', { ws })).some((x) => x.id === general.id && x.ready !== false))
+  const pairUrl = (await value<{ pairing?: { url: string } }>(b.page, 'mobile.pair')).pairing!.url
+  const phoneBase = pairUrl.split('/#')[0]
+  await b.app.evaluate(({ BrowserWindow }, url) => {
+    const w = new BrowserWindow({ width: 390, height: 780, webPreferences: { partition: 'e2e-admin-phone' } })
+    void w.loadURL(url)
+  }, pairUrl)
+  const phone = await until('폰 창', () => b.app.windows().find((w) => w.url().startsWith(phoneBase)))
+  await phone.waitForSelector('[data-testid=m-tab-chat]')
+  await phone.click('[data-testid=m-tab-chat]')
+  await phone.click('[data-testid=m-channels] li button >> nth=0')
+  await phone.waitForSelector('[data-testid=m-messages]')
+  await phone.fill('.m-tab:not([hidden]) .m-input textarea', 'e2e-phone-chat 폰에서 올림')
+  await phone.click('.m-tab:not([hidden]) .m-send')
+  await phone.waitForSelector('[data-testid=m-message]:has-text("e2e-phone-chat")')
+  await until('a가 폰의 글을 받음', async () => (await value<{ text: string }[]>(a.page, 'chat.search', { query: 'e2e-phone-chat', ws })).length > 0)
+  await value(a.page, 'chat.post', { ws, channel: general.id, text: 'e2e-pc-reply PC에서 답함' })
+  await phone.waitForSelector('[data-testid=m-message]:has-text("e2e-pc-reply")')
+  // 보고 있는 채널의 글은 읽은 것으로 쳐서 아래 탭에 배지가 남지 않는다
+  await phone.waitForSelector('[data-testid=m-tab-chat] .m-badge', { state: 'detached' })
+  await phone.screenshot({ path: join(shots, 'admin-phone-chat.png') })
+  await phone.close()
+  await value(b.page, 'mobile.removeDevice', { id: (await value<{ devices: { id: string }[] }>(b.page, 'mobile.status')).devices[0].id })
 
   step('설정 창의 설명은 물음표 배지에 마우스를 올리면 뜬다')
   await openSettings(a.page)

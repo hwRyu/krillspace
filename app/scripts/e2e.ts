@@ -18,6 +18,7 @@ import { fingerprint, keyText, makeSig, SIG_FILE } from '../src/main/plugins/sig
 import { sampleBigXlsx, sampleDocx, sampleHwp, samplePptx, sampleXlsx } from './samples'
 import { applyRef, builtinTools, DOC_PATH, renderRef } from './plugin-ref'
 import type { CommandRef } from '../src/main/plugins/reference'
+import type { AgentRun, WorkspaceInfo } from '../src/shared/api'
 import { PLUGIN_SPEC } from '../src/shared/plugins'
 
 // 메시지 없는 assert.ok가 실패하면 Node가 원본 코드를 읽어 글을 만들다 멈출 수 있다(윈도우 CI에서 30분 멈춤, watchdog도 못 돎). 기본 메시지를 준다(줄 번호는 스택에 남음)
@@ -4356,6 +4357,37 @@ async function main() {
   // PC의 대화 목록에도 같은 대화가 있다
   const phoneThreads = await value<{ title: string }[]>(page, 'agent.threads', { project: 'default' })
   assert.ok(phoneThreads.some((x) => x.title.includes('e2e-phone-ask')), '폰에서 맡긴 대화가 PC에 남는다')
+  // 사진을 붙여 이어서 맡긴다(조각으로 올려 PC의 첨부가 된다)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  await phone.locator('.m-tab:not([hidden]) input[type=file]').setInputFiles({ name: 'e2e-photo.png', mimeType: 'image/png', buffer: png })
+  await phone.waitForSelector('.m-chip.ok:has-text("e2e-photo.png")')
+  await phone.fill('.m-tab:not([hidden]) .m-input textarea', 'e2e-phone-photo')
+  await phone.click('.m-tab:not([hidden]) .m-send')
+  await phone.waitForSelector('.m-turn .m-ask:has-text("e2e-phone-photo"):has-text("e2e-photo.png")')
+  const photoRun = (await value<AgentRun[]>(page, 'agent.runs')).find((r) => r.ask === 'e2e-phone-photo')
+  assert.deepEqual(photoRun?.attach?.map((x) => x.name), ['e2e-photo.png'], '폰에서 붙인 사진이 차례의 첨부가 된다')
+  await phone.waitForSelector('.m-turn.done:has(.m-ask:has-text("e2e-phone-photo"))', { timeout: 20_000 })
+  // 노트 탭: 최근 고친 노트를 읽는다
+  await phone.click('[data-testid=m-tab-notes]')
+  await phone.click('[data-testid=m-note-row] >> nth=0')
+  await phone.waitForSelector('[data-testid=m-note] .m-md')
+  await phone.screenshot({ path: join(shots, '17o-phone-note.png') })
+  // 일정 탭
+  await phone.click('[data-testid=m-tab-calendar]')
+  await phone.waitForSelector('[data-testid=m-calendar]')
+  // 채팅 탭: 워크스페이스가 열려 있으면 첫 채널에 글을 올린다
+  await phone.click('[data-testid=m-tab-chat]')
+  const phoneWs = (await value<WorkspaceInfo[]>(page, 'ws.list')).find((w) => w.phase === 'active')
+  if (phoneWs) {
+    await phone.click('[data-testid=m-channels] li button >> nth=0')
+    await phone.waitForSelector('[data-testid=m-messages]')
+    await phone.fill('.m-tab:not([hidden]) .m-input textarea', 'e2e-phone-chat 폰에서 올림')
+    await phone.click('.m-tab:not([hidden]) .m-send')
+    await phone.waitForSelector('[data-testid=m-message]:has-text("e2e-phone-chat")')
+    const found = await value<{ text: string }[]>(page, 'chat.search', { query: 'e2e-phone-chat', ws: phoneWs.id })
+    assert.ok(found.some((m) => m.text.includes('e2e-phone-chat')), '폰에서 올린 글이 PC의 채팅에 있다')
+    await phone.screenshot({ path: join(shots, '17p-phone-chat.png') })
+  } else await phone.waitForSelector('[data-testid=m-channels]:has-text("워크스페이스가 아직 없습니다")')
   // 연결을 끊으면 폰은 새 QR을 기다린다
   await page.click('[data-testid=mobile-device-remove]')
   await page.waitForSelector('[data-testid=mobile-devices-empty]')

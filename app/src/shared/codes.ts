@@ -672,10 +672,17 @@ export const CODES = {
   },
   'MOBILE-0007': {
     meaning: '폰이 부를 수 없는 요청',
-    when: '폰 웹 앱이 보낸 요청의 종류(m)가 폰 연결이 받는 것(projects·threads·thread·send·stop·approvals·answer)이 아님. 판이 다른 웹 앱',
+    when: '폰 웹 앱이 보낸 요청의 종류(m)가 폰 연결이 받는 것(shared/mobileWire.ts의 MobileCall)이 아님. 판이 다른 웹 앱',
     check: '로그의 method. 폰에서 페이지를 새로 고친다',
     user: "This isn't available from the phone. Reload the page.",
     retryable: false,
+  },
+  'MOBILE-0008': {
+    meaning: '폰에서 올리는 파일을 받지 못함',
+    when: '조각의 차례가 맞지 않음, 한 파일이 10MB를 넘음, 동시에 올리는 파일이 너무 많음, 다 받지 않은 파일을 맡김. 연결이 끊기면 받던 조각은 버린다',
+    check: '로그의 reason·bytes. 폰에서 다시 붙인다',
+    user: "Couldn't upload the file from the phone. Files up to 10 MB can be attached; try again.",
+    retryable: true,
   },
   'MCP-0001': {
     meaning: '로컬 MCP 서버를 시작하지 못함',
@@ -1714,7 +1721,7 @@ export const CODES = {
   },
   'AGENT-0036': {
     meaning: '에이전트가 일하는 도중에 보낸 말(끼어들기)을 넣지 못함',
-    when: '작업 탭에서 답하는 중에 말을 보냈는데(agent.steer) 그 차례가 이미 끝났거나(ended), 이 에이전트가 도중의 말을 받지 못하거나(unsupported: Claude Code·Codex가 아닌 명령, app-server가 없는 옛 Codex라 exec로 돈 차례), 한 차례에 보낸 말이 너무 많음(many)',
+    when: '작업 탭에서 답하는 중에 말을 보냈는데(agent.steer) 그 차례가 이미 끝났거나(ended), 이 에이전트가 도중의 말을 받지 못하거나(unsupported: Claude Code·Codex가 아닌 명령, app-server가 없는 옛 Codex라 exec로 돈 차례), 한 차례에 보낸 말이 너무 많음(many), 폰에서 일하는 중에 보낸 말에 파일을 붙임(attach)',
     check: 'reason. ended면 답이 끝난 뒤 새 말로 보낸다. unsupported면 Codex를 새 판으로 올리거나(codex app-server가 있어야 함) 끝난 뒤 보낸다. 로그 agent.steered·agent.codex.exec',
     user: 'Could not pass this to the agent while it was working. Send it again after the answer finishes.',
     retryable: true,

@@ -13,6 +13,12 @@ import { sha256 } from '@noble/hashes/sha2.js'
 export const MOBILE_PROTO = 'krillspace-mobile-1'
 /** 한 메시지의 최대 크기(바이트) */
 export const MOBILE_MAX_FRAME = 2 * 1024 * 1024
+/** PC가 폰에 보내는 한 프레임의 상한(그림 한 장, 긴 노트). 폰이 보내는 것은 MOBILE_MAX_FRAME */
+export const MOBILE_MAX_DOWN = 24 * 1024 * 1024
+/** 파일 올리기: 한 조각(바이트)과 한 파일의 상한, 한 연결이 동시에 올리는 파일 수 */
+export const MOBILE_UPLOAD_PART = 768 * 1024
+export const MOBILE_UPLOAD_MAX = 10 * 1024 * 1024
+export const MOBILE_UPLOADS = 8
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -80,8 +86,8 @@ export class MobileChannel {
   }
 
   /** 풀지 못하면(키가 다름, 고쳐졌음, 순번이 맞지 않음) 던진다 */
-  open(frame: Uint8Array): unknown {
-    if (frame.length > MOBILE_MAX_FRAME) throw new Error('too large')
+  open(frame: Uint8Array, max = MOBILE_MAX_FRAME): unknown {
+    if (frame.length > max) throw new Error('too large')
     const seq = seqBytes(this.recvSeq)
     const plain = chacha20poly1305(this.recvKey, concat(this.recvHead, seq), seq).decrypt(frame)
     this.recvSeq++
@@ -102,15 +108,37 @@ export type MobileCall =
   | { m: 'projects' }
   | { m: 'threads'; project: string }
   | { m: 'thread'; project: string; id: string }
-  | { m: 'send'; project: string; thread: string; text: string }
+  | { m: 'send'; project: string; thread: string; text: string; attach?: string[] }
   | { m: 'stop'; id: string }
   | { m: 'approvals' }
   | { m: 'answer'; id: string; allow: boolean }
+  // 채팅
+  | { m: 'workspaces' }
+  | { m: 'channels'; ws: string }
+  | { m: 'messages'; ws: string; channel: string; before?: string }
+  | { m: 'chatThread'; ws: string; message: string }
+  | { m: 'post'; ws: string; channel: string; text: string; thread?: string; files?: string[] }
+  | { m: 'markRead'; ws: string; channel: string }
+  | { m: 'chatImage'; ws: string; message: string; index: number }
+  // 일정
+  | { m: 'events'; from: string; to: string }
+  // 노트(읽기만)
+  | { m: 'notes'; query?: string }
+  | { m: 'note'; id: string }
+  | { m: 'noteLink'; from: string; href: string }
+  | { m: 'wsnotes'; ws: string }
+  | { m: 'wsnote'; ws: string; note: string }
+  // 파일 올리기: 조각을 차례로 보내고(upload), 다 보내면 붙일 곳에 맡긴다(stage → 첨부 ID)
+  | { m: 'upload'; up: string; part: number; data: string }
+  | ({ m: 'stage'; up: string; name: string; type?: string } & ({ to: 'agent' } | { to: 'chat'; ws: string }))
 
 /** 폰 → 메인: { id, call }, 메인 → 폰: { id, ok, value | error } 또는 알림 { ev } */
 export type MobileRequest = { id: number; call: MobileCall }
 export type MobileReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: { code: string; user: string } }
-export type MobileEvent = { ev: 'agent.changed' | 'agent.threads' | 'ai.approval' | 'ai.approvalClosed'; data: unknown }
+export type MobileEvent = {
+  ev: 'agent.changed' | 'agent.threads' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed'
+  data: unknown
+}
 
 /** QR에 담는 주소: http://<주소>:<포트>/#p=<연결 표 ID>.<비밀(hex)> (조각은 서버로 가지 않는다) */
 export const pairingUrl = (base: string, ticket: string, secret: string): string => `${base}/#p=${ticket}.${secret}`

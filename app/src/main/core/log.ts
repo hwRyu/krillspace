@@ -176,7 +176,7 @@ export const LOG_EVENTS = [
   'plugin.policy.received',
   'plugin.policy.ignored',
   'search.cloud.failed',
-  'agent.started', 'agent.finished', 'agent.failed', 'agent.stopped', 'agent.steered', 'agent.codex.exec', 'mobile.pairing', 'mobile.paired', 'mobile.connected', 'mobile.listening', 'mobile.stopped', 'mobile.listen.failed', 'mobile.server.failed', 'mobile.refused', 'mobile.auth.failed', 'mobile.device.removed', 'mobile.devices.invalid', 'agent.checked', 'agent.thread.new', 'agent.thread.pinned', 'agent.thread.plugins', 'agent.thread.mode', 'agent.schedule.orphaned', 'plugin.data.used', 'plugin.data.failed', 'agent.thread.removed', 'agent.thread.renamed', 'agent.thread.done', 'agent.threads.invalid', 'agent.attach.staged', 'agent.attach.pruned',
+  'agent.started', 'agent.finished', 'agent.failed', 'agent.stopped', 'agent.steered', 'agent.codex.exec', 'mobile.pairing', 'mobile.paired', 'mobile.connected', 'mobile.listening', 'mobile.stopped', 'mobile.listen.failed', 'mobile.server.failed', 'mobile.refused', 'mobile.auth.failed', 'mobile.device.removed', 'mobile.devices.invalid', 'mobile.call.failed', 'agent.checked', 'agent.thread.new', 'agent.thread.pinned', 'agent.thread.plugins', 'agent.thread.mode', 'agent.schedule.orphaned', 'plugin.data.used', 'plugin.data.failed', 'agent.thread.removed', 'agent.thread.renamed', 'agent.thread.done', 'agent.threads.invalid', 'agent.attach.staged', 'agent.attach.pruned',
   'agent.schedule.saved', 'agent.schedule.removed', 'agent.schedule.fired', 'agent.schedule.skipped', 'agent.schedules.invalid',
   'plugin.tampered',
   'plugin.builtin.changed',

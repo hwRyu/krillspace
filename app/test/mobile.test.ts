@@ -38,6 +38,24 @@ function setup(dir = tmp()) {
   reg('ai.pending', () => [])
   reg('ai.answer', () => null)
   reg('note.delete', () => null)
+  reg('agent.attach', (a) => ({ id: 'att-' + String(Buffer.from(String(a.data), 'base64').length), name: a.name, size: 1, image: false }))
+  reg('chat.stageFile', (a) => ({ id: 'f'.repeat(64), name: a.name, size: Buffer.from(String(a.data), 'base64').length, type: a.type ?? '', image: false }))
+  reg('ws.list', () => [{ id: 'w1', name: '팀', phase: 'active' }, { id: 'w2', name: '옛 팀', phase: 'locked' }])
+  reg('chat.unread', () => [{ ws: 'w1', unread: 3, mentions: 1 }])
+  reg('chat.channels', () => [
+    { id: 'c1', kind: 'public', name: '일반', unread: 2, mentions: 0, lastAt: 1, canPost: true, ready: true, description: '', tabs: [{ id: 'x' }] },
+    { id: 'c2', kind: 'public', name: '나간 채널', unread: 0, mentions: 0, lastAt: 1, canPost: true, left: true, description: '' },
+  ])
+  reg('chat.messages', () => ({ messages: [], more: false }))
+  reg('chat.post', (a) => ({ id: 'm1', text: a.text }))
+  reg('chat.markRead', () => null)
+  reg('calendar.events', (a) => ({ from: a.from, to: a.to, events: [], sources: [] }))
+  reg('note.list', () => [
+    { id: 'n1', title: '오래된 노트', folder: '', path: '오래된 노트.md', mtime: 1 },
+    { id: 'n2', title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 },
+  ])
+  reg('note.search', () => [{ meta: { id: 'n2', title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, snippet: '…안건…' }])
+  reg('note.read', (a) => ({ meta: { id: a.id, title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, content: '[옛](../오래된 노트.md)' }))
   const staticDir = join(dir, 'mobile')
   mkdirSync(join(staticDir, 'assets'), { recursive: true })
   writeFileSync(join(staticDir, 'index.html'), '<!doctype html><p>mobile</p>')
@@ -76,6 +94,71 @@ async function connect(base: string, auth: { ticket: string; secret: string } | 
   }
   return { ws, frames, closed, call, welcome: () => waitFor(() => frames.find((f) => (f as MobileWelcome).ok && (f as MobileWelcome).device) as MobileWelcome | undefined) }
 }
+
+describe('폰에서 채팅·일정·노트·파일', () => {
+  it('채팅·일정·노트는 필요한 것만 추려 주고, 파일은 조각으로 받아 맡긴다', async () => {
+    const t = setup()
+    const st = await t.gw.pair('op')
+    const a = await connect(st.pairing!.url.split('/#')[0], parsePairing(new URL(st.pairing!.url).hash)!)
+    await a.welcome()
+    expect((await a.call({ m: 'workspaces' })).value).toEqual([
+      { id: 'w1', name: '팀', active: true, unread: 3, mentions: 1 },
+      { id: 'w2', name: '옛 팀', active: false, unread: 0, mentions: 0 },
+    ])
+    // 나간 채널은 빼고, 탭 같은 것은 넘기지 않는다
+    const chs = (await a.call({ m: 'channels', ws: 'w1' })).value as Record<string, unknown>[]
+    expect(chs.map((c) => c.id)).toEqual(['c1'])
+    expect(chs[0].tabs).toBeUndefined()
+    await a.call({ m: 'messages', ws: 'w1', channel: 'c1' })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'chat.messages', source: 'mobile', args: { ws: 'w1', channel: 'c1', limit: 40 } })
+    expect((await a.call({ m: 'post', ws: 'w1', channel: 'c1', text: '  ' })).error?.code).toBe('CORE-0002')
+    await a.call({ m: 'events', from: '2026-12-18T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'calendar.events', args: { from: '2026-12-18T00:00:00.000Z' } })
+    // 노트: 최근 고친 순, 찾으면 찾은 것, 본문의 상대 경로 링크는 노트 ID로
+    expect(((await a.call({ m: 'notes' })).value as { id: string }[]).map((n) => n.id)).toEqual(['n2', 'n1'])
+    expect((await a.call({ m: 'notes', query: '안건' })).value).toEqual([{ id: 'n2', title: '회의', folder: '팀', mtime: 9, snippet: '…안건…' }])
+    expect((await a.call({ m: 'note', id: 'n2' })).value).toMatchObject({ title: '회의', path: '팀/회의.md', content: '[옛](../오래된 노트.md)', cut: false })
+    expect((await a.call({ m: 'noteLink', from: '팀/회의.md', href: '../오래된%20노트.md' })).value).toEqual({ id: 'n1' })
+    expect((await a.call({ m: 'noteLink', from: '팀/회의.md', href: 'https://example.com/x.md' })).value).toBeNull()
+
+    // 파일: 조각을 차례로 보내고 맡기면 첨부 ID가 온다(합친 크기 그대로)
+    const part = Buffer.alloc(700 * 1024, 7).toString('base64')
+    expect((await a.call({ m: 'upload', up: 'a1a1a1a1a1a1a1a1', part: 0, data: part })).value).toEqual({ bytes: 700 * 1024 })
+    await a.call({ m: 'upload', up: 'a1a1a1a1a1a1a1a1', part: 1, data: Buffer.from('끝').toString('base64') })
+    const staged = await a.call({ m: 'stage', up: 'a1a1a1a1a1a1a1a1', name: '사진.jpg', type: 'image/jpeg', to: 'agent' })
+    expect(staged.value).toMatchObject({ id: `att-${700 * 1024 + 3}` })
+    // 한 번 맡긴 것은 다시 쓰지 못한다
+    expect((await a.call({ m: 'stage', up: 'a1a1a1a1a1a1a1a1', name: 'x', to: 'agent' })).error?.code).toBe('MOBILE-0008')
+    // 채팅으로 맡기고, 그 ID로 글을 올린다
+    await a.call({ m: 'upload', up: 'b2b2b2b2b2b2b2b2', part: 0, data: Buffer.from('pdf').toString('base64') })
+    const f = (await a.call({ m: 'stage', up: 'b2b2b2b2b2b2b2b2', name: '견적.pdf', to: 'chat', ws: 'w1' })).value as { id: string }
+    expect(t.calls.at(-1)).toMatchObject({ id: 'chat.stageFile', args: { ws: 'w1', name: '견적.pdf' } })
+    await a.call({ m: 'post', ws: 'w1', channel: 'c1', text: '', files: [f.id] })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'chat.post', args: { ws: 'w1', channel: 'c1', text: '', files: [f.id] } })
+    // 차례가 틀리거나, 너무 크거나, 이름이 이상하면 받지 않는다
+    expect((await a.call({ m: 'upload', up: 'c3c3c3c3c3c3c3c3', part: 1, data: 'AA==' })).error?.code).toBe('MOBILE-0008')
+    expect((await a.call({ m: 'upload', up: 'nothex', part: 0, data: 'AA==' })).error?.code).toBe('MOBILE-0008')
+    const big = Buffer.alloc(768 * 1024, 1).toString('base64')
+    const results: (string | undefined)[] = []
+    for (let i = 0; i < 14; i++) results.push((await a.call({ m: 'upload', up: 'd4d4d4d4d4d4d4d4', part: i, data: big })).error?.code)
+    // 10MB까지는 받고(13조각), 넘으면 거절하고 받던 것도 버린다
+    expect(results.slice(0, 13).every((c) => c === undefined)).toBe(true)
+    expect(results[13]).toBe('MOBILE-0008')
+    expect(t.logText()).toContain('"reason":"size"')
+    // 붙인 파일과 함께 새 차례로 맡기고, 일하는 중이면 파일은 붙이지 못한다
+    await a.call({ m: 'send', project: 'default', thread: 'new', text: '봐 줘', attach: ['att-1'] })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'agent.run', args: { attach: ['att-1'] } })
+    t.setRunning({ id: 'cccccccccccc', state: 'running' } as AgentRun)
+    expect((await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '이것도', attach: ['att-1'] })).error?.code).toBe('AGENT-0036')
+    // 채팅·일정·노트가 바뀌면 폰에 알린다
+    t.bus.emit({ name: 'chat.changed', ws: 'w1', channel: 'c1' })
+    t.bus.emit({ name: 'calendar.changed' })
+    t.bus.emit({ name: 'note.deleted', id: 'n1' })
+    await waitFor(() => a.frames.find((x) => (x as { ev?: string }).ev === 'note.changed'))
+    expect(a.frames.filter((x) => (x as { ev?: string }).ev).map((x) => (x as { ev: string }).ev)).toEqual(expect.arrayContaining(['chat.changed', 'calendar.changed', 'note.changed']))
+    a.ws.close()
+  })
+})
 
 describe('폰 연결', () => {
   it('QR로 처음 잇고, 기기 키로 다시 붙고, 고른 명령만 부른다', async () => {

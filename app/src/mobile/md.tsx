@@ -1,7 +1,11 @@
 // 폰 웹 앱에서 AI의 답을 그린다(shared/mdlite로 나눈 덩어리를 요소로. HTML 글을 만들지 않는다).
-// 앱 안 링크(krillspace://)는 폰에서 열 수 없어 이름만, 웹 주소는 새 탭으로 연다.
-import { memo } from 'react'
+// 웹 주소는 새 탭으로 열고, 그 밖의 링크(krillspace://, 노트의 상대 경로)는 누르면 onLink(없으면 폰 화면에서 열 수 있는 앱 링크만)로 연다.
+import { createContext, memo, useContext } from 'react'
+import { t } from '../shared/i18n'
 import { parseInline, parseMd, type MdBlock, type MdInline } from '../shared/mdlite'
+import { useApp } from './ui'
+
+const LinkCtx = createContext<(href: string) => void>(() => undefined)
 
 function Inline({ nodes }: { nodes: MdInline[] }) {
   return (
@@ -16,11 +20,7 @@ function Inline({ nodes }: { nodes: MdInline[] }) {
                 {n.c.length ? <Inline nodes={n.c} /> : n.href}
               </a>
             )
-          return (
-            <span key={i} className="m-applink" title={n.href}>
-              {n.c.length ? <Inline nodes={n.c} /> : n.href}
-            </span>
-          )
+          return <AppLink key={i} href={n.href} nodes={n.c} />
         }
         const Tag = n.t
         return (
@@ -30,6 +30,15 @@ function Inline({ nodes }: { nodes: MdInline[] }) {
         )
       })}
     </>
+  )
+}
+
+function AppLink({ href, nodes }: { href: string; nodes: MdInline[] }) {
+  const open = useContext(LinkCtx)
+  return (
+    <button className="m-applink" title={href} onClick={() => open(href)}>
+      {nodes.length ? <Inline nodes={nodes} /> : href}
+    </button>
   )
 }
 
@@ -113,10 +122,14 @@ function Blocks({ blocks }: { blocks: MdBlock[] }) {
   )
 }
 
-export const Md = memo(function Md({ text }: { text: string }) {
+export const Md = memo(function Md({ text, onLink }: { text: string; onLink?(href: string): void }) {
+  const { go, fail } = useApp()
+  const open = onLink ?? ((href: string) => void (go(href) || fail(new Error(t('This link opens only on the PC.')))))
   return (
-    <div className="m-md">
-      <Blocks blocks={parseMd(text)} />
-    </div>
+    <LinkCtx.Provider value={open}>
+      <div className="m-md">
+        <Blocks blocks={parseMd(text)} />
+      </div>
+    </LinkCtx.Provider>
   )
 })

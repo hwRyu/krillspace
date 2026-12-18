@@ -2,10 +2,12 @@
 // - 처음: 주소의 조각(#p=연결 표.비밀)으로 잇고, 조각은 바로 지운다. PC가 준 credential은 이 브라우저의 localStorage에만 둔다.
 // - 그 뒤: 저장한 기기 ID와 credential로 다시 붙는다. 끊기면 조금씩 기다렸다가 다시 붙는다(요청은 다시 보내지 않는다).
 
-import { deriveKeys, deviceKeyOf, fromHex, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_DOWN, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
 
 const STORE = 'krillspace-mobile-1'
 const CALL_MS = 15_000
+/** 큰 것(그림, 긴 노트, 파일 조각)은 더 기다린다 */
+const SLOW_MS = 60_000
 
 interface Saved {
   device: string
@@ -97,7 +99,7 @@ export class MobileClient {
           ws.send(this.channel.seal({ proof: MOBILE_PROTO, label: label() }))
           return
         }
-        const v = this.channel!.open(new Uint8Array(m.data as ArrayBuffer))
+        const v = this.channel!.open(new Uint8Array(m.data as ArrayBuffer), MOBILE_MAX_DOWN)
         if (!welcomed) {
           const w = v as MobileWelcome
           if (!w.ok) return ws.close()
@@ -148,11 +150,15 @@ export class MobileClient {
     if (this.state !== 'ready' || !ws || !this.channel) return Promise.reject(new Error('offline'))
     const id = this.next++
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.waiting.delete(id)
-        reject(new Error('timeout'))
-        ws.close()
-      }, CALL_MS)
+      const slow = c.m === 'upload' || c.m === 'stage' || c.m === 'chatImage' || c.m === 'note' || c.m === 'wsnote'
+      const timer = setTimeout(
+        () => {
+          this.waiting.delete(id)
+          reject(new Error('timeout'))
+          ws.close()
+        },
+        slow ? SLOW_MS : CALL_MS,
+      )
       this.waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
       ws.send(this.channel!.seal({ id, call: c }))
     })
