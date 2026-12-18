@@ -616,7 +616,7 @@ krillspace.handle('spec', async (_args, meta) => {
 | `tasks.update` | 선택 | `false` | `{ id, done?, title?, due?, notes? }` | `{ task: 할 일 }` |
 | `files.search` | 꼭 | `true` | `{ query, limit }` | `{ files: [파일] }` |
 
-- 일정: `{ id, title, start, end?, allDay?, location?, meeting?, url?, link?, organizer?, attendees?: [{ name, email }], calendar?, status? }`. `start`·`end`는 ISO 시각, 종일 일정은 `allDay: true`.
+- 일정: `{ id, title, start, end?, allDay?, location?, meeting?, url?, link?, organizer?, attendees?: [{ name, email }], calendar?, status? }`. `start`·`end`는 ISO 시각, 종일 일정은 `allDay: true`. `end`는 다른 날이어도 됩니다(여러 날 일정). 앱 0.2.19부터는 화면에서도 시간을 정한 일정을 여러 날에 걸쳐 만들므로(예: 20일 14:00 ~ 21일 11:00), `calendar.create`를 받는 플러그인은 `start`와 `end`의 날짜가 달라도 그대로 서비스에 넘겨야 합니다.
 - 할 일: `{ id, title, done, due?, notes?, link?, list?, updated? }`. `due`는 `YYYY-MM-DD`.
 - 파일: `{ id, name, link, modified?, kind? }`. `link`는 `https://` 주소(누르면 브라우저로 엽니다). 200개까지.
 - `id`는 그 출처 안에서 그 항목을 가리키는 글자(1024자까지)입니다.
