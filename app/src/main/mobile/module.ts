@@ -34,6 +34,24 @@ export function registerMobile(gw: MobileGateway, commands: CommandRegistry): vo
     run: () => gw.cancelPair(),
   })
   commands.register({
+    id: 'mobile.setRelay',
+    title: 'Set the relay server',
+    module: 'mobile',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({ url: z.string().max(400), token: z.string().max(512) }),
+    run: (a, ctx) => gw.setRelay(a.url, a.token, ctx.opId),
+  })
+  commands.register({
+    id: 'mobile.clearRelay',
+    title: 'Remove the relay server',
+    module: 'mobile',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({}),
+    run: (_a, ctx) => gw.clearRelay(ctx.opId),
+  })
+  commands.register({
     id: 'mobile.removeDevice',
     title: 'Disconnect a phone',
     module: 'mobile',

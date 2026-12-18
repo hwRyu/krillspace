@@ -629,10 +629,10 @@ export const CODES = {
 
   // ---- MCP: 로컬 MCP 서버(AI 연동) ----
   'MOBILE-0001': {
-    meaning: '폰을 이으려는데 이 PC의 Tailscale 주소가 없음',
-    when: '설정 > 모바일에서 폰 잇기(mobile.pair)를 눌렀는데 이 PC에 100.64.0.0/10 주소를 가진 네트워크 장치가 없음(mobile/gateway.ts의 tailnetAddress)',
-    check: 'Tailscale이 깔려 있고 로그인·연결되어 있는지(메뉴 막대·작업 표시줄의 Tailscale 아이콘). 켠 뒤 다시 누른다',
-    user: 'Tailscale is not connected on this PC. Turn on Tailscale and try again.',
+    meaning: '폰을 이을 길이 없음(Tailscale 주소도 중계 서버도 없음)',
+    when: '설정 > 모바일에서 폰 잇기(mobile.pair)를 눌렀는데 이 PC에 100.64.0.0/10 주소를 가진 네트워크 장치가 없고(mobile/gateway.ts의 tailnetAddress) 중계 서버도 정하지 않음',
+    check: 'Tailscale이 깔려 있고 로그인·연결되어 있는지(메뉴 막대·작업 표시줄의 Tailscale 아이콘). 또는 설정 > 모바일 > 중계 서버를 정한다',
+    user: 'Tailscale is not connected on this PC and no relay server is set. Turn on Tailscale or set a relay server, then try again.',
     retryable: true,
   },
   'MOBILE-0002': {
@@ -683,6 +683,27 @@ export const CODES = {
     check: '로그의 reason·bytes. 폰에서 다시 붙인다',
     user: "Couldn't upload the file from the phone. Files up to 10 MB can be attached; try again.",
     retryable: true,
+  },
+  'MOBILE-0009': {
+    meaning: '폰 중계 서버에 붙지 못함',
+    when: '설정 > 모바일의 중계 서버 주소로 연결이 안 되거나 끊김(주소 틀림, 서버가 꺼짐, 망 문제). 점점 길게(최대 1분) 기다렸다 다시 붙는다',
+    check: '로그 mobile.relay.failed의 status·cause. 브라우저로 중계 주소를 열어 "Krillspace relay"가 보이는지. Cloudflare면 npx wrangler deploy를 했는지',
+    user: "Couldn't reach the relay server. Check its address; Krillspace keeps trying.",
+    retryable: true,
+  },
+  'MOBILE-0010': {
+    meaning: '폰 중계 서버가 토큰을 받지 않음',
+    when: '중계 서버가 401로 거절(설정 > 모바일의 토큰이 서버의 RELAY_TOKEN·--token과 다름). 설정을 고칠 때까지 다시 붙지 않는다',
+    check: '중계 서버에 넣은 토큰과 앱에 넣은 토큰이 같은지. Cloudflare면 npx wrangler secret put RELAY_TOKEN으로 다시 넣는다',
+    user: 'The relay server refused the token. Enter the same token as on the server.',
+    retryable: false,
+  },
+  'MOBILE-0011': {
+    meaning: '중계 서버 설정이 맞지 않음',
+    when: 'mobile.setRelay의 주소가 https://가 아님(이 PC 안의 http://localhost·127.0.0.1만 예외), 또는 토큰이 16글자보다 짧음',
+    check: '주소는 https://로 시작하는 중계 서버의 맨 위 주소(예: https://krillspace-relay.<이름>.workers.dev)',
+    user: 'Enter the relay address starting with https:// and a token of at least 16 characters.',
+    retryable: false,
   },
   'MCP-0001': {
     meaning: '로컬 MCP 서버를 시작하지 못함',

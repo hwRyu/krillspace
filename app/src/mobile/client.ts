@@ -2,7 +2,7 @@
 // - 처음: 주소의 조각(#p=연결 표.비밀)으로 잇고, 조각은 바로 지운다. PC가 준 credential은 이 브라우저의 localStorage에만 둔다.
 // - 그 뒤: 저장한 기기 ID와 credential로 다시 붙는다. 끊기면 조금씩 기다렸다가 다시 붙는다(요청은 다시 보내지 않는다).
 
-import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_DOWN, normalizeCode, pairingFromCode, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, Joiner, MOBILE_MAX_DOWN, pieces, normalizeCode, pairingFromCode, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
 
 const STORE = 'krillspace-mobile-1'
 /** PC 화면의 언어(연결 전 화면도 그 말로) */
@@ -105,7 +105,13 @@ export class MobileClient {
     if (!saved && !pairing) return this.set('none')
     clearTimeout(this.retryTimer)
     this.set('connecting')
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+    // 이 페이지 옆의 ws(Tailscale은 /ws, 중계 서버는 /r/<방>/ws)
+    const url = new URL('ws', location.href)
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    url.hash = ''
+    const ws = new WebSocket(url)
+    const joiner = new Joiner(MOBILE_MAX_DOWN)
+    const put = (frame: Uint8Array<ArrayBuffer>) => pieces(frame).forEach((p) => ws.send(p))
     ws.binaryType = 'arraybuffer'
     this.ws = ws
     let welcomed = false
@@ -118,10 +124,12 @@ export class MobileClient {
           const secret = pairing ? fromHex(pairing.secret) : deviceKeyOf(saved!.credential)
           this.channel = new MobileChannel(deriveKeys(secret, fromHex(hello.challenge), nonce), 'client')
           ws.send(JSON.stringify({ t: 'auth', nonce: toHex(nonce), ...(pairing ? { ticket: pairing.ticket } : { device: saved!.device }) }))
-          ws.send(this.channel.seal({ proof: MOBILE_PROTO, label: label() }))
+          put(this.channel.seal({ proof: MOBILE_PROTO, label: label() }))
           return
         }
-        const v = this.channel!.open(new Uint8Array(m.data as ArrayBuffer), MOBILE_MAX_DOWN)
+        const frame = joiner.push(new Uint8Array(m.data as ArrayBuffer))
+        if (!frame) return
+        const v = this.channel!.open(frame, MOBILE_MAX_DOWN)
         if (!welcomed) {
           const w = v as MobileWelcome
           if (!w.ok) return ws.close()
@@ -198,7 +206,7 @@ export class MobileClient {
         slow ? SLOW_MS : CALL_MS,
       )
       this.waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
-      ws.send(this.channel!.seal({ id, call: c }))
+      for (const p of pieces(this.channel!.seal({ id, call: c }))) ws.send(p)
     })
   }
 }

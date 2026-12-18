@@ -1,4 +1,4 @@
-// 설정 > 모바일: 폰을 이 PC에 잇는다(Tailscale 안에서만). QR을 폰으로 찍으면 폰 브라우저에 작업 탭 대화가 열린다
+// 설정 > 모바일: 폰을 이 PC에 잇는다(Tailscale 안에서, 또는 사용자가 띄운 중계 서버를 거쳐). QR을 폰으로 찍으면 폰 브라우저에 작업 탭 대화가 열린다
 import { useEffect, useMemo, useState } from 'react'
 import { renderSVG } from 'uqr'
 import type { MobileStatus } from '../../shared/api'
@@ -7,6 +7,7 @@ import { bridge, cmd } from './api'
 import { Help, Icon, IconButton } from './Icon'
 
 const TAILSCALE = 'https://tailscale.com/download'
+const RELAY_GUIDE = 'https://github.com/hwRyu/krillspace/blob/main/app/relay-cloudflare/README.md'
 
 export function MobileSettings({ onError }: { onError(e: unknown): void }) {
   const [s, setS] = useState<MobileStatus | null>(null)
@@ -42,6 +43,10 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
         <p className="banner" data-testid="mobile-insecure">
           {t("This PC can't keep the phone's key safely (no system key storage), so phones can't be connected.")}
         </p>
+      ) : !s.address && s.relay ? (
+        <p className="faint" data-testid="mobile-address">
+          {t('Phones connect through the relay server.')}
+        </p>
       ) : !s.address ? (
         <div className="banner mobile-banner" data-testid="mobile-no-tailscale">
           <span>{t('Tailscale is not connected on this PC. Install Tailscale on this PC and your phone, sign in with the same account, and turn it on.')}</span>
@@ -58,7 +63,7 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
         <div className="mobile-pair" data-testid="mobile-pairing">
           <div className="mobile-qr" role="img" aria-label={t('QR code to connect a phone')} dangerouslySetInnerHTML={{ __html: qr }} />
           <div>
-            <p>{t('Scan this with the phone camera. The phone must be on Tailscale too.')}</p>
+            <p>{s.relay ? t('Scan this with the phone camera. It opens through the relay server, so Tailscale is not needed on the phone.') : t('Scan this with the phone camera. The phone must be on Tailscale too.')}</p>
             <p className="faint">{t('If you open Krillspace from the home screen icon, enter this code there instead:')}</p>
             <p className="mobile-code" data-testid="mobile-code">
               {pairing.code}
@@ -71,10 +76,11 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           </div>
         </div>
       ) : (
-        <button className="primary with-icon" data-testid="mobile-pair" disabled={!s.secure || !s.address} onClick={pair}>
+        <button className="primary with-icon" data-testid="mobile-pair" disabled={!s.secure || (!s.address && !s.relay)} onClick={pair}>
           <Icon name="plus" /> {t('Connect a phone')}
         </button>
       )}
+      <Relay s={s} setS={setS} onError={onError} />
       <h3>{t('Connected phones')}</h3>
       {s.devices.length === 0 ? (
         <p className="faint" data-testid="mobile-devices-empty">
@@ -92,6 +98,70 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           ))}
         </ul>
       )}
+    </>
+  )
+}
+
+const RELAY_STATE: Record<NonNullable<MobileStatus['relay']>['state'], { dot: string; text(): string }> = {
+  idle: { dot: 'none', text: () => t('Connects when a phone is connected or you show a QR code.') },
+  connecting: { dot: 'working', text: () => t('Connecting…') },
+  online: { dot: 'done', text: () => t('Connected') },
+  offline: { dot: 'waiting', text: () => t("Can't reach the server. Retrying.") },
+  denied: { dot: 'waiting', text: () => t('The server refused the token.') },
+}
+
+/** 중계 서버: Tailscale 없이 밖에서 쓰려면 사용자가 자기 계정으로 띄운 중계 서버의 주소와 토큰을 넣는다 */
+function Relay({ s, setS, onError }: { s: MobileStatus; setS(v: MobileStatus): void; onError(e: unknown): void }) {
+  const [edit, setEdit] = useState(false)
+  const [url, setUrl] = useState('')
+  const [token, setToken] = useState('')
+  const save = () =>
+    void cmd('mobile.setRelay', { url, token }).then((v) => {
+      setS(v)
+      setEdit(false)
+      setToken('')
+    }, onError)
+  const st = s.relay ? RELAY_STATE[s.relay.state] : undefined
+  return (
+    <>
+      <h3>
+        {t('Relay server')}{' '}
+        <Help
+          testid="settings-relay-help"
+          text={`${t('To use your phone without Tailscale, run a small relay server under your own account (Cloudflare free plan, or your own server) and enter its address and token here.')} ${t('The relay only passes encrypted messages; it cannot read your conversations.')}`}
+        />
+      </h3>
+      {s.relay && st && !edit ? (
+        <div className="mobile-relay" data-testid="mobile-relay" data-state={s.relay.state}>
+          <span className={`term-dot ${st.dot}`} />
+          <span className="grow">
+            {s.relay.url}
+            <span className="faint"> · {st.text()}</span>
+          </span>
+          <IconButton icon="edit" label={t('Change the relay server')} data-testid="mobile-relay-edit" onClick={() => (setUrl(s.relay!.url), setEdit(true))} />
+          <IconButton icon="trash" label={t('Remove the relay server')} data-testid="mobile-relay-remove" onClick={() => void cmd('mobile.clearRelay', {}).then(setS, onError)} />
+        </div>
+      ) : (
+        <form
+          className="mobile-relay-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+        >
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://krillspace-relay.<name>.workers.dev" aria-label={t('Relay server address')} data-testid="mobile-relay-url" spellCheck={false} />
+          <input value={token} onChange={(e) => setToken(e.target.value)} type="password" placeholder={t('Token')} aria-label={t('Relay server token')} data-testid="mobile-relay-token" autoComplete="off" />
+          <button className="primary" disabled={!url.trim() || token.trim().length < 16 || !s.secure} data-testid="mobile-relay-save">
+            {t('Save')}
+          </button>
+          {edit && (
+            <IconButton icon="close" label={t('Cancel')} onClick={() => setEdit(false)} />
+          )}
+        </form>
+      )}
+      <button className="with-icon" data-testid="mobile-relay-guide" onClick={() => window.open(RELAY_GUIDE)}>
+        <Icon name="external" /> {t('How to set up a relay server')}
+      </button>
     </>
   )
 }

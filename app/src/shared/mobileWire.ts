@@ -34,10 +34,10 @@ export function fromHex(s: string): Uint8Array {
 /** 기기 키: 폰이 받은 credential(hex)의 SHA-256. 메인은 이것만 (잠가서) 둔다 */
 export const deviceKeyOf = (credentialHex: string): Uint8Array => sha256(fromHex(credentialHex))
 
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const out = new Uint8Array(a.length + b.length)
-  out.set(a, 0)
-  out.set(b, a.length)
+function concat(...list: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(list.reduce((n, x) => n + x.length, 0))
+  let at = 0
+  for (const x of list) (out.set(x, at), (at += x.length))
   return out
 }
 
@@ -172,5 +172,42 @@ export function pairingFromCode(code: string): { ticket: string; secret: string 
   return {
     ticket: toHex(sha256(enc.encode(`${MOBILE_PROTO}/code-ticket/${code}`)).slice(0, 8)),
     secret: toHex(sha256(enc.encode(`${MOBILE_PROTO}/code-secret/${code}`))),
+  }
+}
+
+/**
+ * 잠근 프레임은 조각으로 나눠 보낸다(중계 서버는 메시지 하나의 크기에 한도가 있다). 조각의 첫 바이트: 1 = 뒤에 더 있음, 0 = 마지막.
+ * 받는 쪽은 Joiner로 모아 한 프레임으로 연다. 글 프레임(처음 주고받는 hello·auth)은 나누지 않는다
+ */
+export const MOBILE_PIECE = 192 * 1024
+
+export function pieces(frame: Uint8Array): Uint8Array<ArrayBuffer>[] {
+  const out: Uint8Array<ArrayBuffer>[] = []
+  for (let i = 0; i === 0 || i < frame.length; i += MOBILE_PIECE) {
+    const part = frame.subarray(i, i + MOBILE_PIECE)
+    const p = new Uint8Array(part.length + 1)
+    p[0] = i + MOBILE_PIECE < frame.length ? 1 : 0
+    p.set(part, 1)
+    out.push(p)
+  }
+  return out
+}
+
+export class Joiner {
+  private parts: Uint8Array[] = []
+  private size = 0
+  constructor(private readonly max: number) {}
+
+  /** 마지막 조각이면 모은 프레임, 아니면 undefined. 상한을 넘거나 빈 조각이면 던진다 */
+  push(piece: Uint8Array): Uint8Array | undefined {
+    if (piece.length < 1 || piece.length > MOBILE_PIECE + 1) throw new Error('piece')
+    this.size += piece.length - 1
+    if (this.size > this.max) throw new Error('too large')
+    this.parts.push(piece.subarray(1))
+    if (piece[0] === 1) return undefined
+    const all = this.parts.length === 1 ? this.parts[0] : concat(...this.parts)
+    this.parts = []
+    this.size = 0
+    return all
   }
 }

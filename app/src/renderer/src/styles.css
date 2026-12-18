@@ -2473,3 +2473,8 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-banner { display: flex; align-items: center; gap: 12px; }
 .mobile-banner span { flex: 1; min-width: 0; }
 .mobile-code { font-family: var(--mono); font-size: 22px; letter-spacing: 2px; margin: 4px 0 8px; user-select: all; }
+.mobile-relay { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.mobile-relay .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mobile-relay-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.mobile-relay-form input:first-child { flex: 2 1 260px; min-width: 0; }
+.mobile-relay-form input[type='password'] { flex: 1 1 140px; min-width: 0; }

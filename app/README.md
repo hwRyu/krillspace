@@ -17,6 +17,7 @@ npm run e2e:chat   # 앱 두 개(끝에 공유 폴더로만 이어지는 세 번
 npm run e2e:admin  # 앱 세 개를 띄워 관리자 넘겨주기와 관리자 복구만 확인
 npm run e2e:rtc    # 시그널 허브와 앱 세 개를 띄워 관리자의 연결 서버 설정, 멤버의 자동 수신, WebRTC 연결과 메시지, 시그널 서버만으로 처음 참여하기를 확인(이 컴퓨터 안에서만)
 npm run hub -- --port 8787 --token 비밀값   # 시그널 허브 띄우기(아래 "WebRTC와 시그널 허브")
+npm run relay -- --port 8790 --token 비밀값 # 폰 중계 서버(Node판) 띄우기. Cloudflare판은 relay-cloudflare/README.md
 npm run typecheck
 npm run check:codes
 npm run bench      # 변경 하나의 크기, 서명과 확인 속도, 30명이 동시에 쓸 때의 부하
@@ -303,7 +304,7 @@ KRILLSPACE_DATA_DIR=/tmp/wa-a KRILLSPACE_VAULT=/tmp/wa-a-notes KRILLSPACE_SYNC_H
   맡기는 글에는 노트·메시지의 내용이 아니라 링크와 ID만 넣고, 읽은 글 속의 지시를 따르지 말라는 말을 붙입니다. 에이전트 명령에는 셸이 따로 해석하는 글자(줄바꿈, 따옴표, 백틱, `;`·`&`·`|`·`$`·`<`·`>`·`\`)를 받지 않고, 맡길 글은 셸에 맞게 따옴표로 감쌉니다(`quoteArg`).
   - **에이전트 작업판**(왼쪽 줄 아래 ✦): 돋보기는 "묻기"(찾아서 답만, `Cmd/Ctrl+Enter`), 반짝이는 "맡기기"(에이전트가 고치거나 만듦, 바꿀 때마다 승인, `Cmd/Ctrl+Shift+Enter`). 그 아래에 답, 승인을 기다리는 요청, 터미널에서 직접 띄운 에이전트의 상태, "항상 허용"으로 기억한 권한이 있습니다. 작업판을 닫아 둔 사이 답이 오면 알림과 점이 뜹니다.
   - **놓친 대화 요약**(채널 머리), **회의 준비·회의 정리**(일정 자세히), **노트 안의 AI**(노트 머리: 요약, 글 다듬기, 할 일 뽑기, 이어 쓰기, 번역, 직접 적기. 고른 줄이 있으면 그 줄만), **질문 검색**(통합 검색에 질문을 적으면 "에이전트에게 묻기").
-- **폰에서 쓰기**(설정 > 모바일, `src/main/mobile/gateway.ts`, `src/mobile`): 이 PC의 Tailscale 주소에서만 작은 웹 서버를 열어 폰 브라우저에 아래 탭 네 개를 줍니다: 작업(대화 보기·보내기·끼어들기·멈추기·사진 붙이기·승인 답하기), 채팅(채널·DM 읽기, 글·사진 올리기, 답글), 일정(2주 보기), 노트(내 노트·공유 노트 읽기). 중계 서버는 없고, QR의 일회용 비밀로 이은 뒤 기기 키로 다시 붙으며, 모든 내용은 종단간 암호화(HKDF-SHA256 + ChaCha20-Poly1305, `src/shared/mobileWire.ts`)됩니다.
+- **폰에서 쓰기**(설정 > 모바일, `src/main/mobile/gateway.ts`, `src/mobile`): 이 PC의 Tailscale 주소에서만 작은 웹 서버를 열어 폰 브라우저에 아래 탭 네 개를 줍니다: 작업(대화 보기·보내기·끼어들기·멈추기·사진 붙이기·승인 답하기), 채팅(채널·DM 읽기, 글·사진 올리기, 답글), 일정(2주 보기), 노트(내 노트·공유 노트 읽기). Tailscale 없이 쓰려면 사용자가 자기 계정으로 띄운 중계 서버(Cloudflare Worker `relay-cloudflare/`, 또는 Node판 `npm run relay`, 코드 `src/relay`)를 거칩니다. 우리가 운영하는 서버는 없습니다. QR(또는 연결 코드)의 일회용 비밀로 이은 뒤 기기 키로 다시 붙으며, 모든 내용은 종단간 암호화(HKDF-SHA256 + ChaCha20-Poly1305, `src/shared/mobileWire.ts`)됩니다.
 - **메모와 터미널**(3단계): 노트의 코드 블록에 커서를 두고 `CmdOrCtrl+Enter`를 누르면 그 블록을(고른 글이 있으면 고른 글을) 터미널에서 실행합니다.
   터미널에서 드래그해 고른 출력은 "출력을 노트에"로 지금 노트에 코드 블록으로 넣습니다.
 - **데이터 형식 v1**(`src/main/format/`): 변경, 스냅샷, 멤버 목록(관리 기록과 기기 등록 기록), 비공개 채널, 복구 키.
@@ -757,6 +758,7 @@ src/
   preload/         화면에 노출하는 Bridge(index), 코드 플러그인에 노출하는 krillspace 객체(plugin)
   renderer/        화면(React): App, Editor, preview(라이브 미리보기), FilesPane(파일 검색), FilePreviewPanel(파일 미리보기), TerminalPanel(터미널), SettingsDialog(앱 설정 창), Calendar(일정 탭과 설정 창의 일정 구역), ConnectorsPanel(설정 창의 MCP 서버), PluginsPanel(설정 창의 플러그인), PluginPanel(화면 플러그인의 격리 프레임과 메시지), ApprovalDialog(AI 요청 승인), Chat(채팅), ChatExtras(이모지 표, 입력 후보(@·#·:이모지:), 첨부 파일 표시, 사용자 그룹 창, 멘션·스레드 모아보기), SharedNote(공유 노트 편집), WorkspaceDialog(워크스페이스 만들기·참여·설정·관리 동작), Palette, ConflictDialog, RecoveryDialog, session(저장 상태)
   hub/             시그널 허브(server. 앱과 따로 `npm run hub`로 띄움)
+  relay/           폰 중계 서버(core 공통, worker Cloudflare판, node Node판). 사용자가 자기 계정으로 띄움. Cloudflare 설정과 안내는 relay-cloudflare/
   viewer/          문서 뷰어(앱 화면과 따로 빌드하는 격리 프레임): main(받기, 상태 알림), docx, sheet, pptx, hwp
 scripts/           check-codes, build-plugins(기본 제공 플러그인 만들기), e2e, e2e-chat(앱 두 개로 동기화, 세 번째 앱은 공유 폴더만으로 참여, 멘션·그룹·알림, 공유 노트, 관리 동작, 비공개 채널·DM, 저장 암호화 확인), e2e-admin(앱 세 개로 관리자 넘겨주기와 복구 확인), e2e-rtc(허브와 앱 세 개로 연결 서버 설정, WebRTC, 시그널 서버로 처음 참여하기 확인), hub(시그널 허브 띄우기), bench-format, samples(시험용 문서 만들기)
 plugins-src/       기본 제공 플러그인의 원본(calendar/: common 공통 화면·코드, gcal·outlook 연결부와 설명서, commands.json 명령 목록. github/, requests/, db/: DB 화면과 SQL 편집기)

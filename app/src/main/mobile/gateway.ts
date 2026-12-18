@@ -1,6 +1,7 @@
 // 폰 연결(설정 > 모바일): 폰 웹 앱이 이 PC의 작업 탭 대화를 보고, 말을 보내고(일하는 중이면 끼어들기), 멈추고, 승인에 답한다.
-// - 길: Tailscale. 이 PC의 Tailscale 주소(100.64.0.0/10)에서만 듣는다. 중계 서버는 없다(나중에 사용자가 각자 띄운 중계를 더할 자리).
-//   연결된 기기도, 기다리는 연결 표(QR)도 없으면 듣지 않는다.
+// - 길 1: Tailscale. 이 PC의 Tailscale 주소(100.64.0.0/10)에서만 듣는다.
+// - 길 2: 사용자가 자기 계정으로 띄운 중계 서버(src/relay, PC 쪽은 relay.ts). 정하면 QR이 중계 주소를 가리킨다. 중계는 잠긴 프레임만 나른다.
+//   연결된 기기도, 기다리는 연결 표(QR)도 없으면 듣지도 중계에 붙지도 않는다.
 // - 웹 앱 파일(out/mobile)은 누구에게나 주지만 비밀이 없다. 대화·명령은 /ws의 암호화 통로(shared/mobileWire.ts)로만 오간다.
 // - 처음 연결은 QR의 일회용 비밀(5분)로, 그 뒤는 기기 키로. 기기 키는 OS 키 저장소로 잠가 mobile.json에 둔다.
 // - 폰이 부를 수 있는 것은 MobileCall의 몇 가지뿐이고, 모두 명령(source 'mobile')을 거친다. 로그에는 글을 남기지 않는다.
@@ -17,11 +18,12 @@ import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, Mobile
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import { AppError } from '../../shared/codes'
-import { deriveKeys, deviceKeyOf, formatCode, fromHex, MOBILE_MAX_FRAME, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
 import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
 import type { JsonFile } from '../core/store'
+import { RelayLink, relayPhoneBase } from './relay'
 
 export const PAIR_TTL_MS = 5 * 60_000
 export const MAX_DEVICES = 5
@@ -42,6 +44,8 @@ export interface MobileFile {
   port?: number
   /** 기기 목록(잠금) */
   sealed?: string
+  /** 중계 서버: 주소, 방 이름(이 PC가 정함), 토큰(잠금) */
+  relay?: { url: string; room: string; token: string }
 }
 
 interface Device {
@@ -90,12 +94,58 @@ export function tailnetAddress(ifaces: ReturnType<typeof networkInterfaces> = ne
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
+/** 폰 하나와의 길: 이 PC가 직접 받은 WebSocket(Tailscale) 또는 중계 서버를 거친 것(relay.ts) */
+export interface PhoneSock {
+  readonly open: boolean
+  sendText(text: string): void
+  sendBinary(piece: Uint8Array): void
+  close(code: number, reason: string): void
+  terminate(): void
+  /** 글 프레임은 string, 바이너리 프레임은 Uint8Array */
+  onMessage(fn: (data: string | Uint8Array) => void): void
+  onClose(fn: () => void): void
+}
+
+/** 직접 받은 WebSocket을 길로(살아 있는지는 ping으로 본다) */
+function wsSock(ws: WebSocket): PhoneSock {
+  let alive = true
+  const ping = setInterval(() => {
+    if (!alive) return void ws.terminate()
+    alive = false
+    ws.ping()
+  }, PING_MS)
+  ws.on('pong', () => (alive = true))
+  ws.on('close', () => clearInterval(ping))
+  ws.on('error', () => undefined)
+  return {
+    get open() {
+      return ws.readyState === ws.OPEN
+    },
+    sendText: (s) => ws.send(s),
+    sendBinary: (b) => ws.send(b),
+    close: (code, reason) => ws.close(code, reason),
+    terminate: () => ws.terminate(),
+    onMessage: (fn) => ws.on('message', (d, binary) => fn(binary ? new Uint8Array(d as Buffer) : String(d))),
+    onClose: (fn) => ws.on('close', fn),
+  }
+}
+
+/** 웹 앱 파일 하나(직접 HTTP로도, 중계 서버를 거쳐서도 같은 것을 준다) */
+export interface AssetReply {
+  status: number
+  headers: Record<string, string>
+  body: Buffer
+}
+
+const NOT_FOUND = (): AssetReply => ({ status: 404, headers: { 'Content-Type': 'text/plain' }, body: Buffer.from('not found') })
+
 interface Conn {
-  ws: WebSocket
+  sock: PhoneSock
   device?: Device
   channel?: MobileChannel
   ready: boolean
-  alive: boolean
+  /** 조각으로 온 프레임을 모은다 */
+  joiner: Joiner
   /** 거절함(닫는 중에 더 온 메시지는 보지 않고, 실패도 한 번만 센다) */
   dead?: boolean
   /** 올리는 중인 파일(조각). 연결이 끊기면 버린다 */
@@ -119,6 +169,7 @@ export class MobileGateway {
   private watch?: ReturnType<typeof setInterval>
   private savedSeen = new Map<string, number>()
   private starting?: Promise<void>
+  private relay?: RelayLink
   /** 압축한 웹 앱 파일(한 번 만들어 둔다. 앱을 다시 빌드하면 앱도 다시 켜진다) */
   private readonly gz = new Map<string, Buffer>()
 
@@ -158,6 +209,7 @@ export class MobileGateway {
       listening: !!this.listening,
       secure: this.d.secrets.available(),
       devices: this.devices.map((x): MobileDevice => ({ id: x.id, name: x.name, pairedAt: x.pairedAt, ...(x.lastSeen ? { lastSeen: x.lastSeen } : {}), online: online.has(x.id) })),
+      ...(this.d.file.read().relay ? { relay: { url: this.d.file.read().relay!.url, state: this.relay?.state ?? 'idle' } } : {}),
       ...(this.ticket && this.ticket.expiresAt > this.now() ? { pairing: { url: this.ticket.url, code: this.ticket.code, expiresAt: this.ticket.expiresAt } } : {}),
     }
   }
@@ -166,8 +218,8 @@ export class MobileGateway {
   async pair(opId: string): Promise<MobileStatus> {
     if (!this.d.secrets.available()) throw new AppError('MOBILE-0005')
     if (this.devices.length >= MAX_DEVICES) throw new AppError('MOBILE-0004', { max: MAX_DEVICES })
-    const address = this.address()
-    if (!address) throw new AppError('MOBILE-0001')
+    const relay = this.d.file.read().relay
+    if (!this.address() && !relay) throw new AppError('MOBILE-0001')
     // QR과 연결 코드는 같은 연결 표: 코드에서 ID와 비밀을 만든다
     const code = pairCode(new Uint8Array(randomBytes(PAIR_CODE_LEN)))
     const { ticket: id, secret: secretHex } = pairingFromCode(code)
@@ -179,12 +231,14 @@ export class MobileGateway {
       this.ticket = undefined
       throw e
     }
-    if (!this.listening) {
+    if (!relay && !this.listening) {
       this.ticket = undefined
       throw new AppError('MOBILE-0002', { stage: 'listen' })
     }
-    this.ticket.url = pairingUrl(`http://${this.listening.address}:${this.listening.port}`, id, toHex(secret))
-    this.d.log.info('mobile.pairing', { opId, ttl: PAIR_TTL_MS })
+    // 중계를 정했으면 QR은 중계 주소로(Tailscale 밖에서도 열린다)
+    const base = relay ? relayPhoneBase(relay.url, relay.room) : `http://${this.listening!.address}:${this.listening!.port}`
+    this.ticket.url = pairingUrl(base, id, toHex(secret))
+    this.d.log.info('mobile.pairing', { opId, ttl: PAIR_TTL_MS, via: relay ? 'relay' : 'tailscale' })
     this.changed()
     return this.status()
   }
@@ -196,11 +250,45 @@ export class MobileGateway {
     return this.status()
   }
 
+  /** 중계 서버를 정한다(바꾸면 다시 붙는다). 방 이름은 처음 한 번 만들고 그대로 둔다(폰이 저장한 주소가 바뀌지 않게) */
+  setRelay(url: string, token: string, opId?: string): MobileStatus {
+    if (!this.d.secrets.available()) throw new AppError('MOBILE-0005')
+    let u: URL
+    try {
+      u = new URL(url.trim())
+    } catch {
+      throw new AppError('MOBILE-0011', { reason: 'url' })
+    }
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)
+    if (!(u.protocol === 'https:' || (u.protocol === 'http:' && local)) || u.search || u.hash || u.username) throw new AppError('MOBILE-0011', { reason: 'url' })
+    if (token.trim().length < 16 || token.length > 512) throw new AppError('MOBILE-0011', { reason: 'token' })
+    const f = this.d.file.read()
+    const room = f.relay?.room ?? toHex(randomBytes(16))
+    const clean = `${u.origin}${u.pathname.replace(/\/+$/, '')}`
+    this.d.file.write({ ...f, relay: { url: clean, room, token: this.d.secrets.encrypt(token.trim()) } })
+    this.d.log.info('mobile.relay.set', { opId, local })
+    this.relay?.stop()
+    this.relay = undefined
+    void this.sync()
+    this.changed()
+    return this.status()
+  }
+
+  clearRelay(opId?: string): MobileStatus {
+    const { relay: _gone, ...rest } = this.d.file.read()
+    this.d.file.write(rest)
+    this.relay?.stop()
+    this.relay = undefined
+    this.d.log.info('mobile.relay.cleared', { opId })
+    this.changed()
+    return this.status()
+  }
+
   removeDevice(id: string, opId?: string): MobileStatus {
     const before = this.devices.length
     this.devices = this.devices.filter((x) => x.id !== id)
     if (this.devices.length === before) throw new AppError('MOBILE-0006')
-    for (const c of [...this.conns]) if (c.device?.id === id) c.ws.close(4001, 'removed')
+    for (const c of [...this.conns]) if (c.device?.id === id) c.sock.close(4001, 'removed')
     this.save()
     this.d.log.info('mobile.device.removed', { opId, phone: id, left: this.devices.length })
     void this.sync()
@@ -212,7 +300,29 @@ export class MobileGateway {
   stop(): void {
     if (this.watch) clearInterval(this.watch)
     this.watch = undefined
+    this.relay?.stop()
+    this.relay = undefined
     this.close()
+  }
+
+  /** 중계에 붙어 있을지 맞춘다 */
+  private syncRelay(want: boolean): void {
+    const conf = this.d.file.read().relay
+    if (!want || !conf) {
+      this.relay?.stop()
+      this.relay = undefined
+      return
+    }
+    if (this.relay) return
+    let token: string
+    try {
+      token = this.d.secrets.decrypt(conf.token)
+    } catch (e) {
+      this.d.log.warn('mobile.relay.failed', { code: 'MOBILE-0009', stage: 'token', cause: describeCause(e) })
+      return
+    }
+    this.relay = new RelayLink({ url: conf.url, room: conf.room, token, host: this, log: this.d.log, onState: () => this.changed() })
+    this.relay.start()
   }
 
   // ── 듣기 ──
@@ -223,14 +333,18 @@ export class MobileGateway {
 
   /** 들을지 말지, 주소가 바뀌었는지 맞춘다 */
   private sync(): Promise<void> {
-    if (this.starting) return this.starting
-    this.starting = this.syncNow().finally(() => (this.starting = undefined))
-    return this.starting
+    // 하는 중이면 그 뒤에 한 번 더(앞의 것은 바뀌기 전의 설정·연결 표를 보았을 수 있다)
+    const run: Promise<void> = (this.starting ?? Promise.resolve()).then(() => this.syncNow()).finally(() => {
+      if (this.starting === run) this.starting = undefined
+    })
+    this.starting = run
+    return run
   }
 
   private async syncNow(): Promise<void> {
     if (this.ticket && this.ticket.expiresAt <= this.now()) this.ticket = undefined
     const want = this.want()
+    this.syncRelay(want)
     const address = want ? this.address() : undefined
     if (this.listening && (!want || this.listening.address !== address)) this.close()
     if (want && !this.watch) {
@@ -268,7 +382,7 @@ export class MobileGateway {
   private listen(address: string, port: number): Promise<void> {
     return new Promise((resolve, reject) => {
       const server = createServer((req, res) => this.serve(req, res))
-      const wss = new WebSocketServer({ noServer: true, maxPayload: MOBILE_MAX_FRAME })
+      const wss = new WebSocketServer({ noServer: true, maxPayload: MOBILE_PIECE + 1024 })
       server.on('upgrade', (req, socket, head) => this.upgrade(wss, req, socket, head))
       server.once('error', reject)
       server.listen(port, address, () => {
@@ -284,7 +398,7 @@ export class MobileGateway {
   }
 
   private close(): void {
-    for (const c of this.conns) c.ws.terminate()
+    for (const c of this.conns) c.sock.terminate()
     this.conns.clear()
     this.wss?.close()
     this.server?.close()
@@ -298,78 +412,82 @@ export class MobileGateway {
   // ── 웹 앱 파일 ──
 
   private serve(req: IncomingMessage, res: ServerResponse): void {
-    const path = (req.url ?? '/').split('?')[0]
+    const r = req.method === 'GET' ? this.asset((req.url ?? '/').split('?')[0], /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) : NOT_FOUND()
+    res.writeHead(r.status, r.headers).end(r.body)
+  }
+
+  /** 웹 앱 파일: 정해진 이름만. path는 웹 앱의 맨 위 기준(중계 서버는 /r/<방>을 떼고 넘긴다) */
+  asset(path: string, gzip: boolean): AssetReply {
     const name = path === '/' ? 'index.html' : /^\/(assets\/[\w.-]+|manifest\.webmanifest|icon-\d+\.png)$/.exec(path)?.[1]
     const ext = name ? /\.[a-z]+$/.exec(name)?.[0] : undefined
-    if (req.method !== 'GET' || !name || !ext || !TYPES[ext]) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found')
-      return
-    }
+    if (!name || !ext || !TYPES[ext]) return NOT_FOUND()
     let body: Buffer
     try {
       body = readFileSync(join(this.d.staticDir, name))
     } catch {
-      res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found')
-      return
+      return NOT_FOUND()
     }
     // 폰은 느린 망일 수 있어 글 파일은 압축해 준다
-    const zip = /\.(js|css|html|webmanifest)$/.test(name) && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))
+    const zip = /\.(js|css|html|webmanifest)$/.test(name) && gzip
     if (zip) {
       let z = this.gz.get(name)
       if (!z) this.gz.set(name, (z = gzipSync(body)))
       body = z
     }
-    res.writeHead(200, {
-      'Content-Type': TYPES[ext],
-      ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
-      'Cache-Control': name.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
-      'Content-Security-Policy': CSP,
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-      'X-Frame-Options': 'DENY',
-    })
-    res.end(body)
+    return {
+      status: 200,
+      headers: {
+        'Content-Type': TYPES[ext],
+        ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
+        'Cache-Control': name.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
+        'Content-Security-Policy': CSP,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'X-Frame-Options': 'DENY',
+      },
+      body,
+    }
   }
 
   // ── 연결 ──
 
   private upgrade(wss: WebSocketServer, req: IncomingMessage, socket: Duplex, head: Buffer): void {
     const own = this.listening ? `http://${this.listening.address}:${this.listening.port}` : ''
-    const unauth = [...this.conns].filter((c) => !c.ready).length
-    const refuse = req.url !== '/ws' || req.headers.origin !== own || this.conns.size >= MAX_CONNS || unauth >= MAX_UNAUTH || this.coolUntil > this.now()
-    if (refuse) {
-      this.d.log.warn('mobile.refused', { code: 'MOBILE-0003', reason: req.url !== '/ws' ? 'path' : req.headers.origin !== own ? 'origin' : this.coolUntil > this.now() ? 'cooldown' : 'busy' })
+    const reason = req.url !== '/ws' ? 'path' : req.headers.origin !== own ? 'origin' : this.busy()
+    if (reason) {
+      this.d.log.warn('mobile.refused', { code: 'MOBILE-0003', reason })
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
       socket.destroy()
       return
     }
-    wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws))
+    wss.handleUpgrade(req, socket, head, (ws) => this.accept(wsSock(ws)))
   }
 
-  private accept(ws: WebSocket): void {
-    const c: Conn = { ws, ready: false, alive: true, uploads: new Map() }
+  /** 새 연결을 받을 수 없는 까닭(너무 많음, 실패가 잦아 잠깐 막음). 받을 수 있으면 undefined */
+  busy(): string | undefined {
+    if (this.coolUntil > this.now()) return 'cooldown'
+    const unauth = [...this.conns].filter((c) => !c.ready).length
+    return this.conns.size >= MAX_CONNS || unauth >= MAX_UNAUTH ? 'busy' : undefined
+  }
+
+  /** 폰 하나를 받는다(직접 받은 것도 중계 서버를 거친 것도) */
+  accept(sock: PhoneSock): void {
+    const c: Conn = { sock, ready: false, joiner: new Joiner(MOBILE_MAX_FRAME), uploads: new Map() }
     this.conns.add(c)
     const challenge = new Uint8Array(randomBytes(32))
     let stage: 'auth' | 'proof' | 'ready' = 'auth'
     let pairing: { id: string } | undefined
     const timer = setTimeout(() => !c.ready && this.reject(c, 'timeout'), AUTH_MS)
-    const ping = setInterval(() => {
-      if (!c.alive) return void ws.terminate()
-      c.alive = false
-      ws.ping()
-    }, PING_MS)
-    ws.on('pong', () => (c.alive = true))
-    ws.on('close', () => {
+    sock.onClose(() => {
       clearTimeout(timer)
-      clearInterval(ping)
       c.uploads.clear()
       this.conns.delete(c)
       if (c.ready) this.changed()
     })
-    ws.on('error', () => undefined)
-    ws.send(JSON.stringify({ t: 'hello', v: 1, challenge: toHex(challenge) }))
-    ws.on('message', (data, binary) => {
+    sock.sendText(JSON.stringify({ t: 'hello', v: 1, challenge: toHex(challenge) }))
+    sock.onMessage((data) => {
       if (c.dead) return
+      const binary = typeof data !== 'string'
       try {
         if (stage === 'auth') {
           if (binary) return this.reject(c, 'shape')
@@ -395,7 +513,13 @@ export class MobileGateway {
           return
         }
         if (!binary || !c.channel) return this.reject(c, 'shape')
-        const frame = new Uint8Array(data as Buffer)
+        let frame: Uint8Array | undefined
+        try {
+          frame = c.joiner.push(data)
+        } catch {
+          return this.reject(c, 'frame')
+        }
+        if (!frame) return
         if (stage === 'proof') {
           let proof: MobileProof
           try {
@@ -423,7 +547,7 @@ export class MobileGateway {
           stage = 'ready'
           c.ready = true
           this.seen(dev)
-          ws.send(c.channel.seal({ ok: true, device: dev.id, ...(credential ? { credential } : {}), pc: this.d.pcName(), lang: this.d.lang() }))
+          this.put(c, c.channel.seal({ ok: true, device: dev.id, ...(credential ? { credential } : {}), pc: this.d.pcName(), lang: this.d.lang() }))
           this.d.log.info('mobile.connected', { phone: dev.id, paired: !!credential })
           this.changed()
           if (pairing) void this.sync()
@@ -452,7 +576,7 @@ export class MobileGateway {
       this.fails = []
     }
     this.d.log.warn('mobile.auth.failed', { code: 'MOBILE-0003', reason, ...(c.device ? { phone: c.device.id } : {}) })
-    c.ws.close(1008, 'auth')
+    c.sock.close(1008, 'auth')
   }
 
   private async handle(c: Conn, req: MobileRequest): Promise<void> {
@@ -612,7 +736,12 @@ export class MobileGateway {
   }
 
   private send(c: Conn, value: unknown): void {
-    if (c.ready && c.channel && c.ws.readyState === c.ws.OPEN) c.ws.send(c.channel.seal(value))
+    if (c.ready && c.channel && c.sock.open) this.put(c, c.channel.seal(value))
+  }
+
+  /** 잠근 프레임을 조각으로 보낸다 */
+  private put(c: Conn, frame: Uint8Array): void {
+    for (const p of pieces(frame)) c.sock.sendBinary(p)
   }
 
   private broadcast(e: MobileEvent): void {
@@ -639,14 +768,15 @@ export class MobileGateway {
     } catch (e) {
       // 다른 PC에서 옮겨 왔거나 OS 키가 바뀜: 기기를 다시 이어야 한다
       this.d.log.warn('mobile.devices.invalid', { code: 'MOBILE-0005', cause: describeCause(e) })
-      this.d.file.write({ v: 1, ...(f.port ? { port: f.port } : {}) })
+      const { sealed: _bad, ...rest } = f
+      this.d.file.write(rest)
       return []
     }
   }
 
   private save(): void {
-    const f = this.d.file.read()
-    this.d.file.write({ v: 1, ...(f.port ? { port: f.port } : {}), ...(this.devices.length ? { sealed: this.d.secrets.encrypt(JSON.stringify(this.devices)) } : {}) })
+    const { sealed: _old, ...rest } = this.d.file.read()
+    this.d.file.write({ ...rest, ...(this.devices.length ? { sealed: this.d.secrets.encrypt(JSON.stringify(this.devices)) } : {}) })
   }
 
   private changed(): void {

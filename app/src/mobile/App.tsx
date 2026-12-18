@@ -164,7 +164,7 @@ function Pair({ client, state, tried, onTry }: { client: MobileClient; state: st
   const failed = tried && state === 'rejected'
   return (
     <div className="m-empty">
-      <img src="/icon-192.png" alt="" width={72} height={72} />
+      <img src="icon-192.png" alt="" width={72} height={72} />
       <h1>Krillspace</h1>
       <p>{failed ? t('The code is wrong or expired. Make a new one on the PC.') : state === 'rejected' ? t('This phone is no longer connected, or the QR code expired.') : t('Not connected to a PC yet.')}</p>
       <p className="m-faint">{t('On your PC, open Settings > Mobile and press Connect a phone. Scan the QR code with the camera, or enter the code shown under it here.')}</p>

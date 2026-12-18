@@ -9,8 +9,9 @@ import { EventBus } from '../src/main/core/bus'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
 import { MobileGateway, tailnetAddress, type MobileFile } from '../src/main/mobile/gateway'
+import { startRelay } from '../src/relay/node'
 import type { AgentRun } from '../src/shared/api'
-import { deriveKeys, deviceKeyOf, fromHex, MobileChannel, MOBILE_PROTO, normalizeCode, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileWelcome } from '../src/shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, Joiner, MobileChannel, MOBILE_MAX_DOWN, MOBILE_PROTO, normalizeCode, pieces, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileWelcome } from '../src/shared/mobileWire'
 import { makeLogger, sleep, tmp, waitFor } from './helpers'
 
 const secrets = { available: () => true, encrypt: (s: string) => Buffer.from(s).toString('base64').split('').reverse().join(''), decrypt: (s: string) => Buffer.from(s.split('').reverse().join(''), 'base64').toString() }
@@ -55,6 +56,7 @@ function setup(dir = tmp()) {
     { id: 'n2', title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 },
   ])
   reg('note.search', () => [{ meta: { id: 'n2', title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, snippet: '…안건…' }])
+  reg('chat.fileData', () => ({ type: 'image/png', data: 'A'.repeat(700_000) }))
   reg('note.read', (a) => ({ meta: { id: a.id, title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, content: '[옛](../오래된 노트.md)' }))
   const staticDir = join(dir, 'mobile')
   mkdirSync(join(staticDir, 'assets'), { recursive: true })
@@ -69,7 +71,7 @@ function setup(dir = tmp()) {
 
 /** 폰 웹 앱처럼 잇는다 */
 async function connect(base: string, auth: { ticket: string; secret: string } | { device: string; credential: string }, o: { origin?: string; label?: string; badKey?: boolean } = {}) {
-  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers: { Origin: o.origin ?? base } })
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers: { Origin: o.origin ?? new URL(base).origin } })
   const frames: unknown[] = []
   const closed = new Promise<number>((r) => ws.on('close', (code) => r(code)))
   let channel: MobileChannel | undefined
@@ -81,15 +83,20 @@ async function connect(base: string, auth: { ticket: string; secret: string } | 
   const nonce = new Uint8Array(randomBytes(32))
   const secret = 'ticket' in auth ? fromHex(auth.secret) : deviceKeyOf(auth.credential)
   channel = new MobileChannel(deriveKeys(o.badKey ? new Uint8Array(32) : secret, fromHex(hello.challenge), nonce), 'client')
+  // 프레임은 조각으로 오가고(중계 서버의 메시지 크기 한도), 받는 쪽이 모아 연다
+  const joiner = new Joiner(MOBILE_MAX_DOWN)
   ws.on('message', (d, binary) => {
-    if (binary) frames.push(channel!.open(new Uint8Array(d as Buffer)))
+    if (!binary) return
+    const f = joiner.push(new Uint8Array(d as Buffer))
+    if (f) frames.push(channel!.open(f, MOBILE_MAX_DOWN))
   })
+  const put = (v: unknown) => pieces(channel!.seal(v)).forEach((p) => ws.send(p))
   ws.send(JSON.stringify({ t: 'auth', nonce: toHex(nonce), ...('ticket' in auth ? { ticket: auth.ticket } : { device: auth.device }) }))
-  ws.send(channel.seal({ proof: MOBILE_PROTO, label: o.label ?? 'iPhone Safari' }))
+  put({ proof: MOBILE_PROTO, label: o.label ?? 'iPhone Safari' })
   let next = 1
   const call = async (c: MobileCall) => {
     const id = next++
-    ws.send(channel!.seal({ id, call: c }))
+    put({ id, call: c })
     return waitFor(() => frames.find((f) => (f as { id?: number }).id === id) as { ok: boolean; value?: unknown; error?: { code: string } } | undefined)
   }
   return { ws, frames, closed, call, welcome: () => waitFor(() => frames.find((f) => (f as MobileWelcome).ok && (f as MobileWelcome).device) as MobileWelcome | undefined) }
@@ -311,5 +318,86 @@ describe('폰 연결', () => {
     expect(u.logText()).toContain('MOBILE-0005')
     expect(() => u.gw.removeDevice('0000000000000000')).toThrow(expect.objectContaining({ code: 'MOBILE-0006' }))
     await sleep(1)
+  })
+})
+
+describe('중계 서버를 거친 폰 연결', () => {
+  const relays: { close(): Promise<void> }[] = []
+  afterEach(async () => {
+    for (const r of relays.splice(0)) await r.close()
+  })
+  const TOKEN = 'relay-token-0123456789'
+
+  it('PC가 토큰으로 중계에 붙고, 폰은 중계 주소에서 웹 앱을 받아 QR로 잇고, 큰 프레임도 조각으로 오간다', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1', token: TOKEN })
+    relays.push(relay)
+    const origin = `http://127.0.0.1:${relay.port}`
+    const t = setup()
+    // https가 아니면(이 PC 안 제외) 받지 않는다. 토큰도 짧으면 안 된다
+    expect(() => t.gw.setRelay('http://relay.example.com', TOKEN)).toThrow('MOBILE-0011')
+    expect(() => t.gw.setRelay(origin, 'short')).toThrow('MOBILE-0011')
+    let st = t.gw.setRelay(`${origin}/`, TOKEN)
+    expect(st.relay).toEqual({ url: origin, state: 'idle' })
+    // 토큰은 잠가 둔다
+    expect(readFileSync(join(t.dir, 'mobile.json'), 'utf8')).not.toContain(TOKEN)
+    st = await t.gw.pair('op')
+    const base = st.pairing!.url.split('/#')[0]
+    expect(base).toMatch(new RegExp(`^${origin}/r/[0-9a-f]{32}$`))
+    await waitFor(() => t.gw.status().relay?.state === 'online' || undefined)
+    // 웹 앱 파일은 PC가 중계를 거쳐 준다
+    const page = await fetch(`${base}/`)
+    expect(page.status).toBe(200)
+    expect(await page.text()).toContain('mobile')
+    expect(page.headers.get('content-security-policy')).toContain("script-src 'self'")
+    expect((await fetch(`${base}/assets/app.js`)).status).toBe(200)
+    expect((await fetch(`${base}/../secret`)).status).toBe(404)
+    const bare = await fetch(base, { redirect: 'manual' })
+    expect(bare.status).toBe(301)
+    // 다른 사이트에서 연 연결은 중계가 거절
+    await expect(connect(base, parsePairing(new URL(st.pairing!.url).hash)!, { origin: 'http://evil.test' })).rejects.toThrow(/403/)
+    const a = await connect(base, parsePairing(new URL(st.pairing!.url).hash)!)
+    const w = await a.welcome()
+    expect(w.credential).toMatch(/^[0-9a-f]{64}$/)
+    expect(t.gw.status().devices[0].online).toBe(true)
+    const r = await a.call({ m: 'projects' })
+    expect(r.ok).toBe(true)
+    // 192KB보다 큰 답(사진)도 조각으로 와서 모인다
+    const img = await a.call({ m: 'chatImage', ws: 'w1', message: 'm1', index: 0 })
+    expect((img.value as { data: string }).data.length).toBe(700_000)
+    a.ws.close()
+    await waitFor(() => (t.gw.status().devices[0].online ? undefined : true))
+    // 저장한 기기 키로 다시 붙는다
+    const b = await connect(base, { device: w.device, credential: w.credential! })
+    expect((await b.welcome()).device).toBe(w.device)
+    // 기기를 지우면 중계를 거친 연결도 끊긴다
+    t.gw.removeDevice(w.device)
+    expect(await b.closed).toBe(4001)
+    t.gw.clearRelay()
+    expect(t.gw.status().relay).toBeUndefined()
+  })
+
+  it('토큰이 틀리면 다시 붙지 않고 알리고, PC가 없으면 폰에 꺼져 있다고 보인다', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1', token: TOKEN })
+    relays.push(relay)
+    const origin = `http://127.0.0.1:${relay.port}`
+    const offline = await fetch(`${origin}/r/${'a'.repeat(32)}/`)
+    expect(offline.status).toBe(503)
+    expect(await offline.text()).toContain('Krillspace')
+    const t = setup()
+    // 닿지 않는 주소면 계속 다시 시도하며 알린다
+    const dead = await startRelay({ port: 0, host: '127.0.0.1', token: TOKEN })
+    await dead.close()
+    t.gw.setRelay(`http://127.0.0.1:${dead.port}`, TOKEN)
+    await t.gw.pair('op')
+    await waitFor(() => t.gw.status().relay?.state === 'offline' || undefined)
+    await waitFor(() => (t.logText().includes('MOBILE-0009') ? true : undefined))
+    t.gw.setRelay(origin, 'wrong-token-0123456789')
+    await waitFor(() => t.gw.status().relay?.state === 'denied' || undefined)
+    await waitFor(() => (t.logText().includes('mobile.relay.denied') ? true : undefined))
+    expect(t.logText()).toContain('MOBILE-0010')
+    // 고치면 다시 붙는다
+    t.gw.setRelay(origin, TOKEN)
+    await waitFor(() => t.gw.status().relay?.state === 'online' || undefined)
+    expect(t.logText()).not.toContain(TOKEN)
   })
 })

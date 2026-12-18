@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "check:codes": "tsx scripts/check-codes.ts",
     "hub": "tsx scripts/hub.ts",
+    "relay": "tsx scripts/relay.ts",
     "plugin:sign": "tsx scripts/plugin-sign.ts",
     "e2e": "electron-vite build && npm run build:viewer && npm run build:mobile && tsx scripts/e2e.ts && tsx scripts/e2e-chat.ts && tsx scripts/e2e-admin.ts && tsx scripts/e2e-rtc.ts",
     "e2e:chat": "electron-vite build && npm run build:viewer && npm run build:mobile && tsx scripts/e2e-chat.ts",

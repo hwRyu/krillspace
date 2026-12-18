@@ -1593,4 +1593,6 @@ export interface MobileStatus {
   /** 기다리는 연결 표: QR로 보일 주소와 끝나는 때 */
   /** code: QR을 찍지 못할 때 폰에 치는 연결 코드(XXXXX-XXXXX) */
   pairing?: { url: string; code: string; expiresAt: number }
+  /** 정한 중계 서버와 붙은 상태(idle: 이은 폰도 QR도 없어 붙지 않음, denied: 토큰이 틀림) */
+  relay?: { url: string; state: 'idle' | 'connecting' | 'online' | 'offline' | 'denied' }
 }

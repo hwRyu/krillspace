@@ -18,7 +18,8 @@ import { fingerprint, keyText, makeSig, SIG_FILE } from '../src/main/plugins/sig
 import { sampleBigXlsx, sampleDocx, sampleHwp, samplePptx, sampleXlsx } from './samples'
 import { applyRef, builtinTools, DOC_PATH, renderRef } from './plugin-ref'
 import type { CommandRef } from '../src/main/plugins/reference'
-import type { AgentRun, WorkspaceInfo } from '../src/shared/api'
+import type { AgentRun, MobileStatus, WorkspaceInfo } from '../src/shared/api'
+import { startRelay } from '../src/relay/node'
 import { PLUGIN_SPEC } from '../src/shared/plugins'
 
 // 메시지 없는 assert.ok가 실패하면 Node가 원본 코드를 읽어 글을 만들다 멈출 수 있다(윈도우 CI에서 30분 멈춤, watchdog도 못 돎). 기본 메시지를 준다(줄 번호는 스택에 남음)
@@ -4405,6 +4406,40 @@ async function main() {
   await page.click('[data-testid=mobile-device-remove]')
   await page.waitForSelector('[data-testid=mobile-devices-empty]')
   await phone.close()
+  // 중계 서버: 주소·토큰을 넣으면 QR이 중계 주소를 가리키고, 폰 웹 앱이 /r/<방>/ 아래에서 열려 중계를 거쳐 붙는다
+  const relayToken = 'e2e-relay-token-0123456789'
+  const relay = await startRelay({ port: 0, host: '127.0.0.1', token: relayToken })
+  try {
+    const relayUrl = `http://127.0.0.1:${relay.port}`
+    await page.fill('[data-testid=mobile-relay-url]', relayUrl)
+    await page.fill('[data-testid=mobile-relay-token]', relayToken)
+    await page.click('[data-testid=mobile-relay-save]')
+    await page.waitForSelector('[data-testid=mobile-relay][data-state=idle]')
+    await page.click('[data-testid=mobile-pair]')
+    await page.waitForSelector('[data-testid=mobile-relay][data-state=online]')
+    const relayPair = (await value<MobileStatus>(page, 'mobile.status')).pairing!.url
+    assert.match(relayPair, new RegExp(`^${relayUrl}/r/[0-9a-f]{32}/#p=`), 'QR은 중계 주소')
+    await page.screenshot({ path: join(shots, '17q-settings-mobile-relay.png') })
+    const relayBase = relayPair.split('/#')[0]
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const w = new BrowserWindow({ width: 390, height: 780, webPreferences: { partition: 'e2e-phone-relay' } })
+      void w.loadURL(url)
+    }, relayPair)
+    const rphone = await until('중계를 거친 폰 창', () => app.windows().find((w) => w.url().startsWith(relayBase)))
+    await rphone.waitForSelector('.m-new')
+    await page.waitForSelector('[data-testid=mobile-device][data-online=yes]')
+    await rphone.click('.m-new')
+    await rphone.fill('.m-input textarea', 'e2e-relay-ask 중계로 보냄')
+    await rphone.click('.m-send')
+    await rphone.waitForSelector('.m-turn.done:has(.m-ask:has-text("e2e-relay-ask"))', { timeout: 20_000 })
+    await rphone.close()
+    await page.click('[data-testid=mobile-device-remove]')
+    await page.waitForSelector('[data-testid=mobile-devices-empty]')
+    await page.click('[data-testid=mobile-relay-remove]')
+    await page.waitForSelector('[data-testid=mobile-relay-url]')
+  } finally {
+    await relay.close()
+  }
   await page.click('[data-testid=settings-tab-files]')
   // 윈도우는 임시 폴더를 짧은 이름(RUNNER~1)으로 주고 앱은 긴 이름을 보이므로, 끝의 두 칸으로 찾는다
   // has-text 안에서는 \가 이스케이프로 읽히므로 hasText(그대로의 글)로 찾는다

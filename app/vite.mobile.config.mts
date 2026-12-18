@@ -5,7 +5,8 @@ import { defineConfig } from 'vite'
 // 인라인 스크립트를 만들지 않는다(gateway의 CSP가 script-src 'self'만 허락한다)
 export default defineConfig({
   root: 'src/mobile',
-  base: '/',
+  // 상대 주소: Tailscale에서는 /, 중계 서버에서는 /r/<방>/ 아래에서 열린다
+  base: './',
   logLevel: 'warn',
   plugins: [react()],
   build: {
