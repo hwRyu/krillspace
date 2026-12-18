@@ -778,15 +778,17 @@ export function registerChat(d: ChatDeps): { views: Map<string, ChatView>; reind
     notes: z.array(z.string().regex(/^[0-9a-f]{32}$/)).min(1).max(MAX_TAB_ITEMS).optional(),
     /** kind 'link': 브라우저로 여는 http/https 주소와 보여 줄 이름(비우면 주소를 보인다) */
     links: z.array(z.object({ url: z.string().max(MAX_TAB_URL).regex(TAB_URL), label: z.string().trim().max(MAX_TAB_LABEL).regex(/^[^\p{Cc}]*$/u).default('') })).min(1).max(MAX_TAB_ITEMS).optional(),
+    /** kind 'link': 기본 브라우저 대신 앱 브라우저(로그인이 유지되는 작은 창)로 연다 */
+    app: z.boolean().optional(),
     /** kind 'plugin': 채널 탭 자리가 있는 플러그인의 ID와 이름 */
     plugin: z.object({ id: z.string().regex(/^[a-z][a-z0-9]{1,30}$/), name: z.string().trim().min(1).max(MAX_TAB_NAME).regex(/^[^\p{Cc}]+$/u) }).optional(),
   }
-  type TabBody = { name: string; kind: 'note' | 'link' | 'plugin'; notes?: string[]; links?: { url: string; label: string }[]; plugin?: { id: string; name: string } }
+  type TabBody = { name: string; kind: 'note' | 'link' | 'plugin'; notes?: string[]; links?: { url: string; label: string }[]; app?: boolean; plugin?: { id: string; name: string } }
   /** 종류에 맞는 내용만 남긴다. 없으면 CORE-0002 */
   const tabBody = (a: TabBody): TabBody => {
     const name = a.name.normalize('NFC')
     if (a.kind === 'note' && a.notes) return { name, kind: 'note', notes: [...new Set(a.notes)] }
-    if (a.kind === 'link' && a.links) return { name, kind: 'link', links: a.links }
+    if (a.kind === 'link' && a.links) return { name, kind: 'link', links: a.links, ...(a.app ? { app: true } : {}) }
     if (a.kind === 'plugin' && a.plugin) return { name, kind: 'plugin', plugin: a.plugin }
     throw new AppError('CORE-0002', { field: a.kind === 'note' ? 'notes' : a.kind === 'link' ? 'links' : 'plugin' })
   }
@@ -801,7 +803,7 @@ export function registerChat(d: ChatDeps): { views: Map<string, ChatView>; reind
         ty: b.kind === 'note' ? 'n' : b.kind === 'link' ? 'l' : 'p',
         nm: b.name,
         at: now(),
-        ...(del ? { del: true as const } : b.kind === 'note' ? { ns: b.notes!.map((n) => fromHex(n)) } : b.kind === 'link' ? { ls: b.links!.map((l) => ({ u: l.url, n: l.label })) } : { pl: { id: b.plugin!.id, n: b.plugin!.name } }),
+        ...(del ? { del: true as const } : b.kind === 'note' ? { ns: b.notes!.map((n) => fromHex(n)) } : b.kind === 'link' ? { ls: b.links!.map((l) => ({ u: l.url, n: l.label })), ...(b.app ? { ap: true as const } : {}) } : { pl: { id: b.plugin!.id, n: b.plugin!.name } }),
       },
       opId,
       scope,

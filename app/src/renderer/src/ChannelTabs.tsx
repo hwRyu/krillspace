@@ -9,7 +9,7 @@ import type { ChannelInfo, ChannelTabInfo, WsNoteInfo } from '../../shared/api'
 import type { PluginInfo } from '../../shared/plugins'
 import { cmd } from './api'
 import { t } from '../../shared/i18n'
-import { Icon, IconButton } from './Icon'
+import { Help, Icon, IconButton } from './Icon'
 
 const MAX_ITEMS = 20
 const MAX_TABS = 10
@@ -55,16 +55,20 @@ export function ChannelTabBar({ channel, notes, active, onPick, onOpenLink, onEd
     }
   }, [open])
 
-  const openLink = (url: string) => {
+  // 링크 탭: 기본 브라우저, 또는 탭을 만들 때 고른 앱 브라우저(로그인이 이 기기의 앱에 남는 작은 창)
+  const openLink = (url: string, app?: boolean) => {
     if (!URL_OK.test(url)) return
-    onOpenLink(url)
-    flash(t('Opened in your browser.'))
+    if (!app) return (onOpenLink(url), flash(t('Opened in your browser.')))
+    void cmd('web.open', { url }).then(
+      () => flash(t('Opened in the app browser.')),
+      () => flash(t("Couldn't open the app browser.")),
+    )
   }
   const click = (tab: ChannelTabInfo) => {
     if (tab.kind === 'plugin') return (setOpen(null), onPick(tab))
     if (tab.kind === 'link') {
       const links = tab.links ?? []
-      if (links.length === 1) return (setOpen(null), openLink(links[0].url))
+      if (links.length === 1) return (setOpen(null), openLink(links[0].url, tab.app))
       return setOpen(open === tab.id ? null : tab.id)
     }
     const live = tabNotes(tab, notes)
@@ -96,7 +100,8 @@ export function ChannelTabBar({ channel, notes, active, onPick, onOpenLink, onEd
               data-tab={tab.id}
               data-kind={tab.kind}
               data-shared={tab.shared ? '1' : '0'}
-              data-tip={tab.kind === 'link' ? `${where} · ${t('Opens in your browser')}` : where}
+              data-tip={tab.kind === 'link' ? `${where} · ${tab.app ? t('Opens in the app browser') : t('Opens in your browser')}` : where}
+              data-app={tab.kind === 'link' && tab.app ? '1' : undefined}
               onClick={() => click(tab)}
             >
               <Icon name={ICON[tab.kind]} />
@@ -119,7 +124,7 @@ export function ChannelTabBar({ channel, notes, active, onPick, onOpenLink, onEd
                 {tab.kind === 'link' &&
                   (tab.links ?? []).map((l, i) => (
                     <li key={i}>
-                      <button type="button" role="menuitem" data-testid="chtab-item" data-url={l.url} title={l.url} onClick={() => (setOpen(null), openLink(l.url))}>
+                      <button type="button" role="menuitem" data-testid="chtab-item" data-url={l.url} title={l.url} onClick={() => (setOpen(null), openLink(l.url, tab.app))}>
                         <Icon name="external" />
                         <span>{l.label || l.url}</span>
                         {l.label && <span className="faint chtab-url">{l.url}</span>}
@@ -162,6 +167,7 @@ export function ChannelTabDialog({ ws, channel, tab, notes, plugins, canShare, s
   const [picked, setPicked] = useState<string[]>(tab?.notes?.filter((id) => notes.some((n) => n.id === id)) ?? [])
   const [links, setLinks] = useState<Row[]>(tab?.links?.length ? tab.links.map((l) => ({ ...l })) : [{ url: '', label: '' }])
   const [plugin, setPlugin] = useState<string>(tab?.plugin?.id ?? '')
+  const [inApp, setInApp] = useState(tab?.app === true)
   const [shared, setShared] = useState(tab ? tab.shared : false)
   const [busy, setBusy] = useState(false)
 
@@ -186,6 +192,7 @@ export function ChannelTabDialog({ ws, channel, tab, notes, plugins, canShare, s
       kind,
       notes: kind === 'note' ? picked : undefined,
       links: kind === 'link' ? rows.map((l) => ({ url: l.url.trim(), label: l.label.trim() })) : undefined,
+      app: kind === 'link' && inApp ? true : undefined,
       plugin: kind === 'plugin' && chosen ? { id: chosen.id, name: chosen.name } : undefined,
     })
       .then((r) => onSaved(r.id), onError)
@@ -215,7 +222,7 @@ export function ChannelTabDialog({ ws, channel, tab, notes, plugins, canShare, s
             {(
               [
                 ['note', t('Notes'), t('Notes of this channel, opened in the tab')],
-                ['link', t('Links'), t('Websites, opened in your browser')],
+                ['link', t('Links'), t('Websites, opened in a browser')],
                 ['plugin', t('Plugin'), t('A plugin screen, shown in the tab')],
               ] as const
             ).map(([k, label, hint]) => (
@@ -278,7 +285,19 @@ export function ChannelTabDialog({ ws, channel, tab, notes, plugins, canShare, s
                 {t('A link must start with http:// or https:// and have no spaces.')}
               </p>
             )}
-            <p className="faint">{t('Links open in your browser, not inside the app. With several links, the tab shows a list to pick from.')}</p>
+            <div className="chtab-open" role="radiogroup" aria-label={t('Open links in')}>
+              <span className="faint">{t('Open links in')}</span>
+              <label>
+                <input type="radio" name="chtab-open" data-testid="chtab-open-browser" checked={!inApp} onChange={() => setInApp(false)} />
+                {t('Your browser')}
+              </label>
+              <label>
+                <input type="radio" name="chtab-open" data-testid="chtab-open-app" checked={inApp} onChange={() => setInApp(true)} />
+                {t('App browser')}
+              </label>
+              <Help text={t('Your browser: the browser you normally use. App browser: a small browser window in this app that remembers sign-ins on this device. Use it for company sites you sign in to once, such as a groupware or service desk. Plugins that read sites use the same sign-ins.')} />
+            </div>
+            <p className="faint">{t('With several links, the tab shows a list to pick from.')}</p>
           </fieldset>
         )}
 

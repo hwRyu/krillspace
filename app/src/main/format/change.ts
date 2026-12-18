@@ -189,7 +189,7 @@ export type ChangePayload =
   | { k: 'cset'; id: Uint8Array; mg: Uint8Array[]; po: 'all' | 'mgr'; ds: string; ar?: true; at: number }
   | { k: 'chd'; id: Uint8Array; at: number }
   | { k: 'pin'; id: Uint8Array; m: Uint8Array; seg: string; on: boolean; at: number }
-  | { k: 'ctab'; id: Uint8Array; t: Uint8Array; ty: 'n' | 'l' | 'p'; nm: string; at: number; ns?: Uint8Array[]; ls?: { u: string; n: string }[]; pl?: { id: string; n: string }; del?: true }
+  | { k: 'ctab'; id: Uint8Array; t: Uint8Array; ty: 'n' | 'l' | 'p'; nm: string; at: number; ns?: Uint8Array[]; ls?: { u: string; n: string }[]; ap?: true; pl?: { id: string; n: string }; del?: true }
   | { k: 'cform'; id: Uint8Array; f: Uint8Array; nm: string; ds?: string; fl?: WireFormField[]; wf?: WireFlow; at: number; del?: true }
   | { k: 'chl'; id: Uint8Array; at: number }
   | ({ k: 'net'; at: number } & NetConfig)
@@ -454,6 +454,8 @@ function readPayload(k: string, x: unknown): ChangePayload {
       if (!isBytes(o.id, 16) || !isBytes(o.t, 8) || (o.ty !== 'n' && o.ty !== 'l' && o.ty !== 'p') || !isUint(o.at)) bad('x')
       if (!isText(o.nm, MAX_TAB_NAME) || o.nm.trim() === '' || /\p{Cc}/u.test(o.nm)) bad('x')
       if (o.del !== undefined && o.del !== true) bad('x')
+      // ap: 링크 탭을 앱 브라우저로 연다(0.2.20부터. 예전 앱은 이 칸을 모르고 기본 브라우저로 연다)
+      if (o.ap !== undefined && o.ap !== true) bad('x')
       let ns: Uint8Array[] | undefined
       let ls: { u: string; n: string }[] | undefined
       let pl: { id: string; n: string } | undefined
@@ -476,7 +478,7 @@ function readPayload(k: string, x: unknown): ChangePayload {
       }
       // 지운 탭이 아니면 종류에 맞는 내용이 있어야 한다
       if (o.del !== true && ((o.ty === 'n' && !ns?.length) || (o.ty === 'l' && !ls?.length) || (o.ty === 'p' && !pl))) bad('x')
-      return compact({ k, id: o.id as Uint8Array, t: o.t as Uint8Array, ty: o.ty as 'n' | 'l' | 'p', nm: o.nm as string, at: o.at as number, ns, ls, pl, del: o.del as true | undefined })
+      return compact({ k, id: o.id as Uint8Array, t: o.t as Uint8Array, ty: o.ty as 'n' | 'l' | 'p', nm: o.nm as string, at: o.at as number, ns, ls, ap: o.ap as true | undefined, pl, del: o.del as true | undefined })
     }
     case 'cform': {
       const o = mapOf(x)

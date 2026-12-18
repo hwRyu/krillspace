@@ -3,6 +3,7 @@
 //   npm run e2e:chat
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core'
@@ -1181,6 +1182,31 @@ async function main() {
   assert.deepEqual(await a.page.evaluate(() => (window as unknown as { opened: string[] }).opened), ['https://tab.example/wiki'], '링크는 브라우저로 넘긴다')
   assert.equal(await a.page.locator('[data-testid=chtab-messages]').getAttribute('aria-selected'), 'true', '링크 탭은 앱 안에서 열리지 않는다')
   assert.equal(await b.page.locator('[data-testid=chtab]', { hasText: '바로가기' }).count(), 0, '나만 보는 탭은 상대에게 없다')
+  // 링크 탭을 "앱 브라우저"로 열게 고르면: 기본 브라우저로 넘기지 않고 앱 브라우저(작은 창)에 연다
+  const site = createServer((_req, res) => (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }), res.end('<!doctype html><title>GW</title><p>그룹웨어</p>')))
+  await new Promise<void>((r) => site.listen(0, '127.0.0.1', () => r()))
+  const gw = `http://127.0.0.1:${(site.address() as { port: number }).port}/home`
+  await a.page.click('[data-testid=chtab-add]')
+  await a.page.click('.chtab-kind:has([data-testid=chtab-kind-link])')
+  await a.page.fill('[data-testid=chtab-link-url]', gw)
+  await a.page.fill('[data-testid=chtab-name]', '그룹웨어')
+  assert.equal(await a.page.isChecked('[data-testid=chtab-open-browser]'), true, '처음에는 기본 브라우저')
+  await a.page.check('[data-testid=chtab-open-app]')
+  await a.page.screenshot({ path: join(shots, 'chat-15f-tab-app-browser.png') })
+  await a.page.click('[data-testid=chtab-save]')
+  await a.page.waitForSelector('[data-testid=chtab-dialog]', { state: 'detached' })
+  const gwTab = a.page.locator('[data-testid=chtab][data-app="1"]', { hasText: '그룹웨어' })
+  await gwTab.click()
+  const appBrowserUrl = () =>
+    a.app.evaluate(({ BaseWindow }) => {
+      const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))
+      return w ? (w.contentView.children[1] as unknown as { webContents: Electron.WebContents }).webContents.getURL() : null
+    })
+  await until('앱 브라우저로 열림', async () => (await appBrowserUrl()) === gw)
+  assert.deepEqual(await a.page.evaluate(() => (window as unknown as { opened: string[] }).opened), ['https://tab.example/wiki'], '기본 브라우저로는 넘기지 않는다')
+  await a.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
+  await until('앱 브라우저 닫힘', async () => (await appBrowserUrl()) === null)
+  site.close()
 
   // 3) 플러그인 탭: a만 예제 플러그인(설정 화면·앱 탭·채널 탭)을 설치한다. 없는 b에게는 설치하라는 안내가 보인다
   // 예제에 OAuth 연결 하나를 더해 설치한다(클라이언트 ID를 담아 배포한 플러그인: 설정 화면에 넣는 칸이 뜨지 않아야 한다)

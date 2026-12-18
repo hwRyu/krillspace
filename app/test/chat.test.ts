@@ -609,6 +609,20 @@ describe('고정, 보관, 지우기, 나가기', () => {
     ])
     expect((await tabs(t.b)).map((x) => [x.name, x.shared])).toEqual([['자료', true]])
     expect((await t.a.run<ChannelInfo[]>('chat.channels', { ws: t.ws }))[0]).toMatchObject({ canTab: true })
+    // 링크 탭을 앱 브라우저로 열기(app)는 상대 기기에도 같이 보인다. 나만 보는 탭에도 남는다. 링크가 아닌 탭에는 붙지 않는다
+    t.clock.advance(1000)
+    const inApp = await t.b.run<{ id: string }>('chat.saveTab', { ...at, shared: true, name: '그룹웨어', kind: 'link', app: true, links: [{ url: 'https://gw.example.com/' }] })
+    const ownApp = await t.a.run<{ id: string }>('chat.saveTab', { ...at, name: '내 서비스데스크', kind: 'link', app: true, links: [{ url: 'https://sd.example.com/' }] })
+    const noteApp = await t.a.run<{ id: string }>('chat.saveTab', { ...at, name: '앱 노트', kind: 'note', app: true, notes: [note] })
+    await t.sync()
+    const seen = await tabs(t.a)
+    expect(seen.find((x) => x.id === inApp.id)).toMatchObject({ kind: 'link', shared: true, app: true })
+    expect(seen.find((x) => x.id === ownApp.id)).toMatchObject({ kind: 'link', shared: false, app: true })
+    expect(seen.find((x) => x.id === noteApp.id)?.app).toBeUndefined()
+    expect((await tabs(t.b)).find((x) => x.id === inApp.id)?.app).toBe(true)
+    for (const id of [inApp.id]) await t.b.run('chat.deleteTab', { ...at, id })
+    for (const id of [ownApp.id, noteApp.id]) await t.a.run('chat.deleteTab', { ...at, id })
+    await t.sync()
 
     // 틀린 내용은 받지 않는다: 브라우저로 열 수 없는 주소, 종류에 맞는 내용이 없음, 없는 탭
     expect(await t.a.code('chat.saveTab', { ...at, name: '나쁜 링크', kind: 'link', links: [{ url: 'javascript:alert(1)' }] })).toBe('CORE-0002')

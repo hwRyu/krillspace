@@ -239,6 +239,7 @@ interface Commands {
   'plugin.dependents': [{ id: string }, { id: string; name: string }[]]
   'plugin.webSignIn': [{ id: string; origin: string }, null]
   'plugin.webSignOut': [{ id: string; origin: string }, number]
+  'web.open': [{ url: string }, null]
   'plugin.call': [{ plugin: string; command: string; args?: unknown; project?: string }, unknown]
   'vault.reveal': [{ key?: string }, void]
   'note.roots': [Record<string, never>, NoteRootsView]
@@ -339,7 +340,7 @@ interface Commands {
   'chat.pins': [{ ws: string; channel: string }, ChatPin[]]
   'chat.pin': [{ ws: string; message: string; on?: boolean }, void]
   'chat.saveTab': [
-    { ws: string; channel: string; id?: string; shared?: boolean; name: string; kind: 'note' | 'link' | 'plugin'; notes?: string[]; links?: { url: string; label: string }[]; plugin?: { id: string; name: string } },
+    { ws: string; channel: string; id?: string; shared?: boolean; name: string; kind: 'note' | 'link' | 'plugin'; notes?: string[]; links?: { url: string; label: string }[]; app?: boolean; plugin?: { id: string; name: string } },
     { id: string },
   ]
   'chat.deleteTab': [{ ws: string; channel: string; id: string }, void]

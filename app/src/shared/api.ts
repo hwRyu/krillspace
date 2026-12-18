@@ -1052,6 +1052,8 @@ export interface ChannelTabInfo {
   notes?: string[]
   /** kind 'link' */
   links?: { url: string; label: string }[]
+  /** kind 'link': 기본 브라우저 대신 앱 브라우저로 연다 */
+  app?: boolean
   /** kind 'plugin': 플러그인 ID와 탭을 만든 사람이 보던 이름(이 기기에 그 플러그인이 없을 때 보여 준다) */
   plugin?: { id: string; name: string }
   /** 공유 탭을 마지막으로 고친 사람의 이름 */

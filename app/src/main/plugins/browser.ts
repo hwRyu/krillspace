@@ -201,6 +201,15 @@ export class PluginBrowser {
     return null
   }
 
+  /** 화면에서: 주소(http·https)를 앱 브라우저로 연다(채널의 링크 탭). 기다리지 않는다 */
+  openUrl(input: string): null {
+    const url = webAddress(input)
+    if (!url) throw new AppError('CORE-0002', { field: 'url' })
+    this.d.log.info('plugin.browser.login', { via: 'link' })
+    void this.d.loader.login(url)
+    return null
+  }
+
   /** 그 출처의 로그인(쿠키)을 지운다. 플러그인은 자기 권한의 출처만 */
   async logout(p: { id: string; granted: readonly string[] }, input: unknown): Promise<null> {
     const r = webUrlInput.safeParse(input)

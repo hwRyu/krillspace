@@ -179,7 +179,7 @@ export interface WsMeta {
    * 채널의 개인 탭(채널 ID → 탭 목록). 이 기기의 나에게만 보이는 보기 설정이다(다른 기기와 나누지 않는다).
    * 모두에게 보이는 탭은 기록('ctab')에 쓴다
    */
-  tabs?: Record<string, { id: string; name: string; kind: 'note' | 'link' | 'plugin'; notes?: string[]; links?: { url: string; label: string }[]; plugin?: { id: string; name: string } }[]>  /**
+  tabs?: Record<string, { id: string; name: string; kind: 'note' | 'link' | 'plugin'; notes?: string[]; links?: { url: string; label: string }[]; app?: boolean; plugin?: { id: string; name: string } }[]>  /**
    * 채널의 개인 양식(채널 ID → 양식 목록). 이 기기의 나만 쓰는 틀이다(다른 기기와 나누지 않는다).
    * 모두가 쓰는 양식은 기록('cform')에 쓴다
    */

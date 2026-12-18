@@ -1042,6 +1042,16 @@ async function main() {
       return r.response === 0
     },
   })
+  // 앱 브라우저로 주소 열기(채널의 링크 탭에서 "앱 브라우저로 열기"를 고른 것). 화면 전용
+  commands.register({
+    id: 'web.open',
+    title: 'Open an address in the app browser',
+    module: 'web',
+    readOnly: true,
+    uiOnly: true,
+    args: z.object({ url: z.string().min(1).max(2000) }),
+    run: (a) => pluginWeb.openUrl(a.url),
+  })
   // 이 기기에서 믿는 플러그인 제작자. OS 키 저장소로 잠가 둔다(터미널의 AI가 파일을 고쳐 아무 키나 믿게 하지 못하게)
   const pluginTrust = new DeviceTrust({ file: new JsonFile<TrustFile>(join(dataDir, 'plugin-trust.json'), () => ({ v: 1 }), log), secrets: pluginSecrets, log: pluginLog })
   // 워크스페이스 관리자가 정한 플러그인 정책. 동기화 관리자를 만든 뒤에 붙인다(아래)

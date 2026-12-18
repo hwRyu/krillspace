@@ -104,6 +104,8 @@ interface TabRec extends Stamp {
   name: string
   notes?: string[]
   links?: { url: string; label: string }[]
+  /** 링크 탭을 앱 브라우저로 연다 */
+  app?: boolean
   plugin?: { id: string; name: string }
   del: boolean
 }
@@ -636,6 +638,7 @@ export class ChatView {
       name: p.nm,
       notes: p.ns?.map((n) => hex(n)),
       links: p.ls?.map((x) => ({ url: x.u, label: x.n })),
+      ...(p.ap ? { app: true } : {}),
       plugin: p.pl && { id: p.pl.id, name: p.pl.n },
       del: p.del === true,
     })
@@ -850,7 +853,7 @@ export class ChatView {
     const out: ChannelTabInfo[] = []
     for (const r of this.tabsOf(this.keyOf(channel)).values()) {
       if (r.del) continue
-      out.push({ id: r.tab, name: r.name, kind: r.kind, shared: true, notes: r.notes, links: r.links, plugin: r.plugin, byName: this.nameOf(r.user) || undefined })
+      out.push({ id: r.tab, name: r.name, kind: r.kind, shared: true, notes: r.notes, links: r.links, ...(r.kind === 'link' && r.app ? { app: true } : {}), plugin: r.plugin, byName: this.nameOf(r.user) || undefined })
     }
     return out
   }
