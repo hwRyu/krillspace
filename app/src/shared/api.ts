@@ -257,6 +257,8 @@ export interface AgentRun {
   limit?: { resetAt?: number; auto?: boolean; retried?: boolean }
   /** 이 차례를 돌린 모드(보통이면 없음). 계획만으로 돈 차례에는 "이대로 진행" 단추가 붙는다 */
   mode?: Exclude<AgentMode, 'default'>
+  /** 에이전트가 일하는 도중에 사용자가 보낸 말(끼어들기, agent.steer). failed: 에이전트에 전하지 못함(차례가 막 끝남 등) */
+  steers?: { text: string; at: number; failed?: boolean }[]
 }
 
 /** 맡기는 칸에 올려 둔 파일(아직 보내지 않음) */

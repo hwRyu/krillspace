@@ -312,6 +312,14 @@ class FakeProc extends EventEmitter {
     super()
     this.stdin.on('data', (c: Buffer) => (this.input += c.toString()))
   }
+  /** Claude Code에 준 첫 말(stream-json 입력의 첫 줄). 그 밖의 프로그램이면 받은 글 그대로 */
+  get said(): string {
+    try {
+      return JSON.parse(this.input.split('\n')[0]).message.content
+    } catch {
+      return this.input
+    }
+  }
   kill() {}
 }
 
@@ -473,7 +481,7 @@ describe('사용 한도에 닿은 차례', () => {
     // 다시 시도: 같은 지시문으로, 같은 대화에 새 차례. 앞 차례는 다시 보냄으로 바뀌고 또 보낼 수 없다
     const again = await exec<AgentRun>('agent.retry', { id: first.id })
     expect(again).toMatchObject({ thread: first.thread, ask: '첫 말' })
-    expect(procs[1].input).toBe('긴 지시문')
+    expect(procs[1].said).toBe('긴 지시문')
     expect(launches[1].args.slice(-2)).toEqual(['--resume', 'sess-1'])
     expect(runner.list().find((r) => r.id === first.id)!.limit).toMatchObject({ retried: true })
     expect(codeOf(() => runner.patchLimit('ffffffffffff', { auto: true }))).toBe('AGENT-0004')
@@ -499,7 +507,7 @@ describe('사용 한도에 닿은 차례', () => {
       vi.advanceTimersByTime(2)
       expect(launches).toHaveLength(3)
       await vi.advanceTimersByTimeAsync(10)
-      expect(procs[2].input).toBe('긴 지시문')
+      expect(procs[2].said).toBe('긴 지시문')
       expect(runner.list().find((r) => r.id === again.id)!.limit).toEqual({ resetAt: expect.any(Number), retried: true })
     } finally {
       vi.useRealTimers()

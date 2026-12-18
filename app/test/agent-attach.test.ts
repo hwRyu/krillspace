@@ -20,6 +20,14 @@ class FakeProc extends EventEmitter {
     super()
     this.stdin.on('data', (c: Buffer) => (this.input += c.toString()))
   }
+  /** Claude Code에 준 첫 말(stream-json 입력의 첫 줄). 그 밖의 프로그램이면 받은 글 그대로 */
+  get said(): string {
+    try {
+      return JSON.parse(this.input.split('\n')[0]).message.content
+    } catch {
+      return this.input
+    }
+  }
   kill() {}
 }
 
@@ -106,8 +114,8 @@ describe('맡길 때 붙이는 파일', () => {
     const at = join(dir, 'agent-attach', file.id)
     expect(l.args.slice(-2)).toEqual(['--add-dir', at])
     await new Promise((r) => setTimeout(r, 10))
-    expect(procs[0].input).toContain('이것 봐 줘')
-    expect(procs[0].input).toContain(`- ${join(at, '비밀 화면.png')}`)
+    expect(procs[0].said).toContain('이것 봐 줘')
+    expect(procs[0].said).toContain(`- ${join(at, '비밀 화면.png')}`)
     // 없는 첨부로는 돌리지 않는다
     await expect(exec('agent.run', { kind: 'task', prompt: 'x', title: 'x', attach: ['0123456789ab'] })).rejects.toMatchObject({ code: 'AGENT-0023' })
     expect(launches).toHaveLength(1)

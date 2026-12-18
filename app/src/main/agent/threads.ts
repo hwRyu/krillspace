@@ -92,6 +92,7 @@ const runShape = z
     attach: z.array(z.object({ name: z.string().max(200), link: z.string().max(500).optional() }).strict()).max(20).optional(),
     limit: z.object({ resetAt: z.number().optional(), auto: z.boolean().optional(), retried: z.boolean().optional() }).strict().optional(),
     mode: modeShape.optional(),
+    steers: z.array(z.object({ text: z.string().max(MAX_ASK), at: z.number().int().min(0), failed: z.boolean().optional() }).strict()).max(20).optional(),
   })
   .strict()
 const dataShape = z.object({

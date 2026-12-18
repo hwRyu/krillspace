@@ -337,6 +337,16 @@ export function registerAgent(
     run: (a, ctx) => runner.stop(a.id, ctx.opId),
   })
   commands.register({
+    id: 'agent.steer',
+    title: 'Tell the agent while it works',
+    module: 'agent',
+    readOnly: false,
+    uiOnly: true,
+    // 도는 차례에 사용자의 말을 넣는다(끼어들기). 말은 기록하지 않는다(로그에는 글자 수만)
+    args: z.object({ id: runId, text: z.string().min(1).max(20_000) }),
+    run: (a, ctx): AgentRun => runner.steer(a.id, a.text, ctx.opId),
+  })
+  commands.register({
     id: 'agent.remove',
     title: 'Remove an agent run',
     module: 'agent',

@@ -191,6 +191,7 @@ interface Commands {
   'agent.removeSchedule': [{ id: string }, void]
   'agent.runSchedule': [{ id: string }, AgentRun]
   'agent.stop': [{ id: string }, void]
+  'agent.steer': [{ id: string; text: string }, AgentRun]
   'agent.retry': [{ id: string }, AgentRun]
   'agent.autoRetry': [{ id: string; on: boolean }, AgentRun]
   'agent.remove': [{ id: string }, void]

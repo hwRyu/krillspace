@@ -1578,6 +1578,12 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .agent-turn-meta { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 12px; }
 .agent-turn-meta .agent-steps { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
 .agent-turn.running .agent-turn-ask { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+/* 일하는 도중에 보낸 말: 사용자 말보다 작게, 위에 작은 표시 */
+.agent-turn-ask.agent-turn-steer { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; font-size: 13px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.agent-turn-steer .agent-steer-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.agent-turn-steer .agent-steer-tag svg { width: 12px; height: 12px; }
+.agent-turn-steer.failed { opacity: 0.75; box-shadow: 0 0 0 1px var(--danger) !important; }
+.agent-turn-steer.failed .agent-steer-tag { color: var(--danger); }
 .agent-conv-note { margin: 8px 4px 0; font-size: 12px; }
 .agent-conv-head { display: flex; align-items: center; gap: 6px; min-height: 32px; margin: 0 0 8px; padding: 0 2px 6px; border-bottom: 1px solid var(--border); }
 .agent-conv-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }

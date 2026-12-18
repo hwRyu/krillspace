@@ -219,6 +219,14 @@ function Turn({ run, changes, last, onOpenLink, onError, onContinue, onProceed }
           </span>
         )}
       </div>
+      {run.steers?.map((s, i) => (
+        <div key={i} className={`agent-turn-ask agent-turn-steer${s.failed ? ' failed' : ''}`} data-testid="agent-turn-steer" data-failed={s.failed ? 'yes' : 'no'}>
+          <span className="agent-steer-tag" data-tip={s.failed ? t('The answer had already finished, so this did not reach the AI. Send it again.') : t('Sent while the AI was working. It reads this at its next step.')}>
+            <Icon name="reply" /> {s.failed ? t('Not passed on') : t('Sent while working')}
+          </span>
+          {s.text}
+        </div>
+      ))}
       <div className="agent-turn-reply">
         <div className="agent-turn-meta">
           <span className={`term-dot ${run.state === 'running' ? 'working' : run.state === 'done' ? 'done' : 'waiting'}`} />
@@ -858,7 +866,9 @@ export function WorkMain({
   /** 그 업무의 프롬프트와(기본이 아니면) 기본 업무의 프롬프트 */
   const prompts = current ? [...current.prompts, ...(current.id !== 'default' ? config!.projects[0].prompts : [])] : []
   const [thread] = useThread(project, onError)
-  const answering = !!thread?.runs.some((r) => r.state === 'running')
+  // 답하는 중인 차례. 그때 보낸 말(끼어들기)은 그 차례에 들어가 대화에서 사용자 말 아래에 작게 보인다
+  const runningRun = thread?.runs.find((r) => r.state === 'running')
+  const answering = !!runningRun
   // 업무 위의 플러그인 탭: 이 업무가 쓰는 플러그인 가운데 탭 자리를 밝힌 것(쓸 플러그인은 왼쪽 목록의 업무 > 플러그인에서 고른다)
   const tabs = usedPlugins.filter((p) => p.places.projectTab)
   // 이 대화가 쓰는 플러그인(업무의 것에서 더하고 뺀 것)과 대화 위에 보일 위젯. 아직 시작하지 않은 새 대화는 미리 고른 것
@@ -903,8 +913,20 @@ export function WorkMain({
     input.current?.focus()
   }
   const togglePicker = (sigil: '#' | '@' | '/') => setPicker((v) => (v?.sigil === sigil ? null : { sigil, key: false }))
+  /** 답하는 중이면 보낸 말은 그 차례에 끼어든다(에이전트가 다음 단계에서 읽음). 파일은 함께 보내지 못한다 */
+  const steer = (body: string) => {
+    if (!runningRun || attach.files.length > 0) return
+    const full = body + refsText(attach.refs)
+    attach.sent()
+    setText('')
+    void cmd('agent.steer', { id: runningRun.id, text: full }).catch((e) => {
+      setText((v) => v || body)
+      onError(e)
+    })
+  }
   const send = (value = text) => {
     const body = value.trim()
+    if (body && answering && attach.busy === 0) return steer(body)
     if (!body || answering || attach.busy > 0) return
     const first = body.split('\n')[0].slice(0, 30)
     askAgent({ kind: 'task', prompt: taskPrompt(body + refsText(attach.refs)), title: `🤖 ${first}`, ...converse, ...(project ? { ask: body } : {}), attach: attach.files.map((f) => f.id), refs: runRefs(attach.refs) })
@@ -1166,7 +1188,7 @@ export function WorkMain({
                 data-testid="agent-ask-input"
                 rows={1}
                 value={text}
-                placeholder={turns ? t('Reply to keep this conversation going') : t('e.g. Get me ready for tomorrow\'s meeting · What did I miss in #general? · Turn this week\'s notes into tasks')}
+                placeholder={answering ? t('Tell the AI while it works (it reads this at its next step)') : turns ? t('Reply to keep this conversation going') : t('e.g. Get me ready for tomorrow\'s meeting · What did I miss in #general? · Turn this week\'s notes into tasks')}
                 onChange={(e) => setText(e.target.value)}
                 onPaste={(e) => {
                   // 그림이나 파일을 붙여 넣으면 첨부로 올린다(글은 그대로 붙는다)
@@ -1200,7 +1222,7 @@ export function WorkMain({
                 <IconButton icon="at" label={t('Point to a person or group (or type @)')} data-testid="agent-ask-ref" aria-pressed={picker?.sigil === '@'} onClick={() => togglePicker('@')} />
                 <IconButton icon="slash" label={t('Run a suggestion or prompt (or type /)')} data-testid="agent-ask-action" aria-pressed={picker?.sigil === '/'} onClick={() => togglePicker('/')} />
                 <TagRulesButton />
-                <IconButton icon="agent" label={answering ? t('The AI is still answering') : t('Send to the agent: it answers questions with links and does tasks with your approval') + hint(askKey)} data-testid="agent-ask-send" disabled={!text.trim() || answering || attach.busy > 0} onClick={() => send()} />
+                <IconButton icon="agent" label={answering ? (attach.files.length > 0 ? t('Files can be sent after the answer finishes') : t('Tell the AI while it works: it reads this at its next step and keeps going') + hint(askKey)) : t('Send to the agent: it answers questions with links and does tasks with your approval') + hint(askKey)} data-testid="agent-ask-send" disabled={!text.trim() || attach.busy > 0 || (answering && attach.files.length > 0)} onClick={() => send()} />
               </div>
             </div>
           </div>

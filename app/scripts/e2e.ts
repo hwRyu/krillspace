@@ -2565,13 +2565,18 @@ async function main() {
       'sys=0; if [ -n "$sysf" ]; then sys=$(grep -c "e2e-instructions" "$sysf"); fi',
       'ownmd=0; if [ -n "$sysf" ]; then ownmd=$(grep -c "e2e-own-md" "$sysf"); fi',
       'ownmcp=$(grep -c "mcp.e2e.example" "$cfg")',
-      'q=$(cat)',
+      // 입력은 stream-json(줄마다 사용자의 말): 첫 줄이 맡긴 글이다. JSON 글을 풀어 쓴다(\\n 등). 입력은 앱이 답을 받은 뒤 닫으므로 끝까지 읽지 않는다
+      'IFS= read -r first',
+      String.raw`q=$(printf '%s' "$first" | sed -e 's/^{"type":"user","message":{"role":"user","content":"//' -e 's/"}}$//')`,
+      String.raw`q=$(printf '%b' "$q" | sed 's/\\"/"/g')`,
       'url=$(sed -n \'s/.*"url":"\\([^"]*\\)".*/\\1/p\' "$cfg")',
       'tok=$(sed -n \'s/.*Bearer \\([^"]*\\)".*/\\1/p\' "$cfg")',
       'n=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d \'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\' | grep -o \'"inputSchema"\' | wc -l | tr -d \' \')',
       'home=$(printf "%s" "$q" | grep -c "it\'s \\$HOME")',
       'nid=$(printf "%s" "$q" | sed -n \'s/.*note_read(id: \\([0-9a-z]*\\)).*/\\1/p\' | head -n 1)',
       'printf \'%s\\n\' \'{"type":"system","subtype":"init","session_id":"e2e-session-1"}\'',
+      // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
+      String.raw`if printf "%s" "$q" | grep -q "e2e-steer"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'; IFS= read -r more; m=$(printf '%s' "$more" | grep -o 'e2e-more-[a-z]*' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-steered got=%s"}\n' "$m"; exit 0; fi`,
       // 답을 마크다운으로: 표, 할 일 목록, 코드 블록
       String.raw`if printf "%s" "$q" | grep -q "e2e-table"; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"## e2e-summary\n\n| item | count |\n|---|---:|\n| alpha | 1 |\n| beta | 22 |\n\n- [x] done thing\n- [ ] open thing\n\n` + '```' + String.raw`js\nconst a = 1\n` + '```' + String.raw`\n\n<b>not html</b>"}'; exit 0; fi`,
       // 붙인 파일: 맡긴 글 끝에 적힌 경로의 파일을 실제로 읽고, 폴더를 받았는지(--add-dir) 알린다
@@ -2777,6 +2782,20 @@ async function main() {
   assert.ok([...scrolls.turns, ...scrolls.answers].every((x) => x === 'visible'), `대화·답에 스크롤이 없다: ${JSON.stringify(scrolls)}`)
   assert.ok(scrolls.below && scrolls.inView, '맡기는 칸은 본문 아래에 늘 보인다')
   assert.ok(!readFileSync(join(data, 'agent-threads.json'), 'utf8').includes('e2e-agent'), '대화는 잠가 둔다')
+  // 일하는 도중에 끼어들기: 답하는 중에도 보내기가 켜져 있고, 보낸 말은 그 차례에 들어가 에이전트가 다음 단계에서 읽는다
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-steer')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-run][data-state=running]:has-text("e2e-steer") [data-testid=agent-steps]:has-text("Bash")')
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-more-banana 남은 단계는 건너뛰어')
+  assert.equal(await page.isEnabled('[data-testid=agent-ask-send]'), true, '답하는 중에도 보낼 수 있다')
+  await page.click('[data-testid=agent-ask-send]')
+  assert.equal(await page.inputValue('[data-testid=agent-ask-input]'), '', '보낸 말은 칸에서 비운다')
+  await page.waitForSelector('[data-testid=agent-run]:has-text("e2e-steer") [data-testid=agent-turn-steer][data-failed=no]:has-text("e2e-more-banana")')
+  await page.waitForSelector('[data-testid=agent-run][data-state=done]:has-text("e2e-steer") [data-testid=agent-answer]:has-text("e2e-steered got=e2e-more-banana")', { timeout: 20_000 })
+  assert.equal(await page.locator('[data-testid=agent-conv] [data-testid=agent-run]').count(), 3, '끼어든 말은 새 차례를 만들지 않는다')
+  await page.locator('[data-testid=agent-run]:has-text("e2e-steer")').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '40e-agent-steer.png') })
+  assert.ok(!readFileSync(join(data, 'agent-threads.json'), 'utf8').includes('e2e-more'), '끼어든 말도 잠가 둔다')
   // 왼쪽 칸의 업무 아래에 그 업무의 대화가 보인다. 대화 머리에서 이름을 바꾼다
   await page.waitForSelector('[data-testid=thread-list] [data-testid=thread-item][aria-current=true]:has-text("e2e-agent-question")')
   await page.click('[data-testid=agent-conv-rename]')

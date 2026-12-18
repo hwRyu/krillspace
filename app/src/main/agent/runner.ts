@@ -1,8 +1,10 @@
 // 뒤에서 도는 에이전트: 작업 탭의 질문·맡긴 일을 터미널 탭 없이 돌리고, 진행(부른 도구)과 답을 화면에 보낸다.
 // - 에이전트는 사용자가 설정한 명령(기본 claude)이고, 앱은 모델을 직접 부르지 않는다.
-// - Claude Code면 한 번 묻고 답하는 방식(-p, stream-json)으로 띄우고, 맡길 글은 표준 입력으로 준다(셸이 해석하지 않음).
-// - Codex CLI면 codex exec --json으로 띄운다. 앱의 MCP 서버는 -c로 주고 토큰은 환경 변수로 준다(명령줄에 싣지 않음).
-//   지시문은 맡길 글 앞에 붙여 표준 입력으로 준다. 업무가 보관하는 MCP 서버·스킬은 Codex에는 아직 넣지 않는다.
+// - Claude Code면 한 번 묻고 답하는 방식(-p)으로 띄우되 입력도 stream-json으로 열어 둔다: 맡길 글을 첫 줄로 주고,
+//   도는 중에 사용자가 보낸 말(끼어들기)을 다음 줄로 준다(Claude Code는 다음 쉬는 지점에서 읽어 그 차례에 반영한다). 답(result)이 오면 입력을 닫는다.
+// - Codex CLI면 codex app-server(JSON-RPC, 줄마다 JSON)로 띄워 thread/start·turn/start로 맡기고, 끼어들기는 turn/steer로 보낸다.
+//   샌드박스·승인·앱의 MCP 서버는 -c로 주고 토큰은 환경 변수로 준다(명령줄에 싣지 않음). app-server가 뜨지 않으면(옛 판) codex exec --json으로 다시 띄운다(끼어들기 없음).
+//   지시문은 맡길 글 앞에 붙인다. 업무가 보관하는 MCP 서버·스킬은 Codex에는 아직 넣지 않는다.
 //   그 밖의 프로그램은 맡길 글을 마지막 인자로 주고 표준 출력을 그대로 답으로 본다.
 // - 앱의 도구는 이 실행에만 주는 MCP 토큰으로 연다(끝나면 무효). 쓰기 도구는 터미널에서와 같이 앱의 승인 창을 거친다.
 // - 로그에는 실행 ID, 종류, 걸린 시간, 도구 수, 코드만 남긴다(맡긴 글, 답, 에이전트의 출력은 남기지 않음).
@@ -29,6 +31,11 @@ export const KEEP_RUNS = 20
 const MAX_ANSWER = 200_000
 const MAX_STEPS = 200
 const MAX_LINE = 4 * 1024 * 1024
+/** 한 차례에 끼어들 수 있는 말의 수와 길이 */
+export const MAX_STEERS = 20
+export const MAX_STEER = 20_000
+/** Codex app-server가 차례를 끝낸 뒤 스스로 닫히기를 기다리는 시간(넘으면 앱이 닫는다) */
+const CODEX_CLOSE_MS = 1500
 /** 앱 도구 이름의 앞머리(.mcp.json의 서버 이름이 krillspace) */
 const APP_TOOLS = 'mcp__krillspace__'
 
@@ -151,6 +158,80 @@ export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: strin
   return args
 }
 
+/**
+ * Codex app-server를 띄울 인자. 샌드박스·승인·앱 MCP 서버는 -c로(app-server 앞에), 모델·폴더·맡길 글은 JSON-RPC로 준다.
+ * 묻지 않고: 승인을 묻지 않고 샌드박스 없이. 계획만: 읽기만. 보통: 업무의 허락 범위. 승인은 늘 묻지 않는다(앱 도구의 쓰기는 앱이 따로 묻는다)
+ */
+export function codexServerArgs(o: { access?: AiAccess; mcpUrl?: string; addDirs?: string[]; mode?: AgentMode } = {}): string[] {
+  const sandbox = o.mode === 'bypass' ? 'danger-full-access' : o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app']
+  const args = ['-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"']
+  if (o.mcpUrl && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/.test(o.mcpUrl)) {
+    args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`)
+  }
+  // 붙인 파일이 든 폴더(앱이 만든 경로): 쓰기 샌드박스면 그 폴더도 쓸 수 있게(읽기는 어디든 된다). TOML의 작은따옴표 글은 \를 풀지 않는다
+  const dirs = (o.addDirs ?? []).filter((d) => !/['\n\r]/.test(d))
+  if (sandbox === 'workspace-write' && dirs.length) args.push('-c', `sandbox_workspace_write.writable_roots=[${dirs.map((d) => `'${d}'`).join(',')}]`)
+  args.push('app-server')
+  return args
+}
+
+/** Codex app-server가 보내는 알림 하나를 실행에 반영한다. changed: 화면에 알릴 것이 있음, turn: 지금 차례의 ID, end: 차례가 끝남 */
+export function applyCodexEvent(run: AgentRun, msg: { method?: unknown; params?: unknown }): { changed: boolean; turn?: string; end?: boolean } {
+  const p = (msg.params && typeof msg.params === 'object' ? msg.params : {}) as Record<string, unknown>
+  const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined)
+  const idOf = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(v) ? v : undefined)
+  switch (msg.method) {
+    case 'thread/started': {
+      const id = idOf(obj(p.thread)?.id)
+      if (id) run.session = id
+      return { changed: false }
+    }
+    case 'turn/started':
+      return { changed: false, turn: idOf(obj(p.turn)?.id) }
+    case 'item/started': {
+      const it = obj(p.item)
+      if (!it || run.steps.length >= MAX_STEPS) return { changed: false }
+      if (it.type === 'mcpToolCall') {
+        const tool = typeof it.tool === 'string' ? it.tool : 'mcp'
+        run.steps.push(it.server === 'krillspace' ? tool : `${typeof it.server === 'string' ? it.server : 'mcp'}__${tool}`.slice(0, 80))
+        return { changed: true }
+      }
+      const step = it.type === 'commandExecution' ? 'Bash' : it.type === 'fileChange' ? 'Edit' : it.type === 'webSearch' ? 'WebSearch' : undefined
+      if (step) run.steps.push(step)
+      return { changed: !!step }
+    }
+    case 'item/completed': {
+      const it = obj(p.item)
+      if (it?.type !== 'agentMessage' || typeof it.text !== 'string' || !it.text.trim()) return { changed: false }
+      run.answer = it.text.slice(0, MAX_ANSWER)
+      return { changed: true }
+    }
+    case 'error': {
+      // 다시 시도하는 오류는 차례가 이어진다. 끝나는 오류는 turn/completed가 따라온다
+      const text = typeof obj(p.error)?.message === 'string' ? (obj(p.error)!.message as string) : ''
+      if (p.willRetry !== true && text && !run.answer) run.answer = text.slice(0, MAX_ANSWER)
+      return { changed: false }
+    }
+    case 'turn/completed': {
+      const turn = obj(p.turn)
+      const status = turn?.status
+      if (status === 'completed') run.state = 'done'
+      else if (status === 'interrupted') run.state = 'stopped'
+      else {
+        const err = obj(turn?.error)
+        const text = typeof err?.message === 'string' ? err.message : run.answer
+        if (text && !run.answer) run.answer = text.slice(0, MAX_ANSWER)
+        run.state = 'failed'
+        const limit = limitHit(text)
+        if (limit) run.limit = limit
+        run.error = new AppError(authFailed(text) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003', { sub: 'turn.failed' }).serialize()
+      }
+      return { changed: true, end: true, turn: idOf(turn?.id) }
+    }
+  }
+  return { changed: false }
+}
+
 /** codex exec --json 한 줄을 실행에 반영한다. 반영하면 true */
 export function applyCodexLine(run: AgentRun, line: string): boolean {
   let ev: unknown
@@ -208,7 +289,7 @@ export function claudeArgs(config: string, o: { access?: AiAccess; model?: strin
   // 다른 MCP 서버는 서버 이름으로 허락한다(그 서버의 모든 도구). 이름은 명령줄로 가므로 모양을 다시 본다. 앱 자신의 이름은 받지 않는다.
   // 업무가 앱에 보관하는 서버(ownMcp)는 연결 설정 파일에 함께 들어 있으므로 작업 폴더의 서버를 껐어도(strictMcp) 허락한다
   const others = [...new Set([...(o.strictMcp ? [] : (o.mcpServers ?? [])), ...(o.ownMcp ?? [])])].filter((n) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(n) && !n.includes('__') && n.toLowerCase() !== 'krillspace')
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', config, '--allowedTools', [...ACCESS_TOOLS[o.access ?? 'app'], ...others.map((n) => `mcp__${n}`)].join(',')]
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--mcp-config', config, '--allowedTools', [...ACCESS_TOOLS[o.access ?? 'app'], ...others.map((n) => `mcp__${n}`)].join(',')]
   // 껐으면 폴더와 사용자 설정의 서버를 아예 띄우지 않는다
   if (o.strictMcp) args.push('--strict-mcp-config')
   // 허락 범위 밖의 도구(파일 쓰기, 명령 실행 등)는 거절하지 않고 앱의 승인 창으로 묻는다(앱의 MCP 서버가 연결됐을 때)
@@ -226,6 +307,9 @@ export function claudeArgs(config: string, o: { access?: AiAccess; model?: strin
   for (const dir of o.pluginDirs ?? []) args.push('--plugin-dir', dir)
   return args
 }
+
+/** Claude Code의 stream-json 입력 한 줄(사용자의 말) */
+export const claudeInput = (text: string): string => `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`
 
 /** stream-json 한 줄을 실행에 반영한다. 반영하면 true */
 export function applyLine(run: AgentRun, line: string): boolean {
@@ -312,6 +396,10 @@ interface Live {
   cwd?: string
   /** 마지막으로 출력이 온 때(진행이 멈췄는지 볼 때) */
   lastAt?: number
+  /** 도는 중에 사용자의 말을 에이전트에 넣는다(끼어들기). 없으면 이 에이전트는 받지 못한다. 넣지 못했으면 failed를 부른다 */
+  steer?: (text: string, failed: () => void) => void
+  /** 정리를 마침(close와 차례 끝이 겹쳐도 한 번만) */
+  ended?: boolean
 }
 
 export class AgentRunner {
@@ -323,7 +411,7 @@ export class AgentRunner {
   }
 
   list(): AgentRun[] {
-    return [...this.runs.values()].map((x) => ({ ...x.run, steps: [...x.run.steps] })).sort((a, b) => b.startedAt - a.startedAt)
+    return [...this.runs.values()].map((x) => ({ ...x.run, steps: [...x.run.steps], ...(x.run.steers ? { steers: x.run.steers.map((s) => ({ ...s })) } : {}) })).sort((a, b) => b.startedAt - a.startedAt)
   }
 
   /** 그 실행의 업무 ID */
@@ -377,8 +465,12 @@ export class AgentRunner {
     const claude = isClaude(words)
     const codex = !claude && isCodex(words)
     const env: Record<string, string> = { ...this.d.env(), KRILLSPACE_AGENT_RUN: id }
+    live.cwd = o.cwd ?? this.d.cwd()
+    // Codex에 줄 글: 지시문을 앞에 붙인다
+    const codexText = o.system?.trim() ? `${o.system.trim()}\n\n---\n\n${prompt}` : prompt
     let args: string[]
     let input: string | undefined
+    let server = false
     if (claude) {
       // 연결 설정은 이 실행에만 쓰는 파일로 준다(토큰은 이 실행이 끝나면 무효가 되고 파일도 지움)
       const mcp = this.d.mcp(id)
@@ -394,64 +486,217 @@ export class AgentRunner {
       }
       args = claudeArgs(live.config, { access: o.access, model: o.model, systemFile: live.system, resume: o.resume, mcpServers: o.mcpServers, ownMcp: Object.keys(o.ownMcp ?? {}), strictMcp: o.strictMcp, addDirs: o.addDirs, pluginDirs: o.pluginDirs, permissionTool: !!mcp, mode: run.mode })
       if (o.resume) run.resumed = true
-      input = prompt
+      input = claudeInput(prompt)
     } else if (codex) {
       const mcp = this.d.mcp(id)
       if (mcp) env[CODEX_TOKEN_ENV] = mcp.token
-      args = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs, mode: run.mode })
       if (o.resume) run.resumed = true
-      input = o.system?.trim() ? `${o.system.trim()}\n\n---\n\n${prompt}` : prompt
+      server = true
+      args = codexServerArgs({ access: o.access, mcpUrl: mcp?.url, addDirs: o.addDirs, mode: run.mode })
+      ;(live as Live & { codexExec?: string[] }).codexExec = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs, mode: run.mode })
     } else args = [o.system?.trim() ? `${o.system.trim()}\n\n${prompt}` : prompt]
     this.d.log.info('agent.started', { opId, run: id, kind, claude, codex, access: o.access ?? 'app', model: !!o.model, folder: !!o.cwd, mcp: (o.strictMcp ? 0 : (o.mcpServers?.length ?? 0)) + Object.keys(o.ownMcp ?? {}).length, own: o.pluginDirs?.length ?? 0, system: !!o.system?.trim(), thread: !!o.thread, mode: run.mode ?? 'default', resumed: !!run.resumed, attach: o.attach?.length ?? 0 })
-    try {
-      live.cwd = o.cwd ?? this.d.cwd()
-      live.proc = this.d.spawn({ words, args, input, env, cwd: live.cwd })
-    } catch (e) {
-      this.fail(live, new AppError('AGENT-0001', { run: id, stage: 'spawn' }, e))
-      return { ...run }
-    }
-    const proc = live.proc
-    let buf = ''
-    let plain = ''
-    live.lastAt = this.now()
-    proc.stdout.on('data', (chunk: Buffer | string) => {
+
+    // 프로세스 하나를 띄워 출력을 읽는다. Codex app-server가 뜨지 않으면 exec로 한 번 다시 띄운다
+    const launch = (args: string[], how: 'claude' | 'server' | 'exec' | 'plain', input?: string): void => {
+      let proc: SpawnedAgent
+      try {
+        proc = this.d.spawn({ words, args, input, env, cwd: live.cwd! })
+      } catch (e) {
+        return this.fail(live, new AppError('AGENT-0001', { run: id, stage: 'spawn' }, e))
+      }
+      live.proc = proc
+      live.steer = undefined
+      let buf = ''
+      let plain = ''
       live.lastAt = this.now()
-      const text = chunk.toString()
-      if (!claude && !codex) {
-        plain = (plain + text).slice(-MAX_ANSWER)
-        run.answer = plain.trim()
-        this.d.changed({ ...run, steps: [...run.steps] })
-        return
+      // 표준 입력: 이미 끝난 프로세스에 쓰면 나는 오류는 close에서 처리한다
+      ;(proc.stdin as NodeJS.WritableStream & { on?(ev: 'error', fn: () => void): void }).on?.('error', () => undefined)
+      const write = (text: string): boolean => {
+        try {
+          proc.stdin.write(text)
+          return true
+        } catch {
+          return false
+        }
       }
-      buf += text
-      if (buf.length > MAX_LINE) buf = buf.slice(-MAX_LINE)
-      let i: number
-      let changed = false
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim()
-        buf = buf.slice(i + 1)
-        if (line && (codex ? applyCodexLine(run, line) : applyLine(run, line))) changed = true
+      const endInput = () => {
+        try {
+          proc.stdin.end()
+        } catch {
+          // 이미 닫힘
+        }
       }
-      if (changed && run.state === 'running') this.d.changed({ ...run, steps: [...run.steps] })
-    })
-    proc.stderr.on('data', () => undefined) // 에이전트의 진단 글. 화면에도 로그에도 두지 않는다
-    proc.on('error', (e) => this.fail(live, new AppError('AGENT-0001', { run: id, stage: 'spawn' }, e)))
-    proc.on('close', (code) => {
-      if (claude && buf.trim()) applyLine(run, buf.trim())
-      if (codex && buf.trim()) applyCodexLine(run, buf.trim())
-      if (run.state !== 'running') return this.finish(live)
-      if (!claude && code === 0 && (!codex || run.answer)) {
-        run.state = 'done'
-        return this.finish(live)
+      // Codex app-server: JSON-RPC 요청과 답
+      let rpcId = 0
+      const pending = new Map<number, (r: { result?: Record<string, unknown>; error?: { message?: string; code?: number } }) => void>()
+      let threadId: string | undefined
+      let turnId: string | undefined
+      let ready = false
+      const queued: { text: string; failed: () => void }[] = []
+      const request = (method: string, params: unknown, done: (r: { result?: Record<string, unknown>; error?: { message?: string; code?: number } }) => void) => {
+        const rid = ++rpcId
+        pending.set(rid, done)
+        write(`${JSON.stringify({ method, id: rid, params })}\n`)
       }
-      // 답(result) 없이 끝남: 프로그램이 없거나(127) 로그인 전 등
-      this.fail(live, new AppError('AGENT-0001', { run: id, exit: code ?? -1, program: words[0]?.split(/[\\/]/).pop()?.slice(0, 40) }))
-    })
-    try {
-      proc.stdin.end(input ?? '')
-    } catch {
-      // 이미 끝난 프로세스: close에서 처리한다
+      const sendSteer = (text: string, failed: () => void) => {
+        if (!threadId || !turnId) return void queued.push({ text, failed })
+        request('turn/steer', { threadId, input: [{ type: 'text', text }], expectedTurnId: turnId }, (r) => {
+          if (r.error) failed()
+        })
+      }
+      const flushQueued = () => {
+        for (const q of queued.splice(0)) sendSteer(q.text, q.failed)
+      }
+      // 차례가 끝남: Codex는 입력을 닫고 잠깐 뒤에도 남아 있으면 앱이 정리한다
+      const settle = () => {
+        endInput()
+        setTimeout(() => this.finish(live), CODEX_CLOSE_MS).unref?.()
+      }
+      const onServerLine = (line: string): boolean => {
+        let msg: { id?: unknown; method?: unknown; params?: unknown; result?: unknown; error?: unknown }
+        try {
+          msg = JSON.parse(line)
+        } catch {
+          return false
+        }
+        if (!msg || typeof msg !== 'object') return false
+        // 앱이 보낸 요청의 답
+        if (typeof msg.id === 'number' && msg.method === undefined) {
+          const done = pending.get(msg.id)
+          pending.delete(msg.id)
+          done?.({ result: (msg.result ?? undefined) as Record<string, unknown> | undefined, error: (msg.error ?? undefined) as { message?: string } | undefined })
+          return false
+        }
+        // 서버가 묻는 것(승인 등): 승인은 늘 묻지 않게 띄웠으므로 오면 거절한다
+        if (msg.id !== undefined && typeof msg.method === 'string') {
+          const approval = /requestApproval$/.test(msg.method)
+          write(`${JSON.stringify(approval ? { id: msg.id, result: { decision: 'decline' } } : { id: msg.id, error: { code: -32601, message: 'not supported' } })}\n`)
+          return false
+        }
+        const r = applyCodexEvent(run, msg)
+        if (r.turn && !r.end) ((turnId = r.turn), flushQueued())
+        if (r.end) {
+          turnId = undefined
+          // 끝난 뒤에는 전하지 못한 말을 실패로
+          for (const q of queued.splice(0)) q.failed()
+          settle()
+        }
+        return r.changed
+      }
+      const startServer = () => {
+        request('initialize', { clientInfo: { name: 'krillspace', title: 'Krillspace', version: '1' } }, (r) => {
+          if (r.error) return fallback()
+          ready = true
+          write(`${JSON.stringify({ method: 'initialized', params: {} })}\n`)
+          const params = { cwd: live.cwd, ...(o.model && /^[\w.:-]{1,80}$/.test(o.model) ? { model: o.model } : {}) }
+          const resume = o.resume && /^[A-Za-z0-9-]{1,100}$/.test(o.resume) ? o.resume : undefined
+          request(resume ? 'thread/resume' : 'thread/start', resume ? { threadId: resume, ...params } : params, (t) => {
+            const tid = (t.result?.thread as { id?: unknown } | undefined)?.id
+            if (t.error || typeof tid !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(tid)) {
+              if (t.error?.message && !run.answer) run.answer = t.error.message.slice(0, MAX_ANSWER)
+              return this.fail(live, new AppError(authFailed(t.error?.message) ? 'AGENT-0030' : 'AGENT-0003', { run: id, sub: resume ? 'thread.resume' : 'thread.start' }))
+            }
+            threadId = tid
+            run.session = tid
+            request('turn/start', { threadId: tid, input: [{ type: 'text', text: codexText }] }, (u) => {
+              if (u.error) {
+                if (u.error.message && !run.answer) run.answer = u.error.message.slice(0, MAX_ANSWER)
+                const limit = limitHit(u.error.message)
+                if (limit) run.limit = limit
+                return this.fail(live, new AppError(authFailed(u.error.message) ? 'AGENT-0030' : limit ? 'AGENT-0033' : 'AGENT-0003', { run: id, sub: 'turn.start' }))
+              }
+              const uid = (u.result?.turn as { id?: unknown } | undefined)?.id
+              if (!turnId && typeof uid === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(uid)) ((turnId = uid), flushQueued())
+            })
+          })
+        })
+      }
+      // app-server를 모르는 옛 Codex: 앞에서 맺지 못했으면 exec로 다시(끼어들기는 없음)
+      let fellBack = false
+      const fallback = () => {
+        if (fellBack || ready || run.state !== 'running') return false
+        fellBack = true
+        this.d.log.info('agent.codex.exec', { run: id })
+        try {
+          proc.kill()
+        } catch {
+          // 이미 끝남
+        }
+        launch((live as Live & { codexExec?: string[] }).codexExec ?? [], 'exec', codexText)
+        return true
+      }
+      proc.stdout.on('data', (chunk: Buffer | string) => {
+        if (live.proc !== proc) return
+        live.lastAt = this.now()
+        const text = chunk.toString()
+        if (how === 'plain') {
+          plain = (plain + text).slice(-MAX_ANSWER)
+          run.answer = plain.trim()
+          this.d.changed({ ...run, steps: [...run.steps] })
+          return
+        }
+        buf += text
+        if (buf.length > MAX_LINE) buf = buf.slice(-MAX_LINE)
+        let i: number
+        let changed = false
+        let resulted = false
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim()
+          buf = buf.slice(i + 1)
+          if (!line) continue
+          if (how === 'server') {
+            if (onServerLine(line)) changed = true
+          } else if (how === 'exec' ? applyCodexLine(run, line) : applyLine(run, line)) {
+            changed = true
+            if (how === 'claude' && run.state !== 'running') resulted = true
+          }
+        }
+        // Claude Code: 답이 왔으면 입력을 닫는다(닫아야 프로세스가 끝난다)
+        if (resulted) ((live.steer = undefined), endInput())
+        if (changed && run.state === 'running') this.d.changed({ ...run, steps: [...run.steps] })
+      })
+      proc.stderr.on('data', () => undefined) // 에이전트의 진단 글. 화면에도 로그에도 두지 않는다
+      proc.on('error', (e) => {
+        if (live.proc !== proc) return
+        if (how === 'server' && fallback()) return
+        this.fail(live, new AppError('AGENT-0001', { run: id, stage: 'spawn' }, e))
+      })
+      proc.on('close', (code) => {
+        if (live.proc !== proc) return
+        if (how === 'claude' && buf.trim()) applyLine(run, buf.trim())
+        if (how === 'exec' && buf.trim()) applyCodexLine(run, buf.trim())
+        if (how === 'server' && buf.trim()) onServerLine(buf.trim())
+        if (how === 'server' && fallback()) return
+        if (run.state !== 'running') return this.finish(live)
+        if ((how === 'plain' || how === 'exec') && code === 0 && (how === 'plain' || run.answer)) {
+          run.state = 'done'
+          return this.finish(live)
+        }
+        // 답(result) 없이 끝남: 프로그램이 없거나(127) 로그인 전 등
+        this.fail(live, new AppError('AGENT-0001', { run: id, exit: code ?? -1, program: words[0]?.split(/[\\/]/).pop()?.slice(0, 40) }))
+      })
+      if (how === 'claude') {
+        // 맡길 글을 첫 줄로 주고 입력은 열어 둔다. 끼어들기는 다음 줄로
+        write(input ?? '')
+        live.steer = (text, failed) => {
+          if (!write(claudeInput(text))) failed()
+        }
+      } else if (how === 'server') {
+        live.steer = sendSteer
+        startServer()
+      } else {
+        try {
+          proc.stdin.end(input ?? '')
+        } catch {
+          // 이미 끝난 프로세스: close에서 처리한다
+        }
+      }
     }
+    if (claude) launch(args, 'claude', input)
+    else if (server) launch(args, 'server')
+    else launch(args, 'plain')
+    if (run.state !== 'running') return { ...run }
     // 설정의 기준에 따라 멈춘다. 기준은 볼 때마다 읽는다(도는 중에 바꿔도 따른다)
     const watch = () => {
       if (run.state !== 'running') return
@@ -474,6 +719,30 @@ export class AgentRunner {
     live.run.state = 'stopped'
     this.d.log.info('agent.stopped', { opId, run: id, ms: this.now() - live.run.startedAt })
     this.finish(live)
+  }
+
+  /**
+   * 도는 실행에 사용자의 말을 넣는다(끼어들기). 에이전트가 다음 쉬는 지점에서 읽고 그 차례에 반영한다.
+   * 끝났거나 받지 못하는 에이전트면 AGENT-0036. 넣은 말은 실행의 steers에 남고(대화에 보인다), 전하지 못했으면 failed가 붙는다
+   */
+  steer(id: string, text: string, opId?: string): AgentRun {
+    const live = this.runs.get(id)
+    if (!live) throw new AppError('AGENT-0004', { run: id.slice(0, 16) })
+    const { run } = live
+    if (run.state !== 'running') throw new AppError('AGENT-0036', { run: id, reason: 'ended' })
+    if (!live.steer) throw new AppError('AGENT-0036', { run: id, reason: 'unsupported' })
+    if ((run.steers?.length ?? 0) >= MAX_STEERS) throw new AppError('AGENT-0036', { run: id, reason: 'many', max: MAX_STEERS })
+    const item: { text: string; at: number; failed?: boolean } = { text: text.slice(0, MAX_STEER), at: this.now() }
+    run.steers = [...(run.steers ?? []), item]
+    this.d.log.info('agent.steered', { opId, run: id, chars: item.text.length, n: run.steers.length })
+    live.lastAt = this.now()
+    live.steer(item.text, () => {
+      item.failed = true
+      this.d.changed({ ...run, steps: [...run.steps], steers: [...(run.steers ?? [])] })
+    })
+    const copy = { ...run, steps: [...run.steps], steers: [...run.steers] }
+    this.d.changed(copy)
+    return copy
   }
 
   remove(id: string): void {
@@ -507,6 +776,9 @@ export class AgentRunner {
   }
 
   private finish(live: Live): void {
+    if (live.ended) return
+    live.ended = true
+    live.steer = undefined
     const { run } = live
     run.endedAt = this.now()
     clearTimeout(live.timer)

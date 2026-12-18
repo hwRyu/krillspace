@@ -1663,6 +1663,13 @@ export const CODES = {
     user: 'This conversation is in plan-only mode, so nothing was changed.',
     retryable: false,
   },
+  'AGENT-0036': {
+    meaning: '에이전트가 일하는 도중에 보낸 말(끼어들기)을 넣지 못함',
+    when: '작업 탭에서 답하는 중에 말을 보냈는데(agent.steer) 그 차례가 이미 끝났거나(ended), 이 에이전트가 도중의 말을 받지 못하거나(unsupported: Claude Code·Codex가 아닌 명령, app-server가 없는 옛 Codex라 exec로 돈 차례), 한 차례에 보낸 말이 너무 많음(many)',
+    check: 'reason. ended면 답이 끝난 뒤 새 말로 보낸다. unsupported면 Codex를 새 판으로 올리거나(codex app-server가 있어야 함) 끝난 뒤 보낸다. 로그 agent.steered·agent.codex.exec',
+    user: 'Could not pass this to the agent while it was working. Send it again after the answer finishes.',
+    retryable: true,
+  },
   'AGENT-0029': {
     meaning: '작업 폴더의 MCP 서버 목록(.mcp.json)으로 쓸 글의 모양이 맞지 않아 저장하지 않음',
     when: '업무 칸의 ✏️에서 .mcp.json을 고쳐 저장하는데 JSON이 아니거나, 맨 위가 객체가 아니거나, mcpServers가 객체가 아니거나, 서버 하나가 객체가 아님',
