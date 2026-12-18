@@ -291,6 +291,19 @@ describe('Codex CLI', () => {
       .map((l) => JSON.parse(l) as { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: unknown })
   const req = (p: FakeProc, method: string) => rpc(p).find((m) => m.method === method)!
 
+  it('붙인 그림은 Codex에 그림으로 직접 준다(app-server는 localImage, exec는 --image)', async () => {
+    const a = setup('codex')
+    a.runner.start('task', '이 그림 봐 줘', 'c', undefined, { addDirs: ['/x/a'], images: ['/x/a/image.png'] })
+    const p = a.procs[0]
+    await wait()
+    p.line({ id: req(p, 'initialize').id, result: {} })
+    await wait()
+    p.line({ id: req(p, 'thread/start').id, result: { thread: { id: 'thr-1' } } })
+    await wait()
+    expect(req(p, 'turn/start').params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: '이 그림 봐 줘' }, { type: 'localImage', path: '/x/a/image.png' }] })
+    expect(codexArgs({ resume: 'abc-1', images: ['/x/a/image.png', '/x/b/a,b.png'] }).slice(-4)).toEqual(['resume', 'abc-1', '--image=/x/a/image.png', '-'])
+  })
+
   it('codex app-server로 띄워 thread/start·turn/start로 맡기고, 앱 MCP 서버는 -c로, 토큰은 환경 변수로 준다(명령줄에 토큰 없음)', async () => {
     const a = setup('codex')
     const run = a.runner.start('task', '할 일', 'c', undefined, { system: '팀 지침', access: 'edit', model: 'gpt-5-codex' })

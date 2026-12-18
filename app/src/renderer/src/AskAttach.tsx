@@ -59,8 +59,8 @@ export interface AskAttachments {
   sent(): void
 }
 
-async function upload(file: File): Promise<AgentAttachment> {
-  if (file.size > MAX_BYTES) throw new Error(t('Dropped or pasted files can be up to 10MB. Choose larger files with the 📎 button.'))
+async function upload(file: File, small: boolean): Promise<AgentAttachment> {
+  if (file.size > MAX_BYTES) throw new Error(small ? t('Dropped or pasted files can be up to 10MB. Attach larger files with the 📎 button in the Work tab.') : t('Dropped or pasted files can be up to 10MB. Choose larger files with the 📎 button.'))
   const bytes = new Uint8Array(await file.arrayBuffer())
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -70,8 +70,11 @@ async function upload(file: File): Promise<AgentAttachment> {
 /** 보내지 않은 붙임(맡기는 칸마다). 다른 탭에 다녀와 화면이 다시 그려져도 남는다(앱을 끄면 없어진다) */
 const kept = new Map<string, { files: AgentAttachment[]; refs: AskRef[] }>()
 
-/** key: 맡기는 칸의 이름(예: 업무 ID). 주면 보내지 않은 붙임을 그 이름으로 남겨 두었다가 다시 그릴 때 되살린다 */
-export function useAskAttachments(onError: (e: unknown) => void, key?: string): AskAttachments {
+/**
+ * key: 맡기는 칸의 이름(예: 업무 ID). 주면 보내지 않은 붙임을 그 이름으로 남겨 두었다가 다시 그릴 때 되살린다.
+ * small: 파일 고르기 단추가 없는 작은 창(빠른 AI 질의). 큰 파일은 작업 탭에서 붙이라고 알린다
+ */
+export function useAskAttachments(onError: (e: unknown) => void, key?: string, small = false): AskAttachments {
   const [files, setFiles] = useState<AgentAttachment[]>(() => (key ? (kept.get(key)?.files ?? []) : []))
   const [refs, setRefs] = useState<AskRef[]>(() => (key ? (kept.get(key)?.refs ?? []) : []))
   // 칸이 바뀌면(다른 업무) 그 칸의 것을 꺼낸다
@@ -107,12 +110,12 @@ export function useAskAttachments(onError: (e: unknown) => void, key?: string): 
       if (take.length < all.length) onError(new Error(t('You can attach up to {max} files at a time.', { max: MAX_FILES })))
       for (const f of take) {
         setBusy((n) => n + 1)
-        upload(f)
+        upload(f, small)
           .then((a) => put([a]), onError)
           .finally(() => setBusy((n) => n - 1))
       }
     },
-    [onError, put],
+    [onError, put, small],
   )
   const pick = useCallback(() => {
     setBusy((n) => n + 1)
@@ -137,6 +140,13 @@ export function useAskAttachments(onError: (e: unknown) => void, key?: string): 
   const removeRef = useCallback((link: string) => setRefs((cur) => cur.filter((x) => x.link !== link)), [])
   const sent = useCallback(() => (setFiles([]), setRefs([])), [])
   return { files, refs, busy, addFiles, pick, addRef, removeFile, removeRef, sent }
+}
+
+/** 맡기는 칸의 onPaste: 그림이나 파일을 붙여 넣으면 첨부로 올린다(글은 그대로 붙는다) */
+export const pasteHandler = (a: AskAttachments) => (e: React.ClipboardEvent) => {
+  if (!e.clipboardData.files.length) return
+  e.preventDefault()
+  a.addFiles(e.clipboardData.files)
 }
 
 /** 끌어 놓기를 받는 곳에 줄 것: 파일은 올리고, 앱에서 끈 것(노트·파일·공유 노트)은 자료로 붙인다 */

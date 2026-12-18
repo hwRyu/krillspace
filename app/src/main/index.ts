@@ -2384,6 +2384,16 @@ async function main() {
     run: () => asker?.hide(),
   })
   commands.register({
+    id: 'ask.pin',
+    title: 'Keep quick AI ask open',
+    module: 'core',
+    readOnly: true,
+    uiOnly: true,
+    help: '빠른 AI 질의 창을 다른 곳을 눌러도 숨지 않게 하거나(on: true) 푼다. 앱을 끄면 풀린다.',
+    args: z.object({ on: z.boolean() }),
+    run: (a) => asker?.pin(a.on),
+  })
+  commands.register({
     id: 'ask.open',
     title: 'Open a conversation in the app',
     module: 'core',

@@ -52,6 +52,7 @@ interface Commands {
   'find.settings': [Record<string, never>, void]
   'ask.show': [Record<string, never>, void]
   'ask.hide': [Record<string, never>, void]
+  'ask.pin': [{ on: boolean }, void]
   'ask.open': [{ project: string; id: string }, void]
   'ask.link': [{ link?: string }, void]
   'quick.toMain': [{ title: string; when?: { allDay: boolean; start: string; end: string } }, void]

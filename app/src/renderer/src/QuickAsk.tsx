@@ -3,13 +3,14 @@
 // 답은 그 업무의 새 대화로 남고(agent.run의 thread: 'new') 이 창에 바로 보인다. 이어서 적으면 그 대화에 이어진다.
 // ↑↓로 그 업무의 진행 중인 대화를 골라 이어 말하거나(적고 Enter) 열어 볼 수 있다(빈 칸에서 Enter).
 // ⌘/Ctrl+Enter 앱에서 열기, ⌘/Ctrl+N 새 질문, Esc 한 단계 뒤로(업무 고르기 → 적던 글 → 대화 → 닫기).
+// 파일과 그림은 창에 끌어다 놓거나 칸에 붙여 넣는다. 다른 곳을 누르면 창이 숨으므로, 핀을 켜 두면 그대로 떠 있어 탐색기에서 끌어올 수 있다.
 // 앱 창이 보던 대화와 지금 업무는 바꾸지 않는다. AI가 무언가를 바꾸려 하면 앱 창의 승인 창이 뜬다(여기서는 알리기만 한다).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentRun, AgentThread, AgentThreadInfo, AiConfigView, AiProject } from '../../shared/api'
 import { t } from '../../shared/i18n'
 import { refsText, taskPrompt } from './agentAsk'
-import { AskChips, runRefs, useAskAttachments } from './AskAttach'
+import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
 import { bridge, cmd, CommandError } from './api'
 import { Icon, IconButton } from './Icon'
 import { Markdown } from './Markdown'
@@ -62,7 +63,18 @@ function Answer({ text, from, onError }: { text: string; from: string; onError(e
 function Turn({ run, onError }: { run: AgentRun; onError(e: unknown): void }) {
   return (
     <li className={`agent-turn ${run.state}`} data-testid="asker-turn" data-state={run.state}>
-      <div className="agent-turn-ask">{run.ask ?? run.title}</div>
+      <div className="agent-turn-ask">
+        {run.ask ?? run.title}
+        {run.attach && run.attach.length > 0 && (
+          <span className="agent-turn-attach" data-testid="asker-turn-attach">
+            {run.attach.map((x, i) => (
+              <span key={i} className="chip">
+                <Icon name={x.link ? 'link' : 'attach'} /> {x.name}
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
       <div className="agent-turn-reply">
         <div className="agent-turn-meta">
           <span className={`term-dot ${run.state === 'running' ? 'working' : run.state === 'done' ? 'done' : 'waiting'}`} />
@@ -104,7 +116,11 @@ export function QuickAsk() {
 
   const onError = useCallback((e: unknown) => setMsg({ text: textOf(e), error: true }), [])
   // # 자료·장소, @ 사람(앱 전체의 기호 규칙). / 할 일은 앱 창에서
-  const attach = useAskAttachments(onError, 'asker')
+  const attach = useAskAttachments(onError, 'asker', true)
+  const [over, setOver] = useState(false)
+  /** 핀: 다른 곳을 눌러도 숨지 않는다 */
+  const [pinned, setPinned] = useState(false)
+  const pin = () => void cmd('ask.pin', { on: !pinned }).then(() => setPinned(!pinned), onError)
   const [tag, setTag] = useState<{ sigil: '#' | '@'; key: boolean } | null>(null)
   const closeTag = (literal?: boolean) => {
     if (literal && tag?.key) setText((v) => v + tag.sigil)
@@ -188,7 +204,7 @@ export function QuickAsk() {
   const view = (id: string) => void cmd('agent.readThread', { project, id }).then(setThread, onError)
   const send = () => {
     const body = text.trim()
-    if (!body || busy || answering) return
+    if (!body || busy || answering || attach.busy > 0) return
     const target = thread ? thread.id : sel === 0 ? 'new' : (threads[sel - 1]?.id ?? 'new')
     const at = thread?.project ?? project
     setBusy(true)
@@ -203,6 +219,7 @@ export function QuickAsk() {
       ask: body,
       thread: target,
       ...(ch ? { ws: ch.ws!, channel: ch.channel! } : {}),
+      ...(attach.files.length ? { attach: attach.files.map((f) => f.id) } : {}),
       ...(attach.refs.length ? { refs: runRefs(attach.refs) } : {}),
     })
       .then((run) => {
@@ -258,7 +275,7 @@ export function QuickAsk() {
 
   const placeholder = thread ? t('Continue this conversation') : sel > 0 && threads[sel - 1] ? t('Continue "{name}"', { name: threads[sel - 1].title.slice(0, 40) }) : t('Ask the AI about this work')
   return (
-    <div className={`quick asker${thread ? ' conv' : ''}`} data-testid="asker" onKeyDown={keys}>
+    <div className={`quick asker${thread ? ' conv' : ''}${over && !picking ? ' over' : ''}`} data-testid="asker" onKeyDown={keys} {...(picking ? {} : dropHandlers(attach, setOver))}>
       <div className="asker-head">
         <button type="button" className="chip asker-project" data-testid="asker-project" data-tip={`${t('Change the work')} (Tab)`} aria-expanded={picking} onClick={() => (setPicking((v) => !v), setSel(0))}>
           <Icon name="layers" />
@@ -271,6 +288,7 @@ export function QuickAsk() {
             placeholder={placeholder}
             aria-label={t('Ask the AI')}
             onChange={(e) => setText(e.target.value)}
+            onPaste={pasteHandler(attach)}
             onKeyDown={(e) => {
               const sig = e.nativeEvent.isComposing ? null : sigilAt(e.currentTarget, e.key)
               if (sig === '#' || sig === '@') (e.preventDefault(), e.stopPropagation(), setTag({ sigil: sig, key: true }))
@@ -281,7 +299,7 @@ export function QuickAsk() {
         {tag?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), closeTag())} onClose={closeTag} />}
         {!picking && <IconButton icon="hash" label={t('Point to a channel, message, form, note, file or event (or type #)')} data-testid="asker-tag" aria-pressed={tag?.sigil === '#'} onClick={() => setTag((v) => (v?.sigil === '#' ? null : { sigil: '#', key: false }))} />}
         {!picking && <TagRulesButton />}
-        {!picking && <IconButton icon="agent" label={answering ? t('The AI is still answering') : `${t('Ask')} (Enter)`} data-testid="asker-send" disabled={!text.trim() || busy || answering} onClick={send} />}
+        {!picking && <IconButton icon="agent" label={answering ? t('The AI is still answering') : `${t('Ask')} (Enter)`} data-testid="asker-send" disabled={!text.trim() || busy || answering || attach.busy > 0} onClick={send} />}
       </div>
       {!picking && <AskChips a={attach} />}
 
@@ -330,6 +348,7 @@ export function QuickAsk() {
 
       <div className="quick-bar">
         <IconButton icon="external" label={`${t('Open in the app')} (${mod()}Enter)`} data-testid="asker-open" disabled={!openTarget} onClick={openInApp} />
+        <IconButton icon="pin" label={pinned ? t('Pinned: stays open when you click elsewhere. Click to unpin') : t('Keep this window open when you click elsewhere (to drag files in)')} data-testid="asker-pin" aria-pressed={pinned} className={pinned ? 'on' : undefined} onClick={pin} />
         {approvals.length > 0 && (
           <button type="button" className="chip asker-approval" data-testid="asker-approval" onClick={() => void cmd('ask.link', {}).catch(onError)}>
             {t('The AI is waiting for your approval in the app')}

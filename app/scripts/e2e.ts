@@ -2882,10 +2882,45 @@ async function main() {
   await ap.waitForSelector('[data-testid=asker-turn]:has-text("e2e-quick-follow") [data-testid=asker-answer]:has-text("resume=e2e-session-1")', { timeout: 20_000 })
   // 작은 창이 뒤에 있으면 캡처가 가끔 멈춘다(글꼴 다음 단계). 캡처는 참고용이라 실패해도 넘어간다
   await ap.screenshot({ path: join(shots, '40e-quick-ask.png'), timeout: 8000 }).catch(() => console.log('  (참고) 빠른 질문 창 캡처 건너뜀'))
+  // 빠른 창에도 파일을 붙여 넣고 놓는다. 붙인 파일은 에이전트가 읽고 그 차례에 이름이 남는다
+  await ap.locator('[data-testid=asker-input]').evaluate((el) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File(['quick-attach-77'], 'quick.txt', { type: 'text/plain' }))
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  await ap.waitForSelector('[data-testid=ask-file]:has-text("quick.txt")')
+  await ap.locator('[data-testid=asker-turns]').evaluate((el) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'shot.png', { type: 'image/png' }))
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+  await ap.waitForSelector('[data-testid=ask-file]:has-text("shot.png")')
+  await ap.screenshot({ path: join(shots, '40f-quick-attach.png'), timeout: 8000 }).catch(() => console.log('  (참고) 빠른 질문 창 캡처 건너뜀'))
+  await ap.fill('[data-testid=asker-input]', 'e2e-attach quick')
+  await ap.press('[data-testid=asker-input]', 'Enter')
+  await ap.waitForSelector('[data-testid=asker-answer]:has-text("e2e-attach dirs=2 body=quick-attach-77")', { timeout: 20_000 })
+  assert.match((await ap.textContent('[data-testid=asker-turn-attach]'))!, /quick\.txt[\s\S]*shot\.png/)
+  assert.equal(await ap.locator('[data-testid=ask-file]').count(), 0, '보내면 붙인 것이 비워진다')
+  // 핀: 켜면 다른 곳을 눌러도(창이 초점을 잃어도) 떠 있고, 끄면 예전처럼 숨는다
+  const askBlur = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('#ask'))!
+      w.showInactive()
+      w.emit('blur')
+      return w.isVisible()
+    })
+  await ap.click('[data-testid=asker-pin]')
+  await ap.waitForSelector('[data-testid=asker-pin][aria-pressed=true]')
+  assert.equal(await askBlur(), true, '핀을 켜면 숨지 않는다')
+  await ap.click('[data-testid=asker-pin]')
+  await ap.waitForSelector('[data-testid=asker-pin][aria-pressed=false]')
+  assert.equal(await askBlur(), false, '핀을 끄면 숨는다')
+  await page.evaluate(() => window.krillspace.invoke('ask.show', {}, 'e2e-ask'))
+  await ap.waitForSelector('[data-testid=asker-turn-attach]')
   // 앱에서 열기: 앱 창이 그 대화를 열고 빠른 창은 숨는다
   await ap.click('[data-testid=asker-open]')
   await page.waitForSelector('[data-testid=agent-conv-title]:has-text("e2e-quick-ask")')
-  assert.equal(await page.locator('[data-testid=agent-conv] [data-testid=agent-run]').count(), 2, '빠른 창에서 주고받은 두 차례가 보인다')
+  assert.equal(await page.locator('[data-testid=agent-conv] [data-testid=agent-run]').count(), 3, '빠른 창에서 주고받은 세 차례가 보인다')
   assert.ok(!(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('#ask'))!.isVisible())), '열면 빠른 질의 창은 숨는다')
   // 대화는 왼쪽 목록에서 바로 지울 수 있다
   page.once('dialog', (d) => void d.accept())
@@ -3293,6 +3328,27 @@ async function main() {
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
   })
   await page.waitForSelector('[data-testid=ask-file]:has-text("memo.txt")')
+  // 캡처한 그림을 붙여 넣으면 그림 첨부가 되고, 파일은 맡기는 칸이 아닌 대화 위에 놓아도 붙는다
+  await page.locator('[data-testid=agent-ask-input]').evaluate((el) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'image.png', { type: 'image/png' }))
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  await page.waitForSelector('[data-testid=ask-file]:has-text("image.png")')
+  await page.locator('[data-testid=work-scroll]').evaluate((el) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File(['dropped'], 'dropped.txt', { type: 'text/plain' }))
+    el.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+  await page.waitForSelector('.work-main.over')
+  await page.screenshot({ path: join(shots, '43b-drop-over.png') })
+  await page.locator('[data-testid=work-scroll]').evaluate((el) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File(['dropped'], 'dropped.txt', { type: 'text/plain' }))
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+  await page.waitForSelector('[data-testid=ask-file]:has-text("dropped.txt")')
+  assert.equal(await page.locator('.work-main.over').count(), 0, '놓으면 표시가 사라진다')
   await page.focus('[data-testid=agent-ask-input]')
   await page.keyboard.press('#')
   await page.waitForSelector('[data-testid=tag-picker]')
@@ -3303,7 +3359,7 @@ async function main() {
   await page.screenshot({ path: join(shots, '43b-ask-attach.png') })
   await page.fill('[data-testid=agent-ask-input]', 'e2e-attach 이 파일 봐 줘')
   await page.click('[data-testid=agent-ask-send]')
-  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-attach dirs=1 body=attach-ok-123 refs=1")', { timeout: 20_000 })
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-attach dirs=3 body=attach-ok-123 refs=1")', { timeout: 20_000 })
   const attachTurn = '[data-testid=agent-conv] [data-testid=agent-run]:has-text("e2e-attach") [data-testid=agent-turn-attach]'
   assert.match((await page.textContent(attachTurn))!, /memo\.txt/)
   assert.ok((await page.textContent(attachTurn))!.includes(dragNote.title), '붙인 노트의 이름이 차례에 보인다')

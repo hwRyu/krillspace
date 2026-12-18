@@ -20,7 +20,7 @@ import type { AgentRun, AgentThread, AiChange, AiSharedLayer, ApprovalInfo, Cale
 import { t } from '../../shared/i18n'
 import { eventLink } from '../../shared/remind'
 import { askAgent, briefPrompt, meetingPrepPrompt, missedPrompt, promptRequest, refsText, taskPrompt } from './agentAsk'
-import { AskChips, dropHandlers, runRefs, useAskAttachments } from './AskAttach'
+import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
 import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type ActionItem } from './TagPicker'
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
 import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
@@ -1005,7 +1005,8 @@ export function WorkMain({
   const turns = thread?.runs.length ?? 0
   return (
     <div className={`work-view today-${todayAt}`} data-testid="work-view">
-      <div className={`work-main${short ? ' short' : ''}`} ref={main}>
+      {/* 파일은 맡기는 칸뿐 아니라 대화 위 어디에 놓아도 붙는다(플러그인 탭을 볼 때는 맡기는 칸이 없어 받지 않는다) */}
+      <div className={`work-main${short ? ' short' : ''}${over && !tabOn ? ' over' : ''}`} ref={main} {...(tabOn ? {} : dropHandlers(attach, setOver))}>
         <div className="work-top">
           <div className="work-bar">
             <div className="work-tabs" role="tablist" aria-label={t('What to show')}>
@@ -1178,7 +1179,7 @@ export function WorkMain({
               </div>
             )}
             <AskChips a={attach} />
-            <div className={`agent-ask${over ? ' over' : ''}${tall ? ' tall' : ''}`} data-tall={tall ? 'yes' : 'no'} {...dropHandlers(attach, setOver)}>
+            <div className={`agent-ask${over ? ' over' : ''}${tall ? ' tall' : ''}`} data-tall={tall ? 'yes' : 'no'}>
               {picker?.sigil === '#' && <TagPicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
               {picker?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
               {picker?.sigil === '/' && <ActionPicker actions={actions} onClose={closePicker} />}
@@ -1190,12 +1191,7 @@ export function WorkMain({
                 value={text}
                 placeholder={answering ? t('Tell the AI while it works (it reads this at its next step)') : turns ? t('Reply to keep this conversation going') : t('e.g. Get me ready for tomorrow\'s meeting · What did I miss in #general? · Turn this week\'s notes into tasks')}
                 onChange={(e) => setText(e.target.value)}
-                onPaste={(e) => {
-                  // 그림이나 파일을 붙여 넣으면 첨부로 올린다(글은 그대로 붙는다)
-                  if (!e.clipboardData.files.length) return
-                  e.preventDefault()
-                  attach.addFiles(e.clipboardData.files)
-                }}
+                onPaste={pasteHandler(attach)}
                 onKeyDown={(e) => {
                   // 낱말 처음의 # 자료·장소, @ 사람, / 할 일: 앱 전체에서 같은 규칙의 고르기 창을 연다
                   const sig = e.nativeEvent.isComposing ? null : sigilAt(e.currentTarget, e.key)

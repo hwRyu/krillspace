@@ -1186,6 +1186,7 @@ html.quick-root, html.quick-root body { background: var(--bg); overflow: hidden;
 .asker-turns { flex: 1; min-height: 0; max-height: none; padding: 2px 4px; -webkit-app-region: no-drag; }
 .asker-turns .agent-answer { max-height: none; overflow: visible; }
 /* 대화를 볼 때는 입력 칸이 아래로 */
+.asker.conv .ask-chips { order: 2; margin: 0; }
 .asker.conv .asker-head { order: 3; }
 .asker.conv .quick-bar { order: 4; }
 .asker-approval { border: 1px solid #e0912a; background: color-mix(in srgb, #e0912a 14%, var(--panel)); color: var(--text); font: inherit; font-size: 12px; cursor: default; }
@@ -1330,6 +1331,10 @@ html.quick-root, html.quick-root body { background: var(--bg); overflow: hidden;
 .ask-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-chip .icon-btn { width: 20px; height: 20px; }
 .work-view .agent-ask { position: relative; }
+.work-main.over { position: relative; }
+.work-main.over::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.asker.over { border-color: var(--accent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+.quick-bar .icon-btn.on { background: var(--selection); color: var(--accent); }
 .work-view .agent-ask.over { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 .ask-refs { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; width: min(420px, 100%); display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
 .ask-refs input { width: 100%; }
@@ -2037,7 +2042,7 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .asker-head { position: relative; }
 .asker .ask-refs { top: calc(100% + 4px); bottom: auto; width: min(520px, 100%); }
 .asker .tag-rules-pop { top: calc(100% + 6px); bottom: auto; }
-.asker .ask-chips { margin: 6px 0 0; }
+.asker:not(.conv) .ask-chips { margin: 6px 0 0; }
 .composer-tools .tag-rules-pop { left: 0; right: auto; }
 .db-chat-input .tag-rules-pop { right: -40px; }
 /* ---- 왼쪽 아이콘 줄: 이름 표시(오른쪽 클릭 → 이름 표시) ---- */

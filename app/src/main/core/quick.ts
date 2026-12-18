@@ -1,5 +1,5 @@
 // 전역 단축키로 뜨는 작은 창: 앱이 뒤에 있어도 뜬다. 빠른 메모(index.html#quick), 파일 찾기(index.html#find), 빠른 AI 질의(index.html#ask), 빠른 일정 추가(index.html#event)가 이것을 쓴다.
-// 화면은 앱 화면과 같은 코드이고 같은 프리로드로 명령만 부른다. 다른 곳을 누르면 숨는다.
+// 화면은 앱 화면과 같은 코드이고 같은 프리로드로 명령만 부른다. 다른 곳을 누르면 숨는다(핀을 켠 창은 그대로 둔다).
 // 단축키를 OS에 거는 것은 globalkeys.ts가 한다(여기는 창만).
 // 창은 앱이 뜬 뒤 메인(index.ts)이 하나씩 미리 만들어 둔다(warm). 미리 만들지 않았으면 처음 띄울 때 만든다.
 
@@ -20,6 +20,8 @@ export interface QuickDeps {
 
 export class QuickWindow {
   private win: BrowserWindow | undefined
+  /** 핀: 다른 곳을 눌러도 숨지 않는다(빠른 AI 질의 창에 다른 앱의 파일을 끌어올 때). 앱을 끄면 풀린다 */
+  private pinned = false
 
   constructor(private d: QuickDeps) {}
 
@@ -48,7 +50,7 @@ export class QuickWindow {
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     w.webContents.on('will-navigate', (e) => e.preventDefault())
     // 다른 곳을 누르면 숨는다(적던 글은 화면이 다음에 뜰 때 지운다)
-    w.on('blur', () => !w.isDestroyed() && w.hide())
+    w.on('blur', () => !this.pinned && !w.isDestroyed() && w.hide())
     w.on('closed', () => {
       if (this.win === w) this.win = undefined
     })
@@ -97,6 +99,10 @@ export class QuickWindow {
   /** 지금 화면에 떠 있는가 */
   visible(): boolean {
     return !!this.win && !this.win.isDestroyed() && this.win.isVisible()
+  }
+
+  pin(on: boolean): void {
+    this.pinned = on
   }
 
   hide(): void {

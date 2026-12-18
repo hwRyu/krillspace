@@ -19,6 +19,8 @@ export const MAX_ATTACH_BYTES = 10 * 1024 * 1024
 export const MAX_PICK_BYTES = 50 * 1024 * 1024
 export const KEEP_DAYS = 7
 const ID = /^[0-9a-f]{12}$/
+/** 모델이 그대로 볼 수 있는 그림 */
+export const SEEN_IMAGE = /\.(png|jpe?g|gif|webp)$/i
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i
 const TYPE_EXT: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'application/pdf': '.pdf', 'text/plain': '.txt' }
 

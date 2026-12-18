@@ -91,6 +91,8 @@ export interface RunOptions {
   pluginDirs?: string[]
   /** 에이전트가 읽을 수 있게 더하는 폴더(맡길 때 붙인 파일이 든 곳) */
   addDirs?: string[]
+  /** 붙인 그림의 경로(addDirs 안). Codex에는 그림으로 직접 넘긴다 */
+  images?: string[]
   /** 작업 탭에 보일 것: 붙인 파일과 자료의 이름 */
   attach?: { name: string; link?: string }[]
   /** DB 화면 옆 AI 칸의 실행: 쓸 수 있는 데이터 소스 하나. 앱의 MCP 서버가 db 도구만 주고 이 소스만 쓰게 한다 */
@@ -143,7 +145,7 @@ export const CODEX_TOKEN_ENV = 'KRILLSPACE_MCP_TOKEN'
 export const CODEX_SANDBOX: Record<AiAccess, string> = { app: 'read-only', read: 'read-only', edit: 'workspace-write', full: 'danger-full-access' }
 
 /** Codex CLI(codex exec)에 줄 인자. 맡길 글은 표준 입력(-)으로 준다 */
-export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: string; resume?: string; addDirs?: string[]; mode?: AgentMode } = {}): string[] {
+export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: string; resume?: string; addDirs?: string[]; images?: string[]; mode?: AgentMode } = {}): string[] {
   // 묻지 않고: 승인과 샌드박스를 모두 끈다. 계획만: 읽기만 되는 샌드박스(계획하라는 말은 맡길 글에 붙인다). 보통: 업무의 허락 범위
   const guard = o.mode === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app'], '-c', 'approval_policy="never"']
   const args = ['exec', '--json', '--skip-git-repo-check', ...guard]
@@ -154,6 +156,8 @@ export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: strin
   if (o.model && /^[\w.:-]{1,80}$/.test(o.model)) args.push('--model', o.model)
   for (const dir of o.addDirs ?? []) args.push('--add-dir', dir)
   if (o.resume && /^[A-Za-z0-9-]{1,100}$/.test(o.resume)) args.push('resume', o.resume)
+  // 쉼표는 여러 그림을 가르는 글자라, 경로에 쉼표가 있는 그림은 글에 적힌 경로로만 준다
+  for (const p of o.images ?? []) if (!p.includes(',')) args.push(`--image=${p}`)
   args.push('-')
   return args
 }
@@ -504,7 +508,7 @@ export class AgentRunner {
       if (o.resume) run.resumed = true
       server = true
       args = codexServerArgs({ access: o.access, mcpUrl: mcp?.url, addDirs: o.addDirs, mode: run.mode })
-      ;(live as Live & { codexExec?: string[] }).codexExec = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs, mode: run.mode })
+      ;(live as Live & { codexExec?: string[] }).codexExec = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs, images: o.images, mode: run.mode })
     } else args = [o.system?.trim() ? `${o.system.trim()}\n\n${prompt}` : prompt]
     this.d.log.info('agent.started', { opId, run: id, kind, claude, codex, access: o.access ?? 'app', model: !!o.model, folder: !!o.cwd, mcp: (o.strictMcp ? 0 : (o.mcpServers?.length ?? 0)) + Object.keys(o.ownMcp ?? {}).length, own: o.pluginDirs?.length ?? 0, system: !!o.system?.trim(), thread: !!o.thread, mode: run.mode ?? 'default', resumed: !!run.resumed, attach: o.attach?.length ?? 0 })
 
@@ -610,7 +614,7 @@ export class AgentRunner {
             }
             threadId = tid
             run.session = tid
-            request('turn/start', { threadId: tid, input: [{ type: 'text', text: codexText }] }, (u) => {
+            request('turn/start', { threadId: tid, input: [{ type: 'text', text: codexText }, ...(o.images ?? []).map((path) => ({ type: 'localImage', path }))] }, (u) => {
               if (u.error) {
                 if (u.error.message && !run.answer) run.answer = u.error.message.slice(0, MAX_ANSWER)
                 const limit = limitHit(u.error.message)
