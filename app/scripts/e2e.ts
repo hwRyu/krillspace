@@ -670,14 +670,14 @@ async function main() {
   await until('한 칸', async () => (await page.locator('[data-testid=file-pane]').count()) === 1)
   await page.click('[data-testid=file-fav-item] [data-testid=file-fav-remove]')
   await page.waitForSelector('[data-testid=file-fav-item]', { state: 'detached' })
-  await page.fill('input.file-search', '견적 ext:txt')
+  await page.fill(await paneFind(0), '견적 ext:txt')
   await until('확장자로 좁힘', async () => (await rowNames()).length === 1)
 
   step('파일 검색이 어디를 찾는지 보인다: 검색 칸 아래의 표시, 결과가 없을 때의 안내와 설정으로 가는 길')
   // 시험에서는 정한 폴더만 훑는다(KRILLSPACE_FILE_ROOTS). 맥·윈도우에서 OS의 검색 도구를 쓸 때는 "이 컴퓨터 전체"로 보인다
   await page.waitForSelector('[data-testid=file-scope][data-tool=scan]:has-text("폴더 1곳")')
   assert.ok((await page.getAttribute('[data-testid=file-scope]', 'data-tip'))!.includes('설정에서 정한 폴더 1곳에서만 찾습니다'), '표시에 올리면 풀어 쓴 안내가 뜬다')
-  await page.fill('input.file-search', '어디에도없는이름zz')
+  await page.fill(await paneFind(0), '어디에도없는이름zz')
   await page.waitForSelector('[data-testid=file-none]:has-text("이 폴더와 하위 폴더에 맞는 파일이 없습니다")')
   assert.equal(await page.locator('[data-testid=file-scope-note]').count(), 0, '폴더 안에서 찾을 때는 찾는 곳 안내가 없다')
   // "모든 곳"으로 찾으면 설정의 찾는 곳을 알리고 설정으로 가는 길을 보인다
@@ -710,16 +710,16 @@ async function main() {
   // 고른 범위("모든 곳")는 다른 탭에 다녀와도 그 탭에 남는다. 다시 이 폴더로
   await page.waitForSelector('[data-testid=file-scope-all][aria-checked=true]')
   await page.click('[data-testid=file-scope-here]')
-  await page.fill('input.file-search', '견적 ext:txt')
+  await page.fill(await paneFind(0), '견적 ext:txt')
   await until('다시 하나', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 1)
 
   step('파일을 맨 위에 고정하면 검색 칸을 비워도 위에 남고, 노트도 함께 찾는다')
   await page.hover('[data-testid=file-list] li:has-text("견적 설명.txt")')
   await page.click('[data-testid=file-list] li:has-text("견적 설명.txt") [data-testid=file-pin]')
-  await page.fill('input.file-search', '')
+  await page.fill(await paneFind(0), '')
   await page.waitForSelector('[data-testid=file-pinned]:has-text("견적 설명.txt")')
   // 파일 탭에서 노트 제목으로 찾으면 노트가 따로 보이고, 누르면 그 노트가 열린다
-  await page.fill('input.file-search', '주간 회의')
+  await page.fill(await paneFind(0), '주간 회의')
   await page.click('[data-testid=file-note]:has-text("주간 회의")')
   await page.waitForSelector('.cm-content')
   await openFiles(app, page)
@@ -733,10 +733,10 @@ async function main() {
   await page.waitForSelector('[data-testid=note-pinned]', { state: 'detached' })
   await openFiles(app, page)
   // 고정을 풀면 빠진다
-  await page.fill('input.file-search', '')
+  await page.fill(await paneFind(0), '')
   await page.click('[data-testid=file-pinned]:has-text("견적 설명.txt") [data-testid=file-pinned-unpin]')
   await page.waitForSelector('[data-testid=file-pinned]', { state: 'detached' })
-  await page.fill('input.file-search', '견적 ext:txt')
+  await page.fill(await paneFind(0), '견적 ext:txt')
   await until('확장자로 좁힘', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 1)
 
   step('고른 파일을 스페이스로 미리 본다: 글자 파일. 본문의 잠깐 보는 탭으로 열린다')
@@ -747,7 +747,7 @@ async function main() {
   assert.equal(await page.locator('.overlay').count(), 0, '미리보기는 창이 아니라 본문에 뜬다')
 
   step('미리보기: 그림, 마크다운, PDF, 아직 지원하지 않는 문서')
-  await page.fill('input.file-search', '견적')
+  await page.fill(await paneFind(0), '견적')
   await until('찾은 파일 일곱 개', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 7)
   const openPreview = async (name: string) => {
     await page.dblclick(`[data-testid=file-list] li:has-text("${name}")`)
