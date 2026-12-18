@@ -2470,3 +2470,5 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-devices { list-style: none; margin: 0; padding: 0; }
 .mobile-devices li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .mobile-devices .grow { flex: 1; min-width: 0; }
+.mobile-banner { display: flex; align-items: center; gap: 12px; }
+.mobile-banner span { flex: 1; min-width: 0; }

@@ -43,9 +43,9 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           {t("This PC can't keep the phone's key safely (no system key storage), so phones can't be connected.")}
         </p>
       ) : !s.address ? (
-        <div className="banner" data-testid="mobile-no-tailscale">
-          <p>{t('Tailscale is not connected on this PC. Install Tailscale on this PC and your phone, sign in with the same account, and turn it on.')}</p>
-          <button className="ghost" onClick={() => window.open(TAILSCALE)}>
+        <div className="banner mobile-banner" data-testid="mobile-no-tailscale">
+          <span>{t('Tailscale is not connected on this PC. Install Tailscale on this PC and your phone, sign in with the same account, and turn it on.')}</span>
+          <button className="with-icon no-shrink" onClick={() => window.open(TAILSCALE)}>
             <Icon name="external" /> {t('Get Tailscale')}
           </button>
         </div>
@@ -67,7 +67,7 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           </div>
         </div>
       ) : (
-        <button className="primary" data-testid="mobile-pair" disabled={!s.secure || !s.address} onClick={pair}>
+        <button className="primary with-icon" data-testid="mobile-pair" disabled={!s.secure || !s.address} onClick={pair}>
           <Icon name="plus" /> {t('Connect a phone')}
         </button>
       )}
