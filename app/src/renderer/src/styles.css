@@ -1331,6 +1331,10 @@ html.quick-root, html.quick-root body { background: var(--bg); overflow: hidden;
 .work-view .agent-ask { flex-direction: row; align-items: flex-end; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); }
 .work-view .agent-ask:focus-within { border-color: var(--accent); }
 .work-view .agent-ask-actions { flex-direction: row; align-items: center; gap: 6px; }
+/* 글이 길면: 글 칸이 맨 위 전체 폭, 그 아래 줄에 새 대화(왼쪽)와 단추들(오른쪽) */
+.work-view .agent-ask.tall { flex-wrap: wrap; }
+.work-view .agent-ask.tall textarea { order: -1; flex: 1 1 100%; width: 100%; }
+.work-view .agent-ask.tall .agent-ask-actions { margin-left: auto; }
 .work-view .agent-ask textarea { field-sizing: content; resize: none; min-height: 0; max-height: 30vh; padding: 5px 6px; border: 0; box-shadow: none; border-radius: 0; background: transparent; font-size: 15px; line-height: 1.45; outline: none; }
 /* 안내 글이 길어도 한 줄로 둔다(칸이 좁을 때 빈 맡기는 칸이 두 줄로 커지지 않게) */
 .work-view .agent-ask textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

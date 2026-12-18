@@ -13,7 +13,7 @@
 // 본문 위의 지금 업무 칸(ProjectPage)에서 그 업무의 지침과 작업 폴더의 파일을 고친다.
 // 브리핑은 앱이 가진 자료(일정·할 일·채널의 읽지 않은 수·승인 대기)를 그대로 모아 보이고, 요약은 사용자가 누를 때만 에이전트에게 맡긴다(briefPrompt).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { WorkShows, type WorkShow } from './WorkShows'
 import type { AgentRun, AgentThread, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
 
@@ -830,6 +830,16 @@ export function WorkMain({
   }, [ctx?.ws, ctx?.channel])
   // 맡기는 칸의 글: 업무마다 남겨 두어 다른 탭에 다녀오거나 업무를 바꿔도 쓰던 글이 그대로다
   const [text, setTextState] = useState(() => workDrafts.get(project ?? '') ?? '')
+  // 글이 두 줄을 넘으면 글 칸을 칸 전체 폭으로 쓰고 단추 줄은 아래로 내린다(채널 입력 칸처럼).
+  // 넓어져 한 줄로 돌아와도 글을 비울 때까지는 그대로 둔다(오가며 깜빡이지 않게)
+  const [tall, setTall] = useState(false)
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!text) return setTall(false)
+    if (tall || !el) return
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 20
+    if (text.includes('\n') || el.scrollHeight > line * 2.2) setTall(true)
+  }, [text, tall])
   const draftKey = useRef(project ?? '')
   const setText = useCallback((v: string | ((old: string) => string)) => {
     setTextState((old) => {
@@ -1146,7 +1156,7 @@ export function WorkMain({
               </div>
             )}
             <AskChips a={attach} />
-            <div className={`agent-ask${over ? ' over' : ''}`} {...dropHandlers(attach, setOver)}>
+            <div className={`agent-ask${over ? ' over' : ''}${tall ? ' tall' : ''}`} data-tall={tall ? 'yes' : 'no'} {...dropHandlers(attach, setOver)}>
               {picker?.sigil === '#' && <TagPicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
               {picker?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
               {picker?.sigil === '/' && <ActionPicker actions={actions} onClose={closePicker} />}

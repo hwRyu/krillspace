@@ -1146,6 +1146,21 @@ async function main() {
   await sendMenu('agent.board')
   await page.waitForSelector('[data-testid=tab-work][aria-selected=true]')
   await until('맡기는 칸에 초점', () => focused('[data-testid=agent-ask-input]'))
+  // 긴 글(여러 줄)이면 글 칸이 전체 폭을 쓰고 단추 줄이 아래로 내려간다. 비우면 한 줄로 돌아온다
+  {
+    const ask = page.locator('[data-testid=agent-ask-input]')
+    assert.equal(await page.getAttribute('.work-view .agent-ask', 'data-tall'), 'no')
+    await ask.fill(['파일은 tasks/ 아래에만 만들고, 소스·docs·Git·DB 변경은 하지 마세요.', '', '1. 도구 확인: MCP 도구와 플러그인 명령이 보이는지 알려 주세요.', '2. WBS: 가짜 작업을 만들고 가벼운 WBS를 써 주세요.'].join('\n'))
+    await page.waitForSelector('.work-view .agent-ask[data-tall=yes]')
+    const box = (await page.locator('.work-view .agent-ask').boundingBox())!
+    const area = (await ask.boundingBox())!
+    const send = (await page.locator('[data-testid=agent-ask-send]').boundingBox())!
+    assert.ok(area.width > box.width * 0.9, `글 칸이 거의 전체 폭: ${area.width}/${box.width}`)
+    assert.ok(send.y >= area.y + area.height - 2, '보내기 단추는 글 칸 아래 줄')
+    await page.screenshot({ path: join(shots, '11b-work-ask-tall.png') })
+    await ask.fill('')
+    await page.waitForSelector('.work-view .agent-ask[data-tall=no]')
+  }
   await sendMenu('view.notes')
   await page.waitForSelector('[data-testid=tab-notes][aria-selected=true]')
   await page.fill('input.search:visible', '주간 회의')
