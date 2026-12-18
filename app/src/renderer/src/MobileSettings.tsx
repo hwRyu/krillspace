@@ -6,6 +6,8 @@ import { t } from '../../shared/i18n'
 import { bridge, cmd } from './api'
 import { Help, Icon, IconButton } from './Icon'
 
+/** 연결 방법마다 이을 수 있는 폰 수(main/mobile/gateway.ts의 MAX_DEVICES) */
+const MAX_PHONES = 5
 const TAILSCALE = 'https://tailscale.com/download'
 const RELAY_GUIDE = 'https://github.com/hwRyu/krillspace/blob/main/app/relay-cloudflare/README.md'
 
@@ -31,6 +33,9 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
   if (!s) return null
   // 중계 서버를 아직 넣지 않았으면 고른 것만 보이고(주소·토큰 칸), 저장할 때 길이 바뀐다
   const via = pick ?? s.via
+  // 폰 목록과 대수는 연결 방법마다 따로다(길을 모르는 예전 폰은 지금 길에 보인다)
+  const phonesOf = (v: MobileVia) => s.devices.filter((d) => (d.via ?? s.via) === v)
+  const phones = phonesOf(via)
   const left = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / 1000)) : 0
   const pair = () => void cmd('mobile.pair', {}).then((v) => (setNow(Date.now()), setS(v)), onError)
   const choose = (v: MobileVia) => {
@@ -58,7 +63,9 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           <label key={v} data-on={via === v ? 'yes' : 'no'}>
             <input type="radio" name="mobile-via" data-testid={`mobile-via-${v}`} checked={via === v} onChange={() => choose(v)} />
             <span>
-              <b>{label}</b>
+              <b>
+                {label} {phonesOf(v).length > 0 && <span className="mobile-via-count">{t('{n} phones', { n: phonesOf(v).length })}</span>}
+              </b>
               <span className="faint">{note}</span>
             </span>
           </label>
@@ -104,21 +111,19 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           <Icon name="plus" /> {t('Connect a phone')}
         </button>
       )}
-      <h3>{t('Connected phones')}</h3>
-      {s.devices.length === 0 ? (
+      <h3 data-testid="mobile-count">
+        {t('Connected phones')} <span className="faint">{phones.length}/{MAX_PHONES}</span>
+      </h3>
+      {phones.length === 0 ? (
         <p className="faint" data-testid="mobile-devices-empty">
           {t('None yet.')}
         </p>
       ) : (
         <ul className="mobile-devices" data-testid="mobile-devices">
-          {s.devices.map((d) => (
+          {phones.map((d) => (
             <li key={d.id} data-testid="mobile-device" data-online={d.online ? 'yes' : 'no'}>
               <span className={`term-dot ${d.online ? 'done' : 'waiting'}`} />
               <span className="grow">{d.name}</span>
-              <span className="faint" data-testid="mobile-device-via">
-                {d.via && (d.via === 'relay' ? t('Relay server') : 'Tailscale')}
-                {d.via && d.via !== s.via && <Help text={t('This phone was connected the other way. Switch back to use it, or connect it again this way.')} />}
-              </span>
               <span className="faint">{d.online ? t('Connected now') : d.lastSeen ? t('Last seen {when}', { when: new Date(d.lastSeen).toLocaleString() }) : ''}</span>
               <IconButton icon="trash" label={t('Disconnect this phone')} data-testid="mobile-device-remove" onClick={() => void cmd('mobile.removeDevice', { id: d.id }).then(setS, onError)} />
             </li>

@@ -26,6 +26,7 @@ import type { JsonFile } from '../core/store'
 import { RelayLink, relayPhoneBase } from './relay'
 
 export const PAIR_TTL_MS = 5 * 60_000
+/** 연결 방법(Tailscale·중계)마다 이을 수 있는 폰 수. 길이 다르면 폰의 저장 공간도 주소도 달라 따로 잇는다 */
 export const MAX_DEVICES = 5
 const AUTH_MS = 10_000
 const MAX_UNAUTH = 4
@@ -208,7 +209,13 @@ export class MobileGateway {
     return f.relay ? (f.via ?? 'relay') : 'tailscale'
   }
 
-  /** 앱을 켤 때: 기기가 있으면 듣는다 */
+  /** 지금 길로 이은 기기. 예전 판에서 이어 길을 모르는 것은 다시 붙어 알게 될 때까지 지금 길로 본다 */
+  private here(): Device[] {
+    const via = this.via()
+    return this.devices.filter((x) => (x.via ?? via) === via)
+  }
+
+  /** 앱을 켤 때: 지금 길로 이은 기기가 있으면 듣는다 */
   start(): void {
     void this.sync()
   }
@@ -230,7 +237,7 @@ export class MobileGateway {
   /** 새 폰을 잇는 QR 주소를 만든다(앞의 것은 버린다) */
   async pair(opId: string): Promise<MobileStatus> {
     if (!this.d.secrets.available()) throw new AppError('MOBILE-0005')
-    if (this.devices.length >= MAX_DEVICES) throw new AppError('MOBILE-0004', { max: MAX_DEVICES })
+    if (this.here().length >= MAX_DEVICES) throw new AppError('MOBILE-0004', { max: MAX_DEVICES })
     const relay = this.via() === 'relay' ? this.d.file.read().relay : undefined
     if (!this.address() && !relay) throw new AppError('MOBILE-0001')
     // QR과 연결 코드는 같은 연결 표: 코드에서 ID와 비밀을 만든다
@@ -356,7 +363,7 @@ export class MobileGateway {
   // ── 듣기 ──
 
   private want(): boolean {
-    return this.devices.length > 0 || (!!this.ticket && this.ticket.expiresAt > this.now())
+    return this.here().length > 0 || (!!this.ticket && this.ticket.expiresAt > this.now())
   }
 
   /** 들을지 말지, 주소가 바뀌었는지 맞춘다 */
@@ -563,10 +570,10 @@ export class MobileGateway {
             // 연결 표는 한 번만 쓴다
             if (!this.ticket || this.ticket.id !== pairing.id) return this.reject(c, 'ticket')
             this.ticket = undefined
-            if (this.devices.length >= MAX_DEVICES) return this.reject(c, 'full')
+            if (this.here().length >= MAX_DEVICES) return this.reject(c, 'full')
             credential = toHex(randomBytes(32))
             const label = typeof proof.label === 'string' ? proof.label.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60) : ''
-            const dev: Device = { id: toHex(randomBytes(8)), name: label || 'Phone', key: toHex(deviceKeyOf(credential)), pairedAt: this.now(), lastSeen: this.now() }
+            const dev: Device = { id: toHex(randomBytes(8)), name: label || 'Phone', key: toHex(deviceKeyOf(credential)), pairedAt: this.now(), lastSeen: this.now(), via: this.via() }
             this.devices.push(dev)
             this.save()
             c.device = dev
@@ -802,7 +809,7 @@ export class MobileGateway {
     if (!f.sealed) return []
     try {
       const list = JSON.parse(this.d.secrets.decrypt(f.sealed)) as Device[]
-      return Array.isArray(list) ? list.filter((x) => typeof x?.id === 'string' && /^[0-9a-f]{64}$/.test(x.key ?? '')).slice(0, MAX_DEVICES) : []
+      return Array.isArray(list) ? list.filter((x) => typeof x?.id === 'string' && /^[0-9a-f]{64}$/.test(x.key ?? '')).slice(0, MAX_DEVICES * 2) : []
     } catch (e) {
       // 다른 PC에서 옮겨 왔거나 OS 키가 바뀜: 기기를 다시 이어야 한다
       this.d.log.warn('mobile.devices.invalid', { code: 'MOBILE-0005', cause: describeCause(e) })

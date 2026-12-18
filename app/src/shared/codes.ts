@@ -651,9 +651,9 @@ export const CODES = {
   },
   'MOBILE-0004': {
     meaning: '이을 수 있는 폰 수를 넘음',
-    when: '이미 이은 기기가 5대인데 새 QR을 만들거나 새 폰이 이으려 함',
+    when: '지금 연결 방법으로 이미 이은 기기가 5대인데 새 QR을 만들거나 새 폰이 이으려 함',
     check: '설정 > 모바일의 기기 목록에서 쓰지 않는 것을 지운다',
-    user: 'Up to 5 phones can be connected. Remove one in Settings > Mobile first.',
+    user: 'Up to 5 phones can be connected per connection method. Remove one in Settings > Mobile first.',
     retryable: false,
   },
   'MOBILE-0005': {

@@ -304,6 +304,11 @@ describe('폰 연결', () => {
       c.ws.close()
     }
     await expect(t.gw.pair('op')).rejects.toMatchObject({ code: 'MOBILE-0004' })
+    // 다른 연결 방법은 따로 세므로 아직 이을 수 있다
+    t.gw.setRelay('http://127.0.0.1:9', 'relay-token-0123456789')
+    expect((await t.gw.pair('op')).pairing!.url).toContain('http://127.0.0.1:9/r/')
+    t.gw.setVia('tailscale')
+    await expect(t.gw.pair('op')).rejects.toMatchObject({ code: 'MOBILE-0004' })
     const u = setup()
     ;(u.gw as unknown as { d: { address: () => string } }).d.address = () => '203.0.113.7'
     await expect(u.gw.pair('op')).rejects.toMatchObject({ code: 'MOBILE-0002' })
@@ -398,8 +403,9 @@ describe('중계 서버를 거친 폰 연결', () => {
     // 중계 서버를 넣으면 그 길을 쓰고 Tailscale 쪽은 닫는다
     t.gw.setRelay(`http://127.0.0.1:${relay.port}`, TOKEN)
     await a.closed
-    await waitFor(() => t.gw.status().relay?.state === 'online' || undefined)
-    expect(t.gw.status()).toMatchObject({ via: 'relay', listening: false })
+    await waitFor(() => (t.gw.status().listening ? undefined : true))
+    // 이 길로 이은 폰이 아직 없으니 중계에 붙지 않는다(폰은 방법마다 따로 센다)
+    expect(t.gw.status()).toMatchObject({ via: 'relay', listening: false, relay: { state: 'idle' } })
     await expect(fetch(`${direct}/`)).rejects.toThrow()
     const st2 = await t.gw.pair('op')
     expect(st2.pairing!.url).toContain(`127.0.0.1:${relay.port}/r/`)

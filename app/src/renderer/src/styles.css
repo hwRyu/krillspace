@@ -2483,6 +2483,7 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-via label[data-on=yes] { border-color: var(--accent); }
 .mobile-via input { margin: 3px 0 0; }
 .mobile-via b, .mobile-via .faint { display: block; word-break: keep-all; }
+.mobile-via-count { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
 .mobile-relay-box { margin: 4px 0 12px; }
 .mobile-relay { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .mobile-relay .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
