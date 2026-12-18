@@ -16,7 +16,7 @@ export interface AppCtx {
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx)
 export const useApp = () => useContext(Ctx)
 
-export function Head({ back, title, children }: { back?: () => void; title?: ReactNode; children?: ReactNode }) {
+export function Head({ back, title, children, end }: { back?: () => void; title?: ReactNode; children?: ReactNode; end?: ReactNode }) {
   const { client, state } = useApp()
   return (
     <header className="m-head">
@@ -27,6 +27,7 @@ export function Head({ back, title, children }: { back?: () => void; title?: Rea
       )}
       {children}
       <span className="m-title">{title}</span>
+      {end}
       <span className={`m-dot ${state}`} title={state === 'ready' ? client.pc : t('Reconnecting…')} />
     </header>
   )
@@ -46,6 +47,8 @@ const PATHS: Record<string, ReactNode> = {
   files: <path d="M3.5 6.5h6l2 2.5h9v10.5h-17z" />,
   save: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14" />,
   file: <path d="M7 3h7l4 4v14H7zM14 3v4h4" />,
+  bell: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />,
+  bellOff: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M3 3l18 18" />,
 }
 
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS | string; size?: number }) {

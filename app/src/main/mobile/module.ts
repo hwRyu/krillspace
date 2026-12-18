@@ -43,6 +43,15 @@ export function registerMobile(gw: MobileGateway, commands: CommandRegistry): vo
     run: (a, ctx) => gw.setVia(a.via, ctx.opId),
   })
   commands.register({
+    id: 'mobile.setHttps',
+    title: 'Use https on Tailscale',
+    module: 'mobile',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({ on: z.boolean() }),
+    run: (a, ctx) => gw.setHttps(a.on, ctx.opId),
+  })
+  commands.register({
     id: 'mobile.setRelay',
     title: 'Set the relay server',
     module: 'mobile',

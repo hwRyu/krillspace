@@ -712,6 +712,27 @@ export const CODES = {
     user: 'This file is too large to open on the phone (up to 100 MB).',
     retryable: false,
   },
+  'MOBILE-0013': {
+    meaning: 'Tailscale의 HTTPS 인증서를 켜지 않음',
+    when: '설정 > 모바일에서 Tailscale https를 켜려는데 tailscale status의 CertDomains가 비어 있음. Tailscale 관리 화면(DNS)에서 MagicDNS와 HTTPS Certificates를 켜야 한다',
+    check: 'tailscale status --json의 CertDomains',
+    user: 'HTTPS is not turned on in your Tailscale network. Turn on MagicDNS and HTTPS Certificates on the DNS page of the Tailscale admin console, then try again.',
+    retryable: true,
+  },
+  'MOBILE-0014': {
+    meaning: 'Tailscale에서 인증서를 받지 못함',
+    when: 'tailscale 명령을 찾지 못했거나(cli), 상태(status)나 인증서(cert)를 묻는 데 실패했거나, 답의 모양이 다름(shape)',
+    check: '로그의 reason. Tailscale이 켜져 있는지, 터미널에서 tailscale cert가 되는지(처음 받을 때는 1분쯤 걸릴 수 있다)',
+    user: "Couldn't get an HTTPS certificate from Tailscale. Make sure Tailscale is running on this PC and try again in a minute.",
+    retryable: true,
+  },
+  'MOBILE-0015': {
+    meaning: '폰 알림을 보내지 못함',
+    when: '폰이 준 푸시 주소가 알려진 푸시 서버의 것이 아니거나(sub), 푸시 서버가 받지 않음(send, status)',
+    check: '로그의 reason, status. 403이면 서버 키가 맞지 않음(폰에서 알림을 껐다 켠다), 5xx면 푸시 서버 쪽',
+    user: "Couldn't send a notification to this phone. Check the PC's internet connection and try turning notifications on again.",
+    retryable: true,
+  },
   'MCP-0001': {
     meaning: '로컬 MCP 서버를 시작하지 못함',
     when: '127.0.0.1의 포트를 여는 중 오류. 터미널은 쓸 수 있지만 AI 에이전트가 앱에 연결하지 못함',

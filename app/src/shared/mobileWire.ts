@@ -20,6 +20,13 @@ export const MOBILE_MAX_DOWN = 24 * 1024 * 1024
 export const MOBILE_UPLOAD_PART = 768 * 1024
 export const MOBILE_UPLOAD_MAX = 10 * 1024 * 1024
 export const MOBILE_UPLOADS = 8
+/**
+ * 연결이 닫힌 까닭. 거절(틀리거나 지난 코드, 지운 기기)이면 폰은 다시 붙지 않고 새 코드를 기다린다.
+ * 직접 붙으면 1008, 중계를 거치면 4008이다(중계는 PC가 준 4000번대만 그대로 나른다)
+ */
+export const MOBILE_REFUSED: readonly number[] = [1008, 4008]
+/** 인증이 제때 끝나지 않음(느린 망): 거절이 아니라서 폰이 다시 붙는다 */
+export const MOBILE_SLOW = 4009
 /** 파일 탭에서 폰이 받는 한 조각(바이트)과 한 파일의 상한. 폰은 받은 것을 메모리에 모은다 */
 export const MOBILE_FILE_PART = 768 * 1024
 export const MOBILE_FILE_MAX = 100 * 1024 * 1024
@@ -109,6 +116,12 @@ export type MobileWelcome = { ok: true; device: string; credential?: string; pc:
 
 /** 폰이 부를 수 있는 것 */
 export type MobileCall =
+  // 폰 알림(웹 푸시): 서버 키와 켜짐을 묻고, 켜고(quiet가 아니면 확인 알림을 하나 보낸다), 끈다
+  | { m: 'push' }
+  | { m: 'pushOn'; sub: MobilePushSub; quiet?: boolean }
+  | { m: 'pushOff' }
+  /** 폰 화면이 보이는가(보고 있는 폰에는 알림을 보내지 않는다) */
+  | { m: 'seen'; on: boolean }
   | { m: 'projects' }
   | { m: 'threads'; project: string }
   | { m: 'thread'; project: string; id: string }
@@ -145,6 +158,13 @@ export type MobileCall =
   // 파일 올리기: 조각을 차례로 보내고(upload), 다 보내면 붙일 곳에 맡긴다(stage → 첨부 ID)
   | { m: 'upload'; up: string; part: number; data: string }
   | ({ m: 'stage'; up: string; name: string; type?: string } & ({ to: 'agent' } | { to: 'chat'; ws: string }))
+
+/** 브라우저가 준 푸시 주소와 키(base64url) */
+export interface MobilePushSub {
+  endpoint: string
+  p256dh: string
+  auth: string
+}
 
 /** 파일 탭의 한 줄 */
 export interface MobileFileRow {

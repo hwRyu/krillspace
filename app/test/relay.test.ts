@@ -128,7 +128,7 @@ describe('중계 서버(Cloudflare판)', () => {
       const data = new Map(Object.entries(stored))
       const els: Record<string, { hidden: boolean; onclick?: () => void }> = { forget: { hidden: true }, off: { hidden: false }, done: { hidden: true } }
       const storage = { get length() { return data.size }, key: (i: number) => [...data.keys()][i], getItem: (k: string) => data.get(k) ?? null, removeItem: (k: string) => void data.delete(k) }
-      new Function('document', 'localStorage', 'confirm', script)({ getElementById: (id: string) => els[id] }, storage, () => yes)
+      new Function('document', 'localStorage', 'confirm', 'navigator', script)({ getElementById: (id: string) => els[id] }, storage, () => yes, {})
       return { data, els }
     }
     expect(open({}, true).els.forget.hidden).toBe(true)

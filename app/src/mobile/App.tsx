@@ -7,8 +7,9 @@ import { ChatTab, useWorkspaces, type ChatTarget } from './Chat'
 import type { MobileClient } from './client'
 import { FilesTab, type FileTarget } from './Files'
 import { NotesTab, type NoteTarget } from './Notes'
+import { PushOffer, PushProvider } from './Push'
 import { Ctx, Icon, useApp, type AppCtx } from './ui'
-import { WorkTab, type Given } from './Work'
+import { WorkTab, type Given, type WorkTarget } from './Work'
 
 type Tab = 'work' | 'chat' | 'calendar' | 'notes' | 'files'
 const TAB_KEY = 'krillspace-mobile-tab'
@@ -47,6 +48,23 @@ export function App({ client }: { client: MobileClient }) {
   const [chatTarget, setChatTarget] = useState<ChatTarget>()
   const [noteTarget, setNoteTarget] = useState<NoteTarget>()
   const [fileTarget, setFileTarget] = useState<FileTarget>()
+  const [workTarget, setWorkTarget] = useState<WorkTarget>()
+  // 알림을 누르면 그 대화·채널로(main/index.ts의 phoneNotify가 적은 모양). 승인 요청은 어느 탭에서나 위에 보인다
+  const open = useCallback((go: string) => {
+    const m = /^(work|chat):([\w-]+):([\w-]+)$/.exec(go)
+    if (!m) return
+    const n = Date.now()
+    if (m[1] === 'work') (setWorkTarget({ project: m[2], thread: m[3], n }), setTab('work'))
+    else (setChatTarget({ ws: m[2], channel: m[3], n }), setTab('chat'))
+  }, [])
+  useEffect(() => {
+    if (client.go) open(client.go)
+    client.go = undefined
+    const sw = navigator.serviceWorker as ServiceWorkerContainer | undefined
+    const on = (e: MessageEvent) => typeof (e.data as { go?: unknown } | null)?.go === 'string' && open((e.data as { go: string }).go)
+    sw?.addEventListener('message', on)
+    return () => sw?.removeEventListener('message', on)
+  }, [client, open])
   const go = useCallback((link: string) => {
     const m = LINK.exec(link)
     if (!m) return false
@@ -64,12 +82,14 @@ export function App({ client }: { client: MobileClient }) {
 
   return (
     <Ctx.Provider value={ctx}>
-      <Shell tab={tab} setTab={setTab} error={error} clearError={() => setError('')} chatTarget={chatTarget} noteTarget={noteTarget} fileTarget={fileTarget} />
+      <PushProvider>
+        <Shell tab={tab} setTab={setTab} error={error} clearError={() => setError('')} chatTarget={chatTarget} noteTarget={noteTarget} fileTarget={fileTarget} workTarget={workTarget} />
+      </PushProvider>
     </Ctx.Provider>
   )
 }
 
-function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget, fileTarget }: { tab: Tab; setTab(t: Tab): void; error: string; clearError(): void; chatTarget?: ChatTarget; noteTarget?: NoteTarget; fileTarget?: FileTarget }) {
+function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget, fileTarget, workTarget }: { tab: Tab; setTab(t: Tab): void; error: string; clearError(): void; chatTarget?: ChatTarget; noteTarget?: NoteTarget; fileTarget?: FileTarget; workTarget?: WorkTarget }) {
   const { client, state, fail } = useApp()
   const workspaces = useWorkspaces()
   /** 파일 탭에서 AI에게 맡긴 파일: 작업 탭의 새 대화에 붙인다 */
@@ -96,10 +116,11 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget, fileTar
           {error}
         </div>
       )}
+      <PushOffer />
       {approvals.length > 0 && <Approvals list={approvals} />}
       {/* 탭은 모두 그려 두고 숨긴다(돌아오면 보던 자리 그대로) */}
       <div className="m-tab" hidden={tab !== 'work'}>
-        <WorkTab given={given} />
+        <WorkTab given={given} target={workTarget} />
       </div>
       <div className="m-tab" hidden={tab !== 'chat'}>
         <ChatTab target={chatTarget} workspaces={workspaces} />

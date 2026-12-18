@@ -45,6 +45,8 @@ export interface ChatNotification {
   body: string
   /** 누르면 열 메시지 */
   link: string
+  ws: string
+  channel: string
 }
 
 export interface ChatDeps {
@@ -175,6 +177,8 @@ export function registerChat(d: ChatDeps): { views: Map<string, ChatView>; reind
           title: alertTitle(best.kind, count > 1, who),
           body: m.text.replace(/\s+/g, ' ').slice(0, 140),
           link: m.link,
+          ws: v.ws.hex,
+          channel: best.channel,
         })
       }
     }, d.alertMs ?? ALERT_MS)

@@ -190,4 +190,4 @@ export const OFFLINE_HTML = `<!doctype html><html><head><meta charset="utf-8"><m
 <a href="">${KO.retry} · Retry</a><button id="forget" hidden>${KO.forget} · Disconnect</button></div>
 <script>(function(){var b=document.getElementById('forget');function keys(){var r=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('krillspace-mobile')===0)r.push(k)}return r}
 try{b.hidden=!localStorage.getItem('krillspace-mobile-1')}catch(e){}
-b.onclick=function(){if(!confirm('${KO.ask}\\nDisconnect this phone and start over?'))return;keys().forEach(function(k){localStorage.removeItem(k)});b.hidden=true;document.getElementById('off').hidden=true;document.getElementById('done').hidden=false}})()</script></body></html>`
+b.onclick=function(){if(!confirm('${KO.ask}\\nDisconnect this phone and start over?'))return;keys().forEach(function(k){localStorage.removeItem(k)});if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(function(r){if(r)r.unregister()});b.hidden=true;document.getElementById('off').hidden=true;document.getElementById('done').hidden=false}})()</script></body></html>`

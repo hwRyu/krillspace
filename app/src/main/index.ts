@@ -1,7 +1,7 @@
 // 메인 프로세스. 공통 기반을 만들고, 모듈을 등록하고, 창을 연다.
 // 화면은 Node에 접근하지 못한다(컨텍스트 격리, 샌드박스). 화면이 할 수 있는 일은 명령 호출뿐이다.
 
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, protocol, safeStorage, session, shell, Notification, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Notification, Tray } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { rename as fsRename } from 'node:fs/promises'
 import { basename, delimiter, dirname, join } from 'node:path'
@@ -103,6 +103,8 @@ import { ContentIndex } from './files/content'
 import { LocalBox } from './sync/local'
 import { registerAgent } from './agent/module'
 import { MobileGateway, type MobileFile } from './mobile/gateway'
+import type { PushNote } from './mobile/push'
+import { tailnetCert } from './mobile/tailscale'
 import { registerMobile } from './mobile/module'
 import { AgentThreads, type ThreadsFile } from './agent/threads'
 import { execFile, spawn } from 'node:child_process'
@@ -861,6 +863,8 @@ async function main() {
   const dbThreads = new AgentThreads({ file: new JsonFile<ThreadsFile>(join(dataDir, 'db-threads.json'), () => ({ v: 1 }), log), secrets: aiSecrets, log: logger.module('db') })
   // 보고 있지 않을 때 대화의 답이 끝나면 알린다(알림 함수가 생긴 뒤에 정한다)
   let answered: ((run: AgentRun) => void) | undefined
+  /** 폰 알림(mobile/gateway.ts가 뜬 뒤에 정해진다) */
+  let phoneNotify: ((n: PushNote) => void) | undefined
   const agents = new AgentRunner({
     command: () => agentCommandOf(settings),
     limit: () => agentLimitOf(settings),
@@ -1453,6 +1457,9 @@ async function main() {
         }
   // 업무 대화의 답이 끝남: 앱 창도 빠른 질의 창도 보고 있지 않으면 알린다. 누르면 앱 창이 그 대화를 연다
   answered = (run) => {
+    // 폰에도(알림을 켠 폰이 있으면). 사용자가 멈춘 것은 알리지 않는다
+    const where = run.state !== 'stopped' && run.thread ? agentThreads.where(run.thread) : undefined
+    if (where) phoneNotify?.({ title: run.state === 'done' ? t('The AI answered') : t('The AI stopped without an answer'), body: where.title, go: `work:${where.project}:${run.thread}` })
     if (process.env['KRILLSPACE_NOTIFY'] === '0' || (process.env['KRILLSPACE_NOTIFY'] === undefined && settings.notify === false)) return
     if (!Notification.isSupported() || asker?.visible() || (win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized())) return
     const at = run.thread ? agentThreads.where(run.thread) : undefined
@@ -1498,6 +1505,7 @@ async function main() {
         return
       }
       notifier?.(n)
+      phoneNotify?.({ title: n.title, body: n.body, go: `chat:${n.ws}:${n.channel}` })
     },
     pickFiles: async () => {
       const r = await dialog.showOpenDialog(win!, { title: t('Select files to attach'), properties: ['openFile', 'multiSelections'] })
@@ -1630,9 +1638,15 @@ async function main() {
     staticDir: join(__dirname, '../mobile'),
     viewerDir: join(__dirname, '../viewer'),
     ...(process.env['KRILLSPACE_MOBILE_HOST'] ? { address: () => process.env['KRILLSPACE_MOBILE_HOST'] } : {}),
+    cert: () => tailnetCert(),
+    // 앱 창을 보고 있고 1분 안에 이 PC를 만졌으면 폰에 알리지 않는다(시험용 푸시 서버를 쓰면 늘 알린다)
+    atPc: () => !process.env['KRILLSPACE_MOBILE_PUSH'] && powerMonitor.getSystemIdleTime() < 60 && !!(asker?.visible() || (win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized())),
+    post: (url, init) => net.fetch(url, init),
+    ...(process.env['KRILLSPACE_MOBILE_PUSH'] ? { pushOrigin: process.env['KRILLSPACE_MOBILE_PUSH'] } : {}),
     pcName: () => hostname().replace(/\.local$/, '').slice(0, 60),
     lang: () => getLang(),
   })
+  phoneNotify = (n) => mobile.notify(n)
   registerMobile(mobile, commands)
   mobile.start()
   app.on('will-quit', () => mobile.stop())

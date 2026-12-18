@@ -11,7 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js'
 import { _electron as electron, type Page } from 'playwright-core'
-import { randomBytes } from 'node:crypto'
+import { createECDH, randomBytes } from 'node:crypto'
 import { signerFromSeed } from '../src/main/format/crypto'
 import { hashFiles, readManifest, walk } from '../src/main/plugins/bundle'
 import { fingerprint, keyText, makeSig, SIG_FILE } from '../src/main/plugins/signature'
@@ -241,9 +241,33 @@ async function useOnDefault(page: Page, id: string): Promise<void> {
 
 const smallWindowOf = (app: Awaited<ReturnType<typeof electron.launch>>, hash: string) => until(`작은 창 ${hash}`, () => app.windows().find((w) => w.url().endsWith(`#${hash}`)))
 
+/**
+ * 작은 창은 다른 곳을 누르면 숨는다(core/quick.ts). 시험하는 동안 사람이 다른 앱을 누르면 시험 앱의 작은 창도 숨어
+ * 마우스를 올린 이름과 화면 캡처를 끝없이 기다리므로, 시험에서는 OS가 보낸 것만 흘려보낸다
+ */
+async function keepSmallWindows(app: Awaited<ReturnType<typeof electron.launch>>): Promise<void> {
+  // 안에서 함수에 이름을 붙이지 않는다(tsx가 넣는 도우미가 앱 안에는 없다)
+  await app.evaluate(({ app, BrowserWindow }) => {
+    const bus = app as unknown as NodeJS.EventEmitter
+    bus.on('e2e-keep', (w: Electron.BrowserWindow) => {
+      if (w.isDestroyed()) return
+      for (const l of w.listeners('blur') as ((e?: unknown) => void)[]) {
+        if (!String(l).includes('.hide()')) continue
+        w.removeListener('blur', l)
+        // 시험이 흉내 낸 것(w.emit('blur'), 인자 없음)은 그대로 받는다. OS가 보낸 것에는 이벤트가 딸려 온다
+        w.on('blur', ((e?: unknown) => (e ? undefined : l())) as () => void)
+      }
+    })
+    for (const w of BrowserWindow.getAllWindows()) bus.emit('e2e-keep', w)
+    // 창을 만든 쪽이 처리를 붙인 다음에
+    app.on('browser-window-created', (_e, w) => setImmediate(() => bus.emit('e2e-keep', w)))
+  })
+}
+
 async function launch(o: { notes?: boolean } = {}) {
   // colorScheme: Playwright는 기본으로 밝은 화면을 흉내 낸다. 앱의 밝기 설정을 보려면 흉내를 끈다
   const app = await electron.launch({ args: ['.'], env, colorScheme: null })
+  await keepSmallWindows(app)
   const page = await app.firstWindow()
   page.on('pageerror', (e) => console.error('화면 오류:', e.message))
   await page.waitForSelector('.sidebar')
@@ -290,6 +314,17 @@ async function quit(app: Awaited<ReturnType<typeof launch>>['app'], what: string
 }
 
 async function main() {
+  // 폰 알림을 받는 가짜 푸시 서버(폰 단계)
+  const pushed: { url: string; encoding?: string }[] = []
+  const pushServer = createServer((req, res) => {
+    pushed.push({ url: req.url ?? '', encoding: req.headers['content-encoding'] })
+    req.resume()
+    res.writeHead(201).end()
+  })
+  await new Promise<void>((r) => pushServer.listen(0, '127.0.0.1', r))
+  pushServer.unref()
+  const pushOrigin = `http://127.0.0.1:${(pushServer.address() as { port: number }).port}`
+  Object.assign(env, { KRILLSPACE_MOBILE_PUSH: pushOrigin })
   const hwp = await sampleHwp('한글 문서 미리보기')
   writeFileSync(join(filesDir, '보고 한글.hwp'), hwp.hwp)
   writeFileSync(join(filesDir, '보고 한글.hwpx'), hwp.hwpx)
@@ -4426,6 +4461,42 @@ async function main() {
   const photoRun = (await value<AgentRun[]>(page, 'agent.runs')).find((r) => r.ask === 'e2e-phone-photo')
   assert.deepEqual(photoRun?.attach?.map((x) => x.name), ['e2e-photo.png'], '폰에서 붙인 사진이 차례의 첨부가 된다')
   await phone.waitForSelector('.m-turn.done:has(.m-ask:has-text("e2e-phone-photo"))', { timeout: 20_000 })
+  // 폰 알림: 종을 눌러 켜면 푸시 서버로 확인 알림이 가고, 폰이 화면을 떠난 사이 AI가 답하면 알린다.
+  // 시험 창의 브라우저에는 푸시 서버가 없어 구독만 흉내 낸다(잠금과 서비스 워커는 test/mobile-push.test.ts)
+  const phoneKey = createECDH('prime256v1')
+  phoneKey.generateKeys()
+  const phoneSub = JSON.stringify({ endpoint: `${pushOrigin}/e2e-phone`, p256dh: phoneKey.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') })
+  // 글로 넘긴다(tsx가 함수에 넣는 도우미가 폰 화면에는 없다)
+  await phone.evaluate(`(() => {
+    const s = ${phoneSub}
+    PushManager.prototype.getSubscription = async () => null
+    PushManager.prototype.subscribe = async () => ({ endpoint: s.endpoint, options: {}, unsubscribe: async () => true, toJSON: () => ({ keys: { p256dh: s.p256dh, auth: s.auth } }) })
+    Notification.requestPermission = async () => 'granted'
+  })()`)
+  await phone.click('.m-tab:not([hidden]) .m-back')
+  await phone.click('[data-testid=m-bell]')
+  await phone.waitForSelector('[data-testid=m-push-sheet]')
+  await phone.screenshot({ path: join(shots, '17v-phone-push.png') })
+  await phone.click('[data-testid=m-push-set]')
+  await phone.waitForSelector('[data-testid=m-bell][data-state=on]')
+  await phone.click('[data-testid=m-push-sheet] .ghost')
+  assert.equal(pushed.length, 1, '켜면 확인 알림이 하나 간다')
+  assert.equal(pushed[0].encoding, 'aes128gcm')
+  await page.waitForSelector('[data-testid=mobile-device-push]')
+  await page.screenshot({ path: join(shots, '17w-settings-mobile-push.png') })
+  await phone.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await new Promise((r) => setTimeout(r, 300))
+  const pushRun = await value<AgentRun>(page, 'agent.run', { kind: 'task', prompt: 'e2e-push-ask', title: 'e2e-push', project: 'default', ask: 'e2e-push-ask', thread: 'new' })
+  await until('AI가 답하면 폰 알림', () => pushed.length === 2)
+  await phone.evaluate((go) => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { go } }))
+  }, `work:default:${pushRun.thread}`)
+  await phone.waitForSelector('.m-tab:not([hidden]) .m-turn.done:has(.m-ask:has-text("e2e-push-ask"))', { timeout: 20_000 })
   // 노트 탭: 최근 고친 노트를 읽는다
   await phone.click('[data-testid=m-tab-notes]')
   await phone.click('[data-testid=m-note-row] >> nth=0')
@@ -4546,6 +4617,10 @@ async function main() {
     await page.click('[data-testid=mobile-device-remove]')
     await page.waitForSelector('[data-testid=mobile-devices-empty]')
     await page.click('[data-testid=mobile-pair]')
+    // 틀린 코드는 중계를 거쳐도 거절로 알아듣고 멈춘다(끝없이 다시 붙지 않는다)
+    await rphone.fill('[data-testid=m-code]', 'ABCDE-23456')
+    await rphone.click('[data-testid=m-code-go]')
+    await rphone.waitForSelector('.m-empty:has-text("코드가 틀렸거나 지났습니다")')
     await rphone.fill('[data-testid=m-code]', (await page.textContent('[data-testid=mobile-code]'))!.trim())
     await rphone.click('[data-testid=m-code-go]')
     await rphone.waitForSelector('.m-nav')

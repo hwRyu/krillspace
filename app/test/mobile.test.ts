@@ -12,7 +12,7 @@ import { AppError } from '../src/shared/codes'
 import { MobileGateway, tailnetAddress, type MobileFile } from '../src/main/mobile/gateway'
 import { startRelay } from '../src/relay/node'
 import type { AgentRun } from '../src/shared/api'
-import { deriveKeys, deviceKeyOf, fromHex, Joiner, MobileChannel, MOBILE_FILE_PART, MOBILE_MAX_DOWN, MOBILE_PROTO, normalizeCode, pieces, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileFiles, type MobileWelcome } from '../src/shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, Joiner, MobileChannel, MOBILE_FILE_PART, MOBILE_MAX_DOWN, MOBILE_PROTO, MOBILE_REFUSED, normalizeCode, pieces, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileFiles, type MobileWelcome } from '../src/shared/mobileWire'
 import { makeLogger, sleep, tmp, waitFor } from './helpers'
 
 const secrets = { available: () => true, encrypt: (s: string) => Buffer.from(s).toString('base64').split('').reverse().join(''), decrypt: (s: string) => Buffer.from(s.split('').reverse().join(''), 'base64').toString() }
@@ -464,6 +464,11 @@ describe('중계 서버를 거친 폰 연결', () => {
     // 기기를 지우면 중계를 거친 연결도 끊긴다
     t.gw.removeDevice(w.device)
     expect(await b.closed).toBe(4001)
+    // 지운 기기와 지난 연결 표는 중계를 거쳐도 폰이 거절로 알아듣는 번호로 닫힌다(끝없이 다시 붙지 않게)
+    await t.gw.pair('op')
+    await waitFor(() => t.gw.status().relay?.state === 'online' || undefined)
+    const gone = await connect(base, { device: w.device, credential: w.credential! })
+    expect(MOBILE_REFUSED).toContain(await gone.closed)
     t.gw.clearRelay()
     expect(t.gw.status().relay).toBeUndefined()
   })

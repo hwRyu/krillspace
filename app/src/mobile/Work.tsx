@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { AgentAttachment, AgentRun, AgentThread, AgentThreadInfo } from '../shared/api'
 import { t } from '../shared/i18n'
 import { Md } from './md'
+import { PushBell } from './Push'
 import { ago, Composer, Head, useApp, useAttach } from './ui'
 
 type Project = { id: string; name: string }
@@ -12,7 +13,10 @@ export type Given = { file: AgentAttachment; n: number }
 
 const PROJECT_KEY = 'krillspace-mobile-project'
 
-export function WorkTab({ given }: { given?: Given }) {
+/** 알림을 눌러 열 대화 */
+export type WorkTarget = { project: string; thread: string; n: number }
+
+export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget }) {
   const { client, state, fail } = useApp()
   const [projects, setProjects] = useState<Project[]>([])
   const [project, setProject] = useState(() => localStorage.getItem(PROJECT_KEY) ?? 'default')
@@ -25,6 +29,12 @@ export function WorkTab({ given }: { given?: Given }) {
     setGive(given)
     setOpen('new')
   }, [given])
+  useEffect(() => {
+    if (!target) return
+    setGive(undefined)
+    setProject(target.project)
+    setOpen(target.thread)
+  }, [target])
   const show = (id: string | null) => (setGive(undefined), setOpen(id))
 
   const loadThreads = useCallback(() => void client.call<AgentThreadInfo[]>({ m: 'threads', project }).then((l) => setThreads(l.filter((x) => !x.done)), fail), [client, project, fail])
@@ -56,7 +66,7 @@ export function WorkTab({ given }: { given?: Given }) {
     )
   return (
     <>
-      <Head>
+      <Head end={<PushBell />}>
         <select className="m-project" value={project} aria-label={t('Work')} onChange={(e) => setProject(e.target.value)}>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>

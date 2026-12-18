@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { renderSVG } from 'uqr'
 import type { MobileStatus, MobileVia } from '../../shared/api'
 import { t } from '../../shared/i18n'
-import { bridge, cmd } from './api'
+import { bridge, cmd, CommandError } from './api'
 import { Help, Icon, IconButton } from './Icon'
 
 /** 연결 방법마다 이을 수 있는 폰 수(main/mobile/gateway.ts의 MAX_DEVICES) */
 const MAX_PHONES = 5
 const TAILSCALE = 'https://tailscale.com/download'
+/** Tailscale 관리 화면: MagicDNS와 HTTPS Certificates를 켜는 곳 */
+const TAILSCALE_DNS = 'https://login.tailscale.com/admin/dns'
 const RELAY_GUIDE = 'https://github.com/hwRyu/krillspace/blob/main/app/relay-cloudflare/README.md'
 
 export function MobileSettings({ onError }: { onError(e: unknown): void }) {
@@ -90,6 +92,7 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           {s.listening ? t('Waiting for phones at {address}.', { address: s.address }) : t('This PC on Tailscale: {address}', { address: s.address })}
         </p>
       )}
+      {via === 'tailscale' && s.address && <Https s={s} setS={setS} onError={onError} />}
       {pairing ? (
         <div className="mobile-pair" data-testid="mobile-pairing">
           <div className="mobile-qr" role="img" aria-label={t('QR code to connect a phone')} dangerouslySetInnerHTML={{ __html: qr }} />
@@ -124,6 +127,11 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
             <li key={d.id} data-testid="mobile-device" data-online={d.online ? 'yes' : 'no'}>
               <span className={`term-dot ${d.online ? 'done' : 'waiting'}`} />
               <span className="grow">{d.name}</span>
+              {d.push && (
+                <span className="mobile-push-on" role="img" data-testid="mobile-device-push" data-tip={t('Notifications are on')} aria-label={t('Notifications are on')}>
+                  <Icon name="bell" />
+                </span>
+              )}
               <span className="faint">{d.online ? t('Connected now') : d.lastSeen ? t('Last seen {when}', { when: new Date(d.lastSeen).toLocaleString() }) : ''}</span>
               <IconButton icon="trash" label={t('Disconnect this phone')} data-testid="mobile-device-remove" onClick={() => void cmd('mobile.removeDevice', { id: d.id }).then(setS, onError)} />
             </li>
@@ -131,6 +139,48 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
         </ul>
       )}
     </>
+  )
+}
+
+/** Tailscale의 https 주소: 폰 알림은 https로 연 폰에서만 된다. http로 이은 폰은 그대로 쓴다 */
+function Https({ s, setS, onError }: { s: MobileStatus; setS(v: MobileStatus): void; onError(e: unknown): void }) {
+  const [busy, setBusy] = useState(false)
+  const [need, setNeed] = useState(false)
+  const set = (on: boolean) => {
+    setBusy(true)
+    setNeed(false)
+    void cmd('mobile.setHttps', { on })
+      .then(setS, (e) => (e instanceof CommandError && e.error.code === 'MOBILE-0013' ? setNeed(true) : onError(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="mobile-https" data-testid="mobile-https" data-state={s.https.state}>
+      <label>
+        <input type="checkbox" checked={s.https.on} disabled={busy} onChange={(e) => set(e.target.checked)} data-testid="mobile-https-on" />
+        <span>{t('Also use https (needed for phone notifications)')}</span>
+      </label>
+      <Help
+        testid="mobile-https-help"
+        text={`${t('Phones already connected over http keep working. To get notifications, connect the phone again with a new QR code.')} ${t("Tailscale gets the certificate from Let's Encrypt, so this PC's Tailscale name appears in the public certificate log.")}`}
+      />
+      {busy && !s.https.on ? (
+        <p className="faint">{t('Getting a certificate from Tailscale. The first time can take a minute.')}</p>
+      ) : s.https.state === 'on' ? (
+        <p className="faint">{t('New QR codes open {host}.', { host: s.https.host ?? '' })}</p>
+      ) : s.https.state === 'starting' ? (
+        <p className="faint">{t('Getting a certificate from Tailscale. The first time can take a minute.')}</p>
+      ) : s.https.state === 'failed' ? (
+        <p className="faint">{t("Couldn't open https, so new QR codes use http. Trying again every few minutes.")}</p>
+      ) : null}
+      {need && (
+        <div className="banner mobile-banner" data-testid="mobile-https-need">
+          <span>{t('HTTPS is off in your Tailscale network. On the DNS page of the Tailscale admin console, turn on MagicDNS and HTTPS Certificates, then check this again.')}</span>
+          <button className="with-icon no-shrink" onClick={() => window.open(TAILSCALE_DNS)}>
+            <Icon name="external" /> {t('Open the admin console')}
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

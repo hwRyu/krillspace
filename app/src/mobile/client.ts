@@ -2,7 +2,7 @@
 // - 처음: 주소의 조각(#p=연결 표.비밀)으로 잇고, 조각은 바로 지운다. PC가 준 credential은 이 브라우저의 localStorage에만 둔다.
 // - 그 뒤: 저장한 기기 ID와 credential로 다시 붙는다. 끊기면 조금씩 기다렸다가 다시 붙는다(요청은 다시 보내지 않는다).
 
-import { deriveKeys, deviceKeyOf, fromHex, Joiner, MOBILE_MAX_DOWN, pieces, normalizeCode, pairingFromCode, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, Joiner, MOBILE_MAX_DOWN, MOBILE_REFUSED, pieces, normalizeCode, pairingFromCode, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
 
 const STORE = 'krillspace-mobile-1'
 /** PC 화면의 언어(연결 전 화면도 그 말로) */
@@ -45,6 +45,8 @@ export class MobileClient {
   private ws?: WebSocket
   private channel?: MobileChannel
   private next = 1
+  /** 알림을 눌러 새로 열렸으면 갈 곳(App이 한 번 쓴다) */
+  go?: string
   private readonly waiting = new Map<number, { resolve(v: unknown): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }>()
   private readonly listeners = new Set<(e: MobileEvent) => void>()
   private readonly stateListeners = new Set<() => void>()
@@ -54,6 +56,8 @@ export class MobileClient {
 
   constructor() {
     this.pairing = parsePairing(location.hash)
+    const go = /^#go=([^&]{1,300})$/.exec(location.hash)
+    if (go) this.go = decodeURIComponent(go[1])
     // 비밀이 든 조각은 바로 지운다(기록·북마크에 남지 않게)
     if (location.hash) history.replaceState(null, '', location.pathname)
     this.pc = loadSaved()?.pc ?? ''
@@ -62,13 +66,23 @@ export class MobileClient {
     // 잠깐 넘게 떠났다 돌아오면 묻지 않고 새로 붙는다(저장한 기기 키로, 1초 안팎)
     let hiddenAt = 0
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') return void (hiddenAt = Date.now())
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        this.seen()
+        return
+      }
       const away = hiddenAt ? Date.now() - hiddenAt : 0
       hiddenAt = 0
       if (this.state === 'none' || this.state === 'rejected') return
       if (this.ws && away > RESUME_MS) this.drop()
       if (!this.ws) this.connect()
+      else this.seen()
     })
+  }
+
+  /** 화면이 보이는지 PC에 알린다(보고 있는 폰에는 알림을 보내지 않는다) */
+  private seen(): void {
+    if (this.state === 'ready') this.call({ m: 'seen', on: document.visibilityState !== 'hidden' }).catch(() => undefined)
   }
 
   /** 연결 코드로 잇는다(홈 화면 앱처럼 QR 주소로 열 수 없을 때). 코드 모양이 아니면 false */
@@ -95,6 +109,8 @@ export class MobileClient {
     this.drop()
     // 중계 서버의 꺼짐 쪽(relay/core.ts)도 같은 이름들을 지운다
     for (const k of Object.keys(localStorage)) if (k.startsWith('krillspace-mobile') && k !== LANG_KEY) localStorage.removeItem(k)
+    // 알림도 끈다(구독이 없어지면 PC는 다음에 보낼 때 알고 주소를 버린다)
+    void navigator.serviceWorker?.getRegistration().then((r) => r?.unregister())
     this.pc = ''
     this.set('none')
   }
@@ -156,7 +172,9 @@ export class MobileClient {
           this.lang = w.lang
           localStorage.setItem(LANG_KEY, w.lang)
           this.retry = 1000
-          return this.set('ready')
+          this.set('ready')
+          if (document.visibilityState === 'hidden') this.seen()
+          return
         }
         const r = v as MobileReply & MobileEvent
         if (typeof r.id === 'number') {
@@ -178,7 +196,7 @@ export class MobileClient {
       for (const [, w] of this.waiting) (clearTimeout(w.timer), w.reject(new Error('offline')))
       this.waiting.clear()
       // 거절(지운 기기, 끝난 QR): 저장한 것을 버리고 새 QR을 기다린다
-      if (e.code === 1008 || e.code === 4001) {
+      if (MOBILE_REFUSED.includes(e.code) || e.code === 4001) {
         if (!welcomed) {
           if (pairing) this.pairing = undefined
           else localStorage.removeItem(STORE)

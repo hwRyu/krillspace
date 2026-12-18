@@ -2475,6 +2475,8 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-devices { list-style: none; margin: 0; padding: 0; }
 .mobile-devices li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .mobile-devices .grow { flex: 1; min-width: 0; }
+.mobile-push-on { display: inline-flex; color: var(--accent); }
+.mobile-push-on svg { width: 15px; height: 15px; }
 .mobile-banner { display: flex; align-items: center; gap: 12px; }
 .mobile-banner span { flex: 1; min-width: 0; }
 .mobile-code { font-family: var(--mono); font-size: 22px; letter-spacing: 2px; margin: 4px 0 8px; user-select: all; }
@@ -2485,6 +2487,9 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-via b, .mobile-via .faint { display: block; word-break: keep-all; }
 .mobile-via-count { font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
 .mobile-relay-box { margin: 4px 0 12px; }
+.mobile-https { margin: 4px 0 12px; }
+.mobile-https label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.mobile-https p { margin: 4px 0 0; }
 .mobile-relay { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .mobile-relay .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .mobile-relay-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }

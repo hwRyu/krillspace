@@ -47,6 +47,11 @@ button { font: inherit; color: inherit; }
 .m-reconnect span { flex: 1; min-width: 0; }
 .m-reconnect small { display: block; color: var(--muted); }
 .m-reconnect button { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; font-size: 13px; }
+.m-bell { flex: none; display: inline-flex; border: 0; background: transparent; padding: 6px; color: var(--muted); }
+.m-bell.on { color: var(--accent); }
+.m-sheet-back { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; background: rgb(0 0 0 / 0.4); }
+.m-sheet { width: 100%; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); border-radius: 16px 16px 0 0; background: var(--panel); word-break: keep-all; }
+.m-sheet p { margin: 8px 0 16px; color: var(--muted); font-size: 14px; }
 .m-banner.err { background: color-mix(in srgb, var(--danger) 15%, var(--panel)); }
 .m-list, .m-conv { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .m-new { display: block; width: calc(100% - 24px); margin: 12px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--panel); text-align: left; font-weight: 600; }

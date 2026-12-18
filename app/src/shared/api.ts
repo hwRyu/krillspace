@@ -1581,6 +1581,8 @@ export interface MobileDevice {
   online: boolean
   /** 이 폰이 마지막으로 붙은 길(예전 판에서 이은 폰은 다시 붙을 때까지 모름) */
   via?: MobileVia
+  /** 이 폰이 알림을 켰음 */
+  push?: boolean
 }
 
 /** 폰과 잇는 길: Tailscale 또는 사용자가 띄운 중계 서버. 고른 하나만 쓴다 */
@@ -1600,6 +1602,8 @@ export interface MobileStatus {
   /** 기다리는 연결 표: QR로 보일 주소와 끝나는 때 */
   /** code: QR을 찍지 못할 때 폰에 치는 연결 코드(XXXXX-XXXXX) */
   pairing?: { url: string; code: string; expiresAt: number }
+  /** Tailscale의 https 주소(<이 PC>.<tailnet>.ts.net). http와 함께 열고, 새 QR은 https로. 켰는데 열지 못했으면 failed */
+  https: { on: boolean; state: 'off' | 'starting' | 'on' | 'failed'; host?: string }
   /** 정한 중계 서버와 붙은 상태(idle: 이은 폰도 QR도 없어 붙지 않음, denied: 토큰이 틀림) */
   relay?: { url: string; state: 'idle' | 'connecting' | 'online' | 'offline' | 'denied' }
 }
