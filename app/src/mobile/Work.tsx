@@ -39,7 +39,7 @@ export function WorkTab() {
   if (open !== null)
     return (
       <>
-        <Head back={() => (setOpen(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? projects.find((p) => p.id === project)?.name} />
+        <Head back={() => (setOpen(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? (project === 'default' ? t('Default project') : projects.find((p) => p.id === project)?.name)} />
         <Conversation key={open} project={project} id={open} onOpen={setOpen} />
       </>
     )
@@ -49,7 +49,7 @@ export function WorkTab() {
         <select className="m-project" value={project} aria-label={t('Work')} onChange={(e) => setProject(e.target.value)}>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name}
+              {p.id === 'default' ? t('Default project') : p.name}
             </option>
           ))}
         </select>

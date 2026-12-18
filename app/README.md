@@ -28,6 +28,7 @@ npm run bench      # 변경 하나의 크기, 서명과 확인 속도, 30명이 
 ```bash
 npm run dist       # 이 OS의 설치 파일을 dist/에 만듭니다(맥: .dmg, 윈도우: .exe). 설정은 electron-builder.yml
 npx tsx scripts/smoke-packaged.ts dist/mac-arm64/Krillspace.app/Contents/MacOS/Krillspace   # 꾸린 앱이 뜨고 터미널, WebRTC, 기본 플러그인이 도는지
+npx tsx scripts/readme-shots.ts   # 첫 화면 소개(../README.md)의 사진(../docs/images)을 지어낸 예시 자료로 다시 찍기. 먼저 build와 build:mobile
 ```
 
 `dev`를 `main`에 병합해 올리면 GitHub Actions(`.github/workflows/release.yml`)가 맥(Apple 실리콘)과 윈도우(x64) 러너에서 각각 시험하고 설치 파일을 만들어,

@@ -130,7 +130,7 @@ button { font: inherit; color: inherit; }
 .m-day.today { color: var(--accent); }
 .m-cal ul { padding: 0; }
 .m-event { gap: 12px !important; }
-.m-event-time { flex: none; width: 92px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.m-event-time { flex: none; width: 92px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; word-break: keep-all; }
 .m-event-more { padding: 4px 6px 10px 110px; font-size: 14px; }
 .m-event-more p { margin: 2px 0; overflow-wrap: anywhere; }
 .m-pre { white-space: pre-wrap; }
