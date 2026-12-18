@@ -2,9 +2,11 @@
 // - 처음: 주소의 조각(#p=연결 표.비밀)으로 잇고, 조각은 바로 지운다. PC가 준 credential은 이 브라우저의 localStorage에만 둔다.
 // - 그 뒤: 저장한 기기 ID와 credential로 다시 붙는다. 끊기면 조금씩 기다렸다가 다시 붙는다(요청은 다시 보내지 않는다).
 
-import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_DOWN, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_DOWN, normalizeCode, pairingFromCode, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
 
 const STORE = 'krillspace-mobile-1'
+/** PC 화면의 언어(연결 전 화면도 그 말로) */
+export const LANG_KEY = 'krillspace-mobile-lang'
 const CALL_MS = 15_000
 /** 큰 것(그림, 긴 노트, 파일 조각)은 더 기다린다 */
 const SLOW_MS = 60_000
@@ -55,6 +57,7 @@ export class MobileClient {
     // 비밀이 든 조각은 바로 지운다(기록·북마크에 남지 않게)
     if (location.hash) history.replaceState(null, '', location.pathname)
     this.pc = loadSaved()?.pc ?? ''
+    this.lang = localStorage.getItem(LANG_KEY) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en')
     // 폰은 화면을 떠나면 페이지를 멈춘다. 그동안 연결은 끊겼어도 끊긴 줄 모르고 남아 있을 수 있어,
     // 잠깐 넘게 떠났다 돌아오면 묻지 않고 새로 붙는다(저장한 기기 키로, 1초 안팎)
     let hiddenAt = 0
@@ -66,6 +69,15 @@ export class MobileClient {
       if (this.ws && away > RESUME_MS) this.drop()
       if (!this.ws) this.connect()
     })
+  }
+
+  /** 연결 코드로 잇는다(홈 화면 앱처럼 QR 주소로 열 수 없을 때). 코드 모양이 아니면 false */
+  pairWithCode(text: string): boolean {
+    const code = normalizeCode(text)
+    if (!code) return false
+    this.pairing = pairingFromCode(code)
+    this.connect()
+    return true
   }
 
   get hasDevice(): boolean {
@@ -119,6 +131,7 @@ export class MobileClient {
           this.pairing = undefined
           this.pc = w.pc
           this.lang = w.lang
+          localStorage.setItem(LANG_KEY, w.lang)
           this.retry = 1000
           return this.set('ready')
         }

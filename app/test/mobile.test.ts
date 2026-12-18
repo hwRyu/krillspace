@@ -10,7 +10,7 @@ import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
 import { MobileGateway, tailnetAddress, type MobileFile } from '../src/main/mobile/gateway'
 import type { AgentRun } from '../src/shared/api'
-import { deriveKeys, deviceKeyOf, fromHex, MobileChannel, MOBILE_PROTO, parsePairing, toHex, type MobileCall, type MobileWelcome } from '../src/shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, MobileChannel, MOBILE_PROTO, normalizeCode, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileWelcome } from '../src/shared/mobileWire'
 import { makeLogger, sleep, tmp, waitFor } from './helpers'
 
 const secrets = { available: () => true, encrypt: (s: string) => Buffer.from(s).toString('base64').split('').reverse().join(''), decrypt: (s: string) => Buffer.from(s.split('').reverse().join(''), 'base64').toString() }
@@ -94,6 +94,30 @@ async function connect(base: string, auth: { ticket: string; secret: string } | 
   }
   return { ws, frames, closed, call, welcome: () => waitFor(() => frames.find((f) => (f as MobileWelcome).ok && (f as MobileWelcome).device) as MobileWelcome | undefined) }
 }
+
+describe('연결 코드', () => {
+  it('QR 대신 코드로도 같은 연결 표에 붙고, 코드는 사람이 친 모양을 받아 준다', async () => {
+    expect(pairCode(new Uint8Array(10).fill(0))).toBe('2222222222')
+    expect(normalizeCode('abcde-23456')).toBe('ABCDE23456')
+    expect(normalizeCode(' ABCDE 23456 ')).toBe('ABCDE23456')
+    // 헷갈리는 글자(0·1·I·O)와 길이가 틀린 것은 받지 않는다
+    expect(normalizeCode('ABCDE-2345O')).toBeUndefined()
+    expect(normalizeCode('ABCDE-2345')).toBeUndefined()
+    const t = setup()
+    const st = await t.gw.pair('op')
+    expect(st.pairing!.code).toMatch(/^[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}$/)
+    const base = st.pairing!.url.split('/#')[0]
+    // 코드에서 만든 연결 표와 비밀이 QR 주소의 것과 같다
+    expect(pairingFromCode(normalizeCode(st.pairing!.code)!)).toEqual(parsePairing(new URL(st.pairing!.url).hash))
+    // 틀린 코드는 거절
+    const wrong = await connect(base, pairingFromCode('ABCDE23456'))
+    expect(await wrong.closed).toBe(1008)
+    const a = await connect(base, pairingFromCode(normalizeCode(st.pairing!.code.toLowerCase())!))
+    expect((await a.welcome()).credential).toMatch(/^[0-9a-f]{64}$/)
+    expect(t.gw.status().pairing).toBeUndefined()
+    a.ws.close()
+  })
+})
 
 describe('폰에서 채팅·일정·노트·파일', () => {
   it('채팅·일정·노트는 필요한 것만 추려 주고, 파일은 조각으로 받아 맡긴다', async () => {

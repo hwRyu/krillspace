@@ -20,6 +20,8 @@ const TABS: { id: Tab; label: () => string }[] = [
 const LINK = /^krillspace:\/\/(note|wsnote|channel)\/([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/
 
 export function App({ client }: { client: MobileClient }) {
+  // 연결 전 화면도 PC의 말로(지난번에 받은 것, 처음이면 폰의 언어)
+  useState(() => isLang(client.lang) && setLang(client.lang))
   const [state, setState] = useState(client.state)
   const [, setLangTick] = useState(0)
   useEffect(
@@ -35,6 +37,10 @@ export function App({ client }: { client: MobileClient }) {
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'work')
   useEffect(() => localStorage.setItem(TAB_KEY, tab), [tab])
   const [error, setError] = useState('')
+  const [codeTried, setCodeTried] = useState(false)
+  useEffect(() => {
+    if (state === 'ready') setCodeTried(false)
+  }, [state])
   const fail = useCallback((e: unknown) => setError(e instanceof Error && e.message !== 'offline' ? e.message : ''), [])
   const [chatTarget, setChatTarget] = useState<ChatTarget>()
   const [noteTarget, setNoteTarget] = useState<NoteTarget>()
@@ -49,20 +55,8 @@ export function App({ client }: { client: MobileClient }) {
   }, [])
   const ctx: AppCtx = { client, state, fail, go }
 
-  if (state === 'none' || state === 'rejected')
-    return (
-      <div className="m-empty">
-        <img src="/icon-192.png" alt="" width={72} height={72} />
-        <h1>Krillspace</h1>
-        <p>{state === 'rejected' ? t('This phone is no longer connected, or the QR code expired.') : t('Not connected to a PC yet.')}</p>
-        <p className="m-faint">{t('On your PC, open Settings > Mobile and scan the QR code with this phone.')}</p>
-        {state === 'rejected' && client.hasDevice && (
-          <button className="m-btn" onClick={() => client.connect()}>
-            {t('Try again')}
-          </button>
-        )}
-      </div>
-    )
+  if (state === 'none' || state === 'rejected' || (state === 'connecting' && codeTried))
+    return <Pair client={client} state={state} tried={codeTried} onTry={() => setCodeTried(true)} />
 
   return (
     <Ctx.Provider value={ctx}>
@@ -154,6 +148,55 @@ function Approvals({ list }: { list: ApprovalInfo[] }) {
           {t('Allow')}
         </button>
       </div>
+    </div>
+  )
+}
+
+/** 연결 전 화면: QR을 찍거나(카메라 앱으로), 홈 화면 앱이면 PC에 뜬 연결 코드를 친다 */
+function Pair({ client, state, tried, onTry }: { client: MobileClient; state: string; tried: boolean; onTry(): void }) {
+  const [code, setCode] = useState('')
+  const [bad, setBad] = useState(false)
+  const submit = () => {
+    if (!client.pairWithCode(code)) return setBad(true)
+    setBad(false)
+    onTry()
+  }
+  const failed = tried && state === 'rejected'
+  return (
+    <div className="m-empty">
+      <img src="/icon-192.png" alt="" width={72} height={72} />
+      <h1>Krillspace</h1>
+      <p>{failed ? t('The code is wrong or expired. Make a new one on the PC.') : state === 'rejected' ? t('This phone is no longer connected, or the QR code expired.') : t('Not connected to a PC yet.')}</p>
+      <p className="m-faint">{t('On your PC, open Settings > Mobile and press Connect a phone. Scan the QR code with the camera, or enter the code shown under it here.')}</p>
+      <form
+        className="m-code"
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <input
+          value={code}
+          onChange={(e) => (setCode(e.target.value), setBad(false))}
+          placeholder="XXXXX-XXXXX"
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="text"
+          aria-label={t('Connection code')}
+          data-testid="m-code"
+        />
+        <button className="m-btn" disabled={!code.trim() || state === 'connecting'} data-testid="m-code-go">
+          {state === 'connecting' ? t('Connecting…') : t('Connect')}
+        </button>
+      </form>
+      {bad && <p className="m-err">{t('A code has 10 letters and digits, like ABCDE-23456.')}</p>}
+      {state === 'rejected' && !tried && client.hasDevice && (
+        <button className="m-btn ghost" onClick={() => client.connect()}>
+          {t('Try again')}
+        </button>
+      )}
     </div>
   )
 }

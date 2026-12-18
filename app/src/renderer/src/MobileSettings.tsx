@@ -59,6 +59,10 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           <div className="mobile-qr" role="img" aria-label={t('QR code to connect a phone')} dangerouslySetInnerHTML={{ __html: qr }} />
           <div>
             <p>{t('Scan this with the phone camera. The phone must be on Tailscale too.')}</p>
+            <p className="faint">{t('If you open Krillspace from the home screen icon, enter this code there instead:')}</p>
+            <p className="mobile-code" data-testid="mobile-code">
+              {pairing.code}
+            </p>
             <p className="faint">{t('Valid for {s} more seconds, once.', { s: left })}</p>
             <div className="row">
               <IconButton icon="copy" label={t('Copy the link (to open it on the phone another way)')} data-testid="mobile-copy" onClick={() => void navigator.clipboard.writeText(pairing.url)} />

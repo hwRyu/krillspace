@@ -146,3 +146,31 @@ export function parsePairing(hash: string): { ticket: string; secret: string } |
   const m = /(?:^#|&)p=([0-9a-f]{16})\.([0-9a-f]{64})(?:&|$)/.exec(hash)
   return m ? { ticket: m[1], secret: m[2] } : undefined
 }
+
+/**
+ * 연결 코드: QR을 찍을 수 없을 때(홈 화면에 추가한 웹 앱은 Safari와 저장 공간이 달라 QR로 연 연결을 모른다) 폰에 직접 치는 10글자.
+ * 헷갈리는 글자(0·1·I·O)를 뺀 32자에서 골라 50비트. 연결 표 ID와 비밀은 코드에서 만들어, QR과 코드가 같은 연결 표를 가리킨다.
+ * 5분 동안 한 번만 쓰고, 틀린 시도는 메인이 분당 5번에서 막는다. 연결은 Tailscale(WireGuard) 안에서만 오간다
+ */
+const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+export const PAIR_CODE_LEN = 10
+
+/** random: 무작위 바이트 PAIR_CODE_LEN개 */
+export function pairCode(random: Uint8Array): string {
+  return [...random.subarray(0, PAIR_CODE_LEN)].map((b) => CODE_CHARS[b & 31]).join('')
+}
+
+/** 사람이 친 글(소문자, 띄어쓰기, -)을 코드로. 코드가 아니면 undefined */
+export function normalizeCode(text: string): string | undefined {
+  const c = text.toUpperCase().replace(/[\s-]/g, '')
+  return new RegExp(`^[${CODE_CHARS}]{${PAIR_CODE_LEN}}$`).test(c) ? c : undefined
+}
+
+export const formatCode = (code: string): string => `${code.slice(0, 5)}-${code.slice(5)}`
+
+export function pairingFromCode(code: string): { ticket: string; secret: string } {
+  return {
+    ticket: toHex(sha256(enc.encode(`${MOBILE_PROTO}/code-ticket/${code}`)).slice(0, 8)),
+    secret: toHex(sha256(enc.encode(`${MOBILE_PROTO}/code-secret/${code}`))),
+  }
+}

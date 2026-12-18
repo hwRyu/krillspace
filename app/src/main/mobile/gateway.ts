@@ -17,7 +17,7 @@ import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, Mobile
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import { AppError } from '../../shared/codes'
-import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_FRAME, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, formatCode, fromHex, MOBILE_MAX_FRAME, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
 import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
@@ -113,7 +113,7 @@ export class MobileGateway {
   private listening?: { address: string; port: number }
   private readonly conns = new Set<Conn>()
   private devices: Device[] = []
-  private ticket?: { id: string; secret: Uint8Array; expiresAt: number; url: string }
+  private ticket?: { id: string; secret: Uint8Array; expiresAt: number; url: string; code: string }
   private fails: number[] = []
   private coolUntil = 0
   private watch?: ReturnType<typeof setInterval>
@@ -158,7 +158,7 @@ export class MobileGateway {
       listening: !!this.listening,
       secure: this.d.secrets.available(),
       devices: this.devices.map((x): MobileDevice => ({ id: x.id, name: x.name, pairedAt: x.pairedAt, ...(x.lastSeen ? { lastSeen: x.lastSeen } : {}), online: online.has(x.id) })),
-      ...(this.ticket && this.ticket.expiresAt > this.now() ? { pairing: { url: this.ticket.url, expiresAt: this.ticket.expiresAt } } : {}),
+      ...(this.ticket && this.ticket.expiresAt > this.now() ? { pairing: { url: this.ticket.url, code: this.ticket.code, expiresAt: this.ticket.expiresAt } } : {}),
     }
   }
 
@@ -168,9 +168,11 @@ export class MobileGateway {
     if (this.devices.length >= MAX_DEVICES) throw new AppError('MOBILE-0004', { max: MAX_DEVICES })
     const address = this.address()
     if (!address) throw new AppError('MOBILE-0001')
-    const id = toHex(randomBytes(8))
-    const secret = new Uint8Array(randomBytes(32))
-    this.ticket = { id, secret, expiresAt: this.now() + PAIR_TTL_MS, url: '' }
+    // QR과 연결 코드는 같은 연결 표: 코드에서 ID와 비밀을 만든다
+    const code = pairCode(new Uint8Array(randomBytes(PAIR_CODE_LEN)))
+    const { ticket: id, secret: secretHex } = pairingFromCode(code)
+    const secret = fromHex(secretHex)
+    this.ticket = { id, secret, expiresAt: this.now() + PAIR_TTL_MS, url: '', code: formatCode(code) }
     try {
       await this.sync()
     } catch (e) {

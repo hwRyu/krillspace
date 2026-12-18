@@ -1591,5 +1591,6 @@ export interface MobileStatus {
   secure: boolean
   devices: MobileDevice[]
   /** 기다리는 연결 표: QR로 보일 주소와 끝나는 때 */
-  pairing?: { url: string; expiresAt: number }
+  /** code: QR을 찍지 못할 때 폰에 치는 연결 코드(XXXXX-XXXXX) */
+  pairing?: { url: string; code: string; expiresAt: number }
 }

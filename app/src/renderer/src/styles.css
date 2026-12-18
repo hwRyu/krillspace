@@ -2472,3 +2472,4 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-devices .grow { flex: 1; min-width: 0; }
 .mobile-banner { display: flex; align-items: center; gap: 12px; }
 .mobile-banner span { flex: 1; min-width: 0; }
+.mobile-code { font-family: var(--mono); font-size: 22px; letter-spacing: 2px; margin: 4px 0 8px; user-select: all; }

@@ -4392,6 +4392,18 @@ async function main() {
   await page.click('[data-testid=mobile-device-remove]')
   await page.waitForSelector('[data-testid=mobile-devices-empty]')
   await phone.waitForSelector('.m-empty')
+  // 홈 화면 앱처럼 주소로 열 수 없을 때: PC에 뜬 연결 코드를 폰에 쳐서 잇는다
+  await page.click('[data-testid=mobile-pair]')
+  const code = (await page.textContent('[data-testid=mobile-code]'))!.trim()
+  await phone.fill('[data-testid=m-code]', 'ABCDE-23456')
+  await phone.click('[data-testid=m-code-go]')
+  await phone.waitForSelector('.m-empty:has-text("코드가 틀렸거나 지났습니다")')
+  await phone.fill('[data-testid=m-code]', code.toLowerCase())
+  await phone.click('[data-testid=m-code-go]')
+  await phone.waitForSelector('.m-nav')
+  await page.waitForSelector('[data-testid=mobile-device][data-online=yes]')
+  await page.click('[data-testid=mobile-device-remove]')
+  await page.waitForSelector('[data-testid=mobile-devices-empty]')
   await phone.close()
   await page.click('[data-testid=settings-tab-files]')
   // 윈도우는 임시 폴더를 짧은 이름(RUNNER~1)으로 주고 앱은 긴 이름을 보이므로, 끝의 두 칸으로 찾는다
