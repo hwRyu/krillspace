@@ -390,7 +390,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 | `krillspace.schedules.run` | `{ id }` | `{ run }` (실행 ID) | `schedules.write`. 자기가 만든 것을 지금 한 번 돌립니다. 답은 그 업무의 대화에 쌓입니다 |
 | `krillspace.data.sources` `.search` `.read` | 9장 | 9장 | 다른 플러그인이 내놓은 데이터 |
 | `krillspace.browser.read` | `{ url, selector?, links?, timeoutMs? }` | `{ url, title, text, truncated?, links? }` | `browser:` 권한(spec 10, 앱 0.2.19부터). 로그인이 유지되는 앱의 브라우저로 그 페이지를 열어 글만 돌려줍니다. 아래 "웹 페이지 읽기" |
-| `krillspace.browser.login` | `{ url }` | `null` | 사용자에게 물은 뒤 로그인 창을 열고, 사용자가 창을 닫으면 끝납니다 |
+| `krillspace.browser.login` | `{ url }` | `null` | 사용자에게 물은 뒤 앱 브라우저(주소 줄이 있는 작은 창)에 그 주소를 열고, 사용자가 창을 닫으면 끝납니다 |
 | `krillspace.browser.logout` | `{ url }` | `null` | 그 출처의 로그인(쿠키)을 지웁니다 |
 
 AI 예약(정한 때에 AI에게 맡기기):
@@ -433,7 +433,7 @@ AI가 승인을 묻는 때(대화 모드와 예약):
 
 웹 페이지 읽기(`krillspace.browser.*`, spec 10):
 
-API가 없는 사내 사이트(그룹웨어 SSO로 들어가는 서비스데스크 등)의 화면 글을 읽을 때 씁니다. 사용자가 앱의 로그인 창에서 한 번 로그인하면 세션(쿠키)이 이 기기에 남아, 다음부터는 로그인된 채로 읽습니다. 사용자의 Chrome이 켜져 있지 않아도 되고 확장도 필요 없어서, 예약으로 도는 일에서도 읽힙니다.
+API가 없는 사내 사이트(그룹웨어 SSO로 들어가는 서비스데스크 등)의 화면 글을 읽을 때 씁니다. 사용자가 앱 브라우저(주소 줄이 있는 작은 브라우저 창)에서 한 번 로그인하면 세션(쿠키)이 이 기기에 남아, 다음부터는 로그인된 채로 읽습니다. 사용자의 Chrome이 켜져 있지 않아도 되고 확장도 필요 없어서, 예약으로 도는 일에서도 읽힙니다.
 
 ```js
 // main.js: 접수 번호로 상세를 읽는 명령(설명서 commands에 readOnly: true로)
@@ -446,7 +446,7 @@ krillspace.handle('sdDetail', async ({ sr }) => {
     })
     return { sr, text: page.text }
   } catch (e) {
-    if (e.code === 'PLUGIN-0050') return { sr, error: 'login', message: '설정 > 플러그인에서 sd.example.com 로그인 창을 열어 로그인해 주세요.' }
+    if (e.code === 'PLUGIN-0050') return { sr, error: 'login', message: '설정 > 플러그인의 사이트 로그인에서 sd.example.com을 열어 로그인해 주세요.' }
     throw e
   }
 })
@@ -458,7 +458,7 @@ krillspace.handle('sdDetail', async ({ sr }) => {
 - **iframe**: `selector`가 없으면 주 문서와, 허락한 출처의 iframe 글을 빈 줄로 이어 돌려줍니다. `selector`가 있으면 그것이 처음 나온 문서의 글입니다.
 - **`links: true`**: 그 범위의 링크 `[{ text, href }]`(500개까지)도 줍니다. 목록에서 상세 주소를 찾을 때 씁니다.
 - **글 길이**: 50만 자까지. 넘으면 자르고 `truncated: true`.
-- **로그인 화면**이면 `PLUGIN-0050`입니다. 허락하지 않은 출처(SSO 로그인 화면 등)에 머물렀으면 `reason: 'redirect'`와 그곳의 `host`, 보이는 암호 칸이 있으면 `reason: 'form'`입니다. 이때는 사용자에게 로그인해 달라고 알리거나, 화면에서 `krillspace.browser.login({ url })`을 부릅니다. 앱이 사용자에게 먼저 묻고(거절하면 `PLUGIN-0017`) 로그인 창을 엽니다. 창의 제목에는 늘 지금 주소의 호스트가 보입니다. 사용자는 거기서 직접 로그인하고(2차 인증 포함) 창을 닫습니다. 사용자는 설정 > 플러그인의 "사이트 로그인"에서도 로그인 창을 열고 로그아웃할 수 있습니다.
+- **로그인 화면**이면 `PLUGIN-0050`입니다. 허락하지 않은 출처(SSO 로그인 화면 등)에 머물렀으면 `reason: 'redirect'`와 그곳의 `host`, 보이는 암호 칸이 있으면 `reason: 'form'`입니다. 이때는 사용자에게 로그인해 달라고 알리거나, 화면에서 `krillspace.browser.login({ url })`을 부릅니다. 앱이 사용자에게 먼저 묻고(거절하면 `PLUGIN-0017`) 앱 브라우저에 그 주소를 엽니다. 창의 제목에는 늘 지금 주소의 호스트가 보입니다. 사용자는 거기서 직접 로그인하고(2차 인증 포함) 창을 닫습니다. 사용자는 설정 > 플러그인의 "사이트 로그인"에서도 앱 브라우저로 사이트를 열고 로그아웃할 수 있습니다. 앱 브라우저는 사용자의 것이라 주소 줄로 어디든 갈 수 있지만, 플러그인이 읽는 것은 여전히 `browser:` 권한의 출처뿐입니다.
 - **열지 못함**: 네트워크 오류는 `PLUGIN-0051`(`reason: load`), HTTP 400 이상은 `PLUGIN-0051`(`reason: status`, `status`)입니다.
 - 한꺼번에 두 페이지까지 열고, 그 뒤 요청은 차례를 기다립니다. 읽을 때마다 새 창을 열고 닫으니 여러 페이지를 읽을 때는 꼭 필요한 것만 읽으세요.
 - 세션은 플러그인끼리 같이 씁니다(같은 사이트에 한 번만 로그인). 어느 플러그인이 어느 주소를 읽을 수 있는지는 각자의 `browser:` 권한이 정합니다.

@@ -891,9 +891,9 @@ export const ui: Record<string, string> = {
   'This plugin can read pages of a site you are signed in to and send requests outside. Install it only if you trust where it sends data.':
     '이 플러그인은 로그인한 사이트의 페이지를 읽고 바깥으로 요청을 보낼 수 있습니다. 데이터를 보내는 곳을 믿을 때만 설치하세요.',
   'Site sign-in': '사이트 로그인',
-  'The plugin reads these sites with the app’s browser, where you stay signed in. Open the sign-in window, sign in, then close it. To forget the sign-in on this device, sign out.':
-    '플러그인은 로그인이 유지되는 앱의 브라우저로 이 사이트들을 읽습니다. 로그인 창을 열어 로그인한 뒤 닫으세요. 이 기기에서 로그인을 지우려면 로그아웃하세요.',
-  'Open the sign-in window': '로그인 창 열기',
+  'The plugin reads these sites with the app browser, where you stay signed in. Open the site in the app browser, sign in, then close it. To forget the sign-in on this device, sign out.':
+    '플러그인은 로그인이 유지되는 앱 브라우저로 이 사이트들을 읽습니다. 지구본 단추로 앱 브라우저에서 사이트를 열어 로그인한 뒤 닫으세요. 이 기기에서 로그인을 지우려면 로그아웃하세요.',
+  'Open in the app browser': '앱 브라우저로 열기',
   'Sign out of {site} on this device? Plugins that read it will need you to sign in again.': '이 기기에서 {site} 로그인을 지울까요? 이 사이트를 읽는 플러그인은 다시 로그인해야 합니다.',
   'The command type runs that command on this computer. Add only servers you trust. For HTTP servers that need sign-in, press Sign in after adding, or put a token in the headers.': '명령 방식은 이 컴퓨터에서 해당 명령을 실행합니다. 신뢰할 수 있는 서버만 추가하세요. 로그인이 필요한 HTTP 서버는 추가한 뒤 "로그인"을 누르거나 헤더에 토큰을 넣으세요.',
   'OAuth sign-in (optional)': 'OAuth 로그인(선택)',

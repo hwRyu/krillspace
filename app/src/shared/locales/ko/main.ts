@@ -215,6 +215,9 @@ export const main: Record<string, string> = {
   'Folder to open terminal in': '터미널을 열 폴더',
   'Sign in with browser': '브라우저에서 로그인',
   'Open sign-in window': '로그인 창 열기',
+  'App browser': '앱 브라우저',
+  'Forward': '앞으로',
+  'Enter an address': '주소 입력',
   'Plugin "{name}" needs you to sign in to {host}': '플러그인 "{name}"이(가) {host} 로그인을 청합니다',
   'Opens {host} in an app window. Sign in there and close the window when done; the app remembers the sign-in on this device. The plugin can only read the text of pages it is allowed to, and never gets your password or cookies.':
     '{host}를 앱의 창으로 엽니다. 거기서 로그인한 뒤 창을 닫으면, 앱이 이 기기에 로그인 상태를 기억합니다. 플러그인은 허락받은 페이지의 글만 읽고, 암호나 쿠키는 받지 않습니다.',

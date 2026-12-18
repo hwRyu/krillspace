@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AppError } from '../src/shared/codes'
 import { BROWSER_PERMISSION, browserAndSends, isWritePermission } from '../src/shared/plugins'
-import { allowBrowserUrl, PluginBrowser, WEB_MAX_TEXT, WEB_PARALLEL, type PageRead, type WebLoader } from '../src/main/plugins/browser'
+import { allowBrowserUrl, PluginBrowser, webAddress, WEB_MAX_TEXT, WEB_PARALLEL, type PageRead, type WebLoader } from '../src/main/plugins/browser'
 import { manifestSchema } from '../src/main/plugins/manifest'
 import { makeLogger, tmp } from './helpers'
 
@@ -28,7 +28,7 @@ function setup(page: (url: string) => Partial<PageRead> = (url) => ({ url }), o:
       open--
       return { url, title: 'T', text: 'hello', password: false, found: true, ...page(url) }
     },
-    login: async (url) => void logins.push(url),
+    login: async (url) => void logins.push(url ?? ''),
     clear: async (origin) => (cleared.push(origin), 3),
   }
   const asked: string[] = []
@@ -125,6 +125,23 @@ describe('로그인 창과 로그아웃', () => {
     // 화면에서 누른 것은 묻지 않는다
     await t.web.login(plugin, { url: SITE }, false)
     expect(t.asked).toHaveLength(1)
+  })
+  it('설정에서 열기: 권한의 출처만, *.도메인은 그 도메인을 연다(묻지 않음)', () => {
+    const t = setup()
+    t.web.openOrigin(plugin, SITE)
+    t.web.openOrigin(plugin, 'https://*.corp.example')
+    expect(t.logins).toEqual([`${SITE}/`, 'https://corp.example/'])
+    expect(t.asked).toHaveLength(0)
+    expect(() => t.web.openOrigin(plugin, 'https://shop.example.com')).toThrow(AppError)
+  })
+  it('앱 브라우저 주소 칸: 스킴이 없으면 https, http·https만', () => {
+    expect(webAddress('benitus.kolon.com')).toBe('https://benitus.kolon.com/')
+    expect(webAddress(' sd.example.com/sr/1 ')).toBe('https://sd.example.com/sr/1')
+    expect(webAddress('localhost:3000')).toBe('https://localhost:3000/')
+    expect(webAddress('http://127.0.0.1:8080/a')).toBe('http://127.0.0.1:8080/a')
+    expect(webAddress('javascript:alert(1)')).toBeNull()
+    expect(webAddress('file:///etc/passwd')).toBeNull()
+    expect(webAddress('')).toBeNull()
   })
   it('로그아웃: 그 출처의 쿠키를 지운다. 화면에서는 권한의 출처(*. 포함)만', async () => {
     const t = setup()

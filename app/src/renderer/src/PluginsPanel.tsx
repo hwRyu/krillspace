@@ -245,7 +245,7 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
           <div className="plugin-ws plugin-web" data-testid="plugin-web">
             <span className="faint">
               {t('Site sign-in')}
-              <Help text={t('The plugin reads these sites with the app’s browser, where you stay signed in. Open the sign-in window, sign in, then close it. To forget the sign-in on this device, sign out.')} />
+              <Help text={t('The plugin reads these sites with the app browser, where you stay signed in. Open the site in the app browser, sign in, then close it. To forget the sign-in on this device, sign out.')} />
             </span>
             {p.permissions
               .filter((x) => x.startsWith('browser:'))
@@ -255,7 +255,7 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
                 return (
                   <span key={x} className="plugin-web-site" data-testid="plugin-web-site">
                     <span>{site}</span>
-                    {!origin.startsWith('https://*.') && <IconButton icon="globe" label={t('Open the sign-in window')} data-testid="plugin-web-signin" onClick={() => void cmd('plugin.webSignIn', { id: p.id, origin }).catch(onError)} />}
+                    <IconButton icon="globe" label={t('Open in the app browser')} data-testid="plugin-web-signin" onClick={() => void cmd('plugin.webSignIn', { id: p.id, origin }).catch(onError)} />
                     <IconButton
                       icon="leave"
                       label={t('Sign out')}

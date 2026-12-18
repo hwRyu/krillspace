@@ -1089,12 +1089,11 @@ export class PluginManager {
    * 화면(설정 > 플러그인)에서: 그 플러그인의 browser: 출처에 로그인 창을 연다(사용자가 누른 것이라 묻지 않는다).
    * *.도메인 권한은 열 주소를 모르므로 열지 않는다(플러그인이 krillspace.browser.login으로 연다)
    */
-  async webSignIn(id: string, origin: string): Promise<null> {
+  webSignIn(id: string, origin: string): null {
     const p = this.plugins.find((x) => x.id === id)
     const web = this.d.api?.web
     if (!p || !web) throw new AppError('PLUGIN-0004', { plugin: id })
-    if (origin.startsWith('https://*.') || !p.granted.includes(`browser:${origin}`)) throw new AppError('PLUGIN-0016', { plugin: id, use: 'browser' })
-    return web.login({ id: p.id, name: this.manifests.get(p.id)?.name ?? p.id, granted: p.granted }, { url: `${origin}/` }, false)
+    return web.openOrigin({ id: p.id, granted: p.granted }, origin)
   }
 
   /** 화면에서: 그 출처의 로그인(쿠키)을 지운다. 지운 쿠키 수 */

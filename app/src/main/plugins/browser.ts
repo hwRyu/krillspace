@@ -53,7 +53,8 @@ export interface PageRead {
 export interface WebLoader {
   read(url: string, o: { selector?: string; links: boolean; timeoutMs: number; allowed(url: string): boolean }): Promise<PageRead>
   /** 보이는 로그인 창을 열고, 사용자가 닫을 때까지 기다린다 */
-  login(url: string): Promise<void>
+  /** 앱 브라우저(주소 줄이 있는 작은 창)를 연다. url이 없으면 빈 창. 사용자가 닫으면 끝난다 */
+  login(url?: string): Promise<void>
   /** 그 출처(https://*.x면 그 아래 모두)의 쿠키를 지운다. 지운 수 */
   clear(origin: string): Promise<number>
 }
@@ -91,6 +92,18 @@ const hostOf = (url: string) => {
     return new URL(url).host.slice(0, 120)
   } catch {
     return ''
+  }
+}
+
+/** 주소 칸에 넣은 글 → 열 주소(http·https만. 스킴이 없으면 https) */
+export function webAddress(input: string): string | null {
+  const v = input.trim()
+  if (!v) return null
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^[^/:]+:\d/.test(v) ? v : `https://${v}`)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null
+  } catch {
+    return null
   }
 }
 
@@ -175,6 +188,16 @@ export class PluginBrowser {
     const run = this.d.loader.login(r.data.url).finally(() => this.logins.delete(origin))
     this.logins.set(origin, run)
     await run
+    return null
+  }
+
+  /** 화면(설정 > 플러그인)에서: 권한의 출처(https://*.x면 x)를 앱 브라우저로 연다. 사용자가 여는 것이라 묻지 않고 기다리지 않는다 */
+  openOrigin(p: { id: string; granted: readonly string[] }, origin: string): null {
+    if (!browserOrigins(p.granted).includes(origin)) throw new AppError('PLUGIN-0016', { plugin: p.id, use: 'browser' })
+    const host = origin.replace(/^https:\/\/(?:\*\.)?/, '')
+    const loop = this.d.allowLoopback && /^127\.0\.0\.1(?::\d+)?$/.test(host)
+    this.d.log.info('plugin.browser.login', { plugin: p.id, via: 'ui' })
+    void this.d.loader.login(`${loop ? 'http' : 'https'}://${host}/`)
     return null
   }
 

@@ -1865,6 +1865,35 @@ async function main() {
   page.once('dialog', (d) => void d.accept())
   await page.click('[data-testid=plugin-item]:has-text("Web read") [data-testid=plugin-web-signout]')
   await until('웹 로그아웃', async () => (await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text === '로그인 안 됨')
+  // 앱 브라우저(주소 줄이 있는 작은 창): 지구본으로 그 사이트를 열고, 주소 줄로 다른 주소에 가서 로그인하면 플러그인도 로그인된 채로 읽는다
+  await page.click('[data-testid=plugin-item]:has-text("Web read") [data-testid=plugin-web-signin]')
+  type Box = { title: string; url: string; bar: string }
+  const appBrowser = () =>
+    app.evaluate(async ({ BaseWindow }) => {
+      const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))
+      if (!w) return null
+      const [bar, pg] = w.contentView.children as unknown as { webContents: Electron.WebContents }[]
+      return { title: w.getTitle(), url: pg!.webContents.getURL(), bar: String(await bar!.webContents.executeJavaScript('document.getElementById("url").value')) } as Box
+    })
+  await until('앱 브라우저 창', async () => (await appBrowser())?.url === `${siteUrl}/`)
+  assert.match((await appBrowser())!.title, new RegExp(`^127\\.0\\.0\\.1:${sitePort} — 앱 브라우저`), '제목에 지금 주소의 호스트')
+  await until('주소 줄', async () => (await appBrowser())?.bar === `${siteUrl}/`)
+  await app.evaluate(async ({ BaseWindow }, to) => {
+    const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))!
+    const bar = (w.contentView.children[0] as unknown as { webContents: Electron.WebContents }).webContents
+    await bar.executeJavaScript(`document.getElementById('url').value = ${JSON.stringify(to)}; document.getElementById('f').requestSubmit()`)
+  }, `${siteUrl}/set`)
+  await until('주소 줄로 이동', async () => (await appBrowser())?.url === `${siteUrl}/set`)
+  const shot = await app.evaluate(async ({ BaseWindow }) => {
+    const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))!
+    const views = w.contentView.children as unknown as { webContents: Electron.WebContents }[]
+    return Promise.all(views.map(async (v) => (await v.webContents.capturePage()).toPNG().toString('base64')))
+  })
+  writeFileSync(join(shots, '27f-app-browser-bar.png'), Buffer.from(shot[0]!, 'base64'))
+  writeFileSync(join(shots, '27g-app-browser-page.png'), Buffer.from(shot[1]!, 'base64'))
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
+  await until('앱 브라우저 닫힘', async () => (await appBrowser()) === null)
+  assert.equal((await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text, '로그인됨', '앱 브라우저에서 한 로그인으로 플러그인이 읽는다')
   site.close()
   // 예전 판의 화면(panel)은 설정 화면 자리로 보인다
   assert.match((await page.locator('[data-testid=plugin-item]:has-text("노트 세기 화면") [data-testid=plugin-places]').textContent())!, /설정 화면/)
