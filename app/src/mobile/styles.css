@@ -123,7 +123,7 @@ button { font: inherit; color: inherit; }
 .m-thread-root { border-bottom: 2px solid var(--line); margin-bottom: 6px; }
 .m-viewer { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.9); display: flex; align-items: center; justify-content: center; }
 .m-viewer img { max-width: 100%; max-height: 100%; }
-.m-applink { border: 0; background: transparent; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.m-applink { border: 0; background: transparent; padding: 0; font: inherit; color: var(--accent); text-align: left; overflow-wrap: anywhere; text-decoration: underline; cursor: pointer; }
 /* 일정 */
 .m-cal section { padding: 0 12px; }
 .m-day { margin: 14px 4px 4px; font-size: 14px; color: var(--muted); }

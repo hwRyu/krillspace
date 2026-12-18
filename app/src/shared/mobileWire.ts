@@ -126,6 +126,8 @@ export type MobileCall =
   | { m: 'notes'; query?: string }
   | { m: 'note'; id: string }
   | { m: 'noteLink'; from: string; href: string }
+  /** 앱 링크들의 지금 이름(모르는 것은 빈 글) */
+  | { m: 'linkTitles'; links: string[] }
   | { m: 'wsnotes'; ws: string }
   | { m: 'wsnote'; ws: string; note: string }
   // 파일 올리기: 조각을 차례로 보내고(upload), 다 보내면 붙일 곳에 맡긴다(stage → 첨부 ID)

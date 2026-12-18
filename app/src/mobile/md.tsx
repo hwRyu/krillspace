@@ -1,17 +1,39 @@
 // 폰 웹 앱에서 AI의 답을 그린다(shared/mdlite로 나눈 덩어리를 요소로. HTML 글을 만들지 않는다).
-// 웹 주소는 새 탭으로 열고, 그 밖의 링크(krillspace://, 노트의 상대 경로)는 누르면 onLink(없으면 폰 화면에서 열 수 있는 앱 링크만)로 연다.
-import { createContext, memo, useContext } from 'react'
+// 글에 그냥 적힌 앱 링크(krillspace://)는 PC에서 이름을 받아 이름으로 보인다. 웹 주소는 새 탭으로 열고, 그 밖의 링크(krillspace://, 노트의 상대 경로)는 누르면 onLink(없으면 폰 화면에서 열 수 있는 앱 링크만)로 연다.
+import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react'
+import { findAppLinks, splitAppLinks } from '../shared/applink'
 import { t } from '../shared/i18n'
 import { parseInline, parseMd, type MdBlock, type MdInline } from '../shared/mdlite'
 import { useApp } from './ui'
 
-const LinkCtx = createContext<(href: string) => void>(() => undefined)
+const LinkCtx = createContext<{ open(href: string): void; titles: Map<string, string> }>({ open: () => undefined, titles: new Map() })
+
+/** 글 속 앱 링크의 이름. 아직 못 받았거나 모르는 것은 없다(주소 그대로 보인다) */
+function useTitles(text: string): Map<string, string> {
+  const { client, state } = useApp()
+  const [titles, setTitles] = useState(new Map<string, string>())
+  const links = useMemo(() => findAppLinks(text), [text])
+  const key = links.join('\n')
+  useEffect(() => {
+    if (!links.length || state !== 'ready') return
+    let live = true
+    client.call<string[]>({ m: 'linkTitles', links }).then(
+      (r) => live && setTitles(new Map(links.map((l, i) => [l, r[i] ?? '']))),
+      () => undefined,
+    )
+    return () => void (live = false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, state, client])
+  return titles
+}
+
+const Text = ({ v }: { v: string }) => <span>{splitAppLinks(v).map((p, i) => (i % 2 === 1 ? <AppLink key={i} href={p} nodes={[]} /> : p))}</span>
 
 function Inline({ nodes }: { nodes: MdInline[] }) {
   return (
     <>
       {nodes.map((n, i) => {
-        if (n.t === 'text') return <span key={i}>{n.v}</span>
+        if (n.t === 'text') return <Text key={i} v={n.v} />
         if (n.t === 'code') return <code key={i}>{n.v}</code>
         if (n.t === 'link') {
           if (/^https?:\/\//.test(n.href))
@@ -34,10 +56,12 @@ function Inline({ nodes }: { nodes: MdInline[] }) {
 }
 
 function AppLink({ href, nodes }: { href: string; nodes: MdInline[] }) {
-  const open = useContext(LinkCtx)
+  const { open, titles } = useContext(LinkCtx)
+  // 글 없이 적힌 링크와 글도 주소 그대로인 링크는 이름으로 보인다
+  const bare = !nodes.length || (nodes.length === 1 && nodes[0].t === 'text' && nodes[0].v === href)
   return (
     <button className="m-applink" title={href} onClick={() => open(href)}>
-      {nodes.length ? <Inline nodes={nodes} /> : href}
+      {bare ? titles.get(href) || href : <Inline nodes={nodes} />}
     </button>
   )
 }
@@ -124,9 +148,10 @@ function Blocks({ blocks }: { blocks: MdBlock[] }) {
 
 export const Md = memo(function Md({ text, onLink }: { text: string; onLink?(href: string): void }) {
   const { go, fail } = useApp()
+  const titles = useTitles(text)
   const open = onLink ?? ((href: string) => void (go(href) || fail(new Error(t('This link opens only on the PC.')))))
   return (
-    <LinkCtx.Provider value={open}>
+    <LinkCtx.Provider value={{ open, titles }}>
       <div className="m-md">
         <Blocks blocks={parseMd(text)} />
       </div>

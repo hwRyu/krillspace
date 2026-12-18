@@ -2613,7 +2613,7 @@ async function main() {
       'printf \'%s\\n\' \'{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__krillspace__search_all","input":{}}]}}\'',
       // 함께 도는지 보는 대화는 더 오래 답하게 한다(1초면 컴퓨터가 바쁠 때 다른 대화를 시작하기 전에 끝나 버린다)
       String.raw`if printf "%s" "$q" | grep -q "e2e-second-request"; then sleep 4; else sleep 1; fi`,
-      'printf \'{"type":"result","subtype":"success","is_error":false,"result":"e2e-answer tools=%s home=%s note=%s sys=%s model=%s resume=%s allowed=%s strict=%s plug=%s ownmcp=%s ownmd=%s krillspace://note/%s"}\\n\' "$n" "$home" "$nid" "$sys" "$model" "$resume" "$allowed" "$strict" "$plug" "$ownmcp" "$ownmd" "$nid"',
+      'printf \'{"type":"result","subtype":"success","is_error":false,"result":"e2e-answer tools=%s home=%s note=%s sys=%s model=%s resume=%s allowed=%s strict=%s plug=%s ownmcp=%s ownmd=%s krillspace://note/%s에 있음"}\\n\' "$n" "$home" "$nid" "$sys" "$model" "$resume" "$allowed" "$strict" "$plug" "$ownmcp" "$ownmd" "$nid"',
       '',
     ].join('\n'),
   )
@@ -3298,6 +3298,7 @@ async function main() {
   await page.click('[data-testid=note-agent]')
   await page.click('[data-testid=note-agent-summary]')
   await page.waitForSelector(`[data-testid=agent-run][data-state=done] [data-testid=agent-answer]:has-text("note=${dragNote.id}")`, { timeout: 20_000 })
+  // 링크 바로 뒤에 조사가 붙어도 이름으로 보인다
   await page.waitForSelector(`[data-testid=agent-answer] .agent-link:has-text("${dragNote.title}")`)
   await page.waitForSelector('[data-testid=tab-work][aria-selected=true]')
   await page.screenshot({ path: join(shots, '40-work-tab.png') })

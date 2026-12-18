@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, MobileDevice, MobileStatus, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
+import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, LinkTarget, MobileDevice, MobileStatus, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import { AppError } from '../../shared/codes'
@@ -30,6 +30,8 @@ export const MAX_DEVICES = 5
 const AUTH_MS = 10_000
 const MAX_UNAUTH = 4
 const MAX_CONNS = 12
+/** 한 번에 이름을 알려 주는 링크 수 */
+const LINK_TITLES = 50
 /** 짧은 사이에 인증이 이만큼 실패하면 잠깐 새 연결을 받지 않는다 */
 const FAIL_LIMIT = 5
 const FAIL_WINDOW_MS = 60_000
@@ -685,6 +687,12 @@ export class MobileGateway {
         if (!path) return null
         const hit = findNoteByPath((await exec('note.list', {})) as NoteMeta[], path)
         return hit ? { id: hit.id } : null
+      }
+      case 'linkTitles': {
+        // 글 속의 앱 링크를 이름으로 보이게. 이름을 모르는 종류는 빈 글(폰이 주소 그대로 보인다)
+        const links = Array.isArray(call.links) ? call.links.filter((l): l is string => typeof l === 'string' && l.length <= 300).slice(0, LINK_TITLES) : []
+        const title = async (link: string) => ((await exec('link.resolve', { link })) as LinkTarget).title
+        return Promise.all(links.map((l) => title(l).catch(() => '')))
       }
       case 'wsnotes': {
         const list = (await exec('wsnote.list', { ws: call.ws })) as WsNoteInfo[]

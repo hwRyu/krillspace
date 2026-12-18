@@ -143,7 +143,7 @@ createInterface({ input: process.stdin }).once('line', async (l) => {
     '- [x] 지난 회의에서 미룬 일 2건 확인',
     '- [ ] 결제 담당자에게 배포 날짜 묻기',
     '',
-    '회의록: krillspace://note/' + ids.meeting,
+    '자세한 내용은 krillspace://note/' + ids.meeting + '에 정리되어 있습니다.',
   ].join('\\n'))
 })
 `,
@@ -398,6 +398,9 @@ flowchart LR
   await phone.locator('button:has-text("내일 설계 검토"), li:has-text("내일 설계 검토")').first().click()
   await phone.waitForSelector('.m-turn .m-md')
   await shot(phone, 'phone-work')
+  // 답 속의 노트 링크를 누르면 폰의 노트 탭에서 열린다
+  await phone.click('.m-applink:has-text("설계 검토 회의록")')
+  await phone.waitForSelector('[data-testid=m-note]:has-text("정한 것")')
   await phone.click('[data-testid=m-tab-chat]')
   await phone.locator('[data-testid=m-channels] li button:has-text("예약-개발")').first().click()
   await phone.waitForSelector('[data-testid=m-messages]')

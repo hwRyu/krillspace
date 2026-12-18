@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { WorkShows, type WorkShow } from './WorkShows'
 import type { AgentRun, AgentThread, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
 
+import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
 import { eventLink } from '../../shared/remind'
 import { askAgent, briefPrompt, meetingPrepPrompt, missedPrompt, promptRequest, refsText, taskPrompt } from './agentAsk'
@@ -58,18 +59,16 @@ export const RUN_STATE: Record<AgentRun['state'], () => string> = {
   stopped: () => t('Stopped'),
 }
 
-const LINK = /(krillspace:\/\/[^\s)\]>"'`]+)/g
-
 /** 브리핑의 한 칸에 보일 줄 수(넘치면 "외 n개") */
 const BRIEF_ROWS = 6
 
 /** 답의 글. krillspace:// 링크는 이름으로 보이고 누르면 연다. 파일 경로도 누르면 그 실행의 폴더 기준으로 찾아 연다(from: agent-<실행 ID>) */
 export function Answer({ text, from, onOpenLink, onError }: { text: string; from: string; onOpenLink(link: string): void; onError(e: unknown): void }) {
-  const links = useMemo(() => [...new Set(text.match(LINK) ?? [])].slice(0, 50), [text])
+  const links = useMemo(() => findAppLinks(text), [text])
   const titles = useLinkTitles(links)
   // 보통 글 속의 앱 링크와 파일 경로(마크다운의 [글](주소)는 Markdown이 그린다)
   const renderText = (v: string) =>
-    v.split(LINK).map((p, i) =>
+    splitAppLinks(v).map((p, i) =>
       i % 2 === 1 ? (
         <a
           key={i}

@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { EventBus } from '../src/main/core/bus'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
+import { AppError } from '../src/shared/codes'
 import { MobileGateway, tailnetAddress, type MobileFile } from '../src/main/mobile/gateway'
 import { startRelay } from '../src/relay/node'
 import type { AgentRun } from '../src/shared/api'
@@ -57,6 +58,10 @@ function setup(dir = tmp()) {
   ])
   reg('note.search', () => [{ meta: { id: 'n2', title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, snippet: '…안건…' }])
   reg('chat.fileData', () => ({ type: 'image/png', data: 'A'.repeat(700_000) }))
+  reg('link.resolve', (a) => {
+    if (a.link !== 'krillspace://note/n2') throw new AppError('CORE-0009', { linkType: 'x' })
+    return { title: '회의', exists: true }
+  })
   reg('note.read', (a) => ({ meta: { id: a.id, title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, content: '[옛](../오래된 노트.md)' }))
   const staticDir = join(dir, 'mobile')
   mkdirSync(join(staticDir, 'assets'), { recursive: true })
@@ -151,6 +156,9 @@ describe('폰에서 채팅·일정·노트·파일', () => {
     expect((await a.call({ m: 'note', id: 'n2' })).value).toMatchObject({ title: '회의', path: '팀/회의.md', content: '[옛](../오래된 노트.md)', cut: false })
     expect((await a.call({ m: 'noteLink', from: '팀/회의.md', href: '../오래된%20노트.md' })).value).toEqual({ id: 'n1' })
     expect((await a.call({ m: 'noteLink', from: '팀/회의.md', href: 'https://example.com/x.md' })).value).toBeNull()
+    // 앱 링크의 이름: 모르는 것은 빈 글, 글이 아닌 것은 버린다
+    expect((await a.call({ m: 'linkTitles', links: ['krillspace://note/n2', 'krillspace://x/1', 3 as never] })).value).toEqual(['회의', ''])
+    expect((await a.call({ m: 'linkTitles', links: 'krillspace://note/n2' as never })).value).toEqual([])
 
     // 파일: 조각을 차례로 보내고 맡기면 첨부 ID가 온다(합친 크기 그대로)
     const part = Buffer.alloc(700 * 1024, 7).toString('base64')

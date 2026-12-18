@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentRun, AgentThread, AgentThreadInfo, AiConfigView, AiProject } from '../../shared/api'
+import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
 import { refsText, taskPrompt } from './agentAsk'
 import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
@@ -20,7 +21,6 @@ import { PeoplePicker, sigilAt, TagPicker, TagRulesButton } from './TagPicker'
 
 const mac = () => bridge.platform === 'darwin'
 const mod = () => (mac() ? '⌘' : 'Ctrl+')
-const LINK = /(krillspace:\/\/[^\s)\]>"'`]+)/g
 /** 목록에 보이는 진행 중인 대화 수 */
 const MAX_ROWS = 30
 
@@ -30,11 +30,11 @@ const textOf = (e: unknown) => (e instanceof CommandError ? e.message : t('Faile
 
 /** 답의 글. krillspace:// 링크는 이름으로 보이고 누르면 앱 창에서 연다 */
 function Answer({ text, from, onError }: { text: string; from: string; onError(e: unknown): void }) {
-  const links = useMemo(() => [...new Set(text.match(LINK) ?? [])].slice(0, 50), [text])
+  const links = useMemo(() => findAppLinks(text), [text])
   const titles = useLinkTitles(links)
   const open = (link: string) => void cmd('ask.link', { link }).catch(onError)
   const renderText = (v: string) =>
-    v.split(LINK).map((p, i) =>
+    splitAppLinks(v).map((p, i) =>
       i % 2 === 1 ? (
         <a
           key={i}
