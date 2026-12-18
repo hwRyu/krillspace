@@ -14,6 +14,8 @@ import { webAddress, type PageRead, type WebLoader } from './browser'
 export const WEB_PARTITION = 'persist:krillspace-browser'
 /** 글이 늘지 않는지 보는 간격과, 몇 번 같아야 다 열렸다고 보는가 */
 const POLL_MS = 400
+/** 페이지 안에서 한 번 살피는 데 기다리는 가장 긴 시간(멈춘 페이지·프레임) */
+const PROBE_MS = 3000
 const STABLE = 2
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -76,13 +78,18 @@ function probeScript(selector: string | undefined, take: boolean, links: boolean
 }
 
 /** 하위 프레임(출처를 가리지 않음)에 보이는 암호 칸이 있는가 */
-async function framePassword(wc: Electron.WebContents): Promise<boolean> {
+async function framePassword(wc: Electron.WebContents, left: () => number): Promise<boolean> {
   const check = `Array.from(document.querySelectorAll('input[type=password]')).some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })`
-  for (const f of wc.mainFrame.framesInSubtree) {
-    if (f === wc.mainFrame) continue
-    if ((await f.executeJavaScript(check, true).catch(() => false)) === true) return true
+  let frames: Electron.WebFrameMain[] = []
+  try {
+    frames = wc.mainFrame.framesInSubtree.filter((f) => f !== wc.mainFrame)
+  } catch {
+    return false
   }
-  return false
+  // 멈춘 프레임이 있어도 남은 시간(PROBE_MS까지)만 기다린다
+  const ms = Math.min(PROBE_MS, left() + 200)
+  const seen = await Promise.all(frames.map((f) => Promise.race([(f.executeJavaScript(check, true) as Promise<unknown>).catch(() => false), sleep(ms).then(() => false)])))
+  return seen.some((x) => x === true)
 }
 
 interface Probe {
@@ -120,6 +127,8 @@ export class ElectronWeb implements WebLoader {
       webPreferences: {
         session: this.session(),
         preload: join(this.d.preloadDir, 'web.js'),
+        // 하위 프레임(iframe)에도 프리로드를 붙여 alert·confirm을 막는다(샌드박스라 Node는 없다)
+        nodeIntegrationInSubFrames: true,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -138,36 +147,47 @@ export class ElectronWeb implements WebLoader {
     // -3(ABORTED)은 넘겨주기 중에 생기므로 실패로 보지 않는다
     wc.on('did-fail-load', (_e, code, _desc, _url, isMain) => isMain && code !== -3 && (failed = true))
     const deadline = Date.now() + o.timeoutMs
+    // 페이지가 멈춰도(무한 루프, 알림창) 기다림이 정한 시간을 넘지 않게: 페이지 안에서 돌리는 것은 모두 남은 시간 안에서만 기다린다
+    const left = () => Math.max(0, deadline - Date.now())
+    const within = <T,>(p: Promise<T>, ms: number, none: T): Promise<T> => Promise.race([p.catch(() => none), sleep(ms).then(() => none)])
+    const run = <T,>(f: Electron.WebFrameMain, code: string, none: T, ms = Math.min(PROBE_MS, left() + 200)) => within(f.executeJavaScript(code, true) as Promise<T>, ms, none)
+    /** 주 프레임과 허락한 출처의 하위 프레임(그룹웨어는 내용을 iframe에 두는 일이 많다) */
+    const frames = () => {
+      try {
+        return wc.mainFrame.framesInSubtree.filter((f) => f === wc.mainFrame || o.allowed(f.url))
+      } catch {
+        return []
+      }
+    }
     try {
-      await Promise.race([wc.loadURL(url).catch(() => undefined), sleep(o.timeoutMs)])
+      await within(wc.loadURL(url), o.timeoutMs, undefined)
       let last = -1
       let same = 0
       let settled = false
-      while (Date.now() < deadline && !win.isDestroyed() && !failed) {
-        const p = (await wc.executeJavaScript(probeScript(o.selector, false, false), true).catch(() => null)) as Probe | null
-        // 로그인 칸이 하위 프레임(SSO 화면을 iframe으로 띄우는 그룹웨어)에 있을 수 있다
-        if (p && !p.pw) p.pw = await framePassword(wc)
-        if (p) {
+      while (left() > 0 && !win.isDestroyed() && !failed) {
+        // 프레임마다 살핀다: 선택자는 어느 프레임에 있어도 되고, 글 길이는 모두 더해 늘지 않는지 본다
+        const ps = (await Promise.all(frames().map((f) => run<Probe | null>(f, probeScript(o.selector, false, false), null)))).filter((x): x is Probe => !!x)
+        const main = ps[0]
+        if (main) {
+          const pw = ps.some((x) => x.pw) || (await framePassword(wc, left))
+          const found = ps.some((x) => x.found)
+          const len = ps.reduce((n, x) => n + x.len, 0)
           // 로그인 화면(허락하지 않은 출처, 보이는 암호 칸)이어도 넘어가는 중일 수 있으니 바뀌지 않을 때까지 본다
-          const done = p.ready === 'complete' && (p.found || !o.selector || p.pw || !o.allowed(wc.getURL()))
-          same = done && p.len === last ? same + 1 : 0
-          last = p.len
+          const done = main.ready === 'complete' && (found || !o.selector || pw || !o.allowed(wc.getURL()))
+          same = done && len === last ? same + 1 : 0
+          last = len
           if (same >= STABLE) {
             settled = true
             break
           }
         }
-        await sleep(POLL_MS)
+        await sleep(Math.min(POLL_MS, left()))
       }
       if (win.isDestroyed()) return { url, title: '', text: '', password: false, found: false, failed: true }
       const at = wc.getURL() || url
       // 주 프레임과, 허락한 출처의 하위 프레임(그룹웨어는 내용을 iframe에 두는 일이 많다)
-      const frames = wc.mainFrame.framesInSubtree.filter((f) => f === wc.mainFrame || o.allowed(f.url))
-      const got: Probe[] = []
-      for (const f of frames) {
-        const p = (await f.executeJavaScript(probeScript(o.selector, true, o.links), true).catch(() => null)) as Probe | null
-        if (p) got.push(p)
-      }
+      // 글을 뽑는 것은 정한 시간이 지났어도 잠깐(PROBE_MS) 더 준다. 멈춘 프레임은 건너뛴다
+      const got = (await Promise.all(frames().map((f) => run<Probe | null>(f, probeScript(o.selector, true, o.links), null, PROBE_MS)))).filter((x): x is Probe => !!x)
       const main = got[0]
       const hit = o.selector ? got.filter((g) => g.found).slice(0, 1) : got.filter((g) => g.text)
       return {
@@ -176,7 +196,7 @@ export class ElectronWeb implements WebLoader {
         text: hit.map((g) => g.text ?? '').join('\n\n'),
         ...(o.links ? { links: hit.flatMap((g) => g.links ?? []) } : {}),
         ...(status !== undefined ? { status } : {}),
-        password: got.some((g) => g.pw) || (await framePassword(wc)),
+        password: got.some((g) => g.pw) || (await framePassword(wc, () => PROBE_MS)),
         found: hit.length > 0,
         ...(failed ? { failed } : {}),
         ...(!settled && !failed ? { timedOut: true } : {}),

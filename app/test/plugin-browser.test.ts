@@ -4,8 +4,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AppError } from '../src/shared/codes'
 import { BROWSER_PERMISSION, browserAndSends, isWritePermission } from '../src/shared/plugins'
-import { allowBrowserUrl, PluginBrowser, SIGN_IN_GAP_MS, webAddress, WEB_MAX_TEXT, WEB_PARALLEL, type PageRead, type WebLoader } from '../src/main/plugins/browser'
+import { allowBrowserUrl, PluginBrowser, SIGN_IN_GAP_MS, WEB_READ_BUDGET_MS, webAddress, WEB_MAX_TEXT, WEB_PARALLEL, type PageRead, type WebLoader } from '../src/main/plugins/browser'
 import { manifestSchema } from '../src/main/plugins/manifest'
+import { CALL_MS } from '../src/main/plugins/manager'
 import { makeLogger, tmp } from './helpers'
 
 const SITE = 'https://sd.example.com'
@@ -83,6 +84,12 @@ describe('웹 읽기', () => {
     expect(t.logText()).toContain('plugin.browser.read')
     expect(t.logText()).not.toContain('secret')
     expect(t.logText()).not.toContain('hello')
+  })
+  it('기다리는 시간은 플러그인 명령 제한(60초) 안에서 끝나게 45초까지(차례를 기다린 시간 포함)', async () => {
+    const t = setup()
+    await t.web.read(plugin, { url: SITE, timeoutMs: 60_000 })
+    expect(t.calls[0].timeoutMs).toBe(WEB_READ_BUDGET_MS)
+    expect(WEB_READ_BUDGET_MS).toBeLessThan(CALL_MS - 10_000)
   })
   it('권한에 없는 주소는 PLUGIN-0016(창을 열지 않는다), 모양이 틀리면 CORE-0002', async () => {
     const t = setup()

@@ -17,7 +17,11 @@ export const WEB_READ_MS = 30_000
 /** 읽다가 로그인이 필요해 앱 브라우저를 연 뒤, 같은 출처로 다시 열지 않는 동안 */
 export const SIGN_IN_GAP_MS = 10 * 60_000
 export const WEB_READ_MAX_MS = 60_000
-/** 돌려주는 글의 길이(글자)와 링크 수 */
+/**
+ * 실제로 기다리는 가장 긴 시간(차례를 기다린 시간 포함). 플러그인 명령 하나의 제한(CALL_MS 60초) 안에서
+ * 읽기가 끝나 플러그인이 답을 돌려줄 수 있게 한다. timeoutMs가 이보다 길어도 여기까지만 기다린다
+ */
+export const WEB_READ_BUDGET_MS = 45_000/** 돌려주는 글의 길이(글자)와 링크 수 */
 export const WEB_MAX_TEXT = 500_000
 export const WEB_MAX_LINKS = 500
 /** 한꺼번에 여는 숨은 창 */
@@ -149,9 +153,11 @@ export class PluginBrowser {
     const now = this.d.now ?? Date.now
     const started = now()
     await this.slot()
+    // 차례를 기다린 만큼 줄인다(그래도 1초는 준다)
+    const timeoutMs = Math.max(1000, Math.min(a.timeoutMs ?? WEB_READ_MS, WEB_READ_BUDGET_MS - (now() - started)))
     let page: PageRead
     try {
-      page = await this.d.loader.read(a.url, { ...(a.selector ? { selector: a.selector } : {}), links: !!a.links, timeoutMs: a.timeoutMs ?? WEB_READ_MS, allowed: (u) => this.allowed(p, u) })
+      page = await this.d.loader.read(a.url, { ...(a.selector ? { selector: a.selector } : {}), links: !!a.links, timeoutMs, allowed: (u) => this.allowed(p, u) })
     } finally {
       this.release()
     }
