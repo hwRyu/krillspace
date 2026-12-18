@@ -53,6 +53,8 @@ export interface CommandDef<S extends z.ZodType = z.ZodType, R = unknown> {
   palette?: boolean
   /** 화면에서만 부를 수 있는가. 비밀 값이 오가는 명령은 AI와 다른 경로에 열지 않는다 */
   uiOnly?: boolean
+  /** AI에게는 열지 않는다(도구 목록에 없고, AI가 부르면 CORE-0011). 화면과 권한을 받은 플러그인은 부른다. 예: work.read(AI는 작업 폴더를 직접 읽는다) */
+  noAi?: boolean
   /**
    * 이 ID의 기본 제공 플러그인은 권한 목록과 화면 전용에 상관없이 부를 수 있다(그 플러그인이 이 기능의 화면이다).
    * 예: DB 플러그인(db)의 데이터 소스 저장. 같은 ID로 설치한 다른 플러그인은 안 된다(ctx.builtin)
@@ -141,10 +143,17 @@ export class CommandRegistry {
   }
 
   /** AI에게 여는 명령(화면 전용이 아닌 것)과 그 설명 */
-  aiTools(): { id: string; title: string; help?: string; readOnly: boolean; module: string; origin: string; alwaysAsk?: boolean; allowPlugin?: string }[] {
+  /** 화면 밖(AI·플러그인)에서 부를 수 있는 명령. AI에게 열지 않은 것(noAi)도 들어간다(플러그인 명령 부록) */
+  outsideTools(): { id: string; title: string; help?: string; readOnly: boolean; module: string; origin: string; alwaysAsk?: boolean; allowPlugin?: string; noAi?: boolean }[] {
     return [...this.defs.values()]
       .filter((d) => !d.uiOnly)
-      .map((d) => ({ id: d.id, title: d.title, help: d.help, readOnly: d.readOnly, module: d.module, origin: d.origin ?? 'app', ...(d.alwaysAsk ? { alwaysAsk: true } : {}), ...(d.allowPlugin ? { allowPlugin: d.allowPlugin } : {}) }))
+      .map((d) => ({ id: d.id, title: d.title, help: d.help, readOnly: d.readOnly, module: d.module, origin: d.origin ?? 'app', ...(d.alwaysAsk ? { alwaysAsk: true } : {}), ...(d.allowPlugin ? { allowPlugin: d.allowPlugin } : {}), ...(d.noAi ? { noAi: true } : {}) }))
+  }
+
+  aiTools(): { id: string; title: string; help?: string; readOnly: boolean; module: string; origin: string; alwaysAsk?: boolean; allowPlugin?: string }[] {
+    return this.outsideTools()
+      .filter((d) => !d.noAi)
+      .map(({ noAi: _n, ...rest }) => rest)
   }
 
   async execute(id: string, rawArgs: unknown, ctx: CommandContext): Promise<unknown> {
@@ -157,6 +166,7 @@ export class CommandRegistry {
       // 이 기능의 화면인 기본 제공 플러그인
       const own = ctx.source === 'plugin' && ctx.builtin === true && !!def.allowPlugin && def.allowPlugin === ctx.plugin
       if (def.uiOnly && ctx.source !== 'ui' && !own) throw new AppError('CORE-0011', { command: id })
+      if (def.noAi && ctx.source === 'ai') throw new AppError('CORE-0011', { command: id, reason: 'noAi' })
       // 플러그인은 설치할 때 허락한 권한 안의 명령만 부른다
       if (ctx.source === 'plugin' && !own && !ctx.permit?.(def)) throw new AppError('PLUGIN-0006', { command: id, plugin: ctx.plugin })
       const parsed = def.args.safeParse(rawArgs ?? {})

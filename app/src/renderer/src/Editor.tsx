@@ -409,7 +409,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
               return false
             },
             mousedown(e, vw) {
-              if (!(e.metaKey || e.ctrlKey)) return false
+              // 고칠 수 있는 노트는 ⌘/Ctrl+클릭으로, 읽기만 하는 미리보기(파일 탭의 MD)는 그냥 눌러도 링크로 간다
+              if (!(e.metaKey || e.ctrlKey) && !(cb.current.readOnly && e.button === 0)) return false
               const pos = vw.posAtCoords({ x: e.clientX, y: e.clientY })
               if (pos === null) return false
               const l = linkAt(vw.state, pos)

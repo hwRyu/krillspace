@@ -2277,6 +2277,13 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .xp-crumbs button { border: 0; background: none; padding: 2px 5px; border-radius: 4px; color: var(--muted); white-space: nowrap; }
 .xp-crumbs button:hover { background: var(--hover); color: var(--text); }
 .xp-crumbs button.on { color: var(--text); font-weight: 600; }
+.xp-crumbs { cursor: text; }
+/* 노트 탭의 노트 본문 묶음: 파일 탭(노트 폴더 밖의 MD)을 볼 때만 숨긴다 */
+.note-doc { display: contents; }
+.xp-crumbs-end { flex: 1 0 24px; align-self: stretch; }
+.xp-crumbs button { cursor: pointer; }
+/* 경로를 글로 고칠 때: 경로 줄과 같은 자리·크기 */
+.xp-path { flex: 1 1 140px; min-width: 110px; margin: 0 4px; padding: 3px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; outline: none; }
 .xp-sep { color: var(--muted); opacity: 0.6; }
 .xp-searching { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; color: var(--muted); }
 .xp-searching strong { color: var(--text); }

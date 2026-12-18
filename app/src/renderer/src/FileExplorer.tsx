@@ -13,7 +13,8 @@ import { bridge, cmd, CommandError } from './api'
 import { setDragLink } from './dragLink'
 import { FilePropsDialog } from './FileProps'
 import { formatDate, formatSize, KIND_LABEL, Thumb } from './FilesPane'
-import { clearFilesSearch, forgetFilesSearch, fsChanged, pushHistory, pushRecent, searchOf, setClip, setFavorite, setFilesAt, setFilesFilter, setFilesPane, setFilesQuery, setFilesTab, useFilesNav, type PaneSearch } from './filesNav'
+import { showFileInNotes, showInNotes } from './showIn'
+import { clearFilesSearch, forgetFilesSearch, fsChanged, goFolder, pushHistory, pushRecent, searchOf, setClip, setFavorite, setFilesAt, setFilesFilter, setFilesPane, setFilesQuery, setFilesTab, useFilesNav, type PaneSearch } from './filesNav'
 import { markTerms, pickRows, sortByColumn, splitMarks, type ColKey } from './finderList'
 import { Icon, IconButton } from './Icon'
 import { usePins } from './pins'
@@ -461,6 +462,8 @@ function Pane(p: {
   const menuRef = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLElement>(null)
   const crumbs = useRef<HTMLDivElement>(null)
+  // 경로 줄을 글로 고치기: 빈 곳을 누르거나 ⌘/Ctrl+L, 붙여 넣기. Enter면 그 경로로 간다(파일 경로면 그 폴더로 가서 고른다)
+  const [typing, setTyping] = useState<string | null>(null)
   const [paneW, setPaneW] = useState(0)
   const searching = p.search !== null
   // 칸의 검색 칸: 좁은 칸은 돋보기만 보이고 누르면 펼친다. 펼치면 찾는 범위·거르기 줄이 경로 줄 아래에 열린다
@@ -582,6 +585,16 @@ function Pane(p: {
     }
     remember(h, keep)
     p.onPreview(h.id, keep)
+  }
+  /** 친(붙여 넣은) 경로로 간다 */
+  const locate = (raw: string) => {
+    const path = raw.trim()
+    setTyping(null)
+    if (!path || path === view?.full) return
+    void cmd('fs.goto', { path }).then(
+      (v) => goFolder(v.id, v.select),
+      (e) => p.flash(errText(e), true),
+    )
   }
   const go = (id: string | undefined) => {
     if (!id) return
@@ -719,6 +732,12 @@ function Pane(p: {
     const cmdKey = mac() ? e.metaKey : e.ctrlKey
     const k = e.key.toLowerCase()
     const stop = () => e.preventDefault()
+    // 경로 줄을 글로(윈도우 탐색기의 Ctrl+L·Alt+D처럼)
+    if ((cmdKey && k === 'l') || (!mac() && e.altKey && k === 'd')) {
+      stop()
+      if (view && !searching) setTyping(view.full)
+      return
+    }
     if (e.key === 'ArrowDown') (stop(), moveTo(cursor + 1, e.shiftKey))
     else if (e.key === 'ArrowUp' && (cmdKey && mac() ? true : e.altKey)) (stop(), go(view?.parent))
     else if (e.key === 'ArrowUp') {
@@ -899,7 +918,40 @@ function Pane(p: {
         {!narrow && <IconButton icon="chevronRight" label={`${t('Forward')} (${mac() ? '⌘]' : 'Alt+→'})`} data-testid="file-forward" disabled={!tab.fwd.length} onClick={forward} />}
         <IconButton icon="chevronUp" label={`${t('Up one folder')} (${mac() ? '⌘↑' : 'Alt+↑'})`} data-testid="file-up" disabled={!view?.parent || searching} onClick={() => go(view?.parent)} />
         {!narrow && <IconButton icon="reset" label={t('Refresh')} data-testid="file-refresh" onClick={() => fsChanged()} />}
-        <div className="xp-crumbs" ref={crumbs} data-testid="file-crumbs" title={view?.path}>
+        {typing !== null && !searching ? (
+          <input
+            className="xp-path"
+            data-testid="file-path-input"
+            aria-label={t('Folder path')}
+            autoFocus
+            spellCheck={false}
+            value={typing}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setTyping(e.target.value)}
+            onBlur={() => setTyping(null)}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') (e.preventDefault(), locate(typing))
+              else if (e.key === 'Escape') (e.preventDefault(), setTyping(null))
+            }}
+          />
+        ) : (
+        <div
+          className="xp-crumbs"
+          ref={crumbs}
+          data-testid="file-crumbs"
+          title={view ? `${view.path} · ${t('Click an empty spot or paste a path to go there')}` : undefined}
+          tabIndex={-1}
+          // 빈 곳을 누르면 경로를 글로 고친다(단추를 누르면 그 폴더로)
+          onClick={(e) => {
+            if (!searching && view && !(e.target as HTMLElement).closest('button')) setTyping(view.full)
+          }}
+          // 경로 줄에 바로 붙여 넣어도 간다
+          onPaste={(e) => {
+            const text = e.clipboardData.getData('text')
+            if (!searching && text.trim()) (e.preventDefault(), locate(text))
+          }}
+        >
           {searching ? (
             <span className="xp-searching">
               {t('Search results')} · <strong>{p.search!.hits.length}</strong>
@@ -917,7 +969,10 @@ function Pane(p: {
               </Fragment>
             ))
           )}
+          {/* 경로가 길어도 늘 남는 빈 자리: 누르면 경로를 글로 고친다 */}
+          {!searching && <span className="xp-crumbs-end" data-testid="file-crumbs-end" />}
         </div>
+        )}
         {/* 찾는 동안은 결과가 여러 폴더의 것이라 즐겨찾기·새 폴더를 빼고 경로 줄을 넓힌다 */}
         {!searching && <IconButton icon="pin" label={isFav ? t('Remove from favorites') : t('Add to favorites')} data-testid="file-fav" className={isFav ? 'on' : ''} aria-pressed={isFav} disabled={!here} onClick={toggleFav} />}
         {!searching && <IconButton icon="folderPlus" label={`${t('New folder')} (${mod()}${shift()}N)`} data-testid="file-newfolder" disabled={!here} onClick={newFolder} />}
@@ -1170,6 +1225,19 @@ function Pane(p: {
               <button role="menuitem" data-testid="file-menu-open" onClick={() => (setMenu(null), picked().length > 1 ? picked().filter((h) => h.kind !== 'folder').slice(0, 20).forEach((h) => open(h, true)) : open(cur, true))}>
                 <Icon name={cur.kind === 'folder' ? 'folderOpen' : 'file'} /> <span>{cur.kind === 'folder' ? t('Open') : t('Open in tab')}</span> <kbd>Enter</kbd>
               </button>
+              {cur.kind === 'markdown' && chosen.size <= 1 && (
+                // 노트 폴더의 노트면 노트로, 아니면 그 자리의 MD 파일을 노트 탭에 탭으로 연다(복사하지 않는다)
+                <button
+                  role="menuitem"
+                  data-testid="file-menu-in-notes"
+                  onClick={() => {
+                    setMenu(null)
+                    void cmd('file.noteOf', { id: cur.id }).then((r) => (r.note ? showInNotes(r.note) : showFileInNotes(cur.id, cur.name)), (e) => p.flash(errText(e), true))
+                  }}
+                >
+                  <Icon name="notes" /> <span>{t('Show in the Notes tab')}</span>
+                </button>
+              )}
               {cur.kind === 'folder' && (
                 <button role="menuitem" data-testid="file-menu-newtab" onClick={() => (setMenu(null), p.onUpdate((s) => ({ tabs: [...s.tabs, newTab(cur.id, cur.name)].slice(0, 12), at: Math.min(s.tabs.length, 11) })))}>
                   <Icon name="plus" /> <span>{t('Open in new tab')}</span>

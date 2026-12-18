@@ -57,7 +57,7 @@ export interface GuardBlocked {
   statement: number
   /** 걸린 낱말(대문자). 글자 수를 줄여 둔다 */
   word: string
-  reason: 'parse' | 'start' | 'keyword' | 'into' | 'proc' | 'set' | 'function' | 'func' | 'empty' | 'comment' | 'database'
+  reason: 'parse' | 'start' | 'keyword' | 'into' | 'proc' | 'set' | 'function' | 'func' | 'empty' | 'comment' | 'database' | 'influx'
 }
 
 export type GuardResult = GuardOk | GuardBlocked

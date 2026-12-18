@@ -138,14 +138,25 @@ const state = {
   tabSeq: 0,
 }
 const cur = () => state.sources.find((s) => s.id === state.source)
+/** InfluxDB(1.x InfluxQL, 2.x Flux): 테이블 = measurement, 스키마 = 데이터베이스(버킷). 만들기·바꾸기·프로시저 메뉴는 없다 */
+const isInflux = (s) => !!s && (s.kind === 'influx1' || s.kind === 'influx2')
+/** InfluxQL 이름과 Flux 문자열은 "..."에 \로 벗긴다 */
+const dq = (name) => '"' + name.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'
 const q = (name) => {
   const s = cur()
   if (!s) return name
+  if (isInflux(s)) return dq(name)
   if (s.kind === 'mysql') return '`' + name.replace(/`/g, '``') + '`'
   if (s.kind === 'mssql') return '[' + name.replace(/]/g, ']]') + ']'
   return /^[a-z_][a-z0-9_$]*$/.test(name) ? name : '"' + name.replace(/"/g, '""') + '"'
 }
-const full = (o) => `${q(o.schema)}.${q(o.name)}`
+const full = (o) => {
+  const s = cur()
+  // InfluxQL: "데이터베이스".."measurement"(기본 보존 정책), Flux: measurement 이름 글
+  if (s && s.kind === 'influx1') return `${q(o.schema)}..${q(o.name)}`
+  if (s && s.kind === 'influx2') return q(o.name)
+  return `${q(o.schema)}.${q(o.name)}`
+}
 
 // 기억: 마지막 데이터 소스와 탭의 글(이 플러그인의 저장 칸)
 async function remember() {
@@ -301,7 +312,7 @@ function sourceRow(s, depth) {
   row.appendChild(el('span', 'sub', s.database || ''))
   const acts = el('span', 'acts')
   acts.appendChild(iconButton('edit', 'Data source settings', () => openSource(s), 'db-edit'))
-  acts.appendChild(iconButton('procs', 'Procedures and functions the AI may run', () => void picked(s.id).then(openProcs), 'db-procs'))
+  if (!isInflux(s)) acts.appendChild(iconButton('procs', 'Procedures and functions the AI may run', () => void picked(s.id).then(openProcs), 'db-procs'))
   acts.appendChild(iconButton('refresh', 'Refresh the object list', () => void (s.id === state.source ? loadObjects(true) : selectSource(s.id)), 'db-refresh'))
   row.appendChild(acts)
   row.addEventListener('click', () => {
@@ -317,9 +328,9 @@ function sourceRow(s, depth) {
   row.addEventListener('contextmenu', (e) =>
     openMenu(e, [
       { id: 'src-query', label: 'New query tab', icon: 'plus', run: () => void picked(s.id).then(() => newSqlTab('')) },
-      { id: 'src-table', label: 'New table…', icon: 'table', run: () => void picked(s.id).then(() => templateTab('newTable', { schema: state.defaultSchema || s.database || 'dbo' })) },
+      !isInflux(s) && { id: 'src-table', label: 'New table…', icon: 'table', run: () => void picked(s.id).then(() => templateTab('newTable', { schema: state.defaultSchema || s.database || 'dbo' })) },
       '-',
-      { id: 'src-procs', label: 'Procedures and functions the AI may run…', icon: 'procs', run: () => void picked(s.id).then(openProcs) },
+      !isInflux(s) && { id: 'src-procs', label: 'Procedures and functions the AI may run…', icon: 'procs', run: () => void picked(s.id).then(openProcs) },
       { id: 'src-refresh', label: 'Refresh the object list', icon: 'refresh', run: () => void (s.id === state.source ? loadObjects(true) : selectSource(s.id)) },
       { id: 'src-settings', label: 'Data source settings', icon: 'edit', run: () => openSource(s) },
     ]),
@@ -770,6 +781,17 @@ async function toggleAi(o) {
 function objectMenu(e, o) {
   const t = o.type
   const data = t === 'table' || t === 'view'
+  if (isInflux(cur())) {
+    // InfluxDB의 measurement: 읽기만
+    openMenu(e, [
+      { id: 'select', label: 'Show the first 100 rows', icon: 'select', run: () => selectTop(o) },
+      { id: 'def', label: 'Show the tags and fields', icon: 'doc', run: () => void openDefinition(o) },
+      '-',
+      { id: 'paste', label: 'Paste the name into the query window', icon: 'insert', run: () => insertText(full(o)) },
+      { id: 'copyname', label: 'Copy the name', icon: 'copy', run: () => copyText(full(o)) },
+    ])
+    return
+  }
   openMenu(e, [
     data && { id: 'select', label: 'Show the first 100 rows', icon: 'select', run: () => selectTop(o) },
     t === 'table' && { id: 'count', label: 'Count the rows', icon: 'count', run: () => void templateTab('count', o) },
@@ -790,6 +812,10 @@ function objectMenu(e, o) {
 }
 function schemaMenu(e, schema, only) {
   const o = { schema }
+  if (isInflux(cur())) {
+    openMenu(e, [{ id: 'refresh', label: 'Refresh the object list', icon: 'refresh', run: () => void loadObjects(true) }])
+    return
+  }
   const mk = (type, kind, label) => (!only || only === type) && { id: kind, label, icon: type, run: () => void templateTab(kind, o) }
   openMenu(e, [
     mk('table', 'newTable', 'New table…'),
@@ -1128,7 +1154,7 @@ async function openDefinition(o, line) {
   if (old) return activate(old.id)
   const n = ++state.tabSeq
   const t = { id: `t${n}`, kind: 'def', key, source: s.id, session: `d${n}`, title: o.name, obj: o }
-  const editable = EDITABLE.has(o.type)
+  const editable = EDITABLE.has(o.type) && !isInflux(cur())
   const pane = el('div', 'pane')
   pane.dataset.testid = 'db-def'
   const head = el('div', 'defhead')
@@ -1237,7 +1263,14 @@ function insertText(text) {
 function selectTop(o) {
   const s = cur()
   if (!s) return
-  const sql = s.kind === 'mssql' ? `SELECT TOP 100 * FROM ${full(o)};` : `SELECT * FROM ${full(o)} LIMIT 100;`
+  const sql =
+    s.kind === 'influx1'
+      ? `SELECT * FROM ${full(o)} WHERE time > now() - 1h LIMIT 100`
+      : s.kind === 'influx2'
+        ? `from(bucket: ${dq(o.schema)})\n  |> range(start: -1h)\n  |> filter(fn: (r) => r._measurement == ${dq(o.name)})\n  |> limit(n: 100)`
+        : s.kind === 'mssql'
+          ? `SELECT TOP 100 * FROM ${full(o)};`
+          : `SELECT * FROM ${full(o)} LIMIT 100;`
   const t = newSqlTab(sql, o.name)
   if (t) void run(t)
 }
@@ -1350,6 +1383,7 @@ const BLOCK_TEXT = {
   comment: 'Blocked: MySQL executable comments (/*! … */) aren’t allowed.',
   empty: 'There is nothing to run.',
   parse: 'Blocked: the SQL couldn’t be read. Check for an unclosed quote or comment.',
+  influx: 'Blocked: only reading queries run on this InfluxDB data source (InfluxQL SELECT and SHOW without INTO; Flux without to(), outside imports or host and token arguments).',
 }
 
 function renderResult(t, r) {
@@ -1486,7 +1520,7 @@ $('divider').addEventListener('mousedown', (e) => {
 })
 
 // ---------------- 데이터 소스 설정 창 ----------------
-const PORTS = { postgres: 5432, mysql: 3306, mssql: 1433 }
+const PORTS = { postgres: 5432, mysql: 3306, mssql: 1433, influx1: 8086, influx2: 8086 }
 let editing = null
 let deleteArmed = false
 const form = $('source-form')
@@ -1496,6 +1530,20 @@ function syncForm() {
   const kind = f('kind').value
   f('port').placeholder = String(PORTS[kind])
   $('instance-field').hidden = kind !== 'mssql'
+  // InfluxDB 2.x: 계정 칸은 조직, 암호 칸은 API 토큰, 데이터베이스 칸은 기본 버킷(비워도 된다)
+  const v2 = kind === 'influx2'
+  const influx = kind === 'influx1' || v2
+  $('f-user-label').textContent = tr(v2 ? 'Organization' : 'User')
+  $('f-password-label').textContent = tr(v2 ? 'API token' : 'Password')
+  $('f-database-label').textContent = tr(v2 ? 'Bucket (optional)' : influx ? 'Database (optional)' : 'Database')
+  $('db-list-btn').textContent = tr(v2 ? 'Show buckets' : 'Show databases')
+  f('database').required = !influx
+  $('influx-note').hidden = !influx
+  $('influx-note').textContent = v2
+    ? tr('Use an API token that can only read buckets: InfluxDB 2.x can’t make a query read-only on its side. Krillspace blocks Flux that writes (to(), wideTo()) or reaches outside, but a read-only token is the sure way.')
+    : influx
+      ? tr('Queries from the AI and plugins run as InfluxQL SELECT and SHOW only, sent so that the server refuses anything that writes.')
+      : ''
   $('ca-field').hidden = f('ssl').value !== 'verify'
   $('ssh-fields').hidden = !f('useSsh').checked
   const key = f('sshAuth').value === 'key'
@@ -1504,6 +1552,13 @@ function syncForm() {
   $('ssh-pass-field').hidden = key
 }
 for (const n of ['kind', 'ssl', 'useSsh', 'sshAuth']) f(n).addEventListener('change', syncForm)
+// 새로 더할 때 InfluxDB를 고르면 암호화를 끈 것으로(InfluxDB는 http가 기본이다)
+f('kind').addEventListener('change', () => {
+  if (!editing && (f('kind').value === 'influx1' || f('kind').value === 'influx2') && f('ssl').value === 'require') {
+    f('ssl').value = 'off'
+    syncForm()
+  }
+})
 
 function openSource(s) {
   editing = s || null
@@ -1653,7 +1708,9 @@ $('db-pick').addEventListener('change', () => {
 })
 async function saveSource() {
   const input = gather()
-  if (!input.name || !input.host || !input.database) return testNote('bad', tr('Enter a name, a host and a database.'))
+  const influx = input.kind === 'influx1' || input.kind === 'influx2'
+  if (!input.name || !input.host || (!input.database && !influx)) return testNote('bad', tr(influx ? 'Enter a name and a host.' : 'Enter a name, a host and a database.'))
+  if (input.kind === 'influx2' && !input.user) return testNote('bad', tr('Enter the organization.'))
   if (input.ssh && (!input.ssh.host || !input.ssh.user)) return testNote('bad', tr('Enter the SSH host and user.'))
   try {
     const v = await call('db.saveSource', input)

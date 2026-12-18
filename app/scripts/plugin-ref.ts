@@ -31,6 +31,7 @@ const GROUPS: [string, string][] = [
   ['tasks.read', '`tasks.read`: 할 일 읽기'],
   ['tasks.write', '`tasks.write`: 할 일 만들기·고치기·지우기'],
   ['projects.read', '`projects.read`: 업무 목록과 설정 읽기'],
+  ['work.read', '`work.read`: 업무의 작업 폴더 읽기(spec 11, 플러그인 화면과 main만)'],
   ['term.read', '`term.read`: 터미널 목록과 출력 읽기'],
   ['diag.read', '`diag.read`: 앱의 로그와 오류 읽기'],
 ]

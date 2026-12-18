@@ -18,6 +18,7 @@ import { fingerprint, keyText, makeSig, SIG_FILE } from '../src/main/plugins/sig
 import { sampleBigXlsx, sampleDocx, sampleHwp, samplePptx, sampleXlsx } from './samples'
 import { applyRef, builtinTools, DOC_PATH, renderRef } from './plugin-ref'
 import type { CommandRef } from '../src/main/plugins/reference'
+import { PLUGIN_SPEC } from '../src/shared/plugins'
 
 // 메시지 없는 assert.ok가 실패하면 Node가 원본 코드를 읽어 글을 만들다 멈출 수 있다(윈도우 CI에서 30분 멈춤, watchdog도 못 돎). 기본 메시지를 준다(줄 번호는 스택에 남음)
 const okRaw = assert.ok
@@ -52,6 +53,9 @@ mkdirSync(join(filesDir, '상자'), { recursive: true })
 writeFileSync(join(filesDir, '상자', '사과.txt'), '사과')
 writeFileSync(join(filesDir, '상자', '배.txt'), '배')
 writeFileSync(join(filesDir, '받은 것', '견적 설명.txt'), '견적 조건은 다음과 같습니다.\n납기 2주\n')
+// 노트 폴더 밖의 MD 파일: 노트 탭에 파일 탭으로 열고, 상대 경로 링크로 옆 문서에 간다
+writeFileSync(join(filesDir, '받은 것', '작업 안내.md'), '# 작업 안내\n\n다음 단계는 [다음 문서](다음%20문서.md)를 봅니다.\n')
+writeFileSync(join(filesDir, '받은 것', '다음 문서.md'), '# 다음 문서\n\n두 번째 문서의 본문\n')
 writeFileSync(join(filesDir, '견적 도면.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'))
 writeFileSync(join(filesDir, '견적 계약.pdf'), tinyPdf('Krillspace PDF preview'))
 writeFileSync(join(filesDir, '견적 메모.md'), '# 견적 메모\n\n- **굵게** 적은 항목\n')
@@ -561,6 +565,66 @@ async function main() {
   await page.waitForSelector('[data-testid=file-crumb].on:has-text("받은 것")')
   await page.click('[data-testid=file-back]')
   await page.waitForSelector(paneRow(0, '상자'))
+  // 경로 줄: 빈 곳을 누르면 경로를 글로 고치고, 붙여 넣은 경로(따옴표·끝의 구분자 포함)로 간다. 파일 경로면 그 파일을 고른다
+  {
+    const crumbEnd = page.locator('[data-testid=file-pane][data-pane="0"] [data-testid=file-crumbs-end]')
+    await crumbEnd.click()
+    const pathInput = page.locator('[data-testid=file-pane][data-pane="0"] [data-testid=file-path-input]')
+    await pathInput.waitFor()
+    assert.equal(await pathInput.inputValue(), filesDir, '지금 폴더의 실제 경로가 보인다')
+    await pathInput.fill(`"${join(filesDir, '받은 것')}/"`)
+    await page.screenshot({ path: join(shots, '04a2b-file-path-typed.png') })
+    await pathInput.press('Enter')
+    await page.waitForSelector('[data-testid=file-pane][data-pane="0"] [data-testid=file-crumb].on:has-text("받은 것")')
+    await page.waitForSelector(paneRow(0, '견적 설명.txt'))
+    // 파일 경로를 쳐도 그 폴더로 가서 그 파일을 고른다. Esc는 고치기를 그만둔다
+    await page.click('[data-testid=file-back]')
+    await page.waitForSelector(paneRow(0, '상자'))
+    await page.locator('[data-testid=file-list]').first().focus()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+l' : 'Control+l')
+    await pathInput.waitFor()
+    await pathInput.press('Escape')
+    await pathInput.waitFor({ state: 'detached' })
+    await crumbEnd.click()
+    await pathInput.fill(join(filesDir, '받은 것', '견적 설명.txt'))
+    await pathInput.press('Enter')
+    await page.waitForSelector(`${paneRow(0, '견적 설명.txt')}[aria-selected=true]`)
+    // 없는 경로는 알리고 그 자리에 남는다
+    await crumbEnd.click()
+    await pathInput.fill(join(filesDir, '없는 폴더'))
+    await pathInput.press('Enter')
+    await page.waitForSelector('[data-testid=file-msg]')
+    await page.waitForSelector('[data-testid=file-pane][data-pane="0"] [data-testid=file-crumb].on:has-text("받은 것")')
+    await page.click('[data-testid=file-back]')
+    await page.waitForSelector(paneRow(0, '상자'))
+  }
+  // 노트 폴더 밖의 MD 파일을 오른쪽 클릭 > 노트 탭에서 보기: 복사하지 않고 노트 탭에 파일 탭으로 연다. 본문의 상대 링크를 누르면 옆 문서로 간다
+  {
+    await page.dblclick(paneRow(0, '받은 것'))
+    await page.click(paneRow(0, '작업 안내.md'), { button: 'right' })
+    await page.click('[data-testid=file-menu-in-notes]')
+    await page.waitForSelector('[data-testid=tab-notes][aria-selected=true]')
+    const notesArea = page.locator('[data-testid=notes-area]')
+    await notesArea.locator('[data-testid=note-tabs] [data-testid=doc-tab][data-key^="file:"][aria-selected=true]', { hasText: '작업 안내.md' }).waitFor()
+    await notesArea.locator('[data-testid=file-preview]', { hasText: '다음 단계는' }).waitFor()
+    assert.ok(!existsSync(join(vault, '작업 안내.md')), '노트 폴더로 복사하지 않았다')
+    await page.screenshot({ path: join(shots, '04a2c-md-in-notes.png') })
+    // 링크는 그냥 눌러도 간다(읽기만 하는 미리보기)
+    await notesArea.locator('[data-testid=file-preview] .cm-content').getByText('다음 문서', { exact: true }).click()
+    await notesArea.locator('[data-testid=note-tabs] [data-testid=doc-tab][aria-selected=true]', { hasText: '다음 문서.md' }).waitFor()
+    await notesArea.locator('[data-testid=file-preview]', { hasText: '두 번째 문서의 본문' }).waitFor()
+    // 파일 탭을 닫으면 사라지고, 노트 탭은 원래대로
+    for (const name of ['다음 문서.md', '작업 안내.md']) {
+      const tab = notesArea.locator('[data-testid=note-tabs] [data-testid=doc-tab]', { hasText: name })
+      await tab.hover()
+      await tab.locator('[data-testid=doc-tab-close]').click()
+      await tab.waitFor({ state: 'detached' })
+    }
+    // 파일 탭은 숨김이 기본이라(파일 보기에 있을 때만 보임) ⌘/Ctrl+P 메뉴 동작으로 돌아간다
+    await openFiles(app, page)
+    await page.click('[data-testid=file-back]')
+    await page.waitForSelector(paneRow(0, '상자'))
+  }
   // 경로 줄의 별표로 즐겨찾기에 더하면 왼쪽 목록에 남고, 누르면 그 폴더로 간다
   await page.click('[data-testid=file-fav]')
   await page.waitForSelector('[data-testid=file-fav-item]')
@@ -2168,7 +2232,7 @@ async function main() {
   await page.screenshot({ path: join(shots, '27d-plugin-guide-button.png') })
   await page.click('[data-testid=plugin-guide]')
   await page.waitForSelector('[data-testid=settings]', { state: 'detached' })
-  const devGuide = await until('개발 문서 노트', async () => (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === 'Krillspace Plugin Guide (spec 10)'))
+  const devGuide = await until('개발 문서 노트', async () => (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === `Krillspace Plugin Guide (spec ${PLUGIN_SPEC})`))
   assert.match((await value<{ content: string }>(page, 'note.read', { id: devGuide.id })).content, /"channelTab": \{ "title": "Hello", "entry": "index.html" \}/)
   await value(page, 'note.delete', { id: devGuide.id })
   await page.waitForSelector('[data-testid=tab-plugins]', { state: 'detached' })
@@ -4083,6 +4147,77 @@ async function main() {
     await page.click('[data-testid=db-chat-open]')
     await page.waitForSelector('[data-testid=db-chat]')
     assert.equal(((await value(page, 'db.sources', {})) as unknown[]).length, 0)
+    if (before?.startsWith('tab-')) await goTab(page, before.slice(4))
+  }
+
+  step('DB 화면: InfluxDB 1.x(InfluxQL)를 이 컴퓨터 안의 가짜 서버로 더하고 measurement를 읽는다, 2.x 양식은 조직·토큰')
+  {
+    const before = await page.locator('[role=tab][aria-selected=true]').first().getAttribute('data-testid')
+    // 가짜 InfluxDB 1.x: GET으로 온 쓰기 질의는 거절한다(진짜 1.x처럼)
+    const seenInflux: { method: string; q: string }[] = []
+    const influx = createServer(async (req, res) => {
+      const url = new URL(req.url ?? '/', 'http://x')
+      if (url.pathname === '/ping') {
+        res.writeHead(204, { 'X-Influxdb-Version': '1.8.10' })
+        return res.end()
+      }
+      // 조회는 GET(주소에 q), 쿼리 탭에서 실행한 글은 POST(본문에 q)
+      let body = ''
+      for await (const c of req) body += c
+      const q = (req.method === 'POST' ? new URLSearchParams(body).get('q') : url.searchParams.get('q')) ?? ''
+      seenInflux.push({ method: req.method ?? '', q })
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      const one = (columns: string[], values: unknown[][], name = 'x') => res.end(JSON.stringify({ results: [{ statement_id: 0, series: [{ name, columns, values }] }] }) + '\n')
+      if (/^SHOW DATABASES/.test(q)) return one(['name'], [['telegraf']])
+      if (/^SHOW MEASUREMENTS/.test(q)) return one(['name'], [['cpu']])
+      if (/^SHOW TAG KEYS/.test(q)) return one(['tagKey'], [['host']])
+      if (/^SHOW FIELD KEYS/.test(q)) return one(['fieldKey', 'fieldType'], [['usage', 'float']])
+      if (/^SELECT/.test(q)) return one(['time', 'host', 'usage'], [['2026-01-01T00:00:00Z', 'web1', 12.5], ['2026-01-01T00:01:00Z', 'web1', 13]], 'cpu')
+      res.end(JSON.stringify({ results: [{ statement_id: 0, error: 'not supported here' }] }) + '\n')
+    })
+    await new Promise<void>((r) => influx.listen(0, '127.0.0.1', r))
+    const influxPort = (influx.address() as { port: number }).port
+    await goTab(page, 'app-db')
+    const db = page.frameLocator('[data-testid=plugin-panel][data-plugin=db]:not([hidden]) [data-testid=plugin-frame]')
+    // 위의 + 단추(데이터 소스가 없을 때의 안내는 다시 그리기 전일 수 있다)
+    await db.locator('[data-testid=db-add]').click()
+    await db.locator('[data-testid=db-source-dlg][open]').waitFor()
+    // 2.x: 계정 칸은 조직, 암호 칸은 API 토큰, 읽기 전용 토큰을 쓰라는 안내
+    await db.locator('[data-testid=db-f-kind]').selectOption('influx2')
+    assert.equal(await db.locator('[data-testid=db-f-port]').getAttribute('placeholder'), '8086')
+    assert.equal(await db.locator('#f-user-label').textContent(), '조직(org)')
+    assert.equal(await db.locator('#f-password-label').textContent(), 'API 토큰')
+    assert.ok((await db.locator('[data-testid=db-f-influx-note]').textContent())!.includes('읽기 권한만 있는 API 토큰'), '읽기 전용 토큰 안내')
+    assert.equal(await db.locator('[data-testid=db-f-ssl]').inputValue(), 'off', 'InfluxDB는 처음에 암호화를 끈다(http)')
+    await page.screenshot({ path: join(shots, '16g-db-influx2-form.png') })
+    await db.locator('[data-testid=db-f-kind]').selectOption('influx1')
+    assert.equal(await db.locator('#f-user-label').textContent(), '사용자')
+    await db.locator('[data-testid=db-f-name]').fill('e2e influx')
+    await db.locator('[data-testid=db-f-host]').fill('127.0.0.1')
+    await db.locator('[data-testid=db-f-port]').fill(String(influxPort))
+    // 데이터베이스는 비워도 저장된다(서버의 데이터베이스를 모두 본다)
+    await db.locator('[data-testid=db-f-save]').click()
+    await db.locator('[data-testid=db-source-dlg][open]').waitFor({ state: 'detached' })
+    const src = ((await value(page, 'db.sources', {})) as { id: string; kind: string; port: number }[])[0]!
+    assert.deepEqual([src.kind, src.port], ['influx1', influxPort])
+    // 저장하면 그 데이터 소스를 골라 펼친다(다시 누르면 접힌다)
+    await db.locator('[data-testid=db-item-table][data-name="cpu"]').waitFor({ state: 'attached', timeout: 15_000 })
+    if (!(await db.locator('[data-testid=db-item-table][data-name="cpu"]').isVisible())) await db.locator('[data-testid=db-explorer] [data-testid=db-source]').click()
+    await db.locator('[data-testid=db-item-table][data-name="cpu"]').waitFor({ timeout: 15_000 })
+    await db.locator('[data-testid=db-item-table][data-name="cpu"]').hover()
+    await db.locator('[data-testid=db-item-table][data-name="cpu"] [data-testid=db-item-select]').click()
+    await db.locator('[data-testid=db-grid]:visible', { hasText: 'web1' }).waitFor()
+    await page.screenshot({ path: join(shots, '16h-db-influx1-rows.png') })
+    const sel = seenInflux.find((x) => x.q.startsWith('SELECT * FROM "telegraf".."cpu"'))
+    assert.ok(sel, `첫 100행 보기는 InfluxQL로: ${JSON.stringify(seenInflux.map((x) => x.q))}`)
+    // AI·플러그인의 조회(db.query)는 검사를 거친다: INTO는 서버에 보내지 않고 막는다
+    const blocked = (await value(page, 'db.query', { source: src.id, sql: 'SELECT * INTO "copy" FROM "cpu"' })) as { error?: { blocked?: { reason: string; word: string } } }
+    assert.deepEqual(blocked.error?.blocked, { reason: 'influx', word: 'INTO' })
+    assert.ok(!seenInflux.some((x) => x.q.includes('INTO')), 'INTO 질의는 서버에 가지 않았다')
+    const cols = (await value(page, 'db.columns', { source: src.id, schema: 'telegraf', name: 'cpu' })) as { columns: { name: string; type: string }[] }
+    assert.deepEqual(cols.columns.map((c) => `${c.name}:${c.type}`), ['time:time', 'host:tag', 'usage:float'])
+    await value(page, 'db.removeSource', { source: src.id })
+    influx.close()
     if (before?.startsWith('tab-')) await goTab(page, before.slice(4))
   }
 

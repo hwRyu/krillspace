@@ -6,7 +6,8 @@ import { AppError, CODES } from '../../shared/codes'
 import { t, codeText } from '../../shared/i18n'
 import type { FileHit, FilePreview, FileProps, FileScope, FolderSearch, SearchHit } from '../../shared/api'
 import { access, constants, readdir, stat } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, dirname, isAbsolute, resolve } from 'node:path'
+import { isNoteHref } from '../../shared/notelink'
 import type { CommandRegistry } from '../core/commands'
 import { findLinks, makeLink, parseLink, type LinkRegistry } from '../core/links'
 import { describeCause, type ModuleLogger } from '../core/log'
@@ -412,6 +413,48 @@ export function registerFiles(d: FilesDeps, commands: CommandRegistry, links: Li
         accessed: Math.round(st.atimeMs),
         readOnly: !writable,
       }
+    },
+  })
+  // 파일 탭의 메뉴: 노트 폴더 안의 노트 파일이면 그 노트 ID(노트 탭에서 노트로 연다), 아니면 없음(노트 탭에 파일 탭으로 연다)
+  commands.register({
+    id: 'file.noteOf',
+    title: 'Note of a file',
+    module: 'file',
+    readOnly: true,
+    uiOnly: true,
+    quiet: true,
+    args: z.object({ id }),
+    run: async (a): Promise<{ note?: string }> => {
+      const { entry } = await locate(a.id)
+      const note = d.noteAt?.(entry.path)
+      return note ? { note } : {}
+    },
+  })
+  // 미리 보는 MD 파일 안의 상대 경로 링크([공정](./공정.md), ../a/b.md): 그 파일의 폴더 기준으로 찾는다.
+  // 노트 폴더의 노트면 노트 ID도 함께(화면이 노트로 연다). 없으면 SEARCH-0004
+  commands.register({
+    id: 'file.relative',
+    title: 'Follow a relative link in a file',
+    module: 'file',
+    readOnly: true,
+    uiOnly: true,
+    quiet: true,
+    args: z.object({ from: id, href: z.string().min(1).max(2048) }),
+    run: async (a): Promise<{ id: string; name: string; note?: string }> => {
+      if (!isNoteHref(a.href)) throw new AppError('SEARCH-0004', { reason: 'href' })
+      const { entry } = await locate(a.from)
+      let rel = a.href.trim().replace(/[?#].*$/, '')
+      try {
+        rel = decodeURIComponent(rel)
+      } catch {
+        // %가 그대로 든 이름
+      }
+      const target = isAbsolute(rel) ? rel : resolve(dirname(entry.path), rel)
+      const st = await stat(target).catch(() => undefined)
+      if (!st?.isFile()) throw new AppError('SEARCH-0004', { reason: 'missing' })
+      const fileId = registry.handle(target)
+      const note = d.noteAt?.(target)
+      return { id: fileId, name: basename(target).normalize('NFC'), ...(note ? { note } : {}) }
     },
   })
   commands.register({

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
-import { checkName, freeName, registerFileOps, type ExplorerFile } from '../src/main/files/manage'
+import { checkName, freeName, registerFileOps, typedPath, type ExplorerFile } from '../src/main/files/manage'
 import { FileRegistry, type FilesFile } from '../src/main/files/registry'
 import type { ExplorerSession, FileHit, FolderView, Place } from '../src/shared/api'
 import { makeLogger, tmp } from './helpers'
@@ -51,6 +51,44 @@ describe('파일 탭의 탐색기', () => {
     await expect(run('fs.list', { id: ga.entries[0].id })).rejects.toEqual(code('FS-0001'))
     await expect(run('fs.list', { id: places[0].id }, { opId: 'op-ai', source: 'ai' })).rejects.toEqual(code('CORE-0011'))
     expect(root).toBeTruthy()
+  })
+
+  it('경로 줄에 친 경로(fs.goto): 폴더면 그 폴더로, 파일이면 든 폴더와 고를 파일. 따옴표·끝의 구분자·file:// 주소도. 상대 경로·없는 곳은 FS-0001, AI는 못 부름', async () => {
+    const { run, root } = setup()
+    const ga = await run<{ id: string; name: string; select?: string }>('fs.goto', { path: `  "${join(root, '가')}${process.platform === 'win32' ? '\\' : '/'}"  ` })
+    expect(ga).toEqual({ id: expect.any(String), name: '가' })
+    expect((await run<FolderView>('fs.list', { id: ga.id })).full).toBe(join(root, '가'))
+    const file = await run<{ id: string; select?: string }>('fs.goto', { path: join(root, '가', '보고서.txt') })
+    expect(file.id).toBe(ga.id)
+    expect(file.select).toEqual(expect.any(String))
+    const url = await run<{ id: string }>('fs.goto', { path: `file://${process.platform === 'win32' ? '/' : ''}${join(root, '가').replace(/\\/g, '/')}` })
+    expect(url.id).toBe(ga.id)
+    expect((await run<{ name: string }>('fs.goto', { path: '~/나' })).name).toBe('나')
+    await expect(run('fs.goto', { path: '가/안' })).rejects.toEqual(code('FS-0001'))
+    await expect(run('fs.goto', { path: join(root, '없음') })).rejects.toEqual(code('FS-0001'))
+    await expect(run('fs.goto', { path: root }, { opId: 'op-ai', source: 'ai' })).rejects.toEqual(code('CORE-0011'))
+  })
+
+  it('typedPath: 윈도우 경로(D:\\…, D:/…, D:, \\\\서버\\공유, file:///D:/…)와 맥 경로', () => {
+    const W = (x: string) => typedPath(x, 'C:\\Users\\me', 'win32')
+    expect(W('D:\\UCHEFD\\source\\tasks\\REQ-20261218-01')).toBe('D:\\UCHEFD\\source\\tasks\\REQ-20261218-01')
+    expect(W(' "D:\\UCHEFD\\source\\" ')).toBe('D:\\UCHEFD\\source')
+    expect(W('d:/a/b/')).toBe('d:\\a\\b')
+    expect(W('D:')).toBe('D:\\')
+    expect(W('D:\\')).toBe('D:\\')
+    expect(W('\\\\srv\\share\\x\\')).toBe('\\\\srv\\share\\x')
+    expect(W('file:///D:/a%20b/c')).toBe('D:\\a b\\c')
+    expect(W('~\\docs')).toBe('C:\\Users\\me\\docs')
+    expect(W('relative\\x')).toBeUndefined()
+    expect(W('/x')).toBeUndefined()
+    const M = (x: string) => typedPath(x, '/Users/me', 'darwin')
+    expect(M('/Users/me/a/')).toBe('/Users/me/a')
+    expect(M("'/tmp/a b'")).toBe('/tmp/a b')
+    expect(M('~')).toBe('/Users/me')
+    expect(M('/')).toBe('/')
+    expect(M('a/b')).toBeUndefined()
+    expect(M('D:\\x')).toBeUndefined()
+    expect(M('/a\nb')).toBeUndefined()
   })
 
   it('복사는 같은 이름을 "이름 (2)"로 피하고, 옮기면 같은 ID가 새 자리를 가리킨다(안의 파일도). 자기 안으로는 못 옮긴다', async () => {

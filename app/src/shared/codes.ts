@@ -92,8 +92,8 @@ export const CODES = {
   },
   'CORE-0011': {
     meaning: '화면에서만 쓸 수 있는 명령',
-    when: '복구 키처럼 비밀 값이 오가는 명령을 화면이 아닌 곳(AI, 다른 모듈)에서 호출함',
-    check: '로그의 command와 source',
+    when: '복구 키처럼 비밀 값이 오가는 명령을 화면이 아닌 곳(AI, 다른 모듈)에서 호출함. reason noAi: AI에게 열지 않은 명령(work.read 등)을 AI가 부름',
+    check: '로그의 command와 source(reason)',
     user: 'This action is only available from the app window.',
     retryable: false,
   },
@@ -435,8 +435,8 @@ export const CODES = {
   // ---- FS: 파일 탭의 탐색기(폴더 보기, 복사·옮기기·이름 바꾸기·새 폴더·휴지통) ----
   'FS-0001': {
     meaning: '폴더를 열지 못함',
-    when: '폴더 ID가 가리키는 곳이 없어졌거나 폴더가 아님, 또는 권한이 없어 안을 읽지 못함',
-    check: '로그의 reason(missing, notFolder, read)과 cause의 sysCode(EACCES, EPERM: 맥은 시스템 설정 > 개인정보 보호 > 파일 및 폴더 권한)',
+    when: '폴더 ID가 가리키는 곳이 없어졌거나 폴더가 아님, 또는 권한이 없어 안을 읽지 못함. 경로 줄에 친 경로(fs.goto)가 절대 경로가 아니거나(path) 없음(missing)',
+    check: '로그의 reason(missing, notFolder, read, path)과 cause의 sysCode(EACCES, EPERM: 맥은 시스템 설정 > 개인정보 보호 > 파일 및 폴더 권한)',
     user: "Couldn't open this folder.",
     retryable: true,
   },
@@ -984,7 +984,7 @@ export const CODES = {
   },
   'DB-0011': {
     meaning: '데이터 소스에 데이터베이스를 넣지 않음',
-    when: '데이터베이스 칸을 비운 채 데이터 소스를 저장하려 함(비우면 서버가 정한 첫 데이터베이스로 붙어 엉뚱한 곳을 본다)',
+    when: '데이터베이스 칸을 비운 채 데이터 소스를 저장하려 함(비우면 서버가 정한 첫 데이터베이스로 붙어 엉뚱한 곳을 본다). InfluxDB는 비워도 됨',
     check: '데이터 소스 창에서 목록 불러오기로 데이터베이스를 고르거나 이름을 넣는다',
     user: 'Enter the database to use.',
     retryable: false,
@@ -1341,6 +1341,13 @@ export const CODES = {
     when: 'krillspace.browser.read가 연 페이지가 browser: 권한에 없는 출처(SSO 로그인 등)에 머물렀거나(reason redirect), 보이는 암호 칸이 있음(form, 하위 프레임 포함). host는 머문 곳의 호스트. 이때 앱이 그 주소를 앱 브라우저로 연다(창을 앞으로 가져오지 않음, 같은 출처는 10분에 한 번)',
     check: '정상 동작일 수 있음: 세션이 끝났거나 아직 로그인하지 않음. 앱이 열어 둔 앱 브라우저 창에서 사용자가 로그인한 뒤 다시 부른다(창이 없으면 AI가 web.open으로 그 주소를 열거나, 설정 > 플러그인의 사이트 로그인에서 연다). 로그인해도 계속되면 SSO가 다른 출처에 머무는 것인지(host) 보고 그 출처도 browser: 권한에 넣을지 판단',
     user: 'You need to sign in to that site first.',
+    retryable: false,
+  },
+  'PLUGIN-0052': {
+    meaning: '플러그인이 업무의 작업 폴더를 읽지 못함(spec 11)',
+    when: 'work.list·work.read: 모르는 업무(project), 그 업무가 이 플러그인을 쓰지 않음(unused), 업무에 작업 폴더가 없음(folder: 정하지 않았거나 지워짐), 경로가 작업 폴더 밖·절대 경로·..(path), 없는 곳(missing), 폴더가 아님(notFolder), 파일이 아님(notFile), 글 파일이 아님(binary), 읽기 실패(read, sysCode)',
+    check: 'reason. unused면 작업 탭 왼쪽 목록의 업무 > 플러그인에서 이 플러그인을 골랐는지(기본 업무에서 고르면 모든 업무), folder면 업무 설정의 작업 폴더. main 스크립트는 meta.project를 project 인자로 넘기는지',
+    user: "The plugin couldn't read the project's work folder.",
     retryable: false,
   },
   'PLUGIN-0051': {

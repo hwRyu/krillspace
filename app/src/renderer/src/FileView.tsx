@@ -9,7 +9,8 @@ import { Editor, type EditorHandle } from './Editor'
 import { formatSize, KIND_LABEL } from './FilesPane'
 import { IconButton } from './Icon'
 import { FullButton } from './fullview'
-import { showInFiles, showInNotes } from './showIn'
+import { showFileInNotes, showInFiles, showInNotes } from './showIn'
+import { isNoteHref } from '../../shared/notelink'
 import { MoreMenu } from './MoreMenu'
 
 interface Props {
@@ -25,6 +26,8 @@ interface Props {
   full?: { full: boolean; onToggle(): void }
   /** "파일 탭에서 보기" 단추(파일 탭 밖에서 볼 때) */
   inFiles?: boolean
+  /** 노트 탭에 연 파일이다("노트 탭에서 보기"를 빼고 "파일 탭에서 보기"를 넣는다) */
+  inNotes?: boolean
   /** 파일 정보를 받았다(탭 이름) */
   onLoaded?: (file: FilePreview) => void
   onError(e: unknown): void
@@ -78,6 +81,18 @@ export function FileView(props: Props) {
   }, [link])
 
   const act = (p: Promise<unknown>) => p.catch(props.onError)
+  // 본문의 링크: 상대 경로 MD 링크(./다른.md)는 이 파일의 폴더 기준으로 찾아 연다(노트면 노트 탭, 아니면 같은 곳에 파일로)
+  const openLink = (link: string) => {
+    if (!isNoteHref(link)) return props.onOpenLink(link)
+    void cmd('file.relative', { from: props.id, href: link }).then(
+      (r) => {
+        if (r.note) showInNotes(r.note)
+        else if (props.inNotes) showFileInNotes(r.id, r.name)
+        else props.onOpenLink(`krillspace://file/${r.id}`)
+      },
+      () => props.flash(t('No file at that link: {path}', { path: link })),
+    )
+  }
   // MD 파일 안 찾기(돋보기 단추)
   const md = useRef<EditorHandle>(null)
   const leaveFull = () => props.full?.full && props.full.onToggle()
@@ -111,7 +126,9 @@ export function FileView(props: Props) {
                 testid="file-more"
                 items={[
                   file.note && { icon: 'notes', label: t('Show in the Notes tab'), testid: 'file-in-notes', onClick: () => (leaveFull(), showInNotes(file.note!)) },
-                  props.inFiles && { icon: 'files', label: t('Show in the Files tab'), testid: 'file-in-files', onClick: () => (leaveFull(), showInFiles({ file: props.id })) },
+                  // 노트 폴더 밖의 MD 파일: 복사하지 않고 노트 탭에 파일 탭으로 연다
+                  !file.note && !props.inNotes && file.kind === 'markdown' && { icon: 'notes', label: t('Show in the Notes tab'), testid: 'file-in-notes', onClick: () => (leaveFull(), showFileInNotes(props.id, file.name)) },
+                  (props.inFiles || props.inNotes) && { icon: 'files', label: t('Show in the Files tab'), testid: 'file-in-files', onClick: () => (leaveFull(), showInFiles({ file: props.id })) },
                   props.onInsert && {
                     icon: 'noteAdd',
                     label: props.insertTitle ? t('Insert a link into "{title}"', { title: props.insertTitle }) : t('Insert into note'),
@@ -134,7 +151,7 @@ export function FileView(props: Props) {
       </header>
       <div className={`preview-body kind-${file?.kind ?? 'loading'}`}>
         {!file && <p className="faint">{failed ? t('Cannot preview.') : t('Loading…')}</p>}
-        {file && <Body file={file} isMac={isMac} onKey={() => {}} editor={md} />}
+        {file && <Body file={file} isMac={isMac} onKey={() => {}} editor={md} onOpenLink={openLink} />}
       </div>
       {file && file.backlinks.length > 0 && (
         <div className="backlinks">
@@ -212,7 +229,7 @@ function DocFrame({ file, onKey }: { file: FilePreview; onKey(key: string): void
   )
 }
 
-function Body({ file, isMac, onKey, editor }: { file: FilePreview; isMac: boolean; onKey(key: string): void; editor?: React.Ref<EditorHandle> }) {
+function Body({ file, isMac, onKey, editor, onOpenLink }: { file: FilePreview; isMac: boolean; onKey(key: string): void; editor?: React.Ref<EditorHandle>; onOpenLink(link: string): void }) {
   if (file.doc && file.url) return <DocFrame key={file.id} file={file} onKey={onKey} />
   switch (file.kind) {
     case 'image':
@@ -227,7 +244,7 @@ function Body({ file, isMac, onKey, editor }: { file: FilePreview; isMac: boolea
     case 'markdown':
       return (
         <>
-          <Editor key={file.id} ref={editor} initialText={file.text ?? ''} preview readOnly onLocalEdit={() => {}} onOpenLink={() => {}} />
+          <Editor key={file.id} ref={editor} initialText={file.text ?? ''} preview readOnly onLocalEdit={() => {}} onOpenLink={onOpenLink} />
           {file.truncated && <p className="preview-note">{t('The file is large, so only the beginning is shown.')}</p>}
         </>
       )

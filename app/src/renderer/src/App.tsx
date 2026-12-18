@@ -216,6 +216,8 @@ export function App() {
   /** 본문의 탭: 노트 쪽은 노트 탭, 파일 쪽은 파일 탭. 노트 탭의 고른 것이 doc이다 */
   const noteTabs = useDocTabs('krillspace.noteTabs', 'note')
   const fileTabs = useDocTabs('krillspace.fileTabs', 'file')
+  // 노트 탭에 연 노트 폴더 밖의 MD 파일(복사하지 않고 그 자리의 파일을 본다)
+  const noteFile = noteTabs.current?.kind === 'file' ? noteTabs.current : undefined
   /** 노트 탭을 바꿨다 돌아올 때 되살릴 커서와 스크롤(이번 실행 안에서만) */
   const viewStates = useRef(new Map<string, EditorViewState>())
   /** 노트 목록을 한 번이라도 받았는가(지난번에 열어 둔 탭을 되살리는 때) */
@@ -404,8 +406,8 @@ export function App() {
   const chatView = mode === 'chat' && chat.ws ? (chat.activity ? 'activity' : chat.note ? 'wsnote' : 'channel') : undefined
   const current = {
     view: mode,
-    note: mode === 'notes' ? doc?.meta.id : undefined,
-    file: mode === 'files' ? fileTabs.current?.id : undefined,
+    note: mode === 'notes' && !noteFile ? doc?.meta.id : undefined,
+    file: mode === 'files' ? fileTabs.current?.id : mode === 'notes' ? noteFile?.id : undefined,
     ws: chatView ? chat.ws?.id : undefined,
     channel: chatView === 'channel' ? chat.channel?.id : undefined,
     thread: chatView === 'channel' ? chat.thread?.[0]?.id : undefined,
@@ -490,6 +492,14 @@ export function App() {
     },
     [closeCurrent, run, refreshBacklinks],
   )
+  /** 노트 탭 줄의 탭을 고른다: 노트면 노트를 열고, 파일(노트 폴더 밖의 MD)이면 그 탭을 앞으로 */
+  const openNoteKey = useCallback(
+    (key: string) => {
+      if (key.startsWith('file:')) noteTabsRef.current.open(idOfKey(key), { kind: 'file' })
+      else void openNote(idOfKey(key))
+    },
+    [openNote],
+  )
 
   // 편집기가 새 노트로 만들어진 뒤에 저장 세션을 붙인다
   useEffect(() => {
@@ -549,22 +559,31 @@ export function App() {
     const next = noteTabs.retain((x) => x.id !== id)
     await run(cmd('note.delete', { id }))
     void reload()
-    if (next) void openNote(idOfKey(next))
-  }, [doc, run, reload, noteTabs, openNote])
+    if (next) openNoteKey(next)
+  }, [doc, run, reload, noteTabs, openNoteKey])
 
   /** 노트 탭을 닫는다. 보던 탭이면 옆 탭을 연다 */
   const closeNoteTab = useCallback(
     async (key: string) => {
       const id = idOfKey(key)
+      const wasActive = noteTabs.active === key
       const next = noteTabs.close(key)
       viewStates.current.delete(id)
+      // 파일 탭을 닫으면 옆 탭을 보인다(노트면 그 노트를 연다)
+      if (key.startsWith('file:')) {
+        if (wasActive && next) openNoteKey(next)
+        return
+      }
       if (session.current?.id !== id) return
       openSeq.current++
       await closeCurrent()
-      if (next) void openNote(idOfKey(next))
-      else setDoc(null)
+      if (next && !next.startsWith('file:')) openNoteKey(next)
+      else {
+        setDoc(null)
+        if (next) openNoteKey(next)
+      }
     },
-    [noteTabs, closeCurrent, openNote],
+    [noteTabs, closeCurrent, openNoteKey],
   )
 
   // 남겨 두는 파일 탭(잠깐 보는 탭이 아닌 것)은 파일 ID를 보관해 둔다. 검색 결과의 ID는 임시라 앱을 다시 켜면 사라져,
@@ -680,8 +699,8 @@ export function App() {
     if (!listed || restored.current) return
     restored.current = true
     const ids = new Set(notes.map((n) => n.id))
-    const active = noteTabs.retain((x) => ids.has(x.id))
-    if (active && !session.current) void openNote(idOfKey(active))
+    const active = noteTabs.retain((x) => x.kind === 'file' || ids.has(x.id))
+    if (active && !session.current) openNoteKey(active)
     // 처음 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listed])
@@ -835,6 +854,10 @@ export function App() {
           setMode('notes')
           void openNote(id)
         },
+        fileInNotes: (file, title) => {
+          setMode('notes')
+          noteTabsRef.current.open(file, { kind: 'file', title })
+        },
       }),
     [openNote, showError, openFile],
   )
@@ -950,7 +973,7 @@ export function App() {
     } else key = tabs.step(a === 'tab.next' ? 1 : -1)
     if (!key) return
     if (mode === 'files') fileTabs.open(idOfKey(key), { temp: fileTabs.tabs.find((x) => tabKey(x) === key)?.temp })
-    else void openNote(idOfKey(key))
+    else openNoteKey(key)
   }
   /** 터미널에서 고른 출력을 지금 노트의 커서 자리에. 다른 탭을 보고 있으면 노트로 가서 보이게 한다 */
   const insertToNote = (md: string) => {
@@ -985,8 +1008,8 @@ export function App() {
       setMode('notes')
       void live.current.reload().then(() => live.current.openNote(g.id))
     })
-  const live = useRef({ openNote, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide })
-  live.current = { openNote, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide }
+  const live = useRef({ openNote, openNoteKey, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide })
+  live.current = { openNote, openNoteKey, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide }
   // 본문 탭 번호로 가기(mac ⌃1~9, 그 밖 Alt+1~9. 9는 맨 끝), Ctrl+PageDown/PageUp으로 다음·이전 탭. 터미널 안에서는 셸에 맡긴다
   useEffect(() => {
     const mac = bridge.platform === 'darwin'
@@ -1028,7 +1051,7 @@ export function App() {
             session.current = null
             setDoc(null)
             flash(t('The open note was deleted'))
-            if (next) void cur.openNote(idOfKey(next))
+            if (next) cur.openNoteKey(next)
           }
           void cur.reload()
           break
@@ -1049,7 +1072,7 @@ export function App() {
               session.current = null
               setDoc(null)
             }
-            now.noteTabs.retain((x) => ids.has(x.id))
+            now.noteTabs.retain((x) => x.kind === 'file' || ids.has(x.id))
           }, showError)
           void cur.reload()
           void cmd('app.info', {}).then(setInfo, showError)
@@ -1743,13 +1766,13 @@ export function App() {
             testid="note-tabs"
             tabs={noteTabs.tabs}
             active={noteTabs.active}
-            titleOf={(x) => notes.find((m) => m.id === x.id)?.title ?? x.title ?? '…'}
+            titleOf={(x) => (x.kind === 'file' ? x.title : notes.find((m) => m.id === x.id)?.title) ?? x.title ?? '…'}
             dirty={docId && saveState !== 'saved' ? tabKey({ kind: 'note', id: docId }) : undefined}
-            onActivate={(key) => void openNote(idOfKey(key))}
+            onActivate={(key) => openNoteKey(key)}
             onClose={(key) => void closeNoteTab(key)}
             onCloseOthers={(key) => {
               noteTabs.closeOthers(key)
-              void openNote(idOfKey(key))
+              openNoteKey(key)
             }}
             onKeep={noteTabs.keep}
             onPin={noteTabs.pin}
@@ -1758,6 +1781,22 @@ export function App() {
             newLabel={t('New note')}
           />
         )}
+        {noteFile && (
+          <FileView
+            key={noteFile.id}
+            id={noteFile.id}
+            inNotes
+            onOpenLink={openLink}
+            full={{ full: noteFull.full, onToggle: noteFull.toggle }}
+            onLoaded={(f) => noteTabs.setTitle(f.id, f.name)}
+            onError={(e) => {
+              if (errorCode(e) === 'SEARCH-0004') void closeNoteTab(tabKey(noteFile))
+              showError(e)
+            }}
+            flash={flash}
+          />
+        )}
+        <div className="note-doc" hidden={!!noteFile}>
         {doc ? (
           <>
             {conflict && (
@@ -1828,6 +1867,7 @@ export function App() {
             <p className="faint">{t('Press {key} to search and run commands.', { key: bridge.platform === 'darwin' ? '⌘K' : 'Ctrl+K' })}</p>
           </div>
         )}
+        </div>
         </div>
         <div className="main-top doc-area files-area" hidden={mode !== 'files'}>
         {(filesSeen || mode === 'files') && (

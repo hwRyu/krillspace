@@ -359,6 +359,9 @@ describe('명령', () => {
     const input = { name: 'x', kind: 'mysql', host: 'h', database: 'shop' }
     // 데이터베이스는 꼭 넣는다
     await expect(commands.execute('db.saveSource', { name: 'x', kind: 'mysql', host: 'h' }, ctx({ source: 'plugin', plugin: 'db', builtin: true, permit: () => false }))).rejects.toMatchObject({ code: 'DB-0011' })
+    // InfluxDB는 비워도 된다(질의마다 데이터베이스·버킷을 적는다)
+    const inf = (await commands.execute('db.saveSource', { name: 'i', kind: 'influx1', host: 'h' }, ctx({ source: 'plugin', plugin: 'db', builtin: true, permit: () => false }))) as { id: string }
+    expect(inf.id).toMatch(/^[0-9a-f]{12}$/)
     const v = (await commands.execute('db.saveSource', input, ctx({ source: 'plugin', plugin: 'db', builtin: true, permit: () => false }))) as { id: string }
     expect(v.id).toMatch(/^[0-9a-f]{12}$/)
     await expect(commands.execute('db.saveSource', input, ctx({ source: 'plugin', plugin: 'db', permit: () => false }))).rejects.toMatchObject({ code: 'CORE-0011' })

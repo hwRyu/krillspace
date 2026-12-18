@@ -45,6 +45,9 @@ export const PERMISSIONS = {
   get 'projects.read'() {
     return t('Read the list of AI projects and their settings (instructions and prompts)')
   },
+  get 'work.read'() {
+    return t("Read files in the work folder of projects that use this plugin")
+  },
   get 'schedules.read'() {
     return t('Read AI schedules and the requests they hand over')
   },
@@ -349,7 +352,7 @@ export interface PluginPreview {
 }
 
 /** 설명서(plugin.json) 형식의 판. 설명서의 spec이 이보다 크면 설치하지 않는다(더 새 앱이 필요한 플러그인) */
-export const PLUGIN_SPEC = 10
+export const PLUGIN_SPEC = 11
 
 export type PluginPlace = 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
 /** 자리의 순서(목록과 설치 창에 이 순서로 보인다) */

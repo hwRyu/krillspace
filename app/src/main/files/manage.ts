@@ -44,6 +44,39 @@ const id = z.string().min(1).max(64)
 /** 파일 이름으로 쓸 수 없는 글자(윈도우와 같이 쓸 수 있게 넉넉히 막는다) */
 const BAD_NAME = /[/\\:*?"<>|\u0000-\u001f]/
 
+/**
+ * 사람이 붙여 넣은 경로를 절대 경로로. 앞뒤 빈칸·따옴표를 벗기고, file:// 주소와 ~를 풀고, 끝의 구분자를 뗀다.
+ * 상대 경로나 읽을 수 없는 글이면 undefined. 윈도우에서는 /도 구분자로 받는다(D:/a)
+ */
+export function typedPath(raw: string, home: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  let s = raw.trim().replace(/^(["'])(.*)\1$/s, '$2').trim()
+  if (!s || /[\r\n\0]/.test(s)) return undefined
+  if (/^file:\/\//i.test(s)) {
+    try {
+      const u = new URL(s)
+      s = decodeURIComponent(u.pathname)
+      // file:///D:/a → D:/a, file://서버/공유 → \\서버\공유
+      if (/^\/[A-Za-z]:/.test(s)) s = s.slice(1)
+      else if (u.host) s = `//${u.host}${s}`
+    } catch {
+      return undefined
+    }
+  }
+  const win = platform === 'win32'
+  if (s === '~' || s.startsWith('~/') || (win && s.startsWith('~\\'))) s = home + s.slice(1)
+  if (win) {
+    s = s.replace(/\//g, '\\')
+    // D: 만 쓰면 그 드라이브의 맨 위
+    if (/^[A-Za-z]:$/.test(s)) s += '\\'
+    if (!/^[A-Za-z]:\\/.test(s) && !/^\\\\[^\\]+\\[^\\]+/.test(s)) return undefined
+    // 끝의 \는 뗀다(드라이브 맨 위 D:\는 남긴다)
+    const out = s.replace(/\\+$/, '')
+    return /^[A-Za-z]:$/.test(out) ? out + '\\' : out
+  }
+  if (!s.startsWith('/')) return undefined
+  return s.length > 1 ? s.replace(/\/+$/, '') || '/' : s
+}
+
 export function checkName(raw: string): string {
   const name = raw.normalize('NFC').trim()
   if (!name || name === '.' || name === '..' || name.length > 255 || BAD_NAME.test(name) || /[. ]$/.test(name)) throw new AppError('FS-0002', { length: name.length })
@@ -198,11 +231,33 @@ export function registerFileOps(d: FileOpsDeps, commands: CommandRegistry): void
         id: a.id,
         name: (basename(dir) || dir).normalize('NFC'),
         path: FileRegistry.displayDir(join(dir, '_'), d.home),
+        full: dir.normalize('NFC'),
         crumbs: chain.map((p) => ({ id: reg.handle(p), name: (basename(p) || p).normalize('NFC') })),
         ...(up !== dir ? { parent: reg.handle(up) } : {}),
         entries,
         more: shown.length > MAX_LIST,
       }
+    },
+  })
+
+  // 경로 줄에 붙여 넣거나 친 경로(D:\\a\\b, /Users/a, ~/a, \\\\서버\\공유, file:// 주소, 따옴표로 감싼 것)를 폴더 ID로.
+  // 파일 경로면 그 파일이 든 폴더와, 가서 고를 파일
+  commands.register({
+    id: 'fs.goto',
+    title: 'Go to a typed folder path',
+    module: 'file',
+    readOnly: true,
+    uiOnly: true,
+    quiet: true,
+    args: z.object({ path: z.string().min(1).max(4096) }),
+    run: async (a): Promise<{ id: string; name: string; select?: string }> => {
+      const p = typedPath(a.path, d.home)
+      if (!p) throw new AppError('FS-0001', { reason: 'path' })
+      const st = await stat(p).catch((e: unknown) => {
+        throw new AppError('FS-0001', { reason: 'missing' }, e)
+      })
+      const dir = st.isDirectory() ? p : dirname(p)
+      return { id: reg.handle(dir), name: (basename(dir) || dir).normalize('NFC'), ...(st.isDirectory() ? {} : { select: reg.handle(p) }) }
     },
   })
 

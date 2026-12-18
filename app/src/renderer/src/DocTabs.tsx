@@ -62,7 +62,8 @@ export interface DocTabs {
   /** 지금 고른 탭(없으면 undefined) */
   current: DocTab | undefined
   /** 연다(있으면 고른다). temp면 잠깐 보는 탭: 이미 잠깐 보는 탭이 있으면 그 자리를 바꾼다 */
-  open(id: string, o?: { temp?: boolean; title?: string }): void
+  /** kind: 이 묶음의 기본 종류와 다른 탭(노트 탭에 연 노트 폴더 밖의 MD 파일 등) */
+  open(id: string, o?: { temp?: boolean; title?: string; kind?: DocTab['kind'] }): void
   /** 닫고, 닫은 뒤 고른 탭의 키를 돌려준다 */
   close(key: string): string | null
   closeOthers(key: string): void
@@ -94,14 +95,15 @@ export function useDocTabs(store: string, kind: DocTab['kind']): DocTabs {
     current: state.tabs.find((x) => tabKey(x) === state.active),
     open(id, o = {}) {
       const s = ref.current
-      const key = tabKey({ kind, id })
+      const k = o.kind ?? kind
+      const key = tabKey({ kind: k, id })
       const i = indexOf(key)
       if (i >= 0) {
         const tabs = o.temp || !s.tabs[i].temp ? s.tabs : s.tabs.map((x, j) => (j === i ? { kind: x.kind, id: x.id, title: x.title, ...(x.pinned ? { pinned: true } : {}) } : x))
         if (tabs !== s.tabs || s.active !== key) put({ tabs, active: key })
         return
       }
-      const tab: DocTab = { kind, id, ...(o.title ? { title: o.title } : {}), ...(o.temp ? { temp: true } : {}) }
+      const tab: DocTab = { kind: k, id, ...(o.title ? { title: o.title } : {}), ...(o.temp ? { temp: true } : {}) }
       const tabs = [...s.tabs]
       const ti = o.temp ? tabs.findIndex((x) => x.temp) : -1
       if (ti >= 0) tabs[ti] = tab

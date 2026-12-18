@@ -8,12 +8,22 @@ import { z } from 'zod'
 import { AppError } from '../../shared/codes'
 import type { CommandContext, CommandRegistry } from '../core/commands'
 import type { ModuleLogger } from '../core/log'
-import { connect, openTunnel, toServerError, type ResultSet } from './drivers'
+import { connect, openTunnel, toServerError, type Conn, type ResultSet } from './drivers'
 import { columnsSql, databasesSql, definitionSql, ident, OBJECT_TYPES, objectsSql, parseColumns, parseDatabases, parseDefinition, parseObjects, parseSearch, parseWritable, searchSql, writableSql, type DbObject } from './meta'
 import { UI_ROWS, type DbSessions, type RunResult } from './session'
-import { folderPath, PROJECT_KEY, SOURCE_ID, sourceInput, type DbSources, type StoredSource } from './sources'
+import { folderPath, PROJECT_KEY, SOURCE_ID, sourceInput, DEFAULT_PORT, type DbSources, type StoredSource } from './sources'
+import { influxColumns, influxDatabasesQuery, influxDefinition, influxObjects, influxWritable, isInflux, parseInfluxDatabases, type InfluxRun } from './influx'
 
 export const DB_PLUGIN = 'db'
+
+/** 연결 하나로 앱이 정한 질의를 차례로(InfluxDB의 연결 시험·목록) */
+const runOn =
+  (conn: Conn): InfluxRun =>
+  async (qs, maxRows = 2000) => {
+    const out: ResultSet[][] = []
+    for (const q of qs) out.push(await conn.exec(q, { maxRows }))
+    return out
+  }
 const OBJECTS_TTL = 5 * 60_000
 const SEARCH_LIMIT = 300
 
@@ -95,7 +105,7 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
   const otherDatabases = async (src: StoredSource): Promise<ReadonlySet<string>> => {
     const c = dbCache.get(src.id)
     if (c && now() - c.at < OBJECTS_TTL) return c.set
-    const names = parseDatabases(src.kind, (await meta(src, ['SELECT schema_name FROM information_schema.schemata'], 5000))[0] ?? [])
+    const names = parseDatabases('mysql', (await meta(src, ['SELECT schema_name FROM information_schema.schemata'], 5000))[0] ?? [])
     const set = new Set([...names.map((n) => n.toLowerCase()), 'mysql', 'sys', 'performance_schema'])
     set.delete(src.database.toLowerCase())
     set.delete('information_schema')
@@ -106,7 +116,8 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
     const src = d.sources.get(id)
     const c = cache.get(id)
     if (c && !refresh && now() - c.at < OBJECTS_TTL) return c.list
-    const list = parseObjects(await meta(src, objectsSql(src.kind, src.database)))
+    const kind = src.kind
+    const list = isInflux(kind) ? await influxObjects(kind, src.database, (qs, mr) => meta(src, qs, mr)) : parseObjects(await meta(src, objectsSql(kind, src.database)))
     cache.set(id, { at: now(), list })
     return list
   }
@@ -166,8 +177,9 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
     uiOnly: true,
     args: sourceInput,
     run: async (a) => {
-      // 데이터베이스는 꼭 고른다(비워 두면 서버가 정한 첫 데이터베이스로 붙어 엉뚱한 곳을 보게 된다)
-      if (!a.database?.trim()) throw new AppError('DB-0011', {})
+      // 데이터베이스는 꼭 고른다(비워 두면 서버가 정한 첫 데이터베이스로 붙어 엉뚱한 곳을 보게 된다).
+      // InfluxDB는 비워도 된다: 질의마다 데이터베이스(버킷)를 이름으로 적고, 비우면 서버의 것을 모두 보인다
+      if (!a.database?.trim() && !isInflux(a.kind)) throw new AppError('DB-0011', {})
       cache.delete(a.id ?? '')
       return d.sources.save(a)
     },
@@ -253,7 +265,7 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
       name: parsed.name,
       kind: parsed.kind,
       host: parsed.host,
-      port: parsed.port ?? (parsed.kind === 'mssql' ? 1433 : parsed.kind === 'mysql' ? 3306 : 5432),
+      port: parsed.port ?? DEFAULT_PORT[parsed.kind],
       ...(parsed.instance ? { instance: parsed.instance } : {}),
       database: parsed.database,
       user: parsed.user,
@@ -287,10 +299,11 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
         if (src.ssh) tunnel = await openTunnel(src, sec)
         const conn = await connect(src, sec, tunnel ? { host: tunnel.host, port: tunnel.port, servername: src.host, tunnel } : { host: src.host, port: src.port })
         try {
-          if (src.kind !== 'mssql') await conn.exec(src.kind === 'postgres' ? 'BEGIN TRANSACTION READ ONLY' : 'START TRANSACTION READ ONLY', { maxRows: 0 })
+          const kind = src.kind
+          if (kind === 'postgres' || kind === 'mysql') await conn.exec(kind === 'postgres' ? 'BEGIN TRANSACTION READ ONLY' : 'START TRANSACTION READ ONLY', { maxRows: 0 })
           let writable: boolean | undefined
           try {
-            writable = parseWritable(src.kind, await conn.exec(writableSql(src.kind), { maxRows: 500 }))
+            writable = isInflux(kind) ? await influxWritable(kind, runOn(conn)) : parseWritable(kind, await conn.exec(writableSql(kind), { maxRows: 500 }))
           } catch {
             writable = undefined
           }
@@ -321,14 +334,14 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
       const { src, sec } = formSource(a)
       // PostgreSQL은 데이터베이스 없이 붙을 수 없어 기본 데이터베이스(postgres)로 붙는다
       if (src.kind === 'postgres' && !src.database) src.database = 'postgres'
-      if (src.kind === 'mysql' || src.kind === 'mssql') src.database = ''
+      if (src.kind === 'mysql' || src.kind === 'mssql' || isInflux(src.kind)) src.database = ''
       let tunnel
       try {
         if (src.ssh) tunnel = await openTunnel(src, sec)
         const conn = await connect(src, sec, tunnel ? { host: tunnel.host, port: tunnel.port, servername: src.host, tunnel } : { host: src.host, port: src.port })
         try {
-          const sets = await conn.exec(databasesSql(src.kind), { maxRows: 2000 })
-          const names = parseDatabases(src.kind, sets)
+          const kind = src.kind
+          const names = isInflux(kind) ? parseInfluxDatabases(await conn.exec(influxDatabasesQuery(kind), { maxRows: 2000 })) : parseDatabases(kind, await conn.exec(databasesSql(kind), { maxRows: 2000 }))
           d.log.info('db.databases', { kind: src.kind, ssh: !!src.ssh, count: names.length })
           return { ok: true, databases: names }
         } finally {
@@ -376,7 +389,8 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
     args: z.object({ source, schema: objName, name: objName }),
     run: async (a, ctx) => {
       const src = pick(ctx, a.source)
-      const cols = parseColumns((await meta(src, [columnsSql(src.kind, a.schema, a.name)]))[0] ?? [])
+      const kind = src.kind
+      const cols = isInflux(kind) ? await influxColumns(kind, a.schema, a.name, (qs, mr) => meta(src, qs, mr)) : parseColumns((await meta(src, [columnsSql(kind, a.schema, a.name)]))[0] ?? [])
       if (!cols.length) throw new AppError('DB-0007', { source: a.source, type: 'table' })
       return { columns: cols }
     },
@@ -391,16 +405,24 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
     args: z.object({ source, type: z.enum(['table', 'view', 'procedure', 'function', 'trigger']), schema: objName, name: objName }),
     run: async (a, ctx) => {
       const src = pick(ctx, a.source)
-      const sqls = definitionSql(src.kind, a.type, a.schema, a.name)
+      const ik = src.kind
+      if (isInflux(ik)) {
+        // InfluxDB는 measurement(테이블)만: tag·field 목록과 읽는 예
+        const cols = a.type === 'table' ? await influxColumns(ik, a.schema, a.name, (qs, mr) => meta(src, qs, mr)) : []
+        if (!cols.length) throw new AppError('DB-0007', { source: a.source, type: a.type })
+        return { definition: influxDefinition(ik, a.schema, a.name, cols) }
+      }
+      const kind = ik
+      const sqls = definitionSql(kind, a.type, a.schema, a.name)
       let sets: ResultSet[][]
       try {
         sets = await meta(src, sqls)
       } catch (e) {
         // MySQL의 SHOW CREATE는 없는 객체면 오류를 낸다
-        if (src.kind === 'mysql' && e instanceof AppError && e.code === 'DB-0008') throw new AppError('DB-0007', { source: a.source, type: a.type, detail: e.context.detail })
+        if (kind === 'mysql' && e instanceof AppError && e.code === 'DB-0008') throw new AppError('DB-0007', { source: a.source, type: a.type, detail: e.context.detail })
         throw e
       }
-      const text = parseDefinition(src.kind, a.type, a.schema, a.name, sets)
+      const text = parseDefinition(kind, a.type, a.schema, a.name, sets)
       if (!text) throw new AppError('DB-0007', { source: a.source, type: a.type })
       return { definition: text }
     },
@@ -416,7 +438,16 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
     run: async (a, ctx) => {
       const src = pick(ctx, a.source)
       const limit = a.limit ?? 100
-      const hits = parseSearch(a.text, await meta(src, searchSql(src.kind, src.database, a.text, SEARCH_LIMIT), 5000), a.types as DbObject['type'][] | undefined, limit)
+      const kind = src.kind
+      if (isInflux(kind)) {
+        // InfluxDB: 데이터베이스(버킷)·measurement 이름에서 찾는다
+        const needle = a.text.toLowerCase()
+        const types = a.types as DbObject['type'][] | undefined
+        const found = (await objects(src.id)).filter((o) => (o.name ?? o.schema).toLowerCase().includes(needle) && (!types?.length || types.includes(o.type)))
+        const hits = found.slice(0, limit).map((o) => ({ ...o, match: 'name' as const }))
+        return { hits, truncated: found.length > limit }
+      }
+      const hits = parseSearch(a.text, await meta(src, searchSql(kind, src.database, a.text, SEARCH_LIMIT), 5000), a.types as DbObject['type'][] | undefined, limit)
       return { hits, truncated: hits.length >= limit }
     },
   })
@@ -485,10 +516,11 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
     run: async (a, ctx) => {
       const src = pick(ctx, a.source)
       const p = procName(a.procedure)
-      if (!p) throw new AppError('DB-0009', { source: a.source })
-      const name = `${ident(src.kind, p.schema)}.${ident(src.kind, p.name)}`
+      const kind = src.kind
+      if (!p || isInflux(kind)) throw new AppError('DB-0009', { source: a.source })
+      const name = `${ident(kind, p.schema)}.${ident(kind, p.name)}`
       const args = (a.args ?? '').trim()
-      const sql = src.kind === 'mssql' ? `EXEC ${name}${args ? ` ${args}` : ''}` : `CALL ${name}(${args})`
+      const sql = kind === 'mssql' ? `EXEC ${name}${args ? ` ${args}` : ''}` : `CALL ${name}(${args})`
       const ai = ctx.source === 'ai' || byPlugin(ctx)
       const r = await d.sessions.run(a.source, sessionOf(ctx), sql, { maxRows: ai ? src.aiRows : UI_ROWS, procs: true })
       logRun(src, whoOf(ctx), r)

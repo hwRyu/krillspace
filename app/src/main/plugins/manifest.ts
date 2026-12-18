@@ -284,6 +284,8 @@ export function permissionFor(def: { id: string; module: string; readOnly: boole
   if (def.module === 'tasks') return `tasks.${rw}`
   // 업무(AI 설정 묶음)는 읽기만: 목록과 설정. 고치는 것은 화면과 AI(승인)만 한다
   if (def.id === 'ai.projects' || def.id === 'ai.projectInfo') return 'projects.read'
+  // 업무의 작업 폴더 읽기(spec 11): 그 플러그인을 쓰는 업무의 것만(명령이 다시 막는다)
+  if (def.module === 'work' && def.readOnly) return 'work.read'
   if (def.module === 'term' && def.readOnly) return 'term.read'
   if (def.module === 'diag' && def.readOnly) return 'diag.read'
   return undefined

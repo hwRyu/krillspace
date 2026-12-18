@@ -10,7 +10,8 @@ import { Icon, IconButton } from './Icon'
 import { sigilAt, TagPicker, TagRulesButton } from './TagPicker'
 import { Answer, RUN_STATE } from './WorkView'
 
-const SQL_BLOCK = /```sql[^\n]*\n([\s\S]*?)```/gi
+// InfluxDB 2.x의 답은 ```flux 묶음
+const SQL_BLOCK = /```(?:sql|flux|influxql)[^\n]*\n([\s\S]*?)```/gi
 
 /** 답에 든 SQL 묶음들(빈 것은 뺀다) */
 export function sqlBlocks(text: string): string[] {

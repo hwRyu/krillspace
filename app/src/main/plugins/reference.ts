@@ -19,7 +19,7 @@ export interface CommandRef {
 /** 앱 자체의 명령 가운데 플러그인이 어떤 권한으로든 부를 수 있는 것 */
 export function pluginCommandRef(commands: CommandRegistry): CommandRef[] {
   return commands
-    .aiTools()
+    .outsideTools()
     .filter((t) => t.origin === 'app')
     .flatMap((t) => {
       const permission = permissionFor(t)

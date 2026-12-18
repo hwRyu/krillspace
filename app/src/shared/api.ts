@@ -98,6 +98,8 @@ export interface FolderView {
   name: string
   /** 화면에 보일 전체 경로(홈은 ~) */
   path: string
+  /** 실제 전체 경로(경로 줄을 고칠 때 보이는 글) */
+  full: string
   /** 맨 위부터 이 폴더까지(누르면 그 폴더로) */
   crumbs: { id: string; name: string }[]
   parent?: string

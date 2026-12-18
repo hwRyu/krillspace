@@ -214,6 +214,20 @@ const I18N = (() => {
     'No databases this account can open.': '이 계정으로 열 수 있는 데이터베이스가 없습니다.', // i18n-ok
     'Enter the host first.': '호스트를 먼저 넣으세요.', // i18n-ok
     'Enter a name, a host and a database.': '이름, 호스트, 데이터베이스를 넣으세요.', // i18n-ok
+    'Enter a name and a host.': '이름과 호스트를 넣으세요.', // i18n-ok
+    'Enter the organization.': '조직(org)을 넣으세요.', // i18n-ok
+    Organization: '조직(org)', // i18n-ok
+    'API token': 'API 토큰', // i18n-ok
+    'Bucket (optional)': '버킷(비워도 됨)', // i18n-ok
+    'Database (optional)': '데이터베이스(비워도 됨)', // i18n-ok
+    'Show buckets': '목록 불러오기', // i18n-ok
+    'Show the tags and fields': 'tag·field 보기', // i18n-ok
+    'Use an API token that can only read buckets: InfluxDB 2.x can’t make a query read-only on its side. Krillspace blocks Flux that writes (to(), wideTo()) or reaches outside, but a read-only token is the sure way.':
+      '버킷 읽기 권한만 있는 API 토큰을 쓰세요. InfluxDB 2.x는 서버 쪽에서 질의를 읽기 전용으로 묶을 수 없습니다. Krillspace가 쓰는 Flux(to(), wideTo())와 밖으로 나가는 Flux를 막지만, 읽기 전용 토큰이 가장 확실합니다.', // i18n-ok
+    'Queries from the AI and plugins run as InfluxQL SELECT and SHOW only, sent so that the server refuses anything that writes.':
+      'AI와 플러그인의 질의는 InfluxQL SELECT·SHOW만 실행되고, 서버가 쓰기를 거절하는 방식(GET)으로 보냅니다.', // i18n-ok
+    'Blocked: only reading queries run on this InfluxDB data source (InfluxQL SELECT and SHOW without INTO; Flux without to(), outside imports or host and token arguments).':
+      '막음: 이 InfluxDB 데이터 소스에서는 읽는 질의만 실행됩니다(InfluxQL은 INTO 없는 SELECT·SHOW, Flux는 to()·밖으로 나가는 import·host·token 인자 없이).', // i18n-ok
   }
 
   let lang = 'en'

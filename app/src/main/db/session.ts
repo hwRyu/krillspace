@@ -12,6 +12,7 @@ import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { splitFree, riskyWords } from './free'
 import { checkSql, splitGo, type GuardBlocked, type Statement, type StatementKind } from './guard'
+import { checkInflux, influxRisky, isInflux, splitInflux } from './influx'
 import { connect as realConnect, DbServerError, openTunnel as realTunnel, toServerError, type Conn, type Endpoint, type ResultSet, type Tunnel } from './drivers'
 import { procAllowed, type DbSources, type Secrets, type StoredSource } from './sources'
 
@@ -171,11 +172,12 @@ export class DbSessions {
 
   private async executeNow(s: Session, src: StoredSource, sql: string, o: { maxRows: number; confirmed?: boolean }): Promise<RunResult> {
     const t0 = this.now()
-    const units = splitFree(sql, src.kind)
+    const units = isInflux(src.kind) ? splitInflux(sql, src.kind) : splitFree(sql, src.kind)
     if (!units) return { sets: [], done: 0, count: 1, error: { statement: 1, message: blockMessage('parse', 'QUOTE'), blocked: { word: 'QUOTE', reason: 'parse' } }, ms: 0 }
     if (!units.length) return { sets: [], done: 0, count: 1, error: { statement: 1, message: blockMessage('empty', ''), blocked: { word: '', reason: 'empty' } }, ms: 0 }
     if (!o.confirmed) {
-      const words = [...new Set(units.flatMap((u) => riskyWords(u.sql, src.kind)))]
+      const kind = src.kind
+      const words = [...new Set(units.flatMap((u) => (isInflux(kind) ? influxRisky(u.sql, kind) : riskyWords(u.sql, kind))))]
       if (words.length) return { sets: [], done: 0, count: units.length, error: { statement: 1, message: 'Needs confirmation.', confirm: { words } }, ms: 0 }
     }
     const conn = await this.open(s, src)
@@ -191,7 +193,8 @@ export class DbSessions {
     try {
       for (const u of units) {
         if (s.cancelled || timedOut) break
-        const out = await conn.exec(u.sql, { maxRows: o.maxRows })
+        // InfluxDB 1.x: 직접 쓴 글은 POST로(쓰기 질의도 된다). 조회(run)는 GET이라 서버가 쓰기를 거절한다
+        const out = await conn.exec(u.sql, { maxRows: o.maxRows, write: true })
         for (const set of out) sets.push({ ...set, statement: u.no })
         done++
       }
@@ -248,7 +251,13 @@ export class DbSessions {
       error: { statement: no, message: blockMessage(r.reason, r.word), blocked: { word: r.word, reason: r.reason } },
       ms: this.now() - t0,
     })
-    if (src.kind === 'mssql') {
+    const kind = src.kind
+    if (isInflux(kind)) {
+      // InfluxQL은 문장마다, Flux는 스크립트 하나. 모두 조회(read)
+      const r = checkInflux(sql, kind)
+      if (!r.ok) return blockedAt({ ok: false, statement: r.statement, word: r.word, reason: r.reason }, r.statement)
+      r.statements.forEach((st, i) => units.push({ stmt: { kind: 'read', sql: st.sql, run: st.sql }, no: i + 1 }))
+    } else if (kind === 'mssql') {
       const batches = splitGo(sql)
       if (!batches.length) return blockedAt({ ok: false, statement: 1, word: '', reason: 'empty' }, 1)
       const temps = new Set(s.temps)
@@ -258,7 +267,7 @@ export class DbSessions {
         for (const st of r.statements) units.push({ stmt: st, no: i + 1 })
       }
     } else {
-      const r = checkSql(sql, src.kind, { tempTables: s.temps, procAllowed: allowed, ...(userFunction ? { userFunction } : {}), ...(o.otherDatabases ? { otherDatabases: o.otherDatabases } : {}) })
+      const r = checkSql(sql, kind, { tempTables: s.temps, procAllowed: allowed, ...(userFunction ? { userFunction } : {}), ...(o.otherDatabases ? { otherDatabases: o.otherDatabases } : {}) })
       if (!r.ok) return blockedAt(r, r.statement)
       r.statements.forEach((st, i) => units.push({ stmt: st, no: i + 1 }))
     }
@@ -278,11 +287,13 @@ export class DbSessions {
       void conn.cancel()
     }, src.timeoutSec * 1000)
     const begin = src.kind === 'postgres' ? 'BEGIN TRANSACTION READ ONLY' : 'START TRANSACTION READ ONLY'
+    // 읽기 전용 트랜잭션은 PostgreSQL·MySQL만(MSSQL은 없고, InfluxDB는 GET·검사로 지킨다)
+    const tx = src.kind === 'postgres' || src.kind === 'mysql'
     const inside = (k: StatementKind) => k === 'read' || k === 'tempWrite'
     try {
       for (const u of units) {
         if (s.cancelled || timedOut) break
-        if (src.kind !== 'mssql') {
+        if (tx) {
           if (inside(u.stmt.kind) && !inTx) {
             await conn.exec(begin, { maxRows: 0 })
             inTx = true
@@ -334,7 +345,7 @@ export class DbSessions {
     return this.serial(s, async () => {
       const conn = await this.open(s, src)
       const out: ResultSet[][] = []
-      const tx = src.kind !== 'mssql'
+      const tx = src.kind === 'postgres' || src.kind === 'mysql'
       if (tx) await conn.exec(src.kind === 'postgres' ? 'BEGIN TRANSACTION READ ONLY' : 'START TRANSACTION READ ONLY', { maxRows: 0 })
       try {
         for (const q of sqls) out.push(await conn.exec(q, { maxRows }))
@@ -443,6 +454,8 @@ export function blockMessage(reason: RunError['blocked'] extends infer B ? (B ex
       return `Blocked${w}: this function reaches outside the query (files, other connections or server settings).`
     case 'comment':
       return 'Blocked: MySQL executable comments (/*! ... */) are not allowed.'
+    case 'influx':
+      return `Blocked${w}: only reading queries are allowed on this InfluxDB data source. InfluxQL: SELECT, SHOW and EXPLAIN without INTO. Flux: no to() or wideTo(), no imports that reach outside (http, sql, csv, secrets, notifications), and no host or token arguments. Read a column named "to" as r["to"].`
     case 'empty':
       return 'There is nothing to run.'
     default:

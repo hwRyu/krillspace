@@ -6,7 +6,8 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
-import type { Dialect } from './guard'
+import { connectInflux, isInflux } from './influx'
+import type { DbKind } from './sources'
 import type { Secrets, StoredSource } from './sources'
 
 /** 결과 묶음 하나 */
@@ -30,10 +31,10 @@ export interface ConnInfo {
 }
 
 export interface Conn {
-  readonly kind: Dialect
+  readonly kind: DbKind
   info: ConnInfo
   /** 글을 실행한다(PostgreSQL·MySQL은 문장 하나, MSSQL은 묶음 하나) */
-  exec(sql: string, o: { maxRows: number }): Promise<ResultSet[]>
+  exec(sql: string, o: { maxRows: number; write?: boolean }): Promise<ResultSet[]>
   /** 돌고 있는 실행을 멈춘다 */
   cancel(): Promise<void>
   close(): void
@@ -80,7 +81,7 @@ export function cell(v: unknown): Cell {
 }
 
 /** 행을 모으는 그릇. maxRows를 넘으면 세기만 한다 */
-class Collector {
+export class Collector {
   sets: ResultSet[] = []
   cur?: ResultSet
   constructor(private readonly maxRows: number) {}
@@ -210,6 +211,7 @@ export interface Endpoint {
 
 export async function connect(s: StoredSource, sec: Secrets, ep: Endpoint): Promise<Conn> {
   ep.tunnel?.expect()
+  if (isInflux(s.kind)) return connectInflux(s, sec, ep)
   if (s.kind === 'postgres') return connectPg(s, sec, ep)
   if (s.kind === 'mysql') return connectMy(s, sec, ep)
   return connectMs(s, sec, ep)

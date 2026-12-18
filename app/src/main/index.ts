@@ -56,6 +56,7 @@ import { AiChanges, type ChangeBefore } from './ai/changes'
 import { AgentAttachments } from './agent/attach'
 import { AgentSchedules, registerSchedules } from './agent/schedules'
 import { registerAiSettings, type AiModule } from './ai/module'
+import { registerWorkFiles } from './ai/workfiles'
 import { AiShared } from './ai/shared'
 import { ENV_TOKEN, ENV_URL, McpServer } from './mcp/server'
 import { pluginCommandRef } from './plugins/reference'
@@ -1597,6 +1598,20 @@ async function main() {
         // 업무의 쓸 기능·MCP 서버가 바뀌었을 수 있다
         mcp.toolsChanged()
       },
+    },
+    commands,
+  )
+  // 플러그인이 업무의 작업 폴더를 읽는다(spec 11, work.read): 그 플러그인을 쓰는 업무의 것만
+  registerWorkFiles(
+    {
+      dirOf: (project) => aiMod?.workDir(project),
+      exists: (project) => !!aiMod?.projectNames().has(project),
+      uses: (project, plugin) => {
+        const all = plugins.list().filter((p) => p.active).map((p) => p.id)
+        return !!aiMod && aiMod.projectPluginIds(project, all).includes(plugin)
+      },
+      termProject,
+      log: logger.module('ai'),
     },
     commands,
   )

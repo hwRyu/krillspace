@@ -117,6 +117,8 @@ export interface AiModule {
   projectPluginIds(project: string, all: string[]): string[]
   /** 지금 있는 업무의 ID → 화면에 보일 이름 */
   projectNames(): Map<string, string>
+  /** 업무에 정한 작업 폴더(정하지 않았거나 없어졌으면 undefined. 노트 폴더로 대신하지 않는다) */
+  workDir(project: string): string | undefined
   /** MCP 서버가 더해지거나 바뀌었다: 가져온 업무가 찾지 못한 서버와 맞으면 그 업무에 넣는다 */
   resolveMcp(opId?: string): void
 }
@@ -1167,6 +1169,15 @@ export function registerAiSettings(d: AiModuleDeps, commands: CommandRegistry): 
       const p = safeProject(project)
       const list = p.connectors ?? d.config.project(DEFAULT_ID).connectors
       return !list || list.includes(connector)
+    },
+    workDir(project) {
+      const p = d.config.projects.find((x) => x.id === project)
+      if (!p?.folder) return undefined
+      try {
+        return d.config.folderPath(p.folder)
+      } catch {
+        return undefined // 지운 폴더
+      }
     },
     projectNames() {
       return new Map(d.config.projects.map((p) => [p.id, nameOf(p)]))

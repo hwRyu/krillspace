@@ -50,11 +50,13 @@
               <option value="postgres">PostgreSQL</option>
               <option value="mysql">MySQL / MariaDB</option>
               <option value="mssql">Microsoft SQL Server</option>
+              <option value="influx1">InfluxDB 1.x (InfluxQL)</option>
+              <option value="influx2">InfluxDB 2.x (Flux)</option>
             </select>
           </label>
           <label class="field">Folder<select name="folder" data-testid="db-f-folder"></select></label>
           <div class="field">
-            <span>Database</span>
+            <span id="f-database-label">Database</span>
             <div class="db-pick">
               <input name="database" required maxlength="128" spellcheck="false" placeholder="Pick from the list or type the name" data-testid="db-f-database" />
               <button type="button" id="db-list-btn" data-testid="db-f-db-list">Show databases</button>
@@ -64,8 +66,9 @@
           <label class="field">Host<input name="host" required maxlength="255" spellcheck="false" data-testid="db-f-host" /></label>
           <label class="field">Port<input name="port" type="number" min="1" max="65535" data-testid="db-f-port" /></label>
           <label class="field" id="instance-field">Instance name<input name="instance" maxlength="64" placeholder="Optional, e.g. SQLEXPRESS" /></label>
-          <label class="field">User<input name="user" maxlength="128" spellcheck="false" data-testid="db-f-user" /></label>
-          <label class="field">Password<input name="password" type="password" maxlength="1024" data-testid="db-f-password" /></label>
+          <label class="field"><span id="f-user-label">User</span><input name="user" maxlength="128" spellcheck="false" data-testid="db-f-user" /></label>
+          <label class="field"><span id="f-password-label">Password</span><input name="password" type="password" maxlength="1024" data-testid="db-f-password" /></label>
+          <p class="note wide" id="influx-note" hidden data-testid="db-f-influx-note"></p>
           <label class="field">Encryption
             <select name="ssl" data-testid="db-f-ssl">
               <option value="require">Encrypt (don't verify the certificate)</option>

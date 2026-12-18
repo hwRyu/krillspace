@@ -24,7 +24,7 @@ const ui: { opId: string; source: 'ui' | 'ai' } = { opId: 'op-f', source: 'ui' }
 const code = (c: string) => expect.objectContaining({ code: c })
 
 /** 임시 폴더에 파일을 만들고, 그 폴더를 훑는 파일 모듈을 세운다 */
-function setup(opts: { files?: Record<string, string | Buffer>; platform?: string; open?: (p: string) => Promise<string>; noteAsset?: (note: string, src: string) => { path: string } | { problem: 'missing' | 'outside' }; wholeDrive?: () => { indexing: boolean; own?: boolean } | undefined; everything?: () => 'found' | 'missing' | undefined } = {}) {
+function setup(opts: { files?: Record<string, string | Buffer>; platform?: string; open?: (p: string) => Promise<string>; noteAsset?: (note: string, src: string) => { path: string } | { problem: 'missing' | 'outside' }; wholeDrive?: () => { indexing: boolean; own?: boolean } | undefined; everything?: () => 'found' | 'missing' | undefined; noteAt?: (path: string) => string | undefined } = {}) {
   const root = tmp()
   const state = tmp()
   for (const [rel, body] of Object.entries(opts.files ?? {})) {
@@ -54,6 +54,7 @@ function setup(opts: { files?: Record<string, string | Buffer>; platform?: strin
       quickLook: (p) => looked.push(p),
       thumbnail: async () => undefined,
       noteAsset: opts.noteAsset,
+      noteAt: opts.noteAt,
       wholeDrive: opts.wholeDrive,
       everything: opts.everything,
     },
@@ -247,6 +248,18 @@ describe('파일 검색 명령', () => {
     expect(JSON.stringify(hits)).not.toContain(t.root)
     expect((await t.find('ext:png'))[0]).toMatchObject({ name: '사진.png', kind: 'image' })
     expect(await t.find('업무')).toMatchObject([{ name: '업무', kind: 'folder' }])
+  })
+
+  it('MD 파일의 상대 링크(file.relative)는 그 파일의 폴더 기준으로 찾고, 노트 폴더의 노트면 노트 ID를 준다(file.noteOf도). 없으면 SEARCH-0004', async () => {
+    const t = setup({ files: { '업무/안내.md': '[다음](다음%20문서.md)', '업무/다음 문서.md': 'b', '노트/회의.md': 'c' }, noteAt: (p) => (p.endsWith(`${sep}노트${sep}회의.md`) ? 'n1' : undefined) })
+    const from = (await t.find('안내'))[0]!
+    const next = await t.run<{ id: string; name: string; note?: string }>('file.relative', { from: from.id, href: '다음%20문서.md#제목' })
+    expect(next).toEqual({ id: expect.any(String), name: '다음 문서.md' })
+    expect((await t.run<{ note?: string }>('file.relative', { from: from.id, href: '../노트/회의.md' })).note).toBe('n1')
+    await expect(t.run('file.relative', { from: from.id, href: '없음.md' })).rejects.toMatchObject({ code: 'SEARCH-0004' })
+    await expect(t.run('file.relative', { from: from.id, href: 'https://x.com/a.md' })).rejects.toMatchObject({ code: 'SEARCH-0004' })
+    expect(await t.run('file.noteOf', { id: from.id })).toEqual({})
+    await expect(t.run('file.relative', { from: from.id, href: 'a.md' }, { opId: 'op', source: 'ai' } as never)).rejects.toMatchObject({ code: 'CORE-0011' })
   })
 
   it('통합 검색에 파일이 함께 나온다. 파일 검색이 실패해도 다른 결과는 나온다', async () => {

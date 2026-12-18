@@ -9,10 +9,11 @@ import { z } from 'zod'
 import { AppError } from '../../shared/codes'
 import type { JsonFile } from '../core/store'
 import type { ModuleLogger } from '../core/log'
-import type { Dialect } from './guard'
 
-export const DB_KINDS = ['mssql', 'mysql', 'postgres'] as const
-export const DEFAULT_PORT: Record<Dialect, number> = { mssql: 1433, mysql: 3306, postgres: 5432 }
+/** influx1: InfluxDB 1.x(InfluxQL, 계정·암호), influx2: InfluxDB 2.x(Flux, 조직은 user, 토큰은 password, database는 기본 버킷) */
+export const DB_KINDS = ['mssql', 'mysql', 'postgres', 'influx1', 'influx2'] as const
+export type DbKind = (typeof DB_KINDS)[number]
+export const DEFAULT_PORT: Record<DbKind, number> = { mssql: 1433, mysql: 3306, postgres: 5432, influx1: 8086, influx2: 8086 }
 /** AI에게 보내는 결과의 기본 행 수 */
 export const DEFAULT_AI_ROWS = 200
 export const MAX_AI_ROWS = 5000
@@ -39,7 +40,7 @@ export interface SshConfig {
 export interface StoredSource {
   id: string
   name: string
-  kind: Dialect
+  kind: DbKind
   host: string
   port: number
   /** MSSQL의 이름 있는 인스턴스(있으면 port 대신 SQL Browser로 찾는다. SSH 터널에서는 쓰지 않는다) */
