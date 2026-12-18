@@ -7,7 +7,9 @@
 > 앱의 명령과 다른 플러그인의 도구는 맨 끝 **부록: 부를 수 있는 명령 전체**에 인자까지 빠짐없이 있습니다. 명령을 부르는 코드는 그 부록의 이름과 인자를 그대로 쓰세요.
 > 다 만든 뒤에는 15장의 점검표를 하나씩 확인하세요.
 
-- 이 문서의 기준: 설명서 형식 `spec` **9**. 9판에서 더한 것: 그 플러그인을 쓰는 업무의 AI에게 훅을 더하는 `ai.dir/hooks/hooks.json`과 권한 `ai.hooks`(10장의 "훅", 6장). 처리 함수가 부른 쪽과 업무를 받는 `handle(name, (args, meta))`(8장).
+- 이 문서의 기준: 설명서 형식 `spec` **10**. 10판에서 더한 것: 정한 간격마다 도는 AI 예약 `when.kind: "every"`(7장의 "AI 예약"), 로그인이 유지되는 앱 브라우저로 사내 사이트의 페이지 글을 읽는 `browser:` 권한과 `krillspace.browser.*`(6장, 7장의 "웹 페이지 읽기"). AI가 승인을 묻는 때(대화 모드와 예약)도 7장에 적었습니다.
+  - **10판 항목은 Krillspace 0.2.19부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 9로 적고 10판 항목(`browser:` 권한, `every` 예약)을 빼세요.
+- 9판에서 더한 것: 그 플러그인을 쓰는 업무의 AI에게 훅을 더하는 `ai.dir/hooks/hooks.json`과 권한 `ai.hooks`(10장의 "훅", 6장). 처리 함수가 부른 쪽과 업무를 받는 `handle(name, (args, meta))`(8장).
   - **9판 항목은 Krillspace 0.2.13부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 8로 적고 9판 항목을 빼세요.
 - 8판에서 더한 것: 업무마다 사용자가 넣는 값 `vars`와 그 값을 MCP 서버·지침에 넣는 `${var:<이름>}`(4장의 "변수", 10장), 먼저 있어야 하는 플러그인 `requires`(4장의 "필요한 플러그인"), 값을 읽는 `krillspace.vars.get`(7장).
   - **8판 항목은 Krillspace 0.2.11부터 설치됩니다**(릴리스 노트의 "플러그인 설명서 8판"). 그보다 앞선 앱에 설치해야 하면 `spec`을 7로 적고 8판 항목을 빼세요. 앱이 아는 판보다 크면 설치 창이 "이 앱에서 쓸 수 없는 판"이라고 알리고 설치하지 않습니다.
@@ -372,7 +374,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 
 ## 7. 플러그인 전용 기능 (`krillspace.*`)
 
-앱 명령과 같은 방법(`call`)으로 부릅니다. 저장소와 `locale`은 권한이 따로 필요 없고, `http.request`와 `oauth`는 `net:` 권한이, `schedules`는 `schedules.*` 권한이, `data`는 `data:<플러그인 ID>` 권한이 필요합니다.
+앱 명령과 같은 방법(`call`)으로 부릅니다. 저장소·`locale`·`vars.get`·`keys.status`는 권한이 따로 필요 없고, `http.request`와 `oauth`는 `net:` 권한이, `browser`는 `browser:` 권한이, `schedules`는 `schedules.*` 권한이, `data`는 `data:<플러그인 ID>` 권한이 필요합니다.
 
 | 이름 | 인자 | 답 | 뜻 |
 | --- | --- | --- | --- |
@@ -380,7 +382,9 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 | `krillspace.storage.set` | `{ key, value }` | `null` | JSON으로 바꿀 수 있는 값. 모두 합쳐 1MiB까지. `value`가 `null`이면 지웁니다 |
 | `krillspace.storage.keys` | `{}` | 키 배열 | |
 | `krillspace.locale` | `{}` | `{ lang }` (`'ko'` 또는 `'en'`) | 앱의 화면 언어. 같은 언어로 그릴 때 씁니다 |
-| `krillspace.http.request` | `{ url, method?, headers?, body?, auth? }` | `{ status, headers, body }` | 앱이 대신 보내는 https 요청. `net:`으로 밝힌 주소만. 쿠키 없음, 넘겨주기(redirect)를 따라가지 않음, 30초·8MiB까지. `body`는 문자열 |
+| `krillspace.vars.get` | `{ project }` | `{ vars }` | 그 업무에 쓰이는 변수 값(spec 8). 비밀 변수는 값 대신 `{ set }`. 아래 "변수 읽기" |
+| `krillspace.keys.status` | `{ name }` | `{ set }` | 설명서 `keys`의 API 키를 사용자가 넣었는지만. 아래 "API 키 연결" |
+| `krillspace.http.request` | `{ url, method?, headers?, body?, auth? }` | `{ status, headers, body }` | 앱이 대신 보내는 https 요청. `net:`으로 밝힌 주소만. `method`는 `GET`(기본)·`POST`·`PUT`·`PATCH`·`DELETE`. 쿠키 없음, 넘겨주기(redirect)를 따라가지 않음, 30초, 답은 8MiB까지. `body`는 문자열(4MiB까지, `GET`·`DELETE`에서는 보내지 않음). `auth`는 설명서 `oauth`나 `keys`의 이름(앱이 토큰을 붙임) |
 | `krillspace.oauth.login` | `{ name, config }` | 로그인 상태 | 사용자에게 물은 뒤 브라우저를 열어 로그인합니다(PKCE) |
 | `krillspace.oauth.status` | `{ name }` | `{ signedIn, scope?, expiresAt?, client? }` | `client`는 설명서의 `oauth`에 밝힌 이름일 때만: `'bundled'`(담겨 온 값), `'user'`(사용자가 넣은 값), `'none'`(아직 없음) |
 | `krillspace.oauth.logout` | `{ name }` | `null` | |
@@ -1040,7 +1044,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 
 ## 15. 다 만든 뒤 점검표
 
-- [ ] `plugin.json`이 폴더 맨 위에 있고 JSON으로 읽힌다. `spec`은 9(9판 항목을 쓰지 않고 예전 앱에도 설치해야 하면 8, 8판 항목도 쓰지 않으면 7), `id`는 영문 소문자·숫자만이다.
+- [ ] `plugin.json`이 폴더 맨 위에 있고 JSON으로 읽힌다. `spec`은 10(10판 항목을 쓰지 않고 예전 앱에도 설치해야 하면 9, 9판 항목도 쓰지 않으면 8, 8판 항목도 쓰지 않으면 7), `id`는 영문 소문자·숫자만이다.
 - [ ] `settings`·`app`·`channelTab`·`projectTab`·`workPanel`·`projectSettings`·`threadWidget`·`composer`·`main`·`ai` 가운데 적어도 하나가 있고, 밝힌 `entry`·`main` 파일이 폴더에 있다.
 - [ ] 로그인과 연결 설정은 `settings` 화면에만 있다. 주 기능은 `app`·`channelTab`·`projectTab`·`workPanel`에 있다.
 - [ ] API 키로 붙으면 설명서의 `keys`에 밝혔고, 키를 받는 칸을 화면에 두지 않았다.
@@ -1050,6 +1054,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 - [ ] `<form>` 제출, `alert`·`confirm`, `localStorage`, 쿠키, 새 창을 쓰지 않는다.
 - [ ] 부르는 명령마다 필요한 권한을 `permissions`에 밝혔고, 쓰지 않는 권한은 없다. 바깥 주소는 `net:https://<호스트>`로 밝혔다.
 - [ ] 받은 글은 `textContent`로만 그린다.
+- [ ] 사내 사이트를 읽으면(`browser:`) 읽을 출처만 밝혔고, `PLUGIN-0050`(로그인 필요)이 오면 사용자에게 설정 > 플러그인의 사이트 로그인에서 로그인하라고 알린다. 페이지의 글만 받으므로 입력·제출이 필요한 일은 API(`net:`)로 한다.
 - [ ] 명령(`commands`)의 `readOnly`가 맞다(바꾸거나 보내면 `false`). `help`에 하는 일과 돌려주는 값을 적었다. 답에 비밀 값과 파일 경로가 없다.
 - [ ] 데이터를 내놓으면(`data`) 찾는 명령과 읽는 명령이 `readOnly: true`이고, 답에 비밀 값이 없다. 다른 플러그인에는 꼭 필요한 곳에만 내놓았다(`plugins`).
 - [ ] AI 예약을 만들면 맡길 글이 읽고 정리하는 일에 맞다(바꾸는 일은 그때마다 사용자 승인을 받는다). 쓰지 않게 된 예약은 지운다.
