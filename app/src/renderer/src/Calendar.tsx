@@ -3,7 +3,7 @@
 // 일정의 글(제목, 장소 등)은 플러그인이 준 것이므로 글자로만 그린다.
 
 import { AiMenu } from './AiMenu'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CalendarEvent, CalendarEventsView, CalendarSource, ChannelInfo, WorkspaceInfo } from '../../shared/api'
 import { bridge, cmd, CommandError } from './api'
 import { t, getLang } from '../../shared/i18n'
@@ -11,6 +11,7 @@ import { Icon, IconButton } from './Icon'
 import { TasksPanel } from './Tasks'
 import { ProjectSelect } from './ProjectPick'
 import { getDragLink, hasDragLink } from './dragLink'
+import { isMultiDay, weekSegments, type Segment } from './calendarLanes'
 import { askAgent, meetingFollowPrompt, meetingPrepPrompt, type MeetingInfo } from './agentAsk'
 import { channelTitle } from './ChatExtras'
 import { EVENT_ASK, EVENT_PLAIN, withEventAsk } from './MessageActions'
@@ -594,6 +595,9 @@ function headingOf(view: View, cursor: Date, from: Date): string {
 
 /** 일정 한 줄(.cal-chip)의 높이: line-height 17 + 위아래 여백 1씩 */
 const CHIP_H = 19
+/** 칸 안 줄 사이 간격(.cal-cell의 gap)과 첫 줄의 위치(칸 위 여백 4 + 날짜 19 + 간격) */
+const CHIP_GAP = 2
+const LANE_TOP = 4 + 19 + CHIP_GAP
 
 export function CalendarMain({ cal }: { cal: CalendarState }) {
   const { from, days } = rangeOf(cal.view, cal.cursor)
@@ -605,23 +609,48 @@ export function CalendarMain({ cal }: { cal: CalendarState }) {
   // 월 보기의 한 칸에 실제로 들어가는 일정 줄 수(창 크기에 따라). 넘치면 마지막 줄 자리에 "+N개 더"를 보인다
   const grid = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(4)
+  // 간단히 보기: 달 보기를 화면 높이에 맞추고 넘치는 일정은 "+N개 더"로. 끄면(기본) 일정이 많은 주가 길어지고 달력이 스크롤된다
+  const [compact, setCompact] = useState(() => localStorage.getItem('krillspace.calendar.compact') === 'on')
+  const toggleCompact = () =>
+    setCompact((v) => {
+      localStorage.setItem('krillspace.calendar.compact', v ? 'off' : 'on')
+      return !v
+    })
+  const fitMonth = cal.view === 'month' && compact
+  const measure = useCallback(() => {
+    const cell = grid.current?.querySelector<HTMLElement>('.cal-cell')
+    const date = cell?.querySelector<HTMLElement>('.cal-date')
+    if (!cell || !date) return
+    const cs = getComputedStyle(cell)
+    const gap = parseFloat(cs.rowGap) || 0
+    const avail = cell.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - date.offsetHeight
+    setFit(Math.max(0, Math.floor(avail / (CHIP_H + gap))))
+  }, [])
+  // 그릴 때마다 칸 높이를 다시 잰다(값이 같으면 다시 그리지 않음). 보기를 바꿔 칸이 줄어드는 때도 맞춘다
+  useLayoutEffect(() => {
+    if (fitMonth) measure()
+  })
   useEffect(() => {
     const el = grid.current
-    if (!el || cal.view !== 'month') return
-    const measure = () => {
-      const cell = el.querySelector<HTMLElement>('.cal-cell')
-      const date = cell?.querySelector<HTMLElement>('.cal-date')
-      if (!cell || !date) return
-      const cs = getComputedStyle(cell)
-      const gap = parseFloat(cs.rowGap) || 0
-      const avail = cell.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - date.offsetHeight
-      setFit(Math.max(0, Math.floor(avail / (CHIP_H + gap))))
-    }
-    measure()
+    if (!el || !fitMonth) return
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [cal.view])
+  }, [fitMonth, measure])
+
+  // 주마다 여러 날 일정의 막대 자리. 칸에 다 들어가지 않는 주(over)는 마지막 줄을 "+N개 더"에 남긴다
+  const weeks = useMemo(() => {
+    const out: { row: number; segs: Segment<CalendarEvent>[]; laneCap: number; over: boolean }[] = []
+    for (let row = 0; row * 7 < cells.length; row++) {
+      const days = cells.slice(row * 7, row * 7 + 7)
+      const segs = weekSegments(events, days.map((d) => d.getTime()), spanOf)
+      const lanes = segs.reduce((n, g) => Math.max(n, g.lane + 1), 0)
+      const need = (col: number) => segs.reduce((n, g) => (col >= g.col && col < g.col + g.len ? Math.max(n, g.lane + 1) : n), 0) + eventsOn(events, days[col]).filter((e) => !isMultiDay(spanOf(e))).length
+      const over = fitMonth && days.some((_, col) => need(col) > fit)
+      out.push({ row, segs, laneCap: over ? Math.min(lanes, Math.max(0, fit - 1)) : lanes, over })
+    }
+    return out
+  }, [cells, events, fit, fitMonth])
 
   const chip = (e: CalendarEvent, d: Date) => {
     const starts = e.allDay || dayKey(new Date(e.start)) === dayKey(d)
@@ -659,6 +688,7 @@ export function CalendarMain({ cal }: { cal: CalendarState }) {
         </button>
         {cal.loading && <span className="faint">{t('Loading…')}</span>}
         {truncated && <span className="faint">{t('Too many events; only some are shown')}</span>}
+        {cal.view === 'month' && <IconButton icon="shrink" label={compact ? t('Simple view is on: the month fits the screen and extra events show as "+N more". Click to show every event') : t('Simple view: fit the month to the screen (extra events show as "+N more")')} aria-pressed={compact} className={compact ? 'on' : ''} data-testid="cal-compact" onClick={toggleCompact} />}
         <div className="cal-views" role="group" aria-label={t('View')}>
           <button className={cal.view === 'month' ? 'on' : ''} onClick={() => cal.setView('month')}>
             {t('Month')}
@@ -675,17 +705,53 @@ export function CalendarMain({ cal }: { cal: CalendarState }) {
           </div>
         ))}
       </div>
-      <div className={`cal-grid ${cal.view}`} ref={grid}>
-        {cells.map((d) => {
-          const list = eventsOn(events, d)
+      <div className={`cal-grid ${cal.view}${fitMonth ? ' fit' : ''}`} ref={grid} data-testid="cal-grid" data-fit={fitMonth ? fit : undefined}>
+        {weeks.map(({ row, segs, laneCap }) => (
+          // 여러 날 일정: 칸마다 끊지 않고 그 주에서 한 막대로 잇는다(칸 위에 겹쳐 놓고, 칸에는 그 자리만 비워 둔다)
+          segs
+            .filter((g) => g.lane < laneCap)
+            .map((g) => {
+              const e = g.e
+              return (
+                <button
+                  key={`span/${row}/${e.source}/${e.id}`}
+                  data-testid="cal-span"
+                  className={['cal-chip', 'cal-span', e.allDay ? 'all-day' : '', e.status === 'cancelled' ? 'cancelled' : '', g.head ? '' : 'cut-left', g.tail ? '' : 'cut-right', cal.picked?.id === e.id && cal.picked.source === e.source ? 'on' : ''].filter(Boolean).join(' ')}
+                  style={{ gridRow: row + 1, gridColumn: `${g.col + 1} / span ${g.len}`, marginTop: LANE_TOP + g.lane * (CHIP_H + CHIP_GAP), ...(e.allDay ? { background: cal.colorOf(e.source) } : { borderLeftColor: cal.colorOf(e.source) }) }}
+                  title={`${timeText(e)} ${e.title}`}
+                  onClick={(ev) => {
+                    ev.stopPropagation()
+                    // 누른 자리의 날을 고른다
+                    const box = ev.currentTarget.getBoundingClientRect()
+                    const i = Math.min(g.len - 1, Math.max(0, Math.floor(((ev.clientX - box.left) / Math.max(1, box.width)) * g.len)))
+                    cal.pickDay(cells[row * 7 + g.col + i])
+                    cal.pick(e)
+                  }}
+                >
+                  {!e.allDay && g.head && <span className="cal-time">{hm(new Date(e.start))}</span>}
+                  <span className="cal-title">{e.title || t('(Untitled)')}</span>
+                </button>
+              )
+            })
+        ))}
+        {cells.map((d, i) => {
           const k = dayKey(d)
-          const limit = cal.view === 'week' || list.length <= fit ? list.length : Math.max(0, fit - 1)
-          const hidden = list.slice(limit)
+          const { segs, laneCap, over } = weeks[Math.floor(i / 7)]
+          const col = i % 7
+          const here = segs.filter((g) => col >= g.col && col < g.col + g.len)
+          // 이 칸에서 비워 둘 막대 층 수(보이는 막대 중 가장 아래 층까지)
+          const slots = here.reduce((n, g) => (g.lane < laneCap ? Math.max(n, g.lane + 1) : n), 0)
+          const hiddenSpans = here.filter((g) => g.lane >= laneCap).map((g) => g.e)
+          const singles = eventsOn(events, d).filter((e) => !isMultiDay(spanOf(e)))
+          const room = !over ? singles.length : Math.max(0, fit - slots)
+          const limit = room >= singles.length && !hiddenSpans.length ? singles.length : Math.max(0, room - 1)
+          const hidden = [...hiddenSpans, ...singles.slice(limit)]
           return (
             <div
               key={k}
               data-day={k}
-              className={['cal-cell', k === today ? 'today' : '', k === dayKey(cal.day) ? 'picked' : '', cal.view === 'month' && d.getMonth() !== cal.cursor.getMonth() ? 'other' : ''].filter(Boolean).join(' ')}
+              style={{ gridRow: Math.floor(i / 7) + 1, gridColumn: col + 1 }}
+              className={['cal-cell', col === 6 ? 'last-col' : '', k === today ? 'today' : '', k === dayKey(cal.day) ? 'picked' : '', cal.view === 'month' && d.getMonth() !== cal.cursor.getMonth() ? 'other' : ''].filter(Boolean).join(' ')}
               onClick={() => cal.pickDay(d)}
               onDragOver={(e) => {
                 if (!hasDragLink(e) || !cal.sources?.some((s) => s.canCreate && s.active)) return
@@ -704,7 +770,10 @@ export function CalendarMain({ cal }: { cal: CalendarState }) {
               }}
             >
               <div className="cal-date">{cal.view === 'week' ? `${d.getMonth() + 1}/${d.getDate()}` : d.getDate()}</div>
-              {list.slice(0, limit).map((e) => chip(e, d))}
+              {Array.from({ length: slots }, (_, n) => (
+                <div key={`slot${n}`} className="cal-slot" aria-hidden />
+              ))}
+              {singles.slice(0, limit).map((e) => chip(e, d))}
               {hidden.length > 0 && (
                 <div className="cal-more" data-testid="cal-more" title={hidden.map((e) => `${e.allDay ? '' : `${timeText(e)} `}${e.title}`).join('\n')}>
                   {t('+{count} more', { count: hidden.length })}

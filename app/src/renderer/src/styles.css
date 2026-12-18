@@ -702,15 +702,29 @@ h3 + .people-search { margin-bottom: 6px; }
 .cal-weekdays .sun { color: var(--danger); }
 .cal-weekdays .sat { color: var(--accent); }
 .cal-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.cal-grid.month { grid-template-rows: repeat(6, minmax(0, 1fr)); }
+.cal-grid.month.fit { grid-template-rows: repeat(6, minmax(0, 1fr)); }
+/* 모두 보기(기본): 주마다 일정만큼 높아지고(빈 주는 낮게), 남는 높이는 고루 나누며, 넘치면 달력이 스크롤된다 */
+/* min-content: 칸의 내용(일정 줄)만큼은 늘 높이를 준다(auto면 칸의 min-height만 보고 화면 높이에서 멈춤) */
+.cal-grid.month:not(.fit) { overflow-y: auto; grid-template-rows: repeat(6, minmax(min-content, auto)); }
+.cal-grid.month:not(.fit) .cal-cell { overflow: visible; min-height: 60px; }
+/* 칸 안 일정 줄은 줄어들지 않는다(줄어들면 주가 길어지지 않고 줄이 겹친다) */
+.cal-cell > .cal-chip { flex: none; }
+.cal-bar > button.icon-btn { display: grid; place-items: center; width: 34px; height: 31px; padding: 0; color: var(--muted); }
+.cal-bar > button.icon-btn svg { width: 18px; height: 18px; }
+.cal-bar > button.icon-btn.on { color: var(--accent); background: var(--hover); border-color: var(--accent); }
 .cal-grid.week { grid-template-rows: minmax(0, 1fr); }
 .cal-cell { min-width: 0; min-height: 0; overflow: hidden; padding: 4px 4px 2px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); cursor: default; display: flex; flex-direction: column; gap: 2px; }
 .cal-grid.week .cal-cell { overflow-y: auto; }
-.cal-cell:nth-child(7n) { border-right: 0; }
+.cal-cell.last-col { border-right: 0; }
 .cal-cell.other { background: var(--panel); }
 .cal-cell.other .cal-date { color: var(--faint); }
 .cal-cell.picked { box-shadow: inset 0 0 0 2px var(--selection); }
-.cal-date { align-self: flex-start; min-width: 22px; padding: 1px 5px; border-radius: 11px; font-size: 12px; text-align: center; color: var(--muted); }
+.cal-date { flex: none; align-self: flex-start; box-sizing: border-box; height: 19px; min-width: 22px; padding: 1px 5px; border-radius: 11px; font-size: 12px; line-height: 17px; text-align: center; color: var(--muted); }
+/* 여러 날 일정 막대: 칸 위에 겹쳐 그 주의 여러 칸을 잇는다. 칸에는 같은 높이의 빈 자리(cal-slot)를 둔다 */
+.cal-slot { flex: none; height: 19px; }
+.cal-chip.cal-span { position: relative; z-index: 1; align-self: start; width: auto; height: 19px; margin: 0 4px; }
+.cal-chip.cal-span.cut-left { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.cal-chip.cal-span.cut-right { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .cal-cell.today .cal-date { background: var(--accent); color: #fff; font-weight: 600; }
 .cal-chip { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; padding: 1px 5px; border: 0; border-left: 3px solid transparent; border-radius: 4px; background: var(--hover); font-size: 12px; line-height: 17px; text-align: left; }
 .cal-chip:hover { filter: brightness(0.96); }

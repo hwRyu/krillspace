@@ -2354,16 +2354,34 @@ async function main() {
   const busyCell = `[data-testid=calendar] .cal-cell[data-day="${busyDay}"]`
   await page.click('.cal-views >> text=주')
   await page.click('.cal-views >> text=월')
+  // 기본(모두 보기): 일정이 많은 주가 길어져 칸의 일정이 다 보이고, 달력은 스크롤된다
+  await until('모든 일정이 보임', async () => (await page.locator(`${busyCell} .cal-chip`).count()) === 7)
+  assert.equal(await page.locator(`${busyCell} [data-testid=cal-more]`).count(), 0)
+  {
+    const busyH = (await page.locator(busyCell).boundingBox())!.height
+    const quietH = await page.$eval('[data-testid=cal-grid]', (el, day) => {
+      const cells = [...el.querySelectorAll<HTMLElement>('.cal-cell')]
+      const busyRow = Math.floor(cells.findIndex((c) => c.dataset.day === day) / 7)
+      const other = cells.find((c, i) => Math.floor(i / 7) !== busyRow && !c.querySelector('.cal-chip,.cal-slot'))
+      return other?.getBoundingClientRect().height ?? 0
+    }, busyDay)
+    assert.ok(busyH > quietH, `일정이 많은 주가 더 높다: ${busyH} > ${quietH}`)
+    await page.screenshot({ path: join(shots, '31a-calendar-full.png') })
+  }
+  // 간단히 보기: 화면에 맞추고 넘치는 것은 "+N개 더"
+  await page.click('[data-testid=cal-compact]')
   await page.waitForSelector(`${busyCell} [data-testid=cal-more]`)
   const fitCheck = await page.$eval(busyCell, (cell) => {
     const box = cell.getBoundingClientRect()
     const shown = [...cell.querySelectorAll('.cal-chip')].length
     const more = cell.querySelector('[data-testid=cal-more]')!
     const clipped = [...cell.children].some((c) => c.getBoundingClientRect().bottom > box.bottom + 1)
-    return { shown, more: more.textContent, clipped }
+    return { shown, more: more.textContent, clipped, fit: cell.parentElement?.getAttribute('data-fit'), first: cell.parentElement?.querySelector('.cal-cell')?.clientHeight, box: [box.top, box.bottom], kids: [...cell.children].map((c) => `${c.className}:${Math.round(c.getBoundingClientRect().top)}-${Math.round(c.getBoundingClientRect().bottom)}`) }
   })
   assert.equal(fitCheck.clipped, false, `칸 밖으로 잘린 줄: ${JSON.stringify(fitCheck)}`)
   assert.equal(fitCheck.more, `+${7 - fitCheck.shown}개 더`)
+  await page.click('[data-testid=cal-compact]')
+  await page.waitForSelector(`${busyCell} [data-testid=cal-more]`, { state: 'detached' })
   for (const e of extra) await value(page, 'calendar.deleteEvent', { source: 'local', id: e.event.id })
   await page.click('.cal-views >> text=주')
   await page.click('.cal-views >> text=월')
@@ -2488,7 +2506,28 @@ async function main() {
   assert.equal(trip.allDay, false)
   assert.equal(new Date(trip.start).getTime(), new Date(`${cellKey}T14:00`).getTime())
   assert.equal(new Date(trip.end!).getTime(), new Date(`${nextKey}T11:00`).getTime())
-  await page.screenshot({ path: join(shots, '21d-event-multi-day.png') })
+  // 여러 날 일정은 날마다 끊긴 칸이 아니라 이어진 막대 하나로 보인다(주가 바뀌면 그 주에서 다시 이어짐)
+  await page.waitForSelector('[data-testid=cal-span]:has-text("e2e 출장")')
+  assert.equal(await page.locator('[data-testid=calendar] .cal-chip:not(.cal-span):has-text("e2e 출장")').count(), 0, '칸마다 끊긴 칩이 없다')
+  {
+    // 종일 3일 일정(같은 주 안에 들도록 그 주 월요일부터)
+    const monday = new Date(cellDay.getFullYear(), cellDay.getMonth(), cellDay.getDate() - cellDay.getDay() + 1)
+    const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const wbs = await value<{ event: { id: string } }>(page, 'calendar.createEvent', { source: 'local', title: 'e2e 개발 단계', allDay: true, start: key(monday), end: key(new Date(monday.getTime() + 3 * 86400000 + 3600000)) })
+    await page.click('.cal-views >> text=주')
+    await page.click('.cal-views >> text=월')
+    await page.waitForSelector('[data-testid=cal-span]:has-text("e2e 개발 단계")')
+    const bar = (await page.locator('[data-testid=cal-span]:has-text("e2e 개발 단계")').boundingBox())!
+    const cell = (await page.locator(`.cal-cell[data-day="${key(monday)}"]`).boundingBox())!
+    assert.equal(await page.locator('[data-testid=cal-span]:has-text("e2e 개발 단계")').count(), 1, '한 막대')
+    assert.ok(bar.width > cell.width * 2.5, `세 칸을 잇는다: ${bar.width} / ${cell.width}`)
+    assert.ok(bar.x >= cell.x && bar.x < cell.x + 10, '시작 칸에서 시작')
+    await page.screenshot({ path: join(shots, '21d-event-multi-day.png') })
+    // 막대를 누르면 그 일정이 열린다
+    await page.click('[data-testid=cal-span]:has-text("e2e 개발 단계")')
+    await page.waitForSelector('[data-testid=cal-detail] .cal-detail-title:has-text("e2e 개발 단계")')
+    await value(page, 'calendar.deleteEvent', { source: 'local', id: wbs.event.id })
+  }
   await value(page, 'calendar.deleteEvent', { source: trip.source, id: trip.id })
   await dropLink(`.cal-cell[data-day="${cellKey}"]`, noteDrag)
   await page.waitForSelector('[data-testid=cal-form]')

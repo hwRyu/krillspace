@@ -1108,6 +1108,8 @@ export const ui: Record<string, string> = {
   "Unread chat": "읽지 않은 대화",
   "You are all caught up.": "모두 읽었습니다.",
   "Brief me on today": "오늘 브리핑 받기",
+  'Simple view is on: the month fits the screen and extra events show as "+N more". Click to show every event': '간단히 보기 켜짐: 달력을 화면에 맞추고 넘치는 일정은 "+N개 더"로 보입니다. 누르면 모든 일정을 보입니다',
+  'Simple view: fit the month to the screen (extra events show as "+N more")': '간단히 보기: 달력을 화면에 맞춤(넘치는 일정은 "+N개 더")',
   "The agent reads today's schedule, tasks and unread chat and tells you what needs you first. It changes nothing.": "에이전트가 오늘 일정·할 일·읽지 않은 대화를 읽고 무엇부터 할지 알려 줍니다. 아무것도 바꾸지 않습니다.",
   "Prepare for {title} ({time})": "{title} 준비({time})",
   "Find related notes, chat and tasks and write a short brief": "관련 노트·대화·할 일을 찾아 짧은 준비 메모를 씁니다",
