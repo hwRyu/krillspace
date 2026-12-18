@@ -4,14 +4,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AppError } from '../src/shared/codes'
 import { BROWSER_PERMISSION, browserAndSends, isWritePermission } from '../src/shared/plugins'
-import { allowBrowserUrl, PluginBrowser, webAddress, WEB_MAX_TEXT, WEB_PARALLEL, type PageRead, type WebLoader } from '../src/main/plugins/browser'
+import { allowBrowserUrl, PluginBrowser, SIGN_IN_GAP_MS, webAddress, WEB_MAX_TEXT, WEB_PARALLEL, type PageRead, type WebLoader } from '../src/main/plugins/browser'
 import { manifestSchema } from '../src/main/plugins/manifest'
 import { makeLogger, tmp } from './helpers'
 
 const SITE = 'https://sd.example.com'
 const plugin = { id: 'sd', name: 'Service Desk', granted: [`browser:${SITE}`, 'browser:https://*.corp.example'] }
 
-function setup(page: (url: string) => Partial<PageRead> = (url) => ({ url }), o: { confirm?: boolean } = {}) {
+function setup(page: (url: string) => Partial<PageRead> = (url) => ({ url }), o: { confirm?: boolean; now?: () => number } = {}) {
   const dir = tmp()
   const logger = makeLogger(dir)
   const calls: { url: string; selector?: string; links: boolean; timeoutMs: number }[] = []
@@ -28,11 +28,11 @@ function setup(page: (url: string) => Partial<PageRead> = (url) => ({ url }), o:
       open--
       return { url, title: 'T', text: 'hello', password: false, found: true, ...page(url) }
     },
-    login: async (url) => void logins.push(url ?? ''),
+    login: async (url, o) => void logins.push(`${url ?? ''}${o?.inactive ? ' (inactive)' : ''}`),
     clear: async (origin) => (cleared.push(origin), 3),
   }
   const asked: string[] = []
-  const web = new PluginBrowser({ log: logger.module('plugin'), loader, confirm: async (i) => (asked.push(i.host), o.confirm ?? true) })
+  const web = new PluginBrowser({ log: logger.module('plugin'), loader, confirm: async (i) => (asked.push(i.host), o.confirm ?? true), ...(o.now ? { now: o.now } : {}) })
   const logText = () => readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => readFileSync(join(dir, f), 'utf8')).join('')
   return { web, calls, logins, cleared, asked, most: () => most, logText }
 }
@@ -96,6 +96,27 @@ describe('웹 읽기', () => {
     expect(await code(sso.web.read(plugin, { url: SITE }))).toEqual({ code: 'PLUGIN-0050', ctx: { plugin: 'sd', host: 'sso.example.net', reason: 'redirect' } })
     const form = setup((url) => ({ url, password: true }))
     expect((await code(form.web.read(plugin, { url: SITE }))).ctx).toMatchObject({ reason: 'form', host: 'sd.example.com' })
+  })
+  it('로그인이 필요하면 앱이 그 주소를 앱 브라우저로 연다(앞으로 가져오지 않음, 같은 출처는 10분에 한 번)', async () => {
+    let now = 1_000_000
+    const t = setup((url) => ({ url, password: true }), { now: () => now })
+    expect((await code(t.web.read(plugin, { url: `${SITE}/sr/1` }))).code).toBe('PLUGIN-0050')
+    expect((await code(t.web.read(plugin, { url: `${SITE}/sr/2` }))).code).toBe('PLUGIN-0050')
+    expect(t.logins).toEqual([`${SITE}/sr/1 (inactive)`])
+    now += SIGN_IN_GAP_MS
+    await code(t.web.read(plugin, { url: `${SITE}/sr/3` }))
+    expect(t.logins).toEqual([`${SITE}/sr/1 (inactive)`, `${SITE}/sr/3 (inactive)`])
+    expect(t.asked).toHaveLength(0)
+  })
+  it('시간 안에 다 열리지 않음: 찾던 것이 없으면 PLUGIN-0051 timeout(앱 브라우저를 연다), 선택자 없이 글이 있으면 그 글', async () => {
+    const sel = setup((url) => ({ url, timedOut: true, found: false, text: '' }))
+    expect(await code(sel.web.read(plugin, { url: SITE, selector: '#detail' }))).toEqual({ code: 'PLUGIN-0051', ctx: { plugin: 'sd', reason: 'timeout', host: 'sd.example.com', chars: 0 } })
+    expect(sel.logins).toEqual([`${SITE} (inactive)`])
+    const empty = setup((url) => ({ url, timedOut: true, text: ' ' }))
+    expect((await code(empty.web.read(plugin, { url: SITE }))).ctx).toMatchObject({ reason: 'timeout' })
+    const ticking = setup((url) => ({ url, timedOut: true, text: '12:00:01 목록' }))
+    expect((await ticking.web.read(plugin, { url: SITE })).text).toBe('12:00:01 목록')
+    expect(ticking.logins).toHaveLength(0)
   })
   it('못 읽으면 PLUGIN-0051: 열지 못함, HTTP 오류, 선택자가 나오지 않음', async () => {
     expect((await code(setup((url) => ({ url, failed: true })).web.read(plugin, { url: SITE }))).ctx).toMatchObject({ reason: 'load' })

@@ -75,6 +75,16 @@ function probeScript(selector: string | undefined, take: boolean, links: boolean
   })()`
 }
 
+/** 하위 프레임(출처를 가리지 않음)에 보이는 암호 칸이 있는가 */
+async function framePassword(wc: Electron.WebContents): Promise<boolean> {
+  const check = `Array.from(document.querySelectorAll('input[type=password]')).some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })`
+  for (const f of wc.mainFrame.framesInSubtree) {
+    if (f === wc.mainFrame) continue
+    if ((await f.executeJavaScript(check, true).catch(() => false)) === true) return true
+  }
+  return false
+}
+
 interface Probe {
   ready: string
   found: boolean
@@ -132,14 +142,20 @@ export class ElectronWeb implements WebLoader {
       await Promise.race([wc.loadURL(url).catch(() => undefined), sleep(o.timeoutMs)])
       let last = -1
       let same = 0
+      let settled = false
       while (Date.now() < deadline && !win.isDestroyed() && !failed) {
         const p = (await wc.executeJavaScript(probeScript(o.selector, false, false), true).catch(() => null)) as Probe | null
+        // 로그인 칸이 하위 프레임(SSO 화면을 iframe으로 띄우는 그룹웨어)에 있을 수 있다
+        if (p && !p.pw) p.pw = await framePassword(wc)
         if (p) {
           // 로그인 화면(허락하지 않은 출처, 보이는 암호 칸)이어도 넘어가는 중일 수 있으니 바뀌지 않을 때까지 본다
           const done = p.ready === 'complete' && (p.found || !o.selector || p.pw || !o.allowed(wc.getURL()))
           same = done && p.len === last ? same + 1 : 0
           last = p.len
-          if (same >= STABLE) break
+          if (same >= STABLE) {
+            settled = true
+            break
+          }
         }
         await sleep(POLL_MS)
       }
@@ -160,9 +176,10 @@ export class ElectronWeb implements WebLoader {
         text: hit.map((g) => g.text ?? '').join('\n\n'),
         ...(o.links ? { links: hit.flatMap((g) => g.links ?? []) } : {}),
         ...(status !== undefined ? { status } : {}),
-        password: got.some((g) => g.pw),
+        password: got.some((g) => g.pw) || (await framePassword(wc)),
         found: hit.length > 0,
         ...(failed ? { failed } : {}),
+        ...(!settled && !failed ? { timedOut: true } : {}),
       }
     } finally {
       // 떠날 때 묻는 페이지(beforeunload)가 있어도 닫히게 없앤다
@@ -171,25 +188,28 @@ export class ElectronWeb implements WebLoader {
   }
 
   /** 앱 브라우저를 연다(이미 열려 있으면 그 창에서 url을 연다). 사용자가 창을 닫으면 끝난다 */
-  login(url?: string): Promise<void> {
+  login(url?: string, o: { inactive?: boolean } = {}): Promise<void> {
     if (this.box && !this.box.win.isDestroyed()) {
       const box = this.box
       if (url) box.go(url)
       if (box.win.isMinimized()) box.win.restore()
-      box.win.focus()
+      if (o.inactive) box.win.showInactive()
+      else box.win.focus()
       return box.closed
     }
-    const box = this.openBox(url)
+    const box = this.openBox(url, o.inactive)
     this.box = box
     return box.closed
   }
 
   private box?: { win: BaseWindow; go(url: string): void; closed: Promise<void> }
 
-  private openBox(first?: string): { win: BaseWindow; go(url: string): void; closed: Promise<void> } {
+  private openBox(first?: string, inactive = false): { win: BaseWindow; go(url: string): void; closed: Promise<void> } {
     const ses = this.session()
     const prefs = { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false }
-    const win = new BaseWindow({ width: 1100, height: 820, minWidth: 480, minHeight: 320, autoHideMenuBar: true, title: `${t('App browser')} (Krillspace)` })
+    const win = new BaseWindow({ width: 1100, height: 820, minWidth: 480, minHeight: 320, autoHideMenuBar: true, show: !inactive, title: `${t('App browser')} (Krillspace)` })
+    // 읽다가 로그인이 필요해 앱이 연 창은 앞으로 가져오지 않는다(입력하던 곳의 글자를 빼앗지 않게)
+    if (inactive) win.showInactive()
     const bar = new WebContentsView({ webPreferences: { preload: join(this.d.preloadDir, 'webbar.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } })
     const page = new WebContentsView({ webPreferences: prefs })
     win.contentView.addChildView(bar)

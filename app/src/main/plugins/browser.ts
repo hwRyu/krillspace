@@ -14,6 +14,8 @@ import { originAllowed } from './net'
 
 /** 읽기를 기다리는 기본 시간과 가장 긴 시간 */
 export const WEB_READ_MS = 30_000
+/** 읽다가 로그인이 필요해 앱 브라우저를 연 뒤, 같은 출처로 다시 열지 않는 동안 */
+export const SIGN_IN_GAP_MS = 10 * 60_000
 export const WEB_READ_MAX_MS = 60_000
 /** 돌려주는 글의 길이(글자)와 링크 수 */
 export const WEB_MAX_TEXT = 500_000
@@ -48,13 +50,15 @@ export interface PageRead {
   found: boolean
   /** 열지 못함(네트워크 오류 등) */
   failed?: boolean
+  /** 정한 시간 안에 다 열리지 않았다(그때까지 본 것을 돌려준다) */
+  timedOut?: boolean
 }
 
 export interface WebLoader {
   read(url: string, o: { selector?: string; links: boolean; timeoutMs: number; allowed(url: string): boolean }): Promise<PageRead>
   /** 보이는 로그인 창을 열고, 사용자가 닫을 때까지 기다린다 */
   /** 앱 브라우저(주소 줄이 있는 작은 창)를 연다. url이 없으면 빈 창. 사용자가 닫으면 끝난다 */
-  login(url?: string): Promise<void>
+  login(url?: string, o?: { inactive?: boolean }): Promise<void>
   /** 그 출처(https://*.x면 그 아래 모두)의 쿠키를 지운다. 지운 수 */
   clear(origin: string): Promise<number>
 }
@@ -112,6 +116,8 @@ export class PluginBrowser {
   private readonly waiting: (() => void)[] = []
   /** 열려 있는 로그인 창(출처마다 하나) */
   private readonly logins = new Map<string, Promise<void>>()
+  /** 읽다가 로그인 때문에 앱 브라우저를 연 때(출처마다) */
+  private readonly prompted = new Map<string, number>()
 
   constructor(
     private readonly d: {
@@ -154,11 +160,15 @@ export class PluginBrowser {
       this.d.log.warn('plugin.browser.failed', { code, plugin: p.id, use: 'read', ms, ...ctx })
       return new AppError(code, { plugin: p.id, ...ctx })
     }
-    // 로그인 화면: 허락하지 않은 출처(SSO)로 넘어갔거나, 보이는 암호 칸이 있다
-    if (!this.allowed(p, page.url)) throw fail('PLUGIN-0050', { host: hostOf(page.url), reason: 'redirect' })
-    if (page.password) throw fail('PLUGIN-0050', { host: hostOf(page.url), reason: 'form' })
+    // 로그인 화면: 허락하지 않은 출처(SSO)로 넘어갔거나, 보이는 암호 칸이 있다(하위 프레임 포함).
+    // 사용자가 로그인할 수 있게 앱이 그 주소를 앱 브라우저로 연다(출처마다 SIGN_IN_GAP_MS에 한 번)
+    if (!this.allowed(p, page.url)) throw (this.signIn(p, a.url), fail('PLUGIN-0050', { host: hostOf(page.url), reason: 'redirect' }))
+    if (page.password) throw (this.signIn(p, a.url), fail('PLUGIN-0050', { host: hostOf(page.url), reason: 'form' }))
     if (page.failed) throw fail('PLUGIN-0051', { reason: 'load' })
     if (page.status !== undefined && page.status >= 400) throw fail('PLUGIN-0051', { reason: 'status', status: page.status })
+    // 시간 안에 다 열리지 않았고 찾던 것(선택자, 선택자가 없으면 글)이 없음: 로그인 화면에서 멈췄을 수 있으니 사용자가 볼 수 있게 앱 브라우저로 연다.
+    // 글은 있는데 계속 바뀌는 페이지(시계 등)는 그때까지의 글을 돌려준다
+    if (page.timedOut && (a.selector ? !page.found : !page.text.trim())) throw (this.signIn(p, a.url), fail('PLUGIN-0051', { reason: 'timeout', host: hostOf(page.url), chars: page.text.length }))
     if (a.selector && !page.found) throw fail('PLUGIN-0051', { reason: 'selector' })
     const truncated = page.text.length > WEB_MAX_TEXT
     const text = truncated ? page.text.slice(0, WEB_MAX_TEXT) : page.text
@@ -199,6 +209,17 @@ export class PluginBrowser {
     this.d.log.info('plugin.browser.login', { plugin: p.id, via: 'ui' })
     void this.d.loader.login(`${loop ? 'http' : 'https'}://${host}/`)
     return null
+  }
+
+  /** 읽다가 로그인이 필요해 보이면: 그 주소를 앱 브라우저로 연다(창을 앞으로 가져오지 않는다). 같은 출처는 SIGN_IN_GAP_MS에 한 번 */
+  private signIn(p: { id: string }, url: string): void {
+    const origin = new URL(url).origin
+    const now = (this.d.now ?? Date.now)()
+    const last = this.prompted.get(origin)
+    if (last !== undefined && now - last < SIGN_IN_GAP_MS) return
+    this.prompted.set(origin, now)
+    this.d.log.info('plugin.browser.login', { plugin: p.id, via: 'read' })
+    void this.d.loader.login(url, { inactive: true })
   }
 
   /** 화면에서: 주소(http·https)를 앱 브라우저로 연다(채널의 링크 탭). 기다리지 않는다 */

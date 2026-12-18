@@ -1834,6 +1834,8 @@ async function main() {
     if (req.url === '/set') return html('세션 시작', { 'set-cookie': 'e2esid=1; Path=/; HttpOnly' })
     if (req.url === '/me') return html(signed ? '로그인됨' : '로그인 안 됨')
     if (req.url === '/login') return html('<form><input name="id"><input type="password" name="pw"></form>')
+    // 허락한 출처 안의 SSO 화면을 iframe으로 띄우는 그룹웨어
+    if (req.url === '/framed') return html('<p>그룹웨어</p><iframe src="/login"></iframe>')
     res.writeHead(404).end()
   })
   await new Promise<void>((r) => site.listen(0, '127.0.0.1', () => r()))
@@ -1860,6 +1862,14 @@ async function main() {
   await value(page, 'plugin.webread.read', { url: `${siteUrl}/set` })
   assert.equal((await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text, '로그인됨', '세션(쿠키)이 읽기마다 이어진다')
   assert.equal(await value(page, 'plugin.webread.code', { url: `${siteUrl}/login` }), 'PLUGIN-0050', '암호 칸이 보이면 로그인이 필요하다')
+  assert.equal(await value(page, 'plugin.webread.code', { url: `${siteUrl}/framed` }), 'PLUGIN-0050', 'iframe 안의 암호 칸도 로그인 화면이다')
+  // 로그인이 필요하면 앱이 그 주소를 앱 브라우저로 연다(같은 출처는 한 번)
+  const openedForLogin = await app.evaluate(({ BaseWindow }) => {
+    const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))
+    return w ? (w.contentView.children[1] as unknown as { webContents: Electron.WebContents }).webContents.getURL() : null
+  })
+  assert.equal(openedForLogin, `${siteUrl}/login`, '로그인이 필요한 주소를 앱 브라우저로 열었다')
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
   assert.equal(await value(page, 'plugin.webread.code', { url: 'https://example.com/' }), 'PLUGIN-0016', '권한에 없는 주소는 열지 않는다')
   // 설정에서 로그아웃하면 그 사이트의 세션이 지워진다
   page.once('dialog', (d) => void d.accept())
