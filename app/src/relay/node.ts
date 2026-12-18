@@ -75,6 +75,8 @@ export async function startRelay(o: RelayOptions): Promise<{ port: number; close
         // 같은 방에 PC가 또 붙으면 앞의 것을 내보낸다(PC를 다시 켰거나 길이 바뀜)
         if (room.pcSock) room.pcSock.close(4000, 'replaced')
         room.pcSock = ws
+        // 앞의 PC에 붙어 있던 폰을 새 PC는 모른다. 끊어서 다시 붙게 한다
+        pcClosed(room)
         log('relay.pc', { room: r.pc.slice(0, 6) })
         ws.on('message', (d, binary) => room.pcSock === ws && fromPc(room, binary ? new Uint8Array(d as Buffer) : String(d), room.http))
         ws.on('close', () => {

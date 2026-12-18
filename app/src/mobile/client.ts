@@ -10,6 +10,8 @@ export const LANG_KEY = 'krillspace-mobile-lang'
 const CALL_MS = 15_000
 /** 큰 것(그림, 긴 노트, 파일 조각)은 더 기다린다 */
 const SLOW_MS = 60_000
+/** 붙은 뒤 PC의 첫 인사와 확인까지 이만큼 기다린다 */
+const HANDSHAKE_MS = 12_000
 /** 이만큼 넘게 화면을 떠났다 돌아오면 새로 붙는다 */
 const RESUME_MS = 3_000
 
@@ -146,6 +148,12 @@ export class MobileClient {
     ws.binaryType = 'arraybuffer'
     this.ws = ws
     let welcomed = false
+    // 중계에는 붙었는데 PC가 답하지 않으면(그사이 PC가 중계에 새로 붙음) 버리고 다시 붙는다
+    const handshake = setTimeout(() => {
+      ws.close()
+      // 죽은 길에서는 닫힘이 한참 뒤에 온다. 기다리지 않고 끊긴 것으로 다룬다
+      ws.onclose?.(new CloseEvent('close', { code: 1006 }))
+    }, HANDSHAKE_MS)
     ws.onmessage = (m) => {
       try {
         if (typeof m.data === 'string') {
@@ -165,6 +173,7 @@ export class MobileClient {
           const w = v as MobileWelcome
           if (!w.ok) return ws.close()
           welcomed = true
+          clearTimeout(handshake)
           if (w.credential) localStorage.setItem(STORE, JSON.stringify({ device: w.device, credential: w.credential, pc: w.pc } satisfies Saved))
           else if (saved) localStorage.setItem(STORE, JSON.stringify({ ...saved, pc: w.pc }))
           this.pairing = undefined
@@ -190,6 +199,7 @@ export class MobileClient {
       }
     }
     ws.onclose = (e) => {
+      clearTimeout(handshake)
       if (this.ws !== ws) return
       this.ws = undefined
       this.channel = undefined

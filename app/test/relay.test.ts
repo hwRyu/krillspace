@@ -1,7 +1,9 @@
 // 폰 중계 서버의 Cloudflare판(src/relay/worker.ts): Cloudflare 실행 환경을 흉내 내어 길 나누기, 토큰, 출처, PC↔폰 나르기, 파일 요청을 본다.
 // Node판은 mobile.test.ts에서 실제 gateway와 함께 본다
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { WebSocket } from 'ws'
 import { frame, Kind, unframe } from '../src/relay/core'
+import { startRelay } from '../src/relay/node'
 import worker, { Room, type Env } from '../src/relay/worker'
 
 /** 서버 쪽 웹소켓(Durable Object가 받은 것). out은 폰·PC가 받는 것 */
@@ -194,16 +196,84 @@ describe('중계 서버(Cloudflare판)', () => {
     expect(phone.sock!.closedWith).toBe(4001)
     room.room.webSocketClose(phone.sock!, 4001)
     expect(json(pc.sock!.out.shift())).toEqual({ t: 'close', s: sid })
-    // PC가 다시 붙으면 앞의 것은 내보내고, 앞의 것이 늦게 보낸 것은 버린다
+    // PC가 다시 붙으면 앞의 것은 내보내고, 앞의 것에 붙어 있던 폰은 끊어 다시 붙게 한다(새 PC는 그 폰을 모른다)
     const phone3 = await t.ws(`/r/${ROOM}/ws`, { Origin: ORIGIN })
     pc.sock!.out.shift()
     const pc2 = await t.ws(`/pc/${ROOM}`, { Authorization: `Bearer ${TOKEN}` })
     expect(pc.sock!.closedWith).toBe(4000)
     room.room.webSocketClose(pc.sock!, 4000)
-    expect(phone3.sock!.closedWith).toBeUndefined()
+    expect(phone3.sock!.closedWith).toBe(1012)
+    // 새 PC에 붙은 폰은 앞의 것이 늦게 닫혀도 그대로다
+    const phone4 = await t.ws(`/r/${ROOM}/ws`, { Origin: ORIGIN })
+    room.room.webSocketClose(pc.sock!, 4000)
+    expect(phone4.sock!.closedWith).toBeUndefined()
     // 마지막 PC가 떠나면 폰들도 끊는다
     room.room.webSocketClose(pc2.sock!, 1006)
     pc2.sock!.close(1000)
-    expect(phone3.sock!.closedWith).toBe(1012)
+    expect(phone4.sock!.closedWith).toBe(1012)
+  })
+})
+
+describe('중계 서버(Node판)', () => {
+  it('PC가 새로 붙어 앞의 것을 밀어내면 앞의 것에 붙어 있던 폰을 끊는다', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1', token: TOKEN })
+    const base = `ws://127.0.0.1:${relay.port}`
+    const open = (ws: WebSocket) => new Promise((ok, no) => (ws.once('open', ok), ws.once('error', no)))
+    const pc = () => new WebSocket(`${base}/pc/${ROOM}`, { headers: { Authorization: `Bearer ${TOKEN}` } })
+    try {
+      const a = pc()
+      await open(a)
+      const phone = new WebSocket(`${base}/r/${ROOM}/ws`, { origin: `http://127.0.0.1:${relay.port}` })
+      const closed = new Promise((r) => phone.once('close', r))
+      await open(phone)
+      await open(pc())
+      expect(await closed).toBe(1012)
+    } finally {
+      await relay.close()
+    }
+  })
+})
+
+describe('폰 웹 앱의 연결(client.ts)', () => {
+  it('중계에 붙었는데 PC가 답하지 않으면 멈춰 있지 않고 다시 붙는다', async () => {
+    vi.useFakeTimers()
+    const made: { onclose?: unknown; closed?: boolean }[] = []
+    class DeadSocket {
+      closed = false
+      onclose?: unknown
+      constructor() {
+        made.push(this)
+      }
+      send() {}
+      // 죽은 길: 닫아도 close가 오지 않는다
+      close() {
+        this.closed = true
+      }
+    }
+    const store = new Map<string, string>()
+    vi.stubGlobal('WebSocket', DeadSocket)
+    vi.stubGlobal('CloseEvent', class { code: number; constructor(_t: string, o: { code: number }) { this.code = o.code } })
+    vi.stubGlobal('location', { hash: `#p=${'a'.repeat(16)}.${'b'.repeat(64)}`, href: 'https://relay.test/r/x/', pathname: '/r/x/', protocol: 'https:' })
+    vi.stubGlobal('history', { replaceState: () => undefined })
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) })
+    vi.stubGlobal('navigator', { language: 'ko', userAgent: '' })
+    vi.stubGlobal('document', { addEventListener: () => undefined, visibilityState: 'visible' })
+    vi.stubGlobal('window', { addEventListener: () => undefined })
+    try {
+      const { MobileClient } = await import('../src/mobile/client')
+      const c = new MobileClient()
+      c.connect()
+      expect(c.state).toBe('connecting')
+      const first = made.length
+      vi.advanceTimersByTime(12_000)
+      expect(made[first - 1].closed).toBe(true)
+      expect(c.state).toBe('offline')
+      vi.advanceTimersByTime(1_000)
+      expect(c.state).toBe('connecting')
+      expect(made.length).toBe(first + 1)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
   })
 })
