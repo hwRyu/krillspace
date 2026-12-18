@@ -2352,11 +2352,11 @@ async function main() {
       String.raw`  hash=$(call "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"note_read\",\"arguments\":{\"id\":\"$cid\"}}}" | sed -n 's/.*\\"hash\\":\\"\([0-9a-f]*\)\\".*/\1/p' | head -n 1)`,
       String.raw`  call "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"note_update\",\"arguments\":{\"id\":\"$cid\",\"content\":\"AI-CHANGED line\\nsecond line\\n\",\"baseHash\":\"$hash\"}}}" > /dev/null`,
       String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-changed"}'; exit 0; fi`,
-      // 작업 탭 대화에서 보여 주기(ui_show): 노트 링크와 마크다운 글
+      // 작업 탭 대화에서 보여 주기(ui_show): 노트 링크와 마크다운 글. 한글은 \u로 적는다(윈도우 Git Bash의 curl이 인자의 한글을 깨뜨린다)
       String.raw`if printf "%s" "$q" | grep -q "e2e-uishow"; then sid=$(printf "%s" "$q" | sed -n 's/.*e2e-uishow \([0-9a-z]*\).*/\1/p' | head -n 1)`,
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ui_show\",\"arguments\":{\"link\":\"krillspace://note/$sid\"}}}" > /dev/null`,
-      String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e 정리\n\n| 항목 | 값 |\n|---|---|\n| uishow | 7 |\n","title":"e2e 정리"}}}' > /dev/null`,
-      String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown [e2e 링크](krillspace://note/%s)"}\n' "$sid"; exit 0; fi`,
+      String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e \uc815\ub9ac\n\n| \ud56d\ubaa9 | \uac12 |\n|---|---|\n| uishow | 7 |\n","title":"e2e \uc815\ub9ac"}}}' > /dev/null`,
+      String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown [e2e-link](krillspace://note/%s)"}\n' "$sid"; exit 0; fi`,
       // 허락 범위 밖의 파일 쓰기: Claude Code처럼 권한 묻기 도구를 부르고(앱이 승인 창으로 묻는다) 답을 알린다
       // 사용 한도: 처음에는 한도 글로 끝나고, 다시 보내면 답한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-limit"; then if [ -f .e2e-limit ]; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-limit-ok"}'; exit 0; fi; : > .e2e-limit`,
@@ -3193,7 +3193,7 @@ async function main() {
   await page.click('[data-testid=work-show-tab-close]')
   await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
   // AI 답의 노트 링크: 그냥 누르면 오른쪽 칸에 띄우고(작업 탭에 머문다), ⌘/Ctrl+클릭이면 노트 탭에서 연다
-  const answerLink = page.locator('[data-testid=agent-conv] [data-testid=agent-answer] a:has-text("e2e 링크")').last()
+  const answerLink = page.locator('[data-testid=agent-conv] [data-testid=agent-answer] a:has-text("e2e-link")').last()
   await answerLink.click()
   await page.waitForSelector('[data-testid=work-shows] [data-testid=work-show-note]:has-text("first line")')
   assert.equal(await page.getAttribute('[data-testid=tab-work]', 'aria-selected'), 'true', '그냥 누르면 작업 탭에 머문다')
