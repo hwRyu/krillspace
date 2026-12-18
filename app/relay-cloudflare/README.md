@@ -15,6 +15,7 @@ Krillspace는 원래 **Tailscale** 안에서만 폰을 연결합니다. 폰에 T
 ### 준비
 
 - Cloudflare 계정(무료): https://dash.cloudflare.com/sign-up
+- 계정의 `workers.dev` 주소: 처음이면 https://dash.cloudflare.com/?to=/:account/workers-and-pages 를 한 번 엽니다. Cloudflare는 계정마다 `내이름.workers.dev` 같은 주소를 하나 주는데, 이 화면을 처음 열 때 생깁니다(화면의 **Your subdomain**에 보입니다). **Create application**은 누르지 않아도 됩니다. 서버(Worker)는 아래 3)의 명령이 이 폴더의 설정(`wrangler.toml`)대로 만듭니다.
 - 이 PC에 Node.js 18 이상(터미널에서 `node -v`로 확인. 없으면 https://nodejs.org 에서 LTS를 깝니다)
 - 이 저장소의 코드. git이 있으면:
 
@@ -36,7 +37,7 @@ cd krillspace/app/relay-cloudflare
 npx wrangler login
 ```
 
-브라우저가 열리면 Cloudflare에 로그인하고 **Allow**를 누릅니다(처음이면 wrangler를 받을지 물으니 `y`).
+이 PC의 터미널이 내 계정에 서버를 올릴 수 있게 허락하는 단계라, 사이트에 이미 로그인했어도 한 번 해야 합니다. 브라우저가 열리면 Cloudflare에 로그인하고 **Allow**를 누릅니다(처음이면 wrangler를 받을지 물으니 `y`).
 
 ### 3) 올리기
 
@@ -44,7 +45,7 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-처음이면 `workers.dev` 하위 주소 이름을 정하라고 할 수 있습니다. 끝나면 이런 주소가 나옵니다. 이것이 **중계 서버 주소**입니다.
+`You need a workers.dev subdomain`(code: 10063) 오류가 나면 준비의 `workers.dev` 주소가 아직 없는 것입니다. 그 화면을 한 번 열고 같은 명령을 다시 실행합니다. 끝나면 이런 주소가 나옵니다. 이것이 **중계 서버 주소**입니다.
 
 ```
 https://krillspace-relay.<내 이름>.workers.dev

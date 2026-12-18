@@ -4405,12 +4405,13 @@ async function main() {
   assert.equal(phone.url(), `${mobileBase}/`, '비밀이 든 주소 조각은 바로 지운다')
   await page.waitForSelector('[data-testid=mobile-device][data-online=yes]')
   assert.equal(await page.locator('[data-testid=mobile-pairing]').count(), 0, '쓴 QR은 사라진다')
+  // 여기서도 시험용 에이전트를 쓴다(앞 단계가 명령을 claude로 되돌려 두어, 그대로면 이 컴퓨터의 진짜 Claude Code를 부른다)
+  await value(page, 'settings.set', { agentCommand: agentCmd })
   await phone.click('.m-new')
   await phone.fill('.m-input textarea', 'e2e-phone-ask 폰에서 보냄')
   await phone.click('.m-send')
   await phone.waitForSelector('.m-turn .m-ask:has-text("e2e-phone-ask")')
-  // 이 자리의 에이전트는 시험의 다른 가짜 에이전트라 답의 글은 보지 않고, 끝난 답이 그려지는지만 본다
-  await phone.waitForSelector('.m-turn.done .m-md p', { timeout: 20_000 })
+  await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-answer")', { timeout: 20_000 })
   await phone.screenshot({ path: join(shots, '17n-phone-conversation.png') })
   // PC의 대화 목록에도 같은 대화가 있다
   const phoneThreads = await value<{ title: string }[]>(page, 'agent.threads', { project: 'default' })
@@ -4497,6 +4498,7 @@ async function main() {
   } finally {
     await relay.close()
   }
+  await value(page, 'settings.set', { agentCommand: 'claude' })
   await page.click('[data-testid=settings-tab-files]')
   // 윈도우는 임시 폴더를 짧은 이름(RUNNER~1)으로 주고 앱은 긴 이름을 보이므로, 끝의 두 칸으로 찾는다
   // has-text 안에서는 \가 이스케이프로 읽히므로 hasText(그대로의 글)로 찾는다
