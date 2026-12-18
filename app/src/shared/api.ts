@@ -687,6 +687,8 @@ export interface ApprovalInfo {
   canRemember?: boolean
   /** 요청한 에이전트가 일하는 업무. '항상 허용'은 이 업무에서만 통한다 */
   project?: { id: string; name: string }
+  /** 승인을 묶는 범위(예: 조작할 사이트). 있으면 "이 작업 동안 허용"을 보인다 */
+  scope?: string
 }
 
 /** '항상 허용'으로 기억한 AI 동작 하나. 이 (명령, 제공하는 쪽)은 묻지 않고 실행한다 */

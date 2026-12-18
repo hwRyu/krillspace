@@ -1,0 +1,259 @@
+// 앱 브라우저 조작(src/main/web/control.ts): 단계, 사이트 경계, 사람이 넣을 칸, 멈춤, 한 번에 한쪽, 이 작업 동안의 허용.
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { EventBus } from '../src/main/core/bus'
+import { CommandRegistry } from '../src/main/core/commands'
+import { Approvals } from '../src/main/mcp/approvals'
+import { allowBrowserUrl, PluginBrowser } from '../src/main/plugins/browser'
+import { HALT_MS, IDLE_MS, MAX_STEPS, WebControl, type WebDriver, type WebKey, type WebWho } from '../src/main/web/control'
+import { registerWebControl } from '../src/main/web/module'
+import type { Located, Look } from '../src/main/web/page'
+import type { ApprovalInfo } from '../src/shared/api'
+import { BROWSER_CONTROL_PERMISSION, browserOrigins, isWritePermission } from '../src/shared/plugins'
+import { makeLogger } from './helpers'
+
+const A = 'https://a.example.com'
+
+class FakeDriver implements WebDriver {
+  url: string | undefined = `${A}/list`
+  did: string[] = []
+  shown: string | null = null
+  fields: Record<number, string> = { 2: 'text', 3: 'password', 4: 'file' }
+  places: Record<number, Located> = {}
+  onClick?: (n: number) => void
+  clicks = 0
+  stop: (why: 'stop' | 'closed') => void = () => undefined
+  current() {
+    return this.url
+  }
+  async open(url: string) {
+    this.did.push(`open ${url}`)
+    this.url = url
+    return true
+  }
+  async look(): Promise<Look | null> {
+    return { title: 'T', text: `at ${this.url}`, more: 0, names: { 1: 'button "저장"', 2: 'input "제목"' } }
+  }
+  async image() {
+    return { mime: 'image/jpeg', data: 'AAAA' }
+  }
+  async locate(ref: number): Promise<Located | null> {
+    return this.places[ref] ?? { ok: true, x: ref, y: ref, kind: ref === 4 ? 'file' : 'button' }
+  }
+  async point() {}
+  async click(x: number) {
+    this.did.push(`click ${x}`)
+    this.onClick?.(x)
+  }
+  async field(ref: number) {
+    return this.fields[ref] ?? 'gone'
+  }
+  async insert(text: string, replace: boolean) {
+    this.did.push(`${replace ? 'set' : 'append'} ${text}`)
+    return true
+  }
+  async setValue() {
+    return true
+  }
+  async choose(_ref: number, option: string) {
+    return option === '있음'
+  }
+  async key(key: WebKey) {
+    this.did.push(`key ${key}`)
+  }
+  async scroll() {
+    return true
+  }
+  async has(text: string) {
+    return text === '있음'
+  }
+  back() {
+    return false
+  }
+  reload() {}
+  async settle() {}
+  control(on: { name: string } | null) {
+    this.shown = on?.name ?? null
+  }
+  onStop(cb: (why: 'stop' | 'closed') => void) {
+    this.stop = cb
+  }
+}
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), 'web-control-'))
+  const logger = makeLogger(dir)
+  const driver = new FakeDriver()
+  let now = 1_000_000
+  let forgot = 0
+  const c = new WebControl({ driver, log: logger.module('web'), forget: () => forgot++, now: () => now })
+  return { c, driver, logger, logs: () => readdirSync(dir).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n'), tick: (ms: number) => (now += ms), forgot: () => forgot }
+}
+const ai: WebWho = { key: 'thread:1', name: 'AI', log: 'ai', allowed: () => true }
+
+describe('앱 브라우저 조작', () => {
+  it('단계를 차례로 하고 바뀐 페이지를 돌려준다. 로그에 주소와 글이 없다', async () => {
+    const { c, driver, logs } = setup()
+    const r = await c.act(ai, { steps: [{ do: 'type', ref: 2, text: 'secret-text', enter: true }, { do: 'click', ref: 1 }] }, 'a.example.com')
+    expect(r).toMatchObject({ done: 2, page: { url: `${A}/list`, text: `at ${A}/list` } })
+    expect(r.stopped).toBeUndefined()
+    expect(driver.did).toEqual(['click 2', 'set secret-text', 'key Enter', 'click 1'])
+    expect(driver.shown).toBe('AI')
+    expect(logs()).toContain('web.used')
+    expect(logs()).not.toMatch(/secret-text|example\.com/)
+  })
+
+  it('못 하는 단계에서 멈추고 까닭을 알린다', async () => {
+    const { c, driver } = setup()
+    driver.places[5] = { ok: false, reason: 'covered', by: '알림' }
+    expect(await c.act(ai, { steps: [{ do: 'click', ref: 1 }, { do: 'click', ref: 5 }, { do: 'click', ref: 1 }] })).toMatchObject({ done: 1, stopped: { step: 2, code: 'WEB-0002', reason: 'covered: 알림' } })
+    expect((await c.act(ai, { steps: [{ do: 'choose', ref: 1, option: '없음' }] })).stopped).toMatchObject({ code: 'WEB-0002', reason: 'noOption' })
+    expect((await c.act(ai, { steps: [{ do: 'back' }] })).stopped).toMatchObject({ code: 'WEB-0002', reason: 'noHistory' })
+    await expect(c.act(ai, { steps: Array.from({ length: MAX_STEPS + 1 }, () => ({ do: 'reload' })) })).rejects.toMatchObject({ code: 'CORE-0002' })
+    await expect(c.act(ai, { steps: [{ do: 'eval', code: '1' }] })).rejects.toMatchObject({ code: 'CORE-0002' })
+  })
+
+  it('암호와 파일 칸에는 넣지 않는다', async () => {
+    const { c, driver } = setup()
+    expect((await c.act(ai, { steps: [{ do: 'type', ref: 3, text: 'pw' }] })).stopped).toMatchObject({ code: 'WEB-0006', reason: 'password' })
+    expect((await c.act(ai, { steps: [{ do: 'click', ref: 4 }] })).stopped).toMatchObject({ code: 'WEB-0006', reason: 'file' })
+    expect(driver.did).toEqual([])
+  })
+
+  it('다른 사이트로 옮겨 가면 거기서 멈추고 그 페이지의 글은 주지 않는다', async () => {
+    const { c, driver } = setup()
+    driver.onClick = () => (driver.url = 'https://b.example.com/in?token=1')
+    const r = await c.act(ai, { steps: [{ do: 'click', ref: 1 }, { do: 'click', ref: 1 }] }, 'a.example.com')
+    expect(r).toEqual({ done: 1, stopped: { step: 2, code: 'WEB-0003', reason: 'moved' }, page: { url: 'https://b.example.com/in', title: '', text: '' } })
+    expect(driver.did).toEqual(['click 1'])
+    // 승인받은 때와 지금의 사이트가 다르면 하지 않는다
+    await expect(c.act(ai, { steps: [{ do: 'click', ref: 1 }] }, 'a.example.com')).rejects.toMatchObject({ code: 'WEB-0003' })
+    await expect(c.view(ai, {}, 'a.example.com')).rejects.toMatchObject({ code: 'WEB-0003' })
+    driver.url = undefined
+    await expect(c.view(ai, {})).rejects.toMatchObject({ code: 'WEB-0001' })
+    expect(() => c.site()).toThrow()
+  })
+
+  it('한 번에 한쪽만 쓰고, 쉬면 다른 쪽이 쓴다', async () => {
+    const { c, tick } = setup()
+    const other = { ...ai, key: 'thread:2' }
+    await c.view(ai, {})
+    await expect(c.view(other, {})).rejects.toMatchObject({ code: 'WEB-0004' })
+    tick(IDLE_MS + 1)
+    await c.view(other, {})
+  })
+
+  it('멈추면 하던 것이 끊기고 허용을 거둔다. 플러그인은 잠시 쓰지 못한다', async () => {
+    const { c, driver, forgot, tick } = setup()
+    const plug = { ...ai, key: 'plugin:x', log: 'x' }
+    driver.onClick = () => driver.stop('stop')
+    await expect(c.act(plug, { steps: [{ do: 'click', ref: 1 }, { do: 'click', ref: 1 }] })).rejects.toMatchObject({ code: 'WEB-0005' })
+    expect(driver.did).toEqual(['click 1'])
+    expect(driver.shown).toBeNull()
+    expect(forgot()).toBe(1)
+    await expect(c.view(plug, {})).rejects.toMatchObject({ code: 'WEB-0005' })
+    await c.view(ai, {})
+    tick(HALT_MS + IDLE_MS + 1)
+    await c.view(plug, {})
+  })
+})
+
+describe('앱 브라우저 조작의 승인', () => {
+  const make = () => {
+    const s = setup()
+    const bus = new EventBus()
+    const infos: ApprovalInfo[] = []
+    bus.on('ai.approval', (e) => void infos.push(e.request))
+    const approvals = new Approvals({ bus, log: s.logger.module('mcp'), hasWindow: () => true, sessionOf: (id) => `t:${id}` })
+    const commands = new CommandRegistry(s.logger)
+    registerWebControl(commands, { control: s.c, session: (id) => `t:${id}` })
+    let n = 0
+    const run = (id: string, args: unknown, term = '1', alwaysAsk = false) => {
+      const opId = `op${++n}`
+      return commands.execute(id, args, {
+        opId,
+        source: 'ai',
+        term,
+        confirm: async (_a, def) => void (await approvals.request({ opId, term, command: def.id, title: def.title, origin: def.origin, fields: def.fields ?? [], ...(def.scope ? { scope: def.scope } : {}), ...(alwaysAsk ? { alwaysAsk } : {}) } as never)),
+      })
+    }
+    const until = async (count: number) => {
+      for (let i = 0; i < 100 && infos.length < count; i++) await new Promise((r) => setTimeout(r, 5))
+      expect(infos.length).toBe(count)
+      return infos[count - 1]!
+    }
+    return { ...s, approvals, run, until, infos }
+  }
+
+  it('사이트와 할 일을 사람이 읽을 말로 보이고, 이 작업 동안 허용하면 같은 작업의 같은 사이트는 묻지 않는다', async () => {
+    const { approvals, run, until, infos, driver } = make()
+    const first = run('web.view', {})
+    const a = await until(1)
+    expect(a).toMatchObject({ scope: 'a.example.com', canRemember: false })
+    approvals.answer(a.id, true, false, undefined, true)
+    await first
+    await run('web.act', { steps: [{ do: 'click', ref: 1 }] })
+    expect(infos.length).toBe(1)
+    // 다른 작업은 묻는다
+    const other = run('web.act', { steps: [{ do: 'click', ref: 1 }, { do: 'type', ref: 2, text: '회의' }] }, '2')
+    const b = await until(2)
+    expect(b.fields.at(-1)!.value).toMatch(/^1\. \S+ \S*"저장"\n2\. /)
+    expect(b.fields.at(-1)!.value).not.toContain('button')
+    expect(JSON.stringify(b.fields)).toContain('회의')
+    approvals.answer(b.id, false)
+    await expect(other).rejects.toBeTruthy()
+    // 다른 사이트는 묻는다
+    const site = run('web.view', { url: 'https://b.example.com/' })
+    const c = await until(3)
+    expect(c.scope).toBe('b.example.com')
+    approvals.answer(c.id, true)
+    await site
+    // 남이 쓴 글로 도는 예약 실행(늘 묻기)은 이 작업 동안 허용을 고를 수 없다
+    driver.url = `${A}/list`
+    const guarded = run('web.act', { steps: [{ do: 'click', ref: 1 }] }, '1', true)
+    const d = await until(4)
+    expect(d.scope).toBeUndefined()
+    approvals.answer(d.id, false)
+    await expect(guarded).rejects.toBeTruthy()
+    // 멈추면 다시 묻는다
+    approvals.forget('web:')
+    const again = run('web.view', {})
+    approvals.answer((await until(5)).id, true)
+    await again
+  })
+
+  it('승인을 기다리는 사이 페이지가 다른 사이트로 갔으면 하지 않는다', async () => {
+    const { approvals, run, until, driver } = make()
+    const p = run('web.act', { steps: [{ do: 'click', ref: 1 }] })
+    const a = await until(1)
+    driver.url = 'https://evil.example.net/'
+    approvals.answer(a.id, true)
+    await expect(p).rejects.toMatchObject({ code: 'WEB-0003' })
+    expect(driver.did).toEqual([])
+  })
+})
+
+describe('플러그인의 앱 브라우저 조작(spec 12)', () => {
+  it('browser-control:은 쓰기 권한이고, 밝힌 출처만 만진다', async () => {
+    expect(BROWSER_CONTROL_PERMISSION.test('browser-control:https://a.example.com')).toBe(true)
+    expect(BROWSER_CONTROL_PERMISSION.test('browser-control:https://*.example.com')).toBe(true)
+    expect(BROWSER_CONTROL_PERMISSION.test('browser-control:https://*.com')).toBe(false)
+    expect(BROWSER_CONTROL_PERMISSION.test('browser-control:http://a.example.com')).toBe(false)
+    expect(isWritePermission('browser-control:https://a.example.com')).toBe(true)
+    expect(browserOrigins(['browser:https://a.example.com', 'browser-control:https://a.example.com', 'net:https://c.example.com'])).toEqual([A])
+    // 읽기 권한만으로는 조작하지 못한다
+    expect(allowBrowserUrl(`${A}/x`, [`browser:${A}`], false, true)).toBe(false)
+    expect(allowBrowserUrl(`${A}/x`, [`browser-control:${A}`])).toBe(true)
+    const { c, driver, logger } = setup()
+    const web = new PluginBrowser({ log: logger.module('plugin'), loader: {} as never, confirm: async () => true, control: c })
+    const p = { id: 'x', name: 'X', granted: [`browser-control:${A}`] }
+    expect(await web.drive(p, 'view', { url: `${A}/new` })).toMatchObject({ url: `${A}/new` })
+    expect(await web.drive(p, 'act', { steps: [{ do: 'click', ref: 1 }] })).toMatchObject({ done: 1 })
+    await expect(web.drive(p, 'view', { url: 'https://b.example.com/' })).rejects.toMatchObject({ code: 'WEB-0003' })
+    driver.url = 'https://b.example.com/'
+    await expect(web.drive(p, 'view', {})).rejects.toMatchObject({ code: 'WEB-0003' })
+    await expect(web.drive({ ...p, granted: [`browser:${A}`] }, 'view', {})).rejects.toMatchObject({ code: 'PLUGIN-0016' })
+  })
+})

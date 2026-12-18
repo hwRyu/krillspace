@@ -5,7 +5,7 @@
 // - askAll: 읽기도 승인 창을 거친다
 // 앱 자체 정보(진단, 워크스페이스 목록 등)는 묶음에 들지 않아 늘 기본대로다.
 
-export const AI_TOOL_GROUPS = ['note', 'file', 'chat', 'wsnote', 'calendar', 'tasks', 'term', 'db', 'plugin'] as const
+export const AI_TOOL_GROUPS = ['note', 'file', 'chat', 'wsnote', 'calendar', 'tasks', 'term', 'db', 'web', 'plugin'] as const
 export type AiToolGroup = (typeof AI_TOOL_GROUPS)[number]
 export const AI_TOOL_POLICIES = ['off', 'read', 'ask', 'askAll'] as const
 export type AiToolPolicy = (typeof AI_TOOL_POLICIES)[number]
@@ -21,6 +21,7 @@ export const AI_TOOL_GROUP_LABEL: Record<AiToolGroup, string> = {
   tasks: 'Tasks',
   term: 'Terminal',
   db: 'Databases',
+  web: 'App browser',
   plugin: 'Plugins and connected services',
 }
 

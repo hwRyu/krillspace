@@ -87,12 +87,23 @@ export const isWildcardNet = (p: string): boolean => p.startsWith('net:https://*
  */
 export const BROWSER_PERMISSION = /^browser:https:\/\/(?:\*\.(?=[a-z0-9-]+\.[a-z0-9.-]*[a-z]))?[a-z0-9.-]{1,200}(:\d{1,5})?$/
 
+/**
+ * 앱 브라우저에서 그 출처의 페이지를 보고 누르고 글을 넣는 권한(spec 12, krillspace.browser.view·act). browser:가 하는 읽기와 로그인도 된다.
+ * 사용자의 로그인으로 무엇이든 누를 수 있으므로 쓰기 권한이다(AI가 그 플러그인의 명령을 부르면 묻는다)
+ */
+export const BROWSER_CONTROL_PERMISSION = /^browser-control:https:\/\/(?:\*\.(?=[a-z0-9-]+\.[a-z0-9.-]*[a-z]))?[a-z0-9.-]{1,200}(:\d{1,5})?$/
+
+/** browser:와 browser-control:이 밝힌 출처(사이트 로그인 목록에도 쓴다) */
+export function browserOrigins(perms: readonly string[]): string[] {
+  return [...new Set(perms.filter((p) => /^browser(?:-control)?:/.test(p)).map((p) => p.slice(p.indexOf(':') + 1)))]
+}
+
 /** 다른 플러그인이 내놓은 데이터를 읽는 권한. 플러그인마다 따로 허락받는다(예: data:jira). 그 플러그인이 설명서의 data에서 허용한 것만 읽는다 */
 export const DATA_PERMISSION = /^data:[a-z][a-z0-9]{1,30}$/
 
 /** 권한이 쓰기(또는 바깥으로 보내기)를 여는가. 그런 플러그인이 "읽기 전용"이라 밝힌 명령은 AI가 부를 때 승인을 받는다 */
 export function isWritePermission(p: string): boolean {
-  return p.endsWith('.write') || p.startsWith('net:') || p === 'ai.mcp' || p === 'ai.hooks' || p === 'calendar.tag'
+  return p.endsWith('.write') || p.startsWith('net:') || p.startsWith('browser-control:') || p === 'ai.mcp' || p === 'ai.hooks' || p === 'calendar.tag'
 }
 
 /**
@@ -109,7 +120,7 @@ export function toolsAndSends(perms: readonly string[]): boolean {
 
 /** 로그인된 웹 페이지에서 읽은 것을 바깥으로 보낼 수 있는 권한 묶음인가(설치할 때 경고한다) */
 export function browserAndSends(perms: readonly string[]): boolean {
-  return perms.some((p) => p.startsWith('browser:')) && perms.some((p) => p.startsWith('net:'))
+  return browserOrigins(perms).length > 0 && perms.some((p) => p.startsWith('net:'))
 }
 
 /** 플러그인이 받을 수 있는 앱 이벤트와 필요한 권한. 터미널의 입출력(term.data)은 주지 않는다 */
@@ -352,7 +363,7 @@ export interface PluginPreview {
 }
 
 /** 설명서(plugin.json) 형식의 판. 설명서의 spec이 이보다 크면 설치하지 않는다(더 새 앱이 필요한 플러그인) */
-export const PLUGIN_SPEC = 11
+export const PLUGIN_SPEC = 12
 
 export type PluginPlace = 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
 /** 자리의 순서(목록과 설치 창에 이 순서로 보인다) */

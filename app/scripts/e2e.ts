@@ -1965,6 +1965,10 @@ async function main() {
     // 상세를 iframe 안에 나중에 그리는 그룹웨어(iframe 안에서 alert도 띄운다)
     if (req.url === '/sr-frame') return html('<h1>SR</h1><iframe src="/sr-inner"></iframe>')
     if (req.url === '/sr-inner') return html(`<script>alert('inner'); confirm('ok?'); setTimeout(() => { const d = document.createElement('div'); d.id = 'detail'; d.textContent = 'SR-77 iframe 상세'; document.body.appendChild(d) }, 700)</script>`)
+    // AI와 플러그인이 조작할 화면: 입력, 고르기, 같은 출처 iframe, 새 창, 다른 사이트로 가는 링크
+    if (req.url === '/form') return html(`<h1>e2e 접수</h1><label>제목 <input name="t"></label><label>종류 <select name="k"><option>요청</option><option>장애</option></select></label><label>암호 <input type="password"></label><button onclick="document.getElementById('o').textContent='e2e-saved '+document.querySelector('[name=t]').value+' '+document.querySelector('[name=k]').value+' '+event.isTrusted">저장</button><iframe src="/form-inner"></iframe><a href="/form-pop" target="_blank">새 창</a><a href="http://localhost:${sitePort}/me">바깥</a><p id="o">아직</p>`)
+    if (req.url === '/form-inner') return html(`<button onclick="parent.document.getElementById('o').textContent='e2e-inner'">안쪽 단추</button>`)
+    if (req.url === '/form-pop') return html('<h1>e2e-popup</h1>')
     // 허락한 출처 안의 SSO 화면을 iframe으로 띄우는 그룹웨어
     if (req.url === '/framed') return html('<p>그룹웨어</p><iframe src="/login"></iframe>')
     res.writeHead(404).end()
@@ -2039,6 +2043,75 @@ async function main() {
   await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
   await until('앱 브라우저 닫힘', async () => (await appBrowser()) === null)
   assert.equal((await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text, '로그인됨', '앱 브라우저에서 한 로그인으로 플러그인이 읽는다')
+
+  step('AI가 앱 브라우저를 보고 누른다(사이트마다 승인, 이 작업 동안 허용, 멈춤). 플러그인은 browser-control: 권한으로')
+  {
+    type Acted = { done: number; stopped?: { code: string }; page: { url: string; text: string } }
+    const refOf = (text: string, name: string) => Number(new RegExp(`\\[(\\d+)\\] \\w+ "${name}"`).exec(text)?.[1] ?? 0)
+    const viewing = agent.callTool({ name: 'web_view', arguments: { url: `${siteUrl}/form` } })
+    await page.waitForSelector('[data-testid=approval-session]')
+    assert.ok((await page.textContent('[data-testid=approval]'))!.includes(`127.0.0.1:${sitePort}`), '승인 창에 사이트가 보인다')
+    assert.equal(await page.locator('[data-testid=approval-always]').count(), 0, '사이트 조작은 "항상 허용"으로 남기지 않는다')
+    assert.equal(await appBrowser(), null, '허용하기 전에는 열지 않는다')
+    await page.click('[data-testid=approval-allow]')
+    const formPage = toolText(await viewing) as { text: string }
+    assert.ok(formPage.text.includes('e2e 접수') && refOf(formPage.text, '안쪽 단추') > 0, formPage.text)
+    const fill = { steps: [{ do: 'type', ref: refOf(formPage.text, '제목'), text: 'e2e 프린터' }, { do: 'choose', ref: refOf(formPage.text, '종류'), option: '장애' }, { do: 'click', ref: refOf(formPage.text, '저장') }] }
+    const filling = agent.callTool({ name: 'web_act', arguments: fill })
+    await page.waitForSelector('[data-testid=approval-session]')
+    const fillAsk = (await page.textContent('[data-testid=approval]'))!
+    for (const x of ['e2e 프린터', '장애', '저장', '1. ', '3. ']) assert.ok(fillAsk.includes(x), `승인 창에 할 일이 보여야 함: ${x}: ${fillAsk}`)
+    await page.screenshot({ path: join(shots, '27h-approval-web.png') })
+    await page.click('[data-testid=approval-session]')
+    const filled = toolText(await filling) as Acted
+    assert.ok(filled.done === 3 && filled.page.text.includes('e2e-saved e2e 프린터 장애 true'), JSON.stringify(filled))
+    // 이 작업 동안 허용했으니 묻지 않는다. 암호 칸에는 넣지 못한다
+    const inner = toolText(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '안쪽 단추') }, { do: 'type', ref: refOf(formPage.text, '암호'), text: 'x' }] } })) as Acted
+    assert.ok(inner.done === 1 && inner.stopped?.code === 'WEB-0006' && inner.page.text.includes('e2e-inner'), JSON.stringify(inner))
+    const seen = (await agent.callTool({ name: 'web_view', arguments: { image: true } })) as { content: { type: string; mimeType?: string; data?: string }[] }
+    const pic = seen.content.find((x) => x.type === 'image')
+    assert.equal(pic?.mimeType, 'image/jpeg', '화면 그림도 준다')
+    writeFileSync(join(shots, '27i-web-cursor.jpg'), Buffer.from(pic!.data!, 'base64'))
+    // 새 창이 뜨면 그 창을 본다
+    const popped = toolText(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '새 창') }] } })) as Acted
+    assert.ok(popped.page.url.endsWith('/form-pop') && popped.page.text.includes('e2e-popup'), JSON.stringify(popped))
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('/form-pop'))?.close())
+    // 다른 사이트로 넘어가면 멈추고, 그 페이지의 글은 주지 않는다
+    const moved = toolText(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '바깥') }] } })) as Acted
+    assert.ok(moved.stopped?.code === 'WEB-0003' && moved.page.text === '', JSON.stringify(moved))
+    assert.equal(await page.locator('[data-testid=approval]').count(), 0)
+    // 멈춤을 누르면 하던 것이 끊기고, 다음부터 다시 묻는다
+    assert.ok(!(await agent.callTool({ name: 'web_view', arguments: { url: `${siteUrl}/form` } })).isError)
+    const waiting = agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'wait', ms: 9000 }] } })
+    await until('멈춤 단추', async () => app.evaluate(async ({ BaseWindow }) => {
+      const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))!
+      return (w.contentView.children[0] as unknown as { webContents: Electron.WebContents }).webContents.executeJavaScript(`(() => { const a = document.getElementById('ai'); if (a.hidden || !a.textContent.includes('AI')) return false; document.getElementById('halt').click(); return true })()`) as Promise<boolean>
+    }))
+    assert.match(JSON.stringify(await waiting), /WEB-0005/)
+    const reask = agent.callTool({ name: 'web_view', arguments: {} })
+    await page.waitForSelector('[data-testid=approval]')
+    await page.click('[data-testid=approval-deny]')
+    assert.ok((await reask).isError, '멈춘 뒤에는 다시 묻는다')
+    await page.waitForSelector('[data-testid=approval]', { state: 'detached' })
+    // 플러그인: browser-control:로 밝힌 사이트만
+    const actDir = mkdtempSync(join(tmpdir(), 'krillspace-e2e-webact-'))
+    writeFileSync(join(actDir, 'plugin.json'), JSON.stringify({ spec: 12, id: 'webact', name: 'Web act', version: '1.0.0', permissions: [`browser-control:https://127.0.0.1:${sitePort}`], main: 'main.js', commands: [{ name: 'file', title: 'File a request', readOnly: false }, { name: 'code', title: 'Open and give the error code', readOnly: false }] }))
+    writeFileSync(join(actDir, 'main.js'), `krillspace.handle('file', async ({ url, title }) => { const v = await krillspace.call('krillspace.browser.view', { url }); const ref = (n) => Number(new RegExp('\\\\[(\\\\d+)\\\\] \\\\w+ "' + n + '"').exec(v.text)[1]); const r = await krillspace.call('krillspace.browser.act', { steps: [{ do: 'type', ref: ref('제목'), text: title }, { do: 'click', ref: ref('저장') }] }); return { done: r.done, text: r.page.text } })\nkrillspace.handle('code', async (a) => { try { await krillspace.call('krillspace.browser.view', a); return 'none' } catch (e) { return e.code } })\nkrillspace.ready()\n`)
+    await pickFolder(actDir)
+    await page.click('[data-testid=plugin-pick]')
+    await page.waitForSelector('[data-testid=plugin-preview]:has-text("누르고 입력하기")')
+    await page.screenshot({ path: join(shots, '27j-plugin-control.png') })
+    await page.click('[data-testid=plugin-install]')
+    await restoreDialog()
+    await page.waitForSelector('[data-testid=plugin-item]:has-text("Web act") [data-testid=plugin-state]:has-text("실행 중")', { timeout: 20000 })
+    await until('앱 브라우저를 놓음', async () => (await value<string>(page, 'plugin.webact.code', { url: `${siteUrl}/form` })) === 'none')
+    const filed = await value<{ done: number; text: string }>(page, 'plugin.webact.file', { url: `${siteUrl}/form`, title: 'e2e-plugin' })
+    assert.ok(filed.done === 2 && filed.text.includes('e2e-saved e2e-plugin 요청'), JSON.stringify(filed))
+    assert.equal(await value(page, 'plugin.webact.code', { url: 'https://example.com/' }), 'WEB-0003', '밝히지 않은 사이트는 열지 않는다')
+    await value(page, 'plugin.remove', { id: 'webact' })
+    await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
+    await until('앱 브라우저 닫힘', async () => (await appBrowser()) === null)
+  }
   site.close()
   // 예전 판의 화면(panel)은 설정 화면 자리로 보인다
   assert.match((await page.locator('[data-testid=plugin-item]:has-text("노트 세기 화면") [data-testid=plugin-places]').textContent())!, /설정 화면/)
@@ -5173,7 +5246,7 @@ async function main() {
   assert.ok(mcpLines.some((l) => l['event'] === 'mcp.connected' && l['peerText'] === 'e2e-agent 0.0.1' && l['term'] === termId), 'mcp.connected 기록')
   // 항상 허용: 저장, 묻지 않은 실행 하나, 지우기
   assert.deepEqual(
-    mcpLines.filter((l) => String(l['event']).startsWith('ai.allow.') || l['event'] === 'ai.approval.auto').map((l) => [l['event'], l['command']]),
+    mcpLines.filter((l) => !String(l['command']).startsWith('web.') && (String(l['event']).startsWith('ai.allow.') || l['event'] === 'ai.approval.auto')).map((l) => [l['event'], l['command']]),
     [
       ['ai.allow.saved', 'note.create'],
       ['ai.approval.auto', 'note.create'],
@@ -5186,7 +5259,7 @@ async function main() {
   )
   assert.ok(lines.some((l) => l['event'] === 'file.extracted' && l['ext'] === 'hwp'), '문서 글 뽑기 기록')
   assert.deepEqual(
-    mcpLines.filter((l) => l['event'] === 'ai.approval.closed').map((l) => [String(l['command']).replace(/^ext\.c[0-9a-f]{8}\./, 'ext.'), l['result']]),
+    mcpLines.filter((l) => l['event'] === 'ai.approval.closed' && !String(l['command']).startsWith('web.')).map((l) => [String(l['command']).replace(/^ext\.c[0-9a-f]{8}\./, 'ext.'), l['result']]),
     [
       ['note.create', 'allowed'],
       ['note.delete', 'denied'],
@@ -5204,6 +5277,11 @@ async function main() {
       ['note.create', 'allowed'],
     ],
   )
+  // 앱 브라우저 조작: 이번만 허용, 이 작업 동안 허용, 멈춘 뒤 다시 물어 거부. 그 사이 여섯 번은 묻지 않았다. 주소와 넣은 글은 남지 않는다
+  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.closed' && String(l['command']).startsWith('web.')).map((l) => [l['command'], l['result']]), [['web.view', 'allowed'], ['web.act', 'allowed'], ['web.view', 'denied']])
+  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.auto' && l['scope'] === 'session').map((l) => l['command']), ['web.act', 'web.view', 'web.act', 'web.act', 'web.view', 'web.act'])
+  assert.ok(lines.some((l) => l['event'] === 'web.used' && l['by'] === 'webact') && lines.some((l) => l['event'] === 'web.stopped' && l['why'] === 'stop'), '조작 기록')
+  for (const secret of ['e2e 프린터', '/form', 'e2e-plugin']) assert.ok(!raw.includes(secret), `로그에 남으면 안 되는 내용: ${secret}`)
   for (const e of ['connector.added', 'connector.connected', 'connector.tools.skipped', 'connector.removed', 'connector.auth.started', 'connector.auth.done']) assert.ok(lines.some((l) => l['module'] === 'connector' && l['event'] === e), `로그에 있어야 할 사건: ${e}`)
   for (const e of ['plugin.inspected', 'plugin.installed', 'plugin.started', 'plugin.toggled', 'plugin.stopped']) assert.ok(lines.some((l) => l['module'] === 'plugin' && l['event'] === e), `로그에 있어야 할 사건: ${e}`)
   assert.ok(mcpLines.some((l) => l['event'] === 'mcp.tools.changed' && (l['streams'] as number) >= 1), 'mcp.tools.changed 기록')

@@ -83,6 +83,9 @@ import { PluginAuth } from './plugins/oauth'
 import { allowUrl, PluginNet } from './plugins/net'
 import { PluginBrowser } from './plugins/browser'
 import { ElectronWeb } from './plugins/web-electron'
+import { WebControl } from './web/control'
+import { ElectronWebDriver } from './web/driver'
+import { registerWebControl } from './web/module'
 import { PluginManager, type PluginsFile } from './plugins/manager'
 import { registerPlugins } from './plugins/module'
 import { PluginPolicies } from './plugins/policy'
@@ -642,6 +645,7 @@ async function main() {
       const project = id ? termProject(id) : 'default'
       return { id: project, name: aiMod?.projectNames().get(project) ?? '' }
     },
+    sessionOf: (id) => aiSession(id),
     log: logger.module('mcp'),
     hasWindow: () => !!win && !win.isDestroyed(),
     attention: () => {
@@ -691,6 +695,12 @@ async function main() {
     if (!aiMod) return 'default'
     if (id.startsWith('agent-')) return agents.projectOf(id.slice(6)) ?? 'default'
     return aiMod.projectOf({ ...(term.channelOf(id) ?? {}), dir: term.dirOf(id) })
+  }
+  /** 그 요청이 든 작업: 작업 탭이면 대화(단발 문답이면 그 실행), 터미널이면 그 터미널 */
+  const aiSession = (id?: string): string => {
+    const run = id?.startsWith('agent-') ? id.slice(6) : undefined
+    const thread = run ? agentThreads.threadOfRun(run) : undefined
+    return thread ? `thread:${thread}` : (id ?? 'none')
   }
   /** DB 화면 옆 AI 칸의 실행인가 */
   const dbRun = (id: string): boolean => id.startsWith('agent-') && !!agents.dbSourceOf(id.slice(6))
@@ -1040,9 +1050,13 @@ async function main() {
   })
   const pluginNet = new PluginNet({ log: pluginLog })
   // 로그인이 유지되는 앱의 브라우저로 웹 페이지의 글을 읽는다(browser: 권한, 읽기만). 로그인 창을 열기 전에 묻는다
+  const appWeb = new ElectronWeb({ preloadDir: join(__dirname, '../preload') })
+  // 앱 브라우저 조작: AI는 사이트마다 승인받고(web.view·web.act), 플러그인은 browser-control: 권한으로
+  const webControl = new WebControl({ driver: new ElectronWebDriver(appWeb), log: logger.module('web'), forget: () => approvals.forget('web:') })
   const pluginWeb = new PluginBrowser({
     log: pluginLog,
-    loader: new ElectronWeb({ preloadDir: join(__dirname, '../preload') }),
+    loader: appWeb,
+    control: webControl,
     // 시험에서만: http://127.0.0.1(권한은 https로 적은 것)
     allowLoopback: process.env['KRILLSPACE_E2E_WEB_LOOPBACK'] === '1',
     confirm: async ({ pluginName, host }) => {
@@ -1070,6 +1084,10 @@ async function main() {
     readOnly: true,
     args: z.object({ url: z.string().min(1).max(2000) }),
     run: (a, ctx) => pluginWeb.openUrl(a.url, ctx.source === 'ui' ? 'link' : 'ai'),
+  })
+  registerWebControl(commands, {
+    control: webControl,
+    session: (id) => aiSession(id),
   })
   // 이 기기에서 믿는 플러그인 제작자. OS 키 저장소로 잠가 둔다(터미널의 AI가 파일을 고쳐 아무 키나 믿게 하지 못하게)
   const pluginTrust = new DeviceTrust({ file: new JsonFile<TrustFile>(join(dataDir, 'plugin-trust.json'), () => ({ v: 1 }), log), secrets: pluginSecrets, log: pluginLog })

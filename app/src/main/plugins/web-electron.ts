@@ -21,6 +21,10 @@ const STABLE = 2
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** 앱 브라우저의 주소 줄 높이 */
 const BAR_H = 44
+/** 조작 중일 때 주소 줄 아래에 보이는 줄의 높이 */
+const AI_H = 34
+/** 주소를 여는 데 기다리는 가장 긴 시간(조작) */
+const LOAD_MS = 25_000
 
 const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -33,7 +37,12 @@ function barHtml(): string {
 :root { color-scheme: light dark; --bg: #f4f4f5; --fg: #27272a; --line: #d4d4d8; --field: #fff; --hover: #e4e4e7; }
 @media (prefers-color-scheme: dark) { :root { --bg: #232326; --fg: #e4e4e7; --line: #3f3f46; --field: #18181b; --hover: #34343a; } }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
-body { display: flex; align-items: center; gap: 4px; padding: 0 8px; box-sizing: border-box; border-bottom: 1px solid var(--line); }
+#row { height: ${BAR_H}px; display: flex; align-items: center; gap: 4px; padding: 0 8px; box-sizing: border-box; border-bottom: 1px solid var(--line); }
+#ai { height: ${AI_H}px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; box-sizing: border-box; background: #3b6fe0; color: #fff; }
+#ai[hidden] { display: none; }
+#ai span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ai button { width: auto; height: 24px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .7); font: inherit; font-weight: 600; }
+#ai button:hover { background: rgba(255, 255, 255, .2); }
 button { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: inherit; cursor: pointer; flex: none; }
 button:hover:not(:disabled) { background: var(--hover); }
 button:disabled { opacity: .35; cursor: default; }
@@ -41,16 +50,20 @@ form { flex: 1; display: flex; }
 input { flex: 1; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: inherit; font: inherit; outline: none; }
 input:focus { border-color: #3b82f6; }
 </style></head><body>
+<div id="row">
 ${btn('back', t('Back'), '<path d="M15 18l-6-6 6-6"/>')}
 ${btn('forward', t('Forward'), '<path d="M9 18l6-6-6-6"/>')}
 ${btn('reload', t('Reload'), '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>')}
 <form id="f"><input id="url" spellcheck="false" autocomplete="off" placeholder="${esc(t('Enter an address'))}" aria-label="${esc(t('Address'))}"></form>
+</div>
+<div id="ai" role="status" hidden><span></span><button id="halt">${esc(t('Stop'))}</button></div>
 <script>
 const $ = (id) => document.getElementById(id)
 let loading = false, editing = false
 $('back').onclick = () => bar.back()
 $('forward').onclick = () => bar.forward()
 $('reload').onclick = () => (loading ? bar.stop() : bar.reload())
+$('halt').onclick = () => bar.halt()
 $('f').onsubmit = (e) => { e.preventDefault(); editing = false; bar.go($('url').value); $('url').blur() }
 $('url').onfocus = () => { editing = true; $('url').select() }
 $('url').onblur = () => { editing = false }
@@ -59,6 +72,8 @@ bar.onState((s) => {
   $('back').disabled = !s.back
   $('forward').disabled = !s.forward
   loading = s.loading
+  $('ai').hidden = !s.ai
+  $('ai').firstElementChild.textContent = s.ai || ''
 })
 </script></body></html>`
 }
@@ -100,6 +115,15 @@ interface Probe {
   title: string
   text?: string
   links?: { text: string; href: string }[]
+}
+
+interface Box {
+  win: BaseWindow
+  wc: Electron.WebContents
+  go(url: string): Promise<boolean>
+  /** 조작 중 표시를 다시 그린다 */
+  refresh(): void
+  closed: Promise<void>
 }
 
 export class ElectronWeb implements WebLoader {
@@ -211,7 +235,7 @@ export class ElectronWeb implements WebLoader {
   login(url?: string, o: { inactive?: boolean } = {}): Promise<void> {
     if (this.box && !this.box.win.isDestroyed()) {
       const box = this.box
-      if (url) box.go(url)
+      if (url) void box.go(url)
       if (box.win.isMinimized()) box.win.restore()
       if (o.inactive) box.win.showInactive()
       else box.win.focus()
@@ -222,11 +246,51 @@ export class ElectronWeb implements WebLoader {
     return box.closed
   }
 
-  private box?: { win: BaseWindow; go(url: string): void; closed: Promise<void> }
+  // --- 조작(web/driver.ts)이 쓰는 것 ---
 
-  private openBox(first?: string, inactive = false): { win: BaseWindow; go(url: string): void; closed: Promise<void> } {
+  /** 사용자가 "멈춤"을 누르거나 창을 닫음 */
+  onHalt?: (why: 'stop' | 'closed') => void
+  /** 조작하는 쪽의 이름(주소 줄 아래에 보인다) */
+  private by?: string
+  /** 페이지가 띄운 새 창(나중에 뜬 것이 뒤) */
+  private popups: BrowserWindow[] = []
+
+  /** 지금 만질 페이지: 주소가 정해진 새 창이 있으면 그 창, 없으면 앱 브라우저의 페이지 */
+  page(): Electron.WebContents | undefined {
+    const pop = [...this.popups].reverse().find((w) => !w.isDestroyed() && /^https?:/.test(w.webContents.getURL()))
+    if (pop) return pop.webContents
+    const wc = this.box && !this.box.win.isDestroyed() ? this.box.wc : undefined
+    return wc && !wc.isDestroyed() ? wc : undefined
+  }
+
+  /** 새 창이 열리는 중인가(주소가 아직 없음) */
+  opening(): boolean {
+    return this.popups.some((w) => !w.isDestroyed() && w.webContents.isLoading() && !/^https?:/.test(w.webContents.getURL()))
+  }
+
+  /** 앱 브라우저에서 주소를 열고 다 열릴 때까지 기다린다. 창을 앞으로 가져오지 않는다 */
+  async load(url: string): Promise<boolean> {
+    // 앞서 뜬 새 창은 그대로 두고, 이제부터는 앱 브라우저의 페이지를 본다
+    this.popups = []
+    if (!this.box || this.box.win.isDestroyed()) this.box = this.openBox(undefined, true)
+    else {
+      if (this.box.win.isMinimized()) this.box.win.restore()
+      this.box.win.showInactive()
+    }
+    const ok = await Promise.race([this.box.go(url), sleep(LOAD_MS).then(() => true)])
+    return ok
+  }
+
+  control(on: { name: string } | null): void {
+    this.by = on ? t('{name} is using this browser', { name: on.name.slice(0, 60) }) : undefined
+    this.box?.refresh()
+  }
+
+  private box?: Box
+
+  private openBox(first?: string, inactive = false): Box {
     const ses = this.session()
-    const prefs = { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false }
+    const prefs = { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false, backgroundThrottling: false }
     const win = new BaseWindow({ width: 1100, height: 820, minWidth: 480, minHeight: 320, autoHideMenuBar: true, show: !inactive, title: `${t('App browser')} (Krillspace)` })
     // 읽다가 로그인이 필요해 앱이 연 창은 앞으로 가져오지 않는다(입력하던 곳의 글자를 빼앗지 않게)
     if (inactive) win.showInactive()
@@ -237,8 +301,9 @@ export class ElectronWeb implements WebLoader {
     const layout = () => {
       if (win.isDestroyed()) return
       const { width, height } = win.getContentBounds()
-      bar.setBounds({ x: 0, y: 0, width, height: BAR_H })
-      page.setBounds({ x: 0, y: BAR_H, width, height: Math.max(0, height - BAR_H) })
+      const top = BAR_H + (this.by ? AI_H : 0)
+      bar.setBounds({ x: 0, y: 0, width, height: top })
+      page.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) })
     }
     layout()
     win.on('resize', layout)
@@ -254,19 +319,27 @@ export class ElectronWeb implements WebLoader {
       }
       // 제목에는 늘 지금 주소의 호스트(페이지가 정한 제목만으로는 어디인지 알 수 없다)
       win.setTitle(`${host ? `${host} — ` : ''}${t('App browser')} (Krillspace)`)
-      bar.webContents.send('webbar-state', { url: u === 'about:blank' ? '' : u, back: wc.navigationHistory.canGoBack(), forward: wc.navigationHistory.canGoForward(), loading: wc.isLoading() })
+      bar.webContents.send('webbar-state', { url: u === 'about:blank' ? '' : u, back: wc.navigationHistory.canGoBack(), forward: wc.navigationHistory.canGoForward(), loading: wc.isLoading(), ...(this.by ? { ai: this.by } : {}) })
     }
     for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'page-title-updated'] as const) wc.on(ev as 'did-stop-loading', state)
     bar.webContents.on('did-finish-load', state)
     // SSO가 여는 창은 같은 세션의 창으로
     wc.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: prefs } }))
-    const go = (input: string) => {
+    const follow = (w: BrowserWindow) => {
+      this.popups.push(w)
+      w.on('closed', () => (this.popups = this.popups.filter((x) => x !== w)))
+      w.webContents.on('did-create-window', follow)
+    }
+    wc.on('did-create-window', follow)
+    const go = async (input: string): Promise<boolean> => {
       const url = webAddress(input)
-      if (url) void wc.loadURL(url).catch(() => undefined)
+      // ERR_ABORTED는 페이지가 여는 사이 스스로 다른 곳으로 넘긴 것
+      return url ? wc.loadURL(url).then(() => true, (e: { code?: string }) => e.code === 'ERR_ABORTED') : false
     }
     const onBar = (e: Electron.IpcMainEvent, kind: unknown, value: unknown) => {
       if (e.sender !== bar.webContents || wc.isDestroyed()) return
-      if (kind === 'go' && typeof value === 'string') go(value)
+      if (kind === 'go' && typeof value === 'string') void go(value)
+      else if (kind === 'halt') this.onHalt?.('stop')
       else if (kind === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
       else if (kind === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
       else if (kind === 'reload') wc.reload()
@@ -279,13 +352,18 @@ export class ElectronWeb implements WebLoader {
         if (!wc.isDestroyed()) wc.close()
         if (!bar.webContents.isDestroyed()) bar.webContents.close()
         if (this.box?.win === win) this.box = undefined
+        this.onHalt?.('closed')
         resolve()
       })
     })
     void bar.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(barHtml())}`).catch(() => undefined)
-    if (first) go(first)
-    else bar.webContents.once('did-finish-load', () => bar.webContents.focus())
-    return { win, go, closed }
+    if (first) void go(first)
+    else if (!inactive) bar.webContents.once('did-finish-load', () => bar.webContents.focus())
+    const refresh = () => {
+      layout()
+      state()
+    }
+    return { win, wc, go, refresh, closed }
   }
 
   async clear(origin: string): Promise<number> {

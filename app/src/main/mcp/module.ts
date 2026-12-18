@@ -39,8 +39,8 @@ export function registerAi(d: AiDeps, commands: CommandRegistry): void {
     module: 'mcp',
     readOnly: false,
     uiOnly: true,
-    args: z.object({ id: z.string().max(20), allow: z.boolean(), always: z.boolean().optional() }),
-    run: (a, ctx) => d.approvals.answer(a.id, a.allow, a.always === true, ctx.opId),
+    args: z.object({ id: z.string().max(20), allow: z.boolean(), always: z.boolean().optional(), session: z.boolean().optional() }),
+    run: (a, ctx) => d.approvals.answer(a.id, a.allow, a.always === true, ctx.opId, a.session === true),
   })
   commands.register({
     id: 'ai.allowed',

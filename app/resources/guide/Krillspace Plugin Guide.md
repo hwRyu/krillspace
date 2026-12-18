@@ -1,4 +1,4 @@
-# Krillspace 플러그인 개발 문서 (spec 11)
+# Krillspace 플러그인 개발 문서 (spec 12)
 
 이 문서 하나로 Krillspace 플러그인을 만들 수 있습니다. 사람이 읽어도 되고, **AI에게 이 문서를 통째로 보여 주고 "이런 플러그인을 만들어 줘"라고 말해도 됩니다.**
 
@@ -7,7 +7,9 @@
 > 앱의 명령과 다른 플러그인의 도구는 맨 끝 **부록: 부를 수 있는 명령 전체**에 인자까지 빠짐없이 있습니다. 명령을 부르는 코드는 그 부록의 이름과 인자를 그대로 쓰세요.
 > 다 만든 뒤에는 15장의 점검표를 하나씩 확인하세요.
 
-- 이 문서의 기준: 설명서 형식 `spec` **11**. 11판에서 더한 것: 그 플러그인을 쓰는 업무의 **작업 폴더를 읽는** `work.read` 권한과 `work.list`·`work.read` 명령(6장, 10장의 "작업 폴더 읽기").
+- 이 문서의 기준: 설명서 형식 `spec` **12**. 12판에서 더한 것: 앱 브라우저의 페이지를 보고 누르고 글을 넣는 `browser-control:` 권한과 `krillspace.browser.view`·`krillspace.browser.act`(6장, 7장의 "웹 페이지 조작").
+  - **12판 항목은 Krillspace 0.2.27부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 11로 적고 `browser-control:` 권한을 빼세요.
+- 11판에서 더한 것: 그 플러그인을 쓰는 업무의 **작업 폴더를 읽는** `work.read` 권한과 `work.list`·`work.read` 명령(6장, 10장의 "작업 폴더 읽기").
   - **11판 항목은 Krillspace 0.2.23부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 10으로 적고 `work.read` 권한을 빼세요.
 - 10판에서 더한 것: 정한 간격마다 도는 AI 예약 `when.kind: "every"`(7장의 "AI 예약"), 로그인이 유지되는 앱 브라우저로 사내 사이트의 페이지 글을 읽는 `browser:` 권한과 `krillspace.browser.*`(6장, 7장의 "웹 페이지 읽기"). AI가 승인을 묻는 때(대화 모드와 예약)도 7장에 적었습니다.
   - **10판 항목은 Krillspace 0.2.19부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 9로 적고 10판 항목(`browser:` 권한, `every` 예약)을 빼세요.
@@ -64,6 +66,7 @@ my-plugin/
 | 다른 플러그인이 내놓은 데이터를 읽는다 | `data:<플러그인 ID>` 권한 + `krillspace.data.*` | 9 |
 | 바깥 서비스에 요청하고 로그인한다 | `net:` 권한 + `krillspace.http.request`, `krillspace.oauth.*` | 7 |
 | API가 없는 사내 사이트(그룹웨어·서비스데스크 등)의 페이지 글을, 사용자가 한 번 로그인해 둔 앱의 브라우저로 읽는다 | `browser:` 권한 + `krillspace.browser.*`(spec 10) | 6, 7 |
+| API가 없는 사이트에서 사용자의 로그인으로 단추를 누르고 글을 넣는다 | `browser-control:` 권한 + `krillspace.browser.view`·`.act`(spec 12) | 6, 7 |
 | API 키(이메일 + 토큰 등)로 서비스에 붙는다. 키는 앱이 받아 붙인다 | `keys` + `krillspace.keys.status` | 7 |
 | 회사마다 다른 주소(예: `회사.atlassian.net`)에 요청한다 | `net:https://*.<도메인>` 권한 | 6 |
 | 업무마다 사용자가 넣는 값(회사 주소, 팀 코드, 토큰 등)을 정의하고, MCP 서버 설정·지침에 채워 쓴다 | `vars` + `${var:<이름>}`(spec 8) | 4, 10 |
@@ -111,7 +114,7 @@ my-plugin/
 
 ```json
 {
-  "spec": 11,
+  "spec": 12,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -311,6 +314,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 | `ai.hooks` | 이 플러그인을 쓰는 업무의 AI가 일하는 동안 이 컴퓨터에서 명령 실행(훅, spec 9. 쓰기 권한처럼 봅니다. `ai.dir`과 `ai.extend`도 있어야 합니다) | 명령 없음. `ai.dir`의 `hooks/hooks.json`(10장) |
 | `net:https://<호스트>` | 그 주소에 요청 보내기(주소마다 따로) | `fetch`, `krillspace.http.request` |
 | `browser:https://<호스트>` | 로그인이 유지되는 앱의 브라우저로 그 출처의 웹 페이지 글 읽기(spec 10. 읽기만, 쿠키·암호는 주지 않음. 읽기 권한이라 AI가 이 플러그인의 명령을 불러도 묻지 않음). `browser:https://*.<도메인>`도 됨(`net:`과 같은 규칙) | `krillspace.browser.read` `.login` `.logout` (7장) |
+| `browser-control:https://<호스트>` | 앱 브라우저에서 그 출처의 페이지를 보고, 누르고, 글 넣기(spec 12. 암호·카드 번호·파일 칸은 안 됨). 쓰기 권한. `browser-control:https://*.<도메인>`도 됨 | `krillspace.browser.view` `.act`, 그리고 `browser:`의 것 모두 (7장) |
 | `net:https://*.<도메인>` | 그 도메인 바로 아래의 주소 모두(spec 7. 예: `net:https://*.atlassian.net`은 `https://회사.atlassian.net`. 한 단계만, 포트 없이. `*.net`처럼 너무 넓은 것은 받지 않음) | `fetch`, `krillspace.http.request` |
 | `tools:<플러그인 ID>` | 그 플러그인의 도구 쓰기(플러그인마다 따로. 기본 제공도 같음. 예: `tools:db`) | 그 플러그인이 AI에게 주는 도구와 같은 것. 예: `tools:db`면 `db.sources` `db.objects` `db.columns` `db.definition` `db.search` `db.query` `db.callProcedure`, 코드 플러그인이면 `plugin.<ID>.<이름>` |
 
@@ -323,7 +327,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
   - 읽기 도구는 그대로 돕니다. 쓰기 도구는 부를 때마다 사용자에게 승인 창을 띄웁니다(창에 부른 플러그인 이름이 보입니다). 거부하면 `MCP-0009`입니다.
   - 그 플러그인의 안전 장치는 그대로 걸립니다. DB라면 데이터 소스마다 조회만 됩니다(임시 테이블은 예외), 프로시저는 체크한 것만 `db.callProcedure`로(매번 승인), 돌려주는 행은 그 데이터 소스의 "AI 행 수"까지, 연결 주소·계정은 주지 않습니다(`db.sources`는 `id`·`name`·`kind`·`database`·`aiRows`·`procs`만), 세션은 플러그인마다 따로입니다(임시 테이블이 섞이지 않음).
   - 어느 데이터 소스를 쓸지는 플러그인이 정합니다. 업무마다 다르게 하려면 `projectSettings` 화면에서 고르게 하고 저장소 키에 업무 ID를 넣습니다. (작업 탭·터미널의 AI가 직접 `db_*` 도구를 쓸 때는 Databases 플러그인의 업무별 설정이 정한 데이터 소스만 씁니다.)
-  - `tools:`와 `net:`를 함께 밝히면 설치 창에 "읽은 것을 바깥으로 보낼 수 있다"는 경고가 보입니다. 꼭 필요할 때만 함께 씁니다. `browser:`와 `net:`도 같습니다.
+  - `tools:`와 `net:`를 함께 밝히면 설치 창에 "읽은 것을 바깥으로 보낼 수 있다"는 경고가 보입니다. 꼭 필요할 때만 함께 씁니다. `browser:`·`browser-control:`과 `net:`도 같습니다.
 
 자주 쓰는 명령의 인자와 답:
 
@@ -378,7 +382,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 
 ## 7. 플러그인 전용 기능 (`krillspace.*`)
 
-앱 명령과 같은 방법(`call`)으로 부릅니다. 저장소·`locale`·`vars.get`·`keys.status`는 권한이 따로 필요 없고, `http.request`와 `oauth`는 `net:` 권한이, `browser`는 `browser:` 권한이, `schedules`는 `schedules.*` 권한이, `data`는 `data:<플러그인 ID>` 권한이 필요합니다.
+앱 명령과 같은 방법(`call`)으로 부릅니다. 저장소·`locale`·`vars.get`·`keys.status`는 권한이 따로 필요 없고, `http.request`와 `oauth`는 `net:` 권한이, `browser`는 `browser:` 권한이(`browser.view`·`browser.act`는 `browser-control:` 권한이), `schedules`는 `schedules.*` 권한이, `data`는 `data:<플러그인 ID>` 권한이 필요합니다.
 
 | 이름 | 인자 | 답 | 뜻 |
 | --- | --- | --- | --- |
@@ -400,6 +404,8 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 | `krillspace.browser.read` | `{ url, selector?, links?, timeoutMs? }` | `{ url, title, text, truncated?, links? }` | `browser:` 권한(spec 10, 앱 0.2.19부터). 로그인이 유지되는 앱의 브라우저로 그 페이지를 열어 글만 돌려줍니다. 아래 "웹 페이지 읽기" |
 | `krillspace.browser.login` | `{ url }` | `null` | 사용자에게 물은 뒤 앱 브라우저(주소 줄이 있는 작은 창)에 그 주소를 열고, 사용자가 창을 닫으면 끝납니다 |
 | `krillspace.browser.logout` | `{ url }` | `null` | 그 출처의 로그인(쿠키)을 지웁니다 |
+| `krillspace.browser.view` | `{ url?, query?, image? }` | `{ url, title, text, more?, image? }` | `browser-control:` 권한(spec 12, 앱 0.2.27부터). 앱 브라우저의 페이지를 봅니다. 아래 "웹 페이지 조작" |
+| `krillspace.browser.act` | `{ steps }` | `{ done, stopped?, page }` | `browser-control:` 권한. 누르고 글을 넣습니다 |
 
 AI 예약(정한 때에 AI에게 맡기기):
 
@@ -461,7 +467,7 @@ krillspace.handle('sdDetail', async ({ sr }) => {
 ```
 
 - **주소**: 설명서의 `browser:` 권한에 밝힌 출처만 엽니다(`browser:https://sd.example.com`, 회사마다 다르면 `browser:https://*.example.com`). 아니면 `PLUGIN-0016`.
-- **읽기만**: 숨은 창에 주소를 열어 페이지의 글(`innerText`)만 돌려줍니다. 입력·클릭·제출하는 API는 없고, 페이지에 스크립트를 넣을 수도 없습니다. `alert`·`confirm`은 막혀 아무것도 하지 않습니다. 쿠키·세션 값은 플러그인과 AI에 주지 않습니다.
+- **읽기만**: 숨은 창에 주소를 열어 페이지의 글(`innerText`)만 돌려줍니다. 입력·클릭은 하지 않고(그것은 아래 "웹 페이지 조작"), 페이지에 스크립트를 넣을 수도 없습니다. `alert`·`confirm`은 막혀 아무것도 하지 않습니다. 쿠키·세션 값은 플러그인과 AI에 주지 않습니다.
 - **기다리기**: 페이지의 스크립트는 돕니다. 문서가 다 열리고 글이 더 늘지 않을 때까지 기다립니다(iframe 안의 글도 셉니다). `selector`를 주면 주 문서나 허락한 출처의 iframe 어디에서든 그것이 나올 때까지 기다리고 그 요소의 글만 돌려줍니다(없으면 `PLUGIN-0051`). 기본 30초, `timeoutMs`로 1~60초를 줄 수 있지만 **실제로는 차례를 기다린 시간까지 합쳐 45초까지만 기다립니다**: 플러그인 명령 하나는 60초 안에 답해야 하므로(넘으면 `PLUGIN-0007`) 그 안에서 읽기가 끝나 플러그인이 답을 돌려줄 수 있게 한 것입니다. 페이지나 iframe이 `alert`·`confirm`을 띄워도 막혀 있어 멈추지 않습니다.
 - **iframe**: `selector`가 없으면 주 문서와, 허락한 출처의 iframe 글을 빈 줄로 이어 돌려줍니다. `selector`가 있으면 그것이 처음 나온 문서의 글입니다.
 - **`links: true`**: 그 범위의 링크 `[{ text, href }]`(500개까지)도 줍니다. 목록에서 상세 주소를 찾을 때 씁니다.
@@ -473,6 +479,42 @@ krillspace.handle('sdDetail', async ({ sr }) => {
 - 세션은 플러그인끼리 같이 씁니다(같은 사이트에 한 번만 로그인). 어느 플러그인이 어느 주소를 읽을 수 있는지는 각자의 `browser:` 권한이 정합니다.
 - `browser:`는 읽기 권한입니다. AI가 이 플러그인의 읽기 명령을 불러도 승인을 묻지 않으므로 예약에서도 멈추지 않습니다. 다만 `net:`이나 쓰기 권한을 함께 밝히면 그 플러그인의 명령은 AI가 부를 때 승인을 받습니다(6장). 읽기 전용 플러그인으로 두려면 `browser:`와 읽기 권한만 밝히세요.
 - **한계**: SSO 세션이 끝나면 다시 로그인해야 합니다. 그룹웨어가 로그인마다 2차 인증을 요구하면 그때마다 사용자가 합니다. 0.2.18 이하의 앱에서는 `browser:` 권한을 받지 않아 설치되지 않으니 `spec`을 `10`으로 적으세요.
+
+웹 페이지 조작(`krillspace.browser.view`·`.act`, spec 12):
+
+API가 없는 사이트에 글을 넣거나 단추를 눌러야 할 때 씁니다. 보이는 앱 브라우저 창 하나에서 합니다(사용자가 로그인해 둔 그 창. 쓰던 창을 가리지 않게 뒤에 열립니다). 가상 마우스가 움직이는 것이 보이고, 주소 줄 아래의 **멈춤**으로 사용자가 언제든 끊습니다.
+
+```js
+// main.js: 접수 화면에 글을 넣고 저장하는 명령(설명서 commands에 readOnly: false로)
+krillspace.handle('fileRequest', async ({ title }) => {
+  const page = await krillspace.call('krillspace.browser.view', { url: 'https://sd.example.com/new' })
+  // page.text의 예: [3] input "제목" (empty)   [7] button "저장"
+  const ref = (kind, name) => {
+    const m = new RegExp(`\\[(\\d+)\\] ${kind} "${name}"`).exec(page.text)
+    if (!m) throw new Error(`화면에 "${name}"이 없습니다`)
+    return Number(m[1])
+  }
+  const r = await krillspace.call('krillspace.browser.act', {
+    steps: [
+      { do: 'type', ref: ref('input', '제목'), text: title },
+      { do: 'click', ref: ref('button', '저장') },
+      { do: 'wait', text: '접수되었습니다' },
+    ],
+  })
+  return r.stopped ? { ok: false, at: r.stopped } : { ok: true, text: r.page.text }
+})
+```
+
+- **`view({ url?, query?, image? })`** → `{ url, title, text, more?, image? }`. `url`을 주면 그 주소를 열고, 없으면 지금 열린 페이지를 봅니다. `text`는 보이는 글이고, 누르거나 넣을 수 있는 것 앞에 `[번호] 종류 "이름"`이 붙습니다(종류: `button` `link` `input` `select` `checkbox` `radio` `tab` `menuitem` `password` `file` 등). 같은 출처의 iframe 안도 들어갑니다. 3만 자에서 자르고 잘린 수를 `more`로 알립니다: `query`를 주면 그 말이 든 줄과 앞뒤만 받습니다. `image: true`면 화면 그림 `{ mime, data }`(base64)도 줍니다.
+- **`act({ steps })`** → `{ done, stopped?, page }`. 단계는 20개까지, 차례로 합니다. `page`는 끝난 뒤의 페이지입니다(`view`와 같은 모양).
+  - `{ do: 'click', ref, double? }`, `{ do: 'type', ref, text, enter?, append? }`(있던 글을 바꿈. `append`면 뒤에 덧붙임. 날짜 칸은 `2026-12-19`), `{ do: 'choose', ref, option }`(고르기 칸의 항목 글), `{ do: 'key', key }`(`Enter` `Escape` `Tab` `Backspace` `Delete` 화살표 `ArrowUp` 등, `PageUp` `PageDown` `Home` `End` `Space`), `{ do: 'scroll', ref?, to?: 'up' | 'down' }`, `{ do: 'wait', text?, ms? }`(글이 나올 때까지 최대 10초, 또는 그만큼), `{ do: 'back' }`, `{ do: 'reload' }`
+  - 못 한 단계에서 멈추고 `stopped: { step, code, reason }`을 줍니다(오류를 던지지 않음). `WEB-0002`(이제 없음 `gone`, 보이지 않음 `hidden`, 꺼짐 `disabled`, 다른 것에 가려짐 `covered`, 본 뒤에 다른 단추로 바뀜 `changed` 등)면 `view`로 다시 보고 새 번호로 합니다.
+- **번호**는 그 페이지가 바뀌지 않는 동안만 통합니다. 페이지를 옮기면 `view`나 `act`가 돌려준 새 글의 번호를 씁니다. 번호를 코드에 적어 두지 말고 이름으로 찾으세요.
+- **사이트**: `browser-control:`에 밝힌 출처의 페이지만 봅니다(아니면 `WEB-0003`). 누른 것이 밝히지 않은 사이트로 데려가면 거기서 멈추고 그 페이지의 글은 주지 않습니다. 새 창이 뜨면 그 창을 봅니다.
+- **넣지 못하는 칸**: 암호, 카드 번호, 인증 번호, 파일(`WEB-0006`). 사용자에게 앱 브라우저에서 직접 넣어 달라고 합니다. 로그인 화면이면 `text`에 `password` 칸이 보입니다.
+- **한 번에 한쪽만** 창을 씁니다. AI나 다른 플러그인이 쓰는 중이면 `WEB-0004`이니 조금 뒤에 다시 부릅니다(30초 쉬면 풀립니다). 사용자가 멈추거나 창을 닫으면 `WEB-0005`이고, 멈춘 플러그인은 5분 동안 쓰지 못합니다. 스스로 다시 하지 말고 사용자에게 알리세요.
+- 한 번의 `act`는 45초까지 합니다. 페이지가 확인 창(`confirm`)을 띄우면 사용자가 누를 때까지 멈춥니다(`WEB-0007`). 파일 내려받기는 막혀 있습니다.
+- `browser-control:`은 `browser:`가 하는 일(`read`·`login`·`logout`)도 허락합니다. 쓰기 권한이라, AI가 이 플러그인의 명령을 부르면 `readOnly`여도 승인을 받습니다.
 
 OAuth 로그인:
 
@@ -918,7 +960,7 @@ shopkit/
 
 ```json
 {
-  "spec": 11,
+  "spec": 12,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -1086,7 +1128,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 - [ ] `<form>` 제출, `alert`·`confirm`, `localStorage`, 쿠키, 새 창을 쓰지 않는다.
 - [ ] 부르는 명령마다 필요한 권한을 `permissions`에 밝혔고, 쓰지 않는 권한은 없다. 바깥 주소는 `net:https://<호스트>`로 밝혔다.
 - [ ] 받은 글은 `textContent`로만 그린다.
-- [ ] 사내 사이트를 읽으면(`browser:`) 읽을 출처만 밝혔고, `PLUGIN-0050`(로그인 필요)이 오면 사용자에게 설정 > 플러그인의 사이트 로그인에서 로그인하라고 알린다. 페이지의 글만 받으므로 입력·제출이 필요한 일은 API(`net:`)로 한다.
+- [ ] 사내 사이트를 읽으면(`browser:`) 읽을 출처만 밝혔고, `PLUGIN-0050`(로그인 필요)이 오면 사용자에게 설정 > 플러그인의 사이트 로그인에서 로그인하라고 알린다. 페이지의 글만 받으므로 입력·제출이 필요한 일은 API(`net:`)로 하고, API가 없을 때만 `browser-control:`로 한다(되돌릴 수 없는 마지막 단추는 사용자가 누르게 하거나 먼저 묻는다).
 - [ ] 명령(`commands`)의 `readOnly`가 맞다(바꾸거나 보내면 `false`). `help`에 하는 일과 돌려주는 값을 적었다. 답에 비밀 값과 파일 경로가 없다.
 - [ ] 데이터를 내놓으면(`data`) 찾는 명령과 읽는 명령이 `readOnly: true`이고, 답에 비밀 값이 없다. 다른 플러그인에는 꼭 필요한 곳에만 내놓았다(`plugins`).
 - [ ] AI 예약을 만들면 맡길 글이 읽고 정리하는 일에 맞다(바꾸는 일은 그때마다 사용자 승인을 받는다). 쓰지 않게 된 예약은 지운다.

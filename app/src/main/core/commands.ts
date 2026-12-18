@@ -3,11 +3,18 @@
 
 import { z } from 'zod'
 import { AppError } from '../../shared/codes'
-import type { CommandInfo } from '../../shared/api'
+import type { ApprovalInfo, CommandInfo } from '../../shared/api'
 import { describeCause, type Logger } from './log'
 
 /** mobile: 사용자가 이은 폰(설정 > 모바일). 화면처럼 사용자 자신이라 화면 전용 명령도 부르지만, 폰 연결이 고른 몇 가지만 부른다(mobile/gateway.ts) */
 export type CommandSource = 'ui' | 'shortcut' | 'ai' | 'internal' | 'plugin' | 'mobile'
+
+/** 승인을 묶는 범위(예: 조작할 사이트). 사용자가 "이 작업 동안"을 고르면, 같은 작업의 같은 범위는 묻지 않는다(앱을 끄면 잊는다) */
+export interface ApprovalScope {
+  key: string
+  /** 승인 창에 보일 이름(예: example.com) */
+  label: string
+}
 
 export interface CommandContext {
   opId: string
@@ -16,7 +23,7 @@ export interface CommandContext {
    * 쓰기 명령을 실행하기 전에 사용자의 승인을 받는다. 인자 검사가 끝난 뒤, 실행 직전에 불린다.
    * AI가 부른 쓰기 명령은 이것 없이는 실행하지 않는다.
    */
-  confirm?(args: unknown, def: { id: string; title: string; module: string; origin: string; alwaysAsk?: boolean; target?: string }): Promise<void>
+  confirm?(args: unknown, def: { id: string; title: string; module: string; origin: string; alwaysAsk?: boolean; target?: string; scope?: ApprovalScope; fields?: ApprovalInfo['fields'] }): Promise<void>
   /** AI가 부른 명령: 부른 터미널 세션 ID(작업 탭 실행이면 agent-<실행 ID>). 그 AI의 작업 폴더를 알 때 쓴다 */
   term?: string
   /** 플러그인이 부른 명령: 그 플러그인의 ID */
@@ -67,6 +74,10 @@ export interface CommandDef<S extends z.ZodType = z.ZodType, R = unknown> {
   check?(args: z.infer<S>, ctx: CommandContext): void
   /** 승인 창에 ID 대신 보일 대상의 이름(예: 업무 이름). 화면에만 가고 로그에는 남기지 않는다 */
   target?(args: z.infer<S>, ctx: CommandContext): string | undefined
+  /** 승인을 묶는 범위. 있으면 '항상 허용' 대신 "이 작업 동안 허용"을 고를 수 있다 */
+  scope?(args: z.infer<S>, ctx: CommandContext): ApprovalScope
+  /** 승인 창에 인자 대신 보일 것(번호를 이름으로 바꾸는 등) */
+  fields?(args: z.infer<S>, ctx: CommandContext): ApprovalInfo['fields']
   /** 아주 자주 불리는 명령(터미널 입력). 성공은 debug 수준으로만 기록한다 */
   quiet?: boolean
   /** AI에게 도구로 보일 때의 설명. 없으면 title만 보인다 */
@@ -186,7 +197,7 @@ export class CommandRegistry {
       if (!def.readOnly && (ctx.source === 'ai' || (ctx.source === 'plugin' && !own && (def.alwaysAsk || foreign)))) {
         // 승인 경로가 없는 AI의 쓰기 명령은 실행하지 않는다
         if (!ctx.confirm) throw new AppError('CORE-0013', { command: id })
-        await ctx.confirm(parsed.data, { id: def.id, title: def.title, module: def.module, origin: def.origin ?? 'app', ...(def.alwaysAsk ? { alwaysAsk: true } : {}), ...targetOf(def, parsed.data, ctx) })
+        await ctx.confirm(parsed.data, { id: def.id, title: def.title, module: def.module, origin: def.origin ?? 'app', ...(def.alwaysAsk ? { alwaysAsk: true } : {}), ...targetOf(def, parsed.data, ctx), ...(def.scope ? { scope: def.scope(parsed.data, ctx) } : {}), ...(def.fields ? { fields: def.fields(parsed.data, ctx) } : {}) })
       }
       const value = await def.run(parsed.data, ctx)
       log.write(def.quiet ? 'debug' : 'info', 'command.finished', { command: id, opId: ctx.opId, source: ctx.source, ms: elapsed(started) })

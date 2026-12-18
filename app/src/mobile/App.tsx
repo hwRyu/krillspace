@@ -181,7 +181,7 @@ function Reconnecting() {
 function Approvals({ list }: { list: ApprovalInfo[] }) {
   const { client, fail } = useApp()
   const a = list[0]
-  const answer = (allow: boolean) => void client.call({ m: 'answer', id: a.id, allow }).catch(fail)
+  const answer = (allow: boolean, session = false) => void client.call({ m: 'answer', id: a.id, allow, ...(session ? { session } : {}) }).catch(fail)
   return (
     <div className="m-approval">
       <strong>
@@ -205,6 +205,11 @@ function Approvals({ list }: { list: ApprovalInfo[] }) {
         <button className="m-btn ghost" onClick={() => answer(false)}>
           {t('Deny')}
         </button>
+        {a.scope && (
+          <button className="m-btn ghost" onClick={() => answer(true, true)}>
+            {t('Allow {site} for this task', { site: a.scope })}
+          </button>
+        )}
         <button className="m-btn" onClick={() => answer(true)}>
           {t('Allow')}
         </button>

@@ -2,7 +2,7 @@
 // 플러그인의 이름과 설명은 제작자가 쓴 글이라 글자로만 보여 준다.
 import { useCallback, useEffect, useState } from 'react'
 import type { AppSettingsView, WorkspaceInfo } from '../../shared/api'
-import { BROWSER_PERMISSION, browserAndSends, DATA_PERMISSION, NET_PERMISSION, PERMISSIONS, PLUGIN_PLACES, TOOLS_PERMISSION, pluginAiText, toolsAndSends, type PluginInfo, type PluginPlace, type PluginPreview, type PluginPublisher, type PluginRequire, type TrustedPublishers } from '../../shared/plugins'
+import { BROWSER_CONTROL_PERMISSION, BROWSER_PERMISSION, browserAndSends, browserOrigins, DATA_PERMISSION, NET_PERMISSION, PERMISSIONS, PLUGIN_PLACES, TOOLS_PERMISSION, pluginAiText, toolsAndSends, type PluginInfo, type PluginPlace, type PluginPreview, type PluginPublisher, type PluginRequire, type TrustedPublishers } from '../../shared/plugins'
 import { bridge, cmd, CommandError } from './api'
 import { t } from '../../shared/i18n'
 import { Help, Icon, IconButton } from './Icon'
@@ -20,6 +20,7 @@ export function permissionText(p: string): string {
   if (NET_PERMISSION.test(p)) return t('Send requests to {origin} (it can send what it received to that address)', { origin: p.slice(4) })
   if (BROWSER_PERMISSION.test(p) && p.startsWith('browser:https://*.')) return t('Read the text of web pages under {domain} with the app’s browser, where you stay signed in (read only, never your password or cookies)', { domain: p.slice('browser:https://*.'.length) })
   if (BROWSER_PERMISSION.test(p)) return t('Read the text of web pages on {origin} with the app’s browser, where you stay signed in (read only, never your password or cookies)', { origin: p.slice('browser:'.length) })
+  if (BROWSER_CONTROL_PERMISSION.test(p)) return t('Open pages on {origin} in the app’s browser, read them, click and type there as you (except passwords, card numbers and files)', { origin: p.slice('browser-control:'.length) })
   if (DATA_PERMISSION.test(p)) return t('Read the data the plugin “{plugin}” shares with other plugins', { plugin: p.slice(5) })
   if (TOOLS_PERMISSION.test(p)) return t('Use the tools of the plugin “{plugin}” the same way the AI does (writes ask you every time)', { plugin: p.slice(6) })
   return p
@@ -241,19 +242,16 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
             ))}
           </div>
         )}
-        {p.permissions.some((x) => x.startsWith('browser:')) && (
+        {browserOrigins(p.permissions).length > 0 && (
           <div className="plugin-ws plugin-web" data-testid="plugin-web">
             <span className="faint">
               {t('Site sign-in')}
               <Help text={t('The plugin reads these sites with the app browser, where you stay signed in. Open the site in the app browser, sign in, then close it. To forget the sign-in on this device, sign out.')} />
             </span>
-            {p.permissions
-              .filter((x) => x.startsWith('browser:'))
-              .map((x) => {
-                const origin = x.slice('browser:'.length)
+            {browserOrigins(p.permissions).map((origin) => {
                 const site = origin.replace('https://', '')
                 return (
-                  <span key={x} className="plugin-web-site" data-testid="plugin-web-site">
+                  <span key={origin} className="plugin-web-site" data-testid="plugin-web-site">
                     <span>{site}</span>
                     <IconButton icon="globe" label={t('Open in the app browser')} data-testid="plugin-web-signin" onClick={() => void cmd('plugin.webSignIn', { id: p.id, origin }).catch(onError)} />
                     <IconButton

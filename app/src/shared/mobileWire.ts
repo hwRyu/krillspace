@@ -134,7 +134,7 @@ export type MobileCall =
   | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind }
   | { m: 'stop'; id: string }
   | { m: 'approvals' }
-  | { m: 'answer'; id: string; allow: boolean }
+  | { m: 'answer'; id: string; allow: boolean; session?: boolean }
   // 채팅
   | { m: 'workspaces' }
   | { m: 'channels'; ws: string }

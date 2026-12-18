@@ -8,6 +8,8 @@
 // - 로그에는 플러그인 ID, 걸린 시간, 글 길이, 코드만 남긴다(주소와 글은 남기지 않는다).
 
 import { z } from 'zod'
+import { browserOrigins } from '../../shared/plugins'
+import type { WebActed, WebControl, WebPage } from '../web/control'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { originAllowed } from './net'
@@ -76,13 +78,8 @@ export interface WebReply {
   links?: { text: string; href: string }[]
 }
 
-/** 플러그인이 밝힌 browser: 출처들 */
-export function browserOrigins(granted: readonly string[]): string[] {
-  return granted.filter((p) => p.startsWith('browser:')).map((p) => p.slice('browser:'.length))
-}
-
-/** https이고 browser: 권한의 출처인가. allowLoopback은 시험에서만(http://127.0.0.1, 권한은 https로 적는다) */
-export function allowBrowserUrl(url: string, granted: readonly string[], allowLoopback = false): boolean {
+/** https이고 browser:(control이면 browser-control:) 권한의 출처인가. allowLoopback은 시험에서만(http://127.0.0.1, 권한은 https로 적는다) */
+export function allowBrowserUrl(url: string, granted: readonly string[], allowLoopback = false, control = false): boolean {
   let u: URL
   try {
     u = new URL(url)
@@ -90,7 +87,7 @@ export function allowBrowserUrl(url: string, granted: readonly string[], allowLo
     return false
   }
   if (u.username || u.password) return false
-  const origins = browserOrigins(granted)
+  const origins = browserOrigins(control ? granted.filter((p) => p.startsWith('browser-control:')) : granted)
   if (u.protocol === 'https:') return origins.some((o) => originAllowed(o, u))
   return allowLoopback && u.protocol === 'http:' && u.hostname === '127.0.0.1' && origins.includes(u.origin.replace(/^http:/, 'https:'))
 }
@@ -130,6 +127,8 @@ export class PluginBrowser {
       /** 로그인 창을 열기 전에 묻는다 */
       confirm(info: { plugin: string; pluginName: string; host: string }): Promise<boolean>
       allowLoopback?: boolean
+      /** 앱 브라우저 조작(spec 12) */
+      control?: WebControl
       now?: () => number
     },
   ) {}
@@ -142,6 +141,15 @@ export class PluginBrowser {
     if (this.allowed(p, url)) return
     this.d.log.warn('plugin.browser.failed', { code: 'PLUGIN-0016', plugin: p.id, use })
     throw new AppError('PLUGIN-0016', { plugin: p.id, use: 'browser' })
+  }
+
+  /** 앱 브라우저의 페이지를 보고(view) 조작한다(act). browser-control:로 허락한 출처의 페이지만 */
+  async drive(p: { id: string; name: string; granted: readonly string[] }, use: 'view' | 'act', input: unknown): Promise<WebPage | WebActed> {
+    const c = this.d.control
+    if (!c) throw new AppError('CORE-0001', { command: `krillspace.browser.${use}` })
+    if (!p.granted.some((x) => x.startsWith('browser-control:'))) throw new AppError('PLUGIN-0016', { plugin: p.id, use: 'browser' })
+    const who = { key: `plugin:${p.id}`, name: p.name, log: p.id, allowed: (url: string) => allowBrowserUrl(url, p.granted, this.d.allowLoopback, true) }
+    return use === 'view' ? c.view(who, input) : c.act(who, input)
   }
 
   /** 페이지의 글을 읽는다(로그인된 세션으로, 읽기만) */

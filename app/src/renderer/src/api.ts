@@ -212,7 +212,7 @@ interface Commands {
   'agent.retry': [{ id: string }, AgentRun]
   'agent.autoRetry': [{ id: string; on: boolean }, AgentRun]
   'agent.remove': [{ id: string }, void]
-  'ai.answer': [{ id: string; allow: boolean; always?: boolean }, void]
+  'ai.answer': [{ id: string; allow: boolean; always?: boolean; session?: boolean }, void]
   'ai.allowed': [Record<string, never>, { list: AllowedAction[]; available: boolean }]
   'ai.forget': [{ command: string; origin: string; project: string }, { removed: boolean }]
   'connector.list': [Record<string, never>, ConnectorInfo[]]

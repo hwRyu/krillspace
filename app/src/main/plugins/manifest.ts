@@ -3,7 +3,7 @@
 
 import { z } from 'zod'
 import { MCP_SERVER_NAME } from '../../shared/aifiles'
-import { BROWSER_PERMISSION, VAR_NAME, varRefs, COMPOSER_WHERE, DATA_PERMISSION, TOOLS_PERMISSION, isWritePermission, MAX_OAUTH_CLIENTS, MAX_PLUGIN_KEYS, NET_PERMISSION, OAUTH_NAME, PERMISSIONS, PLUGIN_SPEC, WIDGET_HEIGHT, type ComposerWhere, type PluginPlaces } from '../../shared/plugins'
+import { BROWSER_CONTROL_PERMISSION, BROWSER_PERMISSION, VAR_NAME, varRefs, COMPOSER_WHERE, DATA_PERMISSION, TOOLS_PERMISSION, isWritePermission, MAX_OAUTH_CLIENTS, MAX_PLUGIN_KEYS, NET_PERMISSION, OAUTH_NAME, PERMISSIONS, PLUGIN_SPEC, WIDGET_HEIGHT, type ComposerWhere, type PluginPlaces } from '../../shared/plugins'
 
 export const MANIFEST_FILE = 'plugin.json'
 /** 코드 플러그인을 띄우는 문서. 메인이 만들어 준다(플러그인 폴더에 같은 이름이 있으면 무시) */
@@ -21,7 +21,7 @@ const text = (max: number) =>
     .max(max)
     .regex(/^[^\p{Cc}]+$/u)
 
-const permission = z.string().refine((p) => p in PERMISSIONS || NET_PERMISSION.test(p) || BROWSER_PERMISSION.test(p) || DATA_PERMISSION.test(p) || TOOLS_PERMISSION.test(p), { message: 'permission' })
+const permission = z.string().refine((p) => p in PERMISSIONS || NET_PERMISSION.test(p) || BROWSER_PERMISSION.test(p) || BROWSER_CONTROL_PERMISSION.test(p) || DATA_PERMISSION.test(p) || TOOLS_PERMISSION.test(p), { message: 'permission' })
 
 const page = z.string().regex(REL_PATH).refine((p) => p.endsWith('.html'))
 

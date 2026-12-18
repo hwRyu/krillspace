@@ -353,7 +353,7 @@ export class McpServer {
       term,
       confirm: async (args, def) => {
         try {
-          const how = await this.d.approve({ command: def.id, title: t(def.title), rawTitle: def.title, origin: def.origin, term, opId, fields: describeArgs(args, def.target ?? this.targetOf(def.module, args)), ...(def.alwaysAsk ? { alwaysAsk: true } : {}) })
+          const how = await this.d.approve({ command: def.id, title: t(def.title), rawTitle: def.title, origin: def.origin, term, opId, fields: def.fields ?? describeArgs(args, def.target ?? this.targetOf(def.module, args)), ...(def.scope ? { scope: def.scope } : {}), ...(def.alwaysAsk ? { alwaysAsk: true } : {}) })
           approval = how === 'always' ? 'always' : 'asked'
         } catch (e) {
           approval = 'denied'
@@ -373,13 +373,15 @@ export class McpServer {
       const value = await this.d.commands.execute(tool.id, params['arguments'] ?? {}, ctx)
       const change = keep ? await keep.after({ term, command: tool.id, title: tool.title, args: params['arguments'] ?? {}, value, before, link: this.linkOf(tool.module, value, params['arguments']) }).catch(() => undefined) : undefined
       record(true, value, undefined, change)
-      const text = JSON.stringify(value ?? null)
+      // 화면 그림(web.view의 image)은 글에 섞지 않고 그림으로 준다
+      const image = tool.module === 'web' ? (value as { image?: { mime: string; data: string } } | null)?.image : undefined
+      const text = JSON.stringify(image ? { ...(value as object), image: undefined } : (value ?? null))
       if (text.length > MAX_RESULT) {
         const err = new AppError('MCP-0014', { command: tool.id, bytes: text.length })
         this.d.log.warn('command.failed', { code: err.code, opId, source: 'ai', ...err.context })
         return rpcResult(id, toolError(err, opId))
       }
-      return rpcResult(id, { content: [{ type: 'text', text }], isError: false })
+      return rpcResult(id, { content: [{ type: 'text', text }, ...(image ? [{ type: 'image', data: image.data, mimeType: image.mime }] : [])], isError: false })
     } catch (e) {
       // execute가 이미 코드를 붙여 기록했다. 에이전트에게는 코드와 뜻을 돌려준다
       const err = e instanceof AppError ? e : new AppError('CORE-0003', { command: tool.id }, e)

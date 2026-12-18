@@ -34,11 +34,11 @@ export function ApprovalDialog({ onError }: Props) {
   }, [onError])
 
   const answer = useCallback(
-    (allow: boolean, always = false) => {
+    (allow: boolean, always = false, session = false) => {
       if (!current) return
       // 답은 메인이 이벤트로 돌려준다(ai.approvalClosed). 시간이 지난 요청이면 오류로 알린다.
       // 항상 허용을 저장하지 못하면(MCP-0017) 요청은 남아 있으므로 창을 그대로 둔다
-      cmd('ai.answer', { id: current.id, allow, always }).catch((e) => {
+      cmd('ai.answer', { id: current.id, allow, always, ...(session ? { session } : {}) }).catch((e) => {
         if (!(always && errorCode(e) === 'MCP-0017')) setQueue((q) => q.filter((x) => x.id !== current.id))
         onError(e)
       })
@@ -108,6 +108,11 @@ export function ApprovalDialog({ onError }: Props) {
               onClick={() => answer(true, true)}
             >
               {current.project ? t('Always allow in this project') : t('Always allow')}
+            </button>
+          )}
+          {current.scope && (
+            <button data-testid="approval-session" data-tip={t('Until the app closes, this conversation (or terminal) can use {site} without asking. Press Stop in the app browser to take it back.', { site: current.scope })} data-tip-wide="" onClick={() => answer(true, false, true)}>
+              {t('Allow {site} for this task', { site: current.scope })}
             </button>
           )}
           <button className="primary" data-testid="approval-allow" onClick={() => answer(true)}>
