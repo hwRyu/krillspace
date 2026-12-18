@@ -1,0 +1,528 @@
+// 폰 연결(설정 > 모바일): 폰 웹 앱이 이 PC의 작업 탭 대화를 보고, 말을 보내고(일하는 중이면 끼어들기), 멈추고, 승인에 답한다.
+// - 길: Tailscale. 이 PC의 Tailscale 주소(100.64.0.0/10)에서만 듣는다. 중계 서버는 없다(나중에 사용자가 각자 띄운 중계를 더할 자리).
+//   연결된 기기도, 기다리는 연결 표(QR)도 없으면 듣지 않는다.
+// - 웹 앱 파일(out/mobile)은 누구에게나 주지만 비밀이 없다. 대화·명령은 /ws의 암호화 통로(shared/mobileWire.ts)로만 오간다.
+// - 처음 연결은 QR의 일회용 비밀(5분)로, 그 뒤는 기기 키로. 기기 키는 OS 키 저장소로 잠가 mobile.json에 둔다.
+// - 폰이 부를 수 있는 것은 MobileCall의 몇 가지뿐이고, 모두 명령(source 'mobile')을 거친다. 로그에는 글을 남기지 않는다.
+
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { networkInterfaces } from 'node:os'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import type { Duplex } from 'node:stream'
+import { WebSocketServer, type WebSocket } from 'ws'
+import type { AgentThread, AiConfigView, MobileDevice, MobileStatus } from '../../shared/api'
+import { taskPrompt } from '../../shared/agentPrompt'
+import { AppError } from '../../shared/codes'
+import { deriveKeys, deviceKeyOf, fromHex, MOBILE_MAX_FRAME, MOBILE_PROTO, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
+import type { EventBus } from '../core/bus'
+import type { CommandRegistry } from '../core/commands'
+import { describeCause, newOpId, type ModuleLogger } from '../core/log'
+import type { JsonFile } from '../core/store'
+
+export const PAIR_TTL_MS = 5 * 60_000
+export const MAX_DEVICES = 5
+const AUTH_MS = 10_000
+const MAX_UNAUTH = 4
+const MAX_CONNS = 12
+/** 짧은 사이에 인증이 이만큼 실패하면 잠깐 새 연결을 받지 않는다 */
+const FAIL_LIMIT = 5
+const FAIL_WINDOW_MS = 60_000
+const COOLDOWN_MS = 60_000
+const PING_MS = 30_000
+/** 마지막으로 본 때는 이만큼 지났을 때만 다시 저장한다 */
+const SEEN_SAVE_MS = 10 * 60_000
+
+export interface MobileFile {
+  v: 1
+  /** 듣는 포트(폰이 저장한 주소가 바뀌지 않게 둔다) */
+  port?: number
+  /** 기기 목록(잠금) */
+  sealed?: string
+}
+
+interface Device {
+  id: string
+  name: string
+  /** 기기 키(hex) */
+  key: string
+  pairedAt: number
+  lastSeen?: number
+}
+
+export interface MobileSecrets {
+  available(): boolean
+  encrypt(text: string): string
+  decrypt(b64: string): string
+}
+
+export interface MobileDeps {
+  file: JsonFile<MobileFile>
+  secrets: MobileSecrets
+  log: ModuleLogger
+  commands: CommandRegistry
+  bus: EventBus
+  /** 웹 앱 파일이 든 폴더(out/mobile) */
+  staticDir: string
+  /** 들을 주소. 없으면 이 PC의 Tailscale 주소 */
+  address?(): string | undefined
+  /** 폰에 보일 이 PC의 이름 */
+  pcName(): string
+  /** 지금 언어 */
+  lang(): string
+  now?(): number
+}
+
+/** 이 PC의 Tailscale 주소(IPv4, 100.64.0.0/10). 이름에 tailscale이 든 장치를 먼저 본다 */
+export function tailnetAddress(ifaces: ReturnType<typeof networkInterfaces> = networkInterfaces()): string | undefined {
+  const cgnat = (a: string) => {
+    const m = /^100\.(\d+)\.\d+\.\d+$/.exec(a)
+    return !!m && Number(m[1]) >= 64 && Number(m[1]) <= 127
+  }
+  const found: { name: string; address: string }[] = []
+  for (const [name, list] of Object.entries(ifaces)) for (const i of list ?? []) if (i.family === 'IPv4' && !i.internal && cgnat(i.address)) found.push({ name, address: i.address })
+  return (found.find((f) => /tailscale/i.test(f.name)) ?? found[0])?.address
+}
+
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+interface Conn {
+  ws: WebSocket
+  device?: Device
+  channel?: MobileChannel
+  ready: boolean
+  alive: boolean
+  /** 거절함(닫는 중에 더 온 메시지는 보지 않고, 실패도 한 번만 센다) */
+  dead?: boolean
+}
+
+export class MobileGateway {
+  private server?: Server
+  private wss?: WebSocketServer
+  private listening?: { address: string; port: number }
+  private readonly conns = new Set<Conn>()
+  private devices: Device[] = []
+  private ticket?: { id: string; secret: Uint8Array; expiresAt: number; url: string }
+  private fails: number[] = []
+  private coolUntil = 0
+  private watch?: ReturnType<typeof setInterval>
+  private savedSeen = new Map<string, number>()
+  private starting?: Promise<void>
+  /** 압축한 웹 앱 파일(한 번 만들어 둔다. 앱을 다시 빌드하면 앱도 다시 켜진다) */
+  private readonly gz = new Map<string, Buffer>()
+
+  constructor(private readonly d: MobileDeps) {
+    this.devices = this.load()
+    d.bus.onAny((e) => {
+      if (e.name === 'agent.changed') this.broadcast({ ev: 'agent.changed', data: e.run })
+      else if (e.name === 'agent.threads') this.broadcast({ ev: 'agent.threads', data: { project: e.project } })
+      else if (e.name === 'ai.approval') this.broadcast({ ev: 'ai.approval', data: e.request })
+      else if (e.name === 'ai.approvalClosed') this.broadcast({ ev: 'ai.approvalClosed', data: { id: e.id } })
+    })
+  }
+
+  private now(): number {
+    return this.d.now?.() ?? Date.now()
+  }
+
+  private address(): string | undefined {
+    return this.d.address ? this.d.address() : tailnetAddress()
+  }
+
+  /** 앱을 켤 때: 기기가 있으면 듣는다 */
+  start(): void {
+    void this.sync()
+  }
+
+  status(): MobileStatus {
+    const address = this.listening?.address ?? this.address()
+    const online = new Set([...this.conns].filter((c) => c.ready && c.device).map((c) => c.device!.id))
+    return {
+      address,
+      listening: !!this.listening,
+      secure: this.d.secrets.available(),
+      devices: this.devices.map((x): MobileDevice => ({ id: x.id, name: x.name, pairedAt: x.pairedAt, ...(x.lastSeen ? { lastSeen: x.lastSeen } : {}), online: online.has(x.id) })),
+      ...(this.ticket && this.ticket.expiresAt > this.now() ? { pairing: { url: this.ticket.url, expiresAt: this.ticket.expiresAt } } : {}),
+    }
+  }
+
+  /** 새 폰을 잇는 QR 주소를 만든다(앞의 것은 버린다) */
+  async pair(opId: string): Promise<MobileStatus> {
+    if (!this.d.secrets.available()) throw new AppError('MOBILE-0005')
+    if (this.devices.length >= MAX_DEVICES) throw new AppError('MOBILE-0004', { max: MAX_DEVICES })
+    const address = this.address()
+    if (!address) throw new AppError('MOBILE-0001')
+    const id = toHex(randomBytes(8))
+    const secret = new Uint8Array(randomBytes(32))
+    this.ticket = { id, secret, expiresAt: this.now() + PAIR_TTL_MS, url: '' }
+    try {
+      await this.sync()
+    } catch (e) {
+      this.ticket = undefined
+      throw e
+    }
+    if (!this.listening) {
+      this.ticket = undefined
+      throw new AppError('MOBILE-0002', { stage: 'listen' })
+    }
+    this.ticket.url = pairingUrl(`http://${this.listening.address}:${this.listening.port}`, id, toHex(secret))
+    this.d.log.info('mobile.pairing', { opId, ttl: PAIR_TTL_MS })
+    this.changed()
+    return this.status()
+  }
+
+  cancelPair(): MobileStatus {
+    this.ticket = undefined
+    void this.sync()
+    this.changed()
+    return this.status()
+  }
+
+  removeDevice(id: string, opId?: string): MobileStatus {
+    const before = this.devices.length
+    this.devices = this.devices.filter((x) => x.id !== id)
+    if (this.devices.length === before) throw new AppError('MOBILE-0006')
+    for (const c of [...this.conns]) if (c.device?.id === id) c.ws.close(4001, 'removed')
+    this.save()
+    this.d.log.info('mobile.device.removed', { opId, phone: id, left: this.devices.length })
+    void this.sync()
+    this.changed()
+    return this.status()
+  }
+
+  /** 앱을 끝낼 때 */
+  stop(): void {
+    if (this.watch) clearInterval(this.watch)
+    this.watch = undefined
+    this.close()
+  }
+
+  // ── 듣기 ──
+
+  private want(): boolean {
+    return this.devices.length > 0 || (!!this.ticket && this.ticket.expiresAt > this.now())
+  }
+
+  /** 들을지 말지, 주소가 바뀌었는지 맞춘다 */
+  private sync(): Promise<void> {
+    if (this.starting) return this.starting
+    this.starting = this.syncNow().finally(() => (this.starting = undefined))
+    return this.starting
+  }
+
+  private async syncNow(): Promise<void> {
+    if (this.ticket && this.ticket.expiresAt <= this.now()) this.ticket = undefined
+    const want = this.want()
+    const address = want ? this.address() : undefined
+    if (this.listening && (!want || this.listening.address !== address)) this.close()
+    if (want && !this.watch) {
+      // Tailscale을 나중에 켜거나 주소가 바뀌어도 따라간다
+      this.watch = setInterval(() => void this.sync(), 30_000)
+      this.watch.unref?.()
+    }
+    if (!want && this.watch) {
+      clearInterval(this.watch)
+      this.watch = undefined
+    }
+    if (!want || !address || this.listening) return
+    const stored = this.d.file.read().port
+    const first = stored && stored >= 1024 && stored < 65536 ? stored : 41000 + Math.floor(Math.random() * 8000)
+    try {
+      await this.listen(address, first)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+        this.d.log.warn('mobile.listen.failed', { code: 'MOBILE-0002', cause: describeCause(e) })
+        return
+      }
+      try {
+        await this.listen(address, 41000 + Math.floor(Math.random() * 8000))
+      } catch (e2) {
+        this.d.log.warn('mobile.listen.failed', { code: 'MOBILE-0002', cause: describeCause(e2) })
+        return
+      }
+    }
+    // listen이 정한다(위의 검사로 좁혀진 형식을 풀어 읽는다)
+    const got = this.listening as { address: string; port: number } | undefined
+    if (got && got.port !== stored) this.d.file.write({ ...this.d.file.read(), port: got.port })
+    this.changed()
+  }
+
+  private listen(address: string, port: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const server = createServer((req, res) => this.serve(req, res))
+      const wss = new WebSocketServer({ noServer: true, maxPayload: MOBILE_MAX_FRAME })
+      server.on('upgrade', (req, socket, head) => this.upgrade(wss, req, socket, head))
+      server.once('error', reject)
+      server.listen(port, address, () => {
+        server.off('error', reject)
+        server.on('error', (e) => this.d.log.warn('mobile.server.failed', { code: 'MOBILE-0002', cause: describeCause(e) }))
+        this.server = server
+        this.wss = wss
+        this.listening = { address, port }
+        this.d.log.info('mobile.listening', { port, tailnet: !this.d.address })
+        resolve()
+      })
+    })
+  }
+
+  private close(): void {
+    for (const c of this.conns) c.ws.terminate()
+    this.conns.clear()
+    this.wss?.close()
+    this.server?.close()
+    this.server?.closeAllConnections?.()
+    if (this.listening) this.d.log.info('mobile.stopped', {})
+    this.server = undefined
+    this.wss = undefined
+    this.listening = undefined
+  }
+
+  // ── 웹 앱 파일 ──
+
+  private serve(req: IncomingMessage, res: ServerResponse): void {
+    const path = (req.url ?? '/').split('?')[0]
+    const name = path === '/' ? 'index.html' : /^\/(assets\/[\w.-]+|manifest\.webmanifest|icon-\d+\.png)$/.exec(path)?.[1]
+    const ext = name ? /\.[a-z]+$/.exec(name)?.[0] : undefined
+    if (req.method !== 'GET' || !name || !ext || !TYPES[ext]) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found')
+      return
+    }
+    let body: Buffer
+    try {
+      body = readFileSync(join(this.d.staticDir, name))
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found')
+      return
+    }
+    // 폰은 느린 망일 수 있어 글 파일은 압축해 준다
+    const zip = /\.(js|css|html|webmanifest)$/.test(name) && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))
+    if (zip) {
+      let z = this.gz.get(name)
+      if (!z) this.gz.set(name, (z = gzipSync(body)))
+      body = z
+    }
+    res.writeHead(200, {
+      'Content-Type': TYPES[ext],
+      ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
+      'Cache-Control': name.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
+      'Content-Security-Policy': CSP,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'X-Frame-Options': 'DENY',
+    })
+    res.end(body)
+  }
+
+  // ── 연결 ──
+
+  private upgrade(wss: WebSocketServer, req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    const own = this.listening ? `http://${this.listening.address}:${this.listening.port}` : ''
+    const unauth = [...this.conns].filter((c) => !c.ready).length
+    const refuse = req.url !== '/ws' || req.headers.origin !== own || this.conns.size >= MAX_CONNS || unauth >= MAX_UNAUTH || this.coolUntil > this.now()
+    if (refuse) {
+      this.d.log.warn('mobile.refused', { code: 'MOBILE-0003', reason: req.url !== '/ws' ? 'path' : req.headers.origin !== own ? 'origin' : this.coolUntil > this.now() ? 'cooldown' : 'busy' })
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+      socket.destroy()
+      return
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws))
+  }
+
+  private accept(ws: WebSocket): void {
+    const c: Conn = { ws, ready: false, alive: true }
+    this.conns.add(c)
+    const challenge = new Uint8Array(randomBytes(32))
+    let stage: 'auth' | 'proof' | 'ready' = 'auth'
+    let pairing: { id: string } | undefined
+    const timer = setTimeout(() => !c.ready && this.reject(c, 'timeout'), AUTH_MS)
+    const ping = setInterval(() => {
+      if (!c.alive) return void ws.terminate()
+      c.alive = false
+      ws.ping()
+    }, PING_MS)
+    ws.on('pong', () => (c.alive = true))
+    ws.on('close', () => {
+      clearTimeout(timer)
+      clearInterval(ping)
+      this.conns.delete(c)
+      if (c.ready) this.changed()
+    })
+    ws.on('error', () => undefined)
+    ws.send(JSON.stringify({ t: 'hello', v: 1, challenge: toHex(challenge) }))
+    ws.on('message', (data, binary) => {
+      if (c.dead) return
+      try {
+        if (stage === 'auth') {
+          if (binary) return this.reject(c, 'shape')
+          const m = JSON.parse(String(data)) as { t?: unknown; nonce?: unknown; ticket?: unknown; device?: unknown }
+          if (m.t !== 'auth' || typeof m.nonce !== 'string' || !/^[0-9a-f]{64}$/.test(m.nonce)) return this.reject(c, 'shape')
+          let secret: Uint8Array | undefined
+          if (typeof m.ticket === 'string') {
+            const tk = this.ticket
+            if (tk && tk.expiresAt > this.now() && tk.id.length === m.ticket.length && timingSafeEqual(Buffer.from(tk.id), Buffer.from(m.ticket))) {
+              secret = tk.secret
+              pairing = { id: tk.id }
+            }
+          } else if (typeof m.device === 'string') {
+            const dev = this.devices.find((x) => x.id === m.device)
+            if (dev) {
+              secret = fromHex(dev.key)
+              c.device = dev
+            }
+          }
+          if (!secret) return this.reject(c, typeof m.ticket === 'string' ? 'ticket' : 'device')
+          c.channel = new MobileChannel(deriveKeys(secret, challenge, fromHex(m.nonce)), 'pc')
+          stage = 'proof'
+          return
+        }
+        if (!binary || !c.channel) return this.reject(c, 'shape')
+        const frame = new Uint8Array(data as Buffer)
+        if (stage === 'proof') {
+          let proof: MobileProof
+          try {
+            proof = c.channel.open(frame) as MobileProof
+          } catch {
+            return this.reject(c, 'key')
+          }
+          if (proof?.proof !== MOBILE_PROTO) return this.reject(c, 'key')
+          let credential: string | undefined
+          if (pairing) {
+            // 연결 표는 한 번만 쓴다
+            if (!this.ticket || this.ticket.id !== pairing.id) return this.reject(c, 'ticket')
+            this.ticket = undefined
+            if (this.devices.length >= MAX_DEVICES) return this.reject(c, 'full')
+            credential = toHex(randomBytes(32))
+            const label = typeof proof.label === 'string' ? proof.label.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60) : ''
+            const dev: Device = { id: toHex(randomBytes(8)), name: label || 'Phone', key: toHex(deviceKeyOf(credential)), pairedAt: this.now(), lastSeen: this.now() }
+            this.devices.push(dev)
+            this.save()
+            c.device = dev
+            this.d.log.info('mobile.paired', { phone: dev.id, count: this.devices.length })
+          }
+          const dev = c.device!
+          clearTimeout(timer)
+          stage = 'ready'
+          c.ready = true
+          this.seen(dev)
+          ws.send(c.channel.seal({ ok: true, device: dev.id, ...(credential ? { credential } : {}), pc: this.d.pcName(), lang: this.d.lang() }))
+          this.d.log.info('mobile.connected', { phone: dev.id, paired: !!credential })
+          this.changed()
+          if (pairing) void this.sync()
+          return
+        }
+        let req: MobileRequest
+        try {
+          req = c.channel.open(frame) as MobileRequest
+        } catch {
+          return this.reject(c, 'frame')
+        }
+        void this.handle(c, req)
+      } catch {
+        this.reject(c, 'shape')
+      }
+    })
+  }
+
+  private reject(c: Conn, reason: string): void {
+    if (c.dead) return
+    c.dead = true
+    const t = this.now()
+    this.fails = [...this.fails.filter((x) => x > t - FAIL_WINDOW_MS), t]
+    if (this.fails.length >= FAIL_LIMIT) {
+      this.coolUntil = t + COOLDOWN_MS
+      this.fails = []
+    }
+    this.d.log.warn('mobile.auth.failed', { code: 'MOBILE-0003', reason, ...(c.device ? { phone: c.device.id } : {}) })
+    c.ws.close(1008, 'auth')
+  }
+
+  private async handle(c: Conn, req: MobileRequest): Promise<void> {
+    if (!c.ready || !c.channel || typeof req?.id !== 'number') return
+    const opId = newOpId()
+    try {
+      const value = await this.call(req.call, opId)
+      this.send(c, { id: req.id, ok: true, value: value ?? null })
+    } catch (e) {
+      const err = e instanceof AppError ? e : new AppError('CORE-0003', {}, e)
+      const s = err.serialize()
+      this.send(c, { id: req.id, ok: false, error: { code: s.code, user: s.user } })
+    }
+  }
+
+  /** 폰이 부르는 것: 명령으로 바꾼다(폰은 사용자 자신이라 승인 없이, 그러나 이 몇 가지만) */
+  private async call(call: MobileCall, opId: string): Promise<unknown> {
+    const exec = (id: string, args: unknown) => this.d.commands.execute(id, args, { opId, source: 'mobile' })
+    const s = (v: unknown, max: number) => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : undefined)
+    switch (call?.m) {
+      case 'projects': {
+        const cfg = (await exec('ai.config', {})) as AiConfigView
+        return cfg.projects.map((p) => ({ id: p.id, name: p.name }))
+      }
+      case 'threads':
+        return exec('agent.threads', { project: call.project })
+      case 'thread':
+        return exec('agent.readThread', { project: call.project, id: call.id })
+      case 'send': {
+        const text = s(call.text, 20_000)?.trim()
+        if (!text) throw new AppError('CORE-0002', { command: 'mobile.send' })
+        const thread = call.thread === 'new' ? null : ((await exec('agent.readThread', { project: call.project, id: call.thread })) as AgentThread | null)
+        const running = thread?.runs.find((r) => r.state === 'running')
+        if (running) return exec('agent.steer', { id: running.id, text })
+        const first = text.split('\n')[0].slice(0, 30)
+        return exec('agent.run', { kind: 'task', prompt: taskPrompt(text), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread })
+      }
+      case 'stop':
+        return exec('agent.stop', { id: call.id })
+      case 'approvals':
+        return exec('ai.pending', {})
+      case 'answer':
+        return exec('ai.answer', { id: call.id, allow: call.allow === true })
+    }
+    throw new AppError('MOBILE-0007', { method: String((call as { m?: unknown })?.m ?? '').slice(0, 20) })
+  }
+
+  private send(c: Conn, value: unknown): void {
+    if (c.ready && c.channel && c.ws.readyState === c.ws.OPEN) c.ws.send(c.channel.seal(value))
+  }
+
+  private broadcast(e: MobileEvent): void {
+    for (const c of this.conns) this.send(c, e)
+  }
+
+  // ── 기기 목록 ──
+
+  private seen(dev: Device): void {
+    dev.lastSeen = this.now()
+    const last = this.savedSeen.get(dev.id) ?? 0
+    if (dev.lastSeen - last >= SEEN_SAVE_MS) {
+      this.savedSeen.set(dev.id, dev.lastSeen)
+      this.save()
+    }
+  }
+
+  private load(): Device[] {
+    const f = this.d.file.read()
+    if (!f.sealed) return []
+    try {
+      const list = JSON.parse(this.d.secrets.decrypt(f.sealed)) as Device[]
+      return Array.isArray(list) ? list.filter((x) => typeof x?.id === 'string' && /^[0-9a-f]{64}$/.test(x.key ?? '')).slice(0, MAX_DEVICES) : []
+    } catch (e) {
+      // 다른 PC에서 옮겨 왔거나 OS 키가 바뀜: 기기를 다시 이어야 한다
+      this.d.log.warn('mobile.devices.invalid', { code: 'MOBILE-0005', cause: describeCause(e) })
+      this.d.file.write({ v: 1, ...(f.port ? { port: f.port } : {}) })
+      return []
+    }
+  }
+
+  private save(): void {
+    const f = this.d.file.read()
+    this.d.file.write({ v: 1, ...(f.port ? { port: f.port } : {}), ...(this.devices.length ? { sealed: this.d.secrets.encrypt(JSON.stringify(this.devices)) } : {}) })
+  }
+
+  private changed(): void {
+    this.d.bus.emit({ name: 'mobile.changed' })
+  }
+}

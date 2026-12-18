@@ -628,6 +628,55 @@ export const CODES = {
   },
 
   // ---- MCP: 로컬 MCP 서버(AI 연동) ----
+  'MOBILE-0001': {
+    meaning: '폰을 이으려는데 이 PC의 Tailscale 주소가 없음',
+    when: '설정 > 모바일에서 폰 잇기(mobile.pair)를 눌렀는데 이 PC에 100.64.0.0/10 주소를 가진 네트워크 장치가 없음(mobile/gateway.ts의 tailnetAddress)',
+    check: 'Tailscale이 깔려 있고 로그인·연결되어 있는지(메뉴 막대·작업 표시줄의 Tailscale 아이콘). 켠 뒤 다시 누른다',
+    user: 'Tailscale is not connected on this PC. Turn on Tailscale and try again.',
+    retryable: true,
+  },
+  'MOBILE-0002': {
+    meaning: '폰 연결을 받을 서버를 열지 못함',
+    when: 'Tailscale 주소의 포트에서 듣지 못함(listen 실패, 포트를 바꿔 한 번 더 해도 실패)',
+    check: '로그 mobile.listen.failed의 cause.sysCode(EADDRNOTAVAIL: 주소가 막 바뀜, EACCES 등). Tailscale을 껐다 켜고 다시 누른다',
+    user: "Couldn't open the connection for your phone. Try again.",
+    retryable: true,
+  },
+  'MOBILE-0003': {
+    meaning: '폰 연결을 거절함',
+    when: '/ws에 온 연결의 출처가 다르거나(origin), 연결이 너무 많거나(busy), 인증 실패가 잦아 잠깐 막았거나(cooldown), QR이 끝났거나 이미 썼거나(ticket), 지운 기기거나(device), 키가 맞지 않음(key·frame·shape·timeout)',
+    check: '로그 mobile.refused·mobile.auth.failed의 reason(phone: 기기 ID). 폰에서는 설정 > 모바일의 새 QR로 다시 잇는다',
+    user: 'The phone connection was refused. Scan a new QR code in Settings > Mobile.',
+    retryable: false,
+  },
+  'MOBILE-0004': {
+    meaning: '이을 수 있는 폰 수를 넘음',
+    when: '이미 이은 기기가 5대인데 새 QR을 만들거나 새 폰이 이으려 함',
+    check: '설정 > 모바일의 기기 목록에서 쓰지 않는 것을 지운다',
+    user: 'Up to 5 phones can be connected. Remove one in Settings > Mobile first.',
+    retryable: false,
+  },
+  'MOBILE-0005': {
+    meaning: '폰의 기기 키를 안전하게 둘 수 없거나 풀지 못함',
+    when: 'OS 키 저장소(safeStorage)를 쓸 수 없어 잇지 않음, 또는 저장한 기기 목록을 풀지 못해(다른 PC에서 옮김, OS 키가 바뀜) 비움',
+    check: '로그 mobile.devices.invalid. 폰을 새 QR로 다시 잇는다. 리눅스면 키 저장소(gnome-keyring 등)',
+    user: "Couldn't keep the phone's key safely on this PC. Connect your phone again.",
+    retryable: false,
+  },
+  'MOBILE-0006': {
+    meaning: '지우려는 폰이 목록에 없음',
+    when: 'mobile.removeDevice의 기기 ID가 이은 기기 목록에 없음(이미 지움)',
+    check: '설정 > 모바일 목록을 다시 연다',
+    user: 'That phone is no longer connected.',
+    retryable: false,
+  },
+  'MOBILE-0007': {
+    meaning: '폰이 부를 수 없는 요청',
+    when: '폰 웹 앱이 보낸 요청의 종류(m)가 폰 연결이 받는 것(projects·threads·thread·send·stop·approvals·answer)이 아님. 판이 다른 웹 앱',
+    check: '로그의 method. 폰에서 페이지를 새로 고친다',
+    user: "This isn't available from the phone. Reload the page.",
+    retryable: false,
+  },
   'MCP-0001': {
     meaning: '로컬 MCP 서버를 시작하지 못함',
     when: '127.0.0.1의 포트를 여는 중 오류. 터미널은 쓸 수 있지만 AI 에이전트가 앱에 연결하지 못함',

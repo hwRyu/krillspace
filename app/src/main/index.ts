@@ -32,7 +32,8 @@ import { globalsOf, shortcutsOf } from '../shared/shortcuts'
 import { agentCommandOf, agentLimitOf, autoUpdateOf, globalPlan, threadLimitOf, isRunnable, languageOf, nameScopeOf, registerSettings, type SettingsData } from './core/settings'
 import { QuickWindow } from './core/quick'
 import { GlobalKeys } from './core/globalkeys'
-import { setLang, t } from '../shared/i18n'
+import { hostname } from 'node:os'
+import { getLang, setLang, t } from '../shared/i18n'
 import { JsonFile } from './core/store'
 import { keepLinkedFiles, registerFiles } from './files/module'
 import { registerFileOps, type ExplorerFile } from './files/manage'
@@ -101,6 +102,8 @@ import { checkAgent, installCommand } from './agent/check'
 import { ContentIndex } from './files/content'
 import { LocalBox } from './sync/local'
 import { registerAgent } from './agent/module'
+import { MobileGateway, type MobileFile } from './mobile/gateway'
+import { registerMobile } from './mobile/module'
 import { AgentThreads, type ThreadsFile } from './agent/threads'
 import { execFile, spawn } from 'node:child_process'
 import { reminderWhen } from '../shared/remind'
@@ -1616,6 +1619,21 @@ async function main() {
     commands,
   )
   app.on('will-quit', () => (aiHistory.flush(), aiChanges.flush(), agentThreads.flush(), dbThreads.flush(), agentSchedules.dispose()))
+  // 폰 연결(설정 > 모바일): Tailscale 주소에서만 듣는다. 시험은 KRILLSPACE_MOBILE_HOST로 주소를 정한다
+  const mobile = new MobileGateway({
+    file: new JsonFile<MobileFile>(join(dataDir, 'mobile.json'), () => ({ v: 1 }), log),
+    secrets: aiSecrets,
+    log: logger.module('mobile'),
+    commands,
+    bus,
+    staticDir: join(__dirname, '../mobile'),
+    ...(process.env['KRILLSPACE_MOBILE_HOST'] ? { address: () => process.env['KRILLSPACE_MOBILE_HOST'] } : {}),
+    pcName: () => hostname().replace(/\.local$/, '').slice(0, 60),
+    lang: () => getLang(),
+  })
+  registerMobile(mobile, commands)
+  mobile.start()
+  app.on('will-quit', () => mobile.stop())
   reindexChat = () => {
     chat.reindex()
     wsnotes.reindex()

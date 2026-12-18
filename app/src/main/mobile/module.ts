@@ -1,0 +1,45 @@
+// 폰 연결의 명령(설정 > 모바일 화면이 부른다). 화면 전용이라 AI·플러그인은 부르지 못하고, 폰은 gateway가 고른 것만 부르므로 이것들을 부르지 못한다
+import { z } from 'zod'
+import type { MobileStatus } from '../../shared/api'
+import type { CommandRegistry } from '../core/commands'
+import type { MobileGateway } from './gateway'
+
+export function registerMobile(gw: MobileGateway, commands: CommandRegistry): void {
+  commands.register({
+    id: 'mobile.status',
+    title: 'Phone connection',
+    module: 'mobile',
+    readOnly: true,
+    uiOnly: true,
+    quiet: true,
+    args: z.object({}),
+    run: (): MobileStatus => gw.status(),
+  })
+  commands.register({
+    id: 'mobile.pair',
+    title: 'Connect a phone',
+    module: 'mobile',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({}),
+    run: (_a, ctx) => gw.pair(ctx.opId),
+  })
+  commands.register({
+    id: 'mobile.cancelPair',
+    title: 'Cancel connecting a phone',
+    module: 'mobile',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({}),
+    run: () => gw.cancelPair(),
+  })
+  commands.register({
+    id: 'mobile.removeDevice',
+    title: 'Disconnect a phone',
+    module: 'mobile',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({ id: z.string().regex(/^[0-9a-f]{16}$/) }),
+    run: (a, ctx) => gw.removeDevice(a.id, ctx.opId),
+  })
+}

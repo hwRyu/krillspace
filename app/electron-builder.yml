@@ -10,6 +10,7 @@ files:
   - out/preload/**
   - out/renderer/**
   - out/viewer/**
+  - out/mobile/**
   - resources/icon/icon.png
   - resources/plugins/**
   - resources/guide/**

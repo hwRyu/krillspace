@@ -15,14 +15,16 @@ import { useAllowedActions } from './allowed'
 import { useFileScope } from './SearchScope'
 import { canBeGlobal, defaultKey, isMacUi, keyFromEvent, keyLabel, keyOfCode, SHORTCUTS } from '../../shared/shortcuts'
 import { AgentSetup, type TerminalTyper } from './AgentSetup'
+import { MobileSettings } from './MobileSettings'
 
-type Section = 'general' | 'keys' | 'account' | 'network' | 'files' | 'term' | 'calendar' | 'ai' | 'connectors' | 'plugins' | 'diag'
+type Section = 'general' | 'keys' | 'account' | 'network' | 'mobile' | 'files' | 'term' | 'calendar' | 'ai' | 'connectors' | 'plugins' | 'diag'
 
 const SECTIONS: [Section, string][] = [
   ['general', t('General')],
   ['keys', t('Keyboard shortcuts')],
   ['account', t('Account & workspaces')],
   ['network', t('Network')],
+  ['mobile', t('Mobile')],
   ['files', t('File search')],
   ['term', t('Terminal')],
   ['calendar', t('Calendar')],
@@ -520,6 +522,8 @@ export function SettingsDialog(p: Props) {
                 </p>
               )}
             </>
+          ) : section === 'mobile' ? (
+            <MobileSettings onError={onError} />
           ) : section === 'files' ? (
             <>
               <h3>

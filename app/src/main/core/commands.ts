@@ -6,7 +6,8 @@ import { AppError } from '../../shared/codes'
 import type { CommandInfo } from '../../shared/api'
 import { describeCause, type Logger } from './log'
 
-export type CommandSource = 'ui' | 'shortcut' | 'ai' | 'internal' | 'plugin'
+/** mobile: 사용자가 이은 폰(설정 > 모바일). 화면처럼 사용자 자신이라 화면 전용 명령도 부르지만, 폰 연결이 고른 몇 가지만 부른다(mobile/gateway.ts) */
+export type CommandSource = 'ui' | 'shortcut' | 'ai' | 'internal' | 'plugin' | 'mobile'
 
 export interface CommandContext {
   opId: string
@@ -165,7 +166,7 @@ export class CommandRegistry {
       if (!def) throw new AppError('CORE-0001', { peerText: String(id).slice(0, 80) })
       // 이 기능의 화면인 기본 제공 플러그인
       const own = ctx.source === 'plugin' && ctx.builtin === true && !!def.allowPlugin && def.allowPlugin === ctx.plugin
-      if (def.uiOnly && ctx.source !== 'ui' && !own) throw new AppError('CORE-0011', { command: id })
+      if (def.uiOnly && ctx.source !== 'ui' && ctx.source !== 'mobile' && !own) throw new AppError('CORE-0011', { command: id })
       if (def.noAi && ctx.source === 'ai') throw new AppError('CORE-0011', { command: id, reason: 'noAi' })
       // 플러그인은 설치할 때 허락한 권한 안의 명령만 부른다
       if (ctx.source === 'plugin' && !own && !ctx.permit?.(def)) throw new AppError('PLUGIN-0006', { command: id, plugin: ctx.plugin })

@@ -1,0 +1,120 @@
+// 폰 연결(설정 > 모바일)의 암호화 통로. 폰 웹 앱과 메인이 같은 코드를 쓴다.
+// - 처음 주고받기: 메인이 hello(challenge 32바이트)를, 폰이 auth(nonce 32바이트와 연결 표 ID 또는 기기 ID)를 글로 보낸다.
+// - 키: HKDF-SHA256(비밀, salt = challenge || nonce, info = 방향). 비밀은 처음 연결이면 QR에 든 일회용 비밀,
+//   다시 붙을 때는 기기 키(= SHA-256(폰이 받은 credential)). 연결마다 salt가 달라 키와 nonce 조합을 다시 쓰지 않는다.
+// - 그 뒤의 모든 메시지는 ChaCha20-Poly1305로 잠근 이진 프레임 하나: nonce = 방향 머리 4바이트 + 순번 8바이트(LE), AAD = 순번.
+//   받는 쪽은 순번이 0부터 하나씩 늘어야만 받는다(되풀이·순서 바꾸기를 거절).
+// 웹 앱은 Tailscale 안에서 http로 열려 브라우저의 WebCrypto를 쓸 수 없어서 순수 JS(@noble) 구현을 쓴다.
+
+import { chacha20poly1305 } from '@noble/ciphers/chacha.js'
+import { hkdf } from '@noble/hashes/hkdf.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+
+export const MOBILE_PROTO = 'krillspace-mobile-1'
+/** 한 메시지의 최대 크기(바이트) */
+export const MOBILE_MAX_FRAME = 2 * 1024 * 1024
+
+const enc = new TextEncoder()
+const dec = new TextDecoder()
+
+export const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+export function fromHex(s: string): Uint8Array {
+  if (!/^(?:[0-9a-f]{2})*$/.test(s)) throw new Error('hex')
+  const out = new Uint8Array(s.length / 2)
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16)
+  return out
+}
+
+/** 기기 키: 폰이 받은 credential(hex)의 SHA-256. 메인은 이것만 (잠가서) 둔다 */
+export const deviceKeyOf = (credentialHex: string): Uint8Array => sha256(fromHex(credentialHex))
+
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.length + b.length)
+  out.set(a, 0)
+  out.set(b, a.length)
+  return out
+}
+
+/** 방향별 키 */
+export function deriveKeys(secret: Uint8Array, challenge: Uint8Array, nonce: Uint8Array): { c2s: Uint8Array; s2c: Uint8Array } {
+  const salt = concat(challenge, nonce)
+  return {
+    c2s: hkdf(sha256, secret, salt, enc.encode(`${MOBILE_PROTO}/client-to-pc`), 32),
+    s2c: hkdf(sha256, secret, salt, enc.encode(`${MOBILE_PROTO}/pc-to-client`), 32),
+  }
+}
+
+const C2S = enc.encode('KSC1')
+const S2C = enc.encode('KSP1')
+
+function seqBytes(n: number): Uint8Array {
+  const b = new Uint8Array(8)
+  let v = n
+  for (let i = 0; i < 8; i++) {
+    b[i] = v % 256
+    v = Math.floor(v / 256)
+  }
+  return b
+}
+
+/** 한 연결의 잠그고 푸는 쪽. side: 이 쪽이 누구인가(client = 폰, pc = 메인) */
+export class MobileChannel {
+  private sendSeq = 0
+  private recvSeq = 0
+  private readonly sendKey: Uint8Array
+  private readonly recvKey: Uint8Array
+  private readonly sendHead: Uint8Array
+  private readonly recvHead: Uint8Array
+
+  constructor(keys: { c2s: Uint8Array; s2c: Uint8Array }, side: 'client' | 'pc') {
+    this.sendKey = side === 'client' ? keys.c2s : keys.s2c
+    this.recvKey = side === 'client' ? keys.s2c : keys.c2s
+    this.sendHead = side === 'client' ? C2S : S2C
+    this.recvHead = side === 'client' ? S2C : C2S
+  }
+
+  seal(value: unknown): Uint8Array<ArrayBuffer> {
+    const seq = seqBytes(this.sendSeq++)
+    // 새로 만든 배열이라 SharedArrayBuffer가 아니다(브라우저의 WebSocket.send가 받는 형식)
+    return chacha20poly1305(this.sendKey, concat(this.sendHead, seq), seq).encrypt(enc.encode(JSON.stringify(value))) as Uint8Array<ArrayBuffer>
+  }
+
+  /** 풀지 못하면(키가 다름, 고쳐졌음, 순번이 맞지 않음) 던진다 */
+  open(frame: Uint8Array): unknown {
+    if (frame.length > MOBILE_MAX_FRAME) throw new Error('too large')
+    const seq = seqBytes(this.recvSeq)
+    const plain = chacha20poly1305(this.recvKey, concat(this.recvHead, seq), seq).decrypt(frame)
+    this.recvSeq++
+    return JSON.parse(dec.decode(plain))
+  }
+}
+
+/** 처음 주고받는 글(잠그지 않음) */
+export type MobileHello = { t: 'hello'; v: 1; challenge: string }
+export type MobileAuth = { t: 'auth'; nonce: string } & ({ ticket: string } | { device: string })
+/** 폰이 잠가서 보내는 첫 메시지 */
+export type MobileProof = { proof: typeof MOBILE_PROTO; label?: string }
+/** 메인이 잠가서 답하는 첫 메시지. credential은 처음 연결 때만(폰이 저장해 다음부터 쓴다) */
+export type MobileWelcome = { ok: true; device: string; credential?: string; pc: string; lang: string }
+
+/** 폰이 부를 수 있는 것 */
+export type MobileCall =
+  | { m: 'projects' }
+  | { m: 'threads'; project: string }
+  | { m: 'thread'; project: string; id: string }
+  | { m: 'send'; project: string; thread: string; text: string }
+  | { m: 'stop'; id: string }
+  | { m: 'approvals' }
+  | { m: 'answer'; id: string; allow: boolean }
+
+/** 폰 → 메인: { id, call }, 메인 → 폰: { id, ok, value | error } 또는 알림 { ev } */
+export type MobileRequest = { id: number; call: MobileCall }
+export type MobileReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: { code: string; user: string } }
+export type MobileEvent = { ev: 'agent.changed' | 'agent.threads' | 'ai.approval' | 'ai.approvalClosed'; data: unknown }
+
+/** QR에 담는 주소: http://<주소>:<포트>/#p=<연결 표 ID>.<비밀(hex)> (조각은 서버로 가지 않는다) */
+export const pairingUrl = (base: string, ticket: string, secret: string): string => `${base}/#p=${ticket}.${secret}`
+export function parsePairing(hash: string): { ticket: string; secret: string } | undefined {
+  const m = /(?:^#|&)p=([0-9a-f]{16})\.([0-9a-f]{64})(?:&|$)/.exec(hash)
+  return m ? { ticket: m[1], secret: m[2] } : undefined
+}

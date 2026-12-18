@@ -2462,3 +2462,11 @@ button.link.pick-tag { border: 0; cursor: pointer; }
 /* 아이콘 + 글자 단추(플러그인 설정의 "개발 문서" 등) */
 button.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 button.with-icon svg { width: 15px; height: 15px; flex: none; }
+
+/* 설정 > 모바일 */
+.mobile-pair { display: flex; gap: 16px; align-items: flex-start; margin: 8px 0 12px; }
+.mobile-qr { flex: none; width: 196px; height: 196px; padding: 6px; background: #fff; border-radius: 8px; }
+.mobile-qr svg { display: block; width: 100%; height: 100%; }
+.mobile-devices { list-style: none; margin: 0; padding: 0; }
+.mobile-devices li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.mobile-devices .grow { flex: 1; min-width: 0; }

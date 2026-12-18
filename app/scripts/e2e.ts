@@ -139,6 +139,8 @@ const env = {
   KRILLSPACE_SYNC_HOST: '127.0.0.1',
   KRILLSPACE_SYNC_PORT: '0',
   KRILLSPACE_SYNC_LAN: '0',
+  // 폰 연결은 Tailscale 대신 이 컴퓨터 안에서만 듣는다
+  KRILLSPACE_MOBILE_HOST: '127.0.0.1',
   // 터미널 상태를 정하는 시간(멈춤, 작업, 길이)을 줄인다
   KRILLSPACE_TERM_TIMES: '700,400,1500',
   // 화면 글의 처음 언어. 이 시험은 한국어 화면의 글로 단추를 찾는다(영어 화면은 언어 단계가 따로 봄)
@@ -4325,6 +4327,40 @@ async function main() {
   const fwState = await page.getAttribute('[data-testid=settings-firewall]', 'data-state')
   assert.equal(fwState, process.platform === 'darwin' || process.platform === 'win32' ? 'dev' : 'unsupported')
   assert.equal(await page.locator('[data-testid=settings-firewall-add]').count(), 0)
+  // 설정 > 모바일: QR(일회용 주소)을 만들고, 폰 브라우저 대신 앱의 새 창으로 열어 잇는다. 폰에서 새 대화로 맡기면 PC의 에이전트가 답한다
+  await page.click('[data-testid=settings-tab-mobile]')
+  await page.waitForSelector('[data-testid=mobile-address]:has-text("127.0.0.1")')
+  await page.waitForSelector('[data-testid=mobile-devices-empty]')
+  await page.click('[data-testid=mobile-pair]')
+  await page.waitForSelector('[data-testid=mobile-pairing] svg')
+  await page.screenshot({ path: join(shots, '17m-settings-mobile-qr.png') })
+  const pairUrl = (await value<{ pairing?: { url: string } }>(page, 'mobile.status')).pairing!.url
+  assert.match(pairUrl, /^http:\/\/127\.0\.0\.1:\d+\/#p=[0-9a-f]{16}\.[0-9a-f]{64}$/)
+  const mobileBase = pairUrl.split('/#')[0]
+  await app.evaluate(({ BrowserWindow }, url) => {
+    const w = new BrowserWindow({ width: 390, height: 780, webPreferences: { partition: 'e2e-phone' } })
+    void w.loadURL(url)
+  }, pairUrl)
+  const phone = await until('폰 창', () => app.windows().find((w) => w.url().startsWith(mobileBase)))
+  await phone.waitForSelector('.m-new')
+  assert.equal(phone.url(), `${mobileBase}/`, '비밀이 든 주소 조각은 바로 지운다')
+  await page.waitForSelector('[data-testid=mobile-device][data-online=yes]')
+  assert.equal(await page.locator('[data-testid=mobile-pairing]').count(), 0, '쓴 QR은 사라진다')
+  await phone.click('.m-new')
+  await phone.fill('.m-input textarea', 'e2e-phone-ask 폰에서 보냄')
+  await phone.click('.m-send')
+  await phone.waitForSelector('.m-turn .m-ask:has-text("e2e-phone-ask")')
+  // 이 자리의 에이전트는 시험의 다른 가짜 에이전트라 답의 글은 보지 않고, 끝난 답이 그려지는지만 본다
+  await phone.waitForSelector('.m-turn.done .m-md p', { timeout: 20_000 })
+  await phone.screenshot({ path: join(shots, '17n-phone-conversation.png') })
+  // PC의 대화 목록에도 같은 대화가 있다
+  const phoneThreads = await value<{ title: string }[]>(page, 'agent.threads', { project: 'default' })
+  assert.ok(phoneThreads.some((x) => x.title.includes('e2e-phone-ask')), '폰에서 맡긴 대화가 PC에 남는다')
+  // 연결을 끊으면 폰은 새 QR을 기다린다
+  await page.click('[data-testid=mobile-device-remove]')
+  await page.waitForSelector('[data-testid=mobile-devices-empty]')
+  await phone.waitForSelector('.m-empty')
+  await phone.close()
   await page.click('[data-testid=settings-tab-files]')
   // 윈도우는 임시 폴더를 짧은 이름(RUNNER~1)으로 주고 앱은 긴 이름을 보이므로, 끝의 두 칸으로 찾는다
   // has-text 안에서는 \가 이스케이프로 읽히므로 hasText(그대로의 글)로 찾는다

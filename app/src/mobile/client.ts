@@ -1,0 +1,160 @@
+// 폰 웹 앱의 연결: PC(mobile/gateway.ts)에 /ws로 붙어 암호화 통로를 맺고, 요청과 알림을 주고받는다.
+// - 처음: 주소의 조각(#p=연결 표.비밀)으로 잇고, 조각은 바로 지운다. PC가 준 credential은 이 브라우저의 localStorage에만 둔다.
+// - 그 뒤: 저장한 기기 ID와 credential로 다시 붙는다. 끊기면 조금씩 기다렸다가 다시 붙는다(요청은 다시 보내지 않는다).
+
+import { deriveKeys, deviceKeyOf, fromHex, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
+
+const STORE = 'krillspace-mobile-1'
+const CALL_MS = 15_000
+
+interface Saved {
+  device: string
+  credential: string
+  pc?: string
+}
+
+export type ConnState = 'none' | 'connecting' | 'ready' | 'offline' | 'rejected'
+
+function loadSaved(): Saved | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Saved | null
+    return v && /^[0-9a-f]{16}$/.test(v.device) && /^[0-9a-f]{64}$/.test(v.credential) ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 이 폰의 이름(PC의 기기 목록에 보인다) */
+function label(): string {
+  const ua = navigator.userAgent
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Phone'
+  const br = /EdgA?\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : ''
+  return `${os}${br ? ` ${br}` : ''}`
+}
+
+export class MobileClient {
+  state: ConnState = 'none'
+  pc = ''
+  lang = 'en'
+  private ws?: WebSocket
+  private channel?: MobileChannel
+  private next = 1
+  private readonly waiting = new Map<number, { resolve(v: unknown): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }>()
+  private readonly listeners = new Set<(e: MobileEvent) => void>()
+  private readonly stateListeners = new Set<() => void>()
+  private pairing?: { ticket: string; secret: string }
+  private retry = 1000
+  private retryTimer?: ReturnType<typeof setTimeout>
+
+  constructor() {
+    this.pairing = parsePairing(location.hash)
+    // 비밀이 든 조각은 바로 지운다(기록·북마크에 남지 않게)
+    if (location.hash) history.replaceState(null, '', location.pathname)
+    this.pc = loadSaved()?.pc ?? ''
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (this.state === 'offline' || this.state === 'connecting') && !this.ws) this.connect()
+    })
+  }
+
+  get hasDevice(): boolean {
+    return !!loadSaved() || !!this.pairing
+  }
+
+  onEvent(fn: (e: MobileEvent) => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  onState(fn: () => void): () => void {
+    this.stateListeners.add(fn)
+    return () => this.stateListeners.delete(fn)
+  }
+
+  private set(state: ConnState): void {
+    this.state = state
+    for (const f of this.stateListeners) f()
+  }
+
+  connect(): void {
+    const saved = loadSaved()
+    const pairing = this.pairing
+    if (!saved && !pairing) return this.set('none')
+    clearTimeout(this.retryTimer)
+    this.set('connecting')
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
+    ws.binaryType = 'arraybuffer'
+    this.ws = ws
+    let welcomed = false
+    ws.onmessage = (m) => {
+      try {
+        if (typeof m.data === 'string') {
+          const hello = JSON.parse(m.data) as { t?: string; challenge?: string }
+          if (hello.t !== 'hello' || !hello.challenge) return ws.close()
+          const nonce = crypto.getRandomValues(new Uint8Array(32))
+          const secret = pairing ? fromHex(pairing.secret) : deviceKeyOf(saved!.credential)
+          this.channel = new MobileChannel(deriveKeys(secret, fromHex(hello.challenge), nonce), 'client')
+          ws.send(JSON.stringify({ t: 'auth', nonce: toHex(nonce), ...(pairing ? { ticket: pairing.ticket } : { device: saved!.device }) }))
+          ws.send(this.channel.seal({ proof: MOBILE_PROTO, label: label() }))
+          return
+        }
+        const v = this.channel!.open(new Uint8Array(m.data as ArrayBuffer))
+        if (!welcomed) {
+          const w = v as MobileWelcome
+          if (!w.ok) return ws.close()
+          welcomed = true
+          if (w.credential) localStorage.setItem(STORE, JSON.stringify({ device: w.device, credential: w.credential, pc: w.pc } satisfies Saved))
+          else if (saved) localStorage.setItem(STORE, JSON.stringify({ ...saved, pc: w.pc }))
+          this.pairing = undefined
+          this.pc = w.pc
+          this.lang = w.lang
+          this.retry = 1000
+          return this.set('ready')
+        }
+        const r = v as MobileReply & MobileEvent
+        if (typeof r.id === 'number') {
+          const w = this.waiting.get(r.id)
+          if (!w) return
+          this.waiting.delete(r.id)
+          clearTimeout(w.timer)
+          if (r.ok) w.resolve(r.value)
+          else w.reject(Object.assign(new Error(r.error.user), { code: r.error.code }))
+        } else if (r.ev) for (const f of this.listeners) f(r)
+      } catch {
+        ws.close()
+      }
+    }
+    ws.onclose = (e) => {
+      if (this.ws !== ws) return
+      this.ws = undefined
+      this.channel = undefined
+      for (const [, w] of this.waiting) (clearTimeout(w.timer), w.reject(new Error('offline')))
+      this.waiting.clear()
+      // 거절(지운 기기, 끝난 QR): 저장한 것을 버리고 새 QR을 기다린다
+      if (e.code === 1008 || e.code === 4001) {
+        if (!welcomed) {
+          if (pairing) this.pairing = undefined
+          else localStorage.removeItem(STORE)
+        } else if (e.code === 4001) localStorage.removeItem(STORE)
+        if (!welcomed || e.code === 4001) return this.set('rejected')
+      }
+      this.set('offline')
+      this.retryTimer = setTimeout(() => this.connect(), this.retry)
+      this.retry = Math.min(this.retry * 2, 15_000)
+    }
+  }
+
+  call<T = unknown>(c: MobileCall): Promise<T> {
+    const ws = this.ws
+    if (this.state !== 'ready' || !ws || !this.channel) return Promise.reject(new Error('offline'))
+    const id = this.next++
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id)
+        reject(new Error('timeout'))
+        ws.close()
+      }, CALL_MS)
+      this.waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
+      ws.send(this.channel!.seal({ id, call: c }))
+    })
+  }
+}

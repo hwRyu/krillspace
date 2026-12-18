@@ -1239,6 +1239,8 @@ export type AppEvent =
   /** 뒤에서 도는 에이전트의 진행이나 답이 바뀜 */
   | { name: 'agent.changed'; run: AgentRun; /** 끝난 실행이 업무 대화의 한 차례면 그 대화가 든 업무의 ID(알림을 눌러 그 대화를 열 때 쓴다) */ project?: string }
   | { name: 'agent.threads'; project: string }
+  /** 폰 연결(설정 > 모바일)의 상태가 바뀜: 기기·연결 표·듣는 주소 */
+  | { name: 'mobile.changed' }
   /** 예약 목록이나 상태가 바뀜 */
   | { name: 'agent.schedules' }
   /** AI가 사용자에게 보여 달라고 한 것(ui.show): 파일은 링크만, 마크다운은 글 */
@@ -1566,4 +1568,28 @@ export interface AppInfo {
   identity: IdentityStatus
   /** 처음 실행이라 복구 키 만들기를 권할 때인가 */
   recoveryPrompt: boolean
+}
+
+/** 폰 연결(설정 > 모바일)로 이은 기기 */
+export interface MobileDevice {
+  id: string
+  /** 폰이 알려 준 이름(브라우저) */
+  name: string
+  pairedAt: number
+  lastSeen?: number
+  /** 지금 연결되어 있음 */
+  online: boolean
+}
+
+/** 폰 연결의 상태 */
+export interface MobileStatus {
+  /** 이 PC의 Tailscale 주소(없으면 Tailscale이 꺼져 있거나 없음) */
+  address?: string
+  /** 폰의 연결을 받는 중 */
+  listening: boolean
+  /** 기기 키를 OS 키 저장소로 잠글 수 있는가(없으면 잇지 않는다) */
+  secure: boolean
+  devices: MobileDevice[]
+  /** 기다리는 연결 표: QR로 보일 주소와 끝나는 때 */
+  pairing?: { url: string; expiresAt: number }
 }
