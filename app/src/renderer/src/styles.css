@@ -2120,9 +2120,11 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .agent-mode-menu button.on { background: var(--hover); }
 .agent-mode-text { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .agent-mode-menu .agent-mode-text .faint { margin-left: 0; white-space: normal; line-height: 1.35; }
-.agent-pick-btn { height: 28px; padding: 0 8px; border: 0; background: none; border-radius: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.agent-pick-btn:not(:disabled):hover { background: var(--hover); color: var(--text); }
-.agent-pick-btn:disabled { opacity: 1; cursor: default; }
+.agent-name { padding: 0 6px; font-size: 12px; line-height: 28px; color: var(--muted); white-space: nowrap; }
+.agent-picker { display: flex; justify-content: center; gap: 8px; margin: 18px 0 8px; }
+.agent-picker button { height: 32px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 13px; }
+.agent-picker button:hover { background: var(--hover); }
+.agent-picker button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .thread-agent { flex: none; font-size: 10px; color: var(--muted); }
 .agent-mode .icon-btn.mode-bypass { color: var(--danger); }
 .agent-turn-mode { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--accent); }

@@ -195,6 +195,8 @@ export class AgentThreads {
   /** 새 대화로(지금 대화는 목록에 남는다. 답하는 중이어도 계속 돈다) */
   fresh(project: string, opId?: string): void {
     delete this.data.current[project]
+    // 새 대화는 늘 설정의 AI에서 시작한다(앞서 골라 두고 보내지 않은 것은 잊는다)
+    delete this.data.pendingAgent?.[project]
     this.d.log.info('agent.thread.new', { opId, project: project.slice(0, 12) })
     this.touched(project)
   }
@@ -295,6 +297,13 @@ export class AgentThreads {
     else this.data.pendingAgent[project] = agent
     this.d.log.info('agent.thread.agent', { opId, project: project.slice(0, 12), agent })
     this.touched(project)
+  }
+
+  /** 설정의 AI를 바꿨다: 아직 시작하지 않은 새 대화들도 설정의 것으로 되돌린다 */
+  resetNewAgent(): void {
+    if (!this.data.pendingAgent) return
+    delete this.data.pendingAgent
+    this.schedule()
   }
 
   /** 새 대화를 맡을 AI: 고른 것, 없으면 설정의 것 */

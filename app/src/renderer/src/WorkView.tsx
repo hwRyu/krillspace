@@ -24,7 +24,7 @@ import { askAgent, briefPrompt, meetingPrepPrompt, missedPrompt, promptRequest, 
 import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
 import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type ActionItem } from './TagPicker'
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
-import { AgentPickButton, useNewAgent } from './AgentPick'
+import { AgentName, AgentPicker, useNewAgent } from './AgentPick'
 import { ArtifactGallery, TurnArtifacts, useArtifacts } from './ArtifactView'
 import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
 import { ChangeList, changesByRun, useAiChanges } from './AiChanges'
@@ -1147,6 +1147,7 @@ export function WorkMain({
                 <p className="work-date">{date}</p>
                 <h2>{hello}</h2>
                 <p className="faint work-lead">{t('Your notes, chat, calendar, tasks and files in one place. Ask the AI and it works across all of them.')}</p>
+                {project && <AgentPicker project={project} agent={agent} onError={onError} />}
               </div>
             )}
           </div>
@@ -1231,7 +1232,7 @@ export function WorkMain({
                 }}
               />
               <div className="agent-ask-actions">
-                {project && <AgentPickButton project={project} agent={agent} fixed={turns > 0} onError={onError} />}
+                {turns > 0 && agent && <AgentName agent={agent} />}
                 {project && <AgentModeButton project={project} thread={thread?.id ?? 'new'} mode={mode} onError={onError} />}
                 <IconButton icon="attach" label={t('Attach files (you can also drag or paste)')} data-testid="agent-ask-attach" disabled={attach.busy > 0} onClick={attach.pick} />
                 {project && <ComposerPluginButton plugins={threadUsed} where="work" context={{ project, ...(thread ? { thread: thread.id } : {}) }} onDraft={draftIn} testid="agent-ask" onOpenLink={onOpenLink} />}

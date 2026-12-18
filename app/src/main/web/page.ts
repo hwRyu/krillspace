@@ -124,7 +124,7 @@ const look = (max, query) => {
       let s = '[' + n + '] ' + names[n];
       if (kind === 'password') s += ' (the user types this)';
       else if (kind === 'input') { const v = clean('value' in el ? el.value : el.innerText, 200); s += v ? ' = "' + v + '"' : ' (empty)'; }
-      else if (kind === 'select') s += ' = "' + clean(el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '', 80) + '" options: ' + Array.from(el.options).slice(0, 40).map((o) => clean(o.text, 60)).join(' | ') + (el.options.length > 40 ? ' | …' : '');
+      else if (kind === 'select') s += ' = "' + clean(el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '', 80) + '" options: ' + Array.from(el.options).slice(0, 25).map((o) => clean(o.text, 60)).join(' | ') + (el.options.length > 25 ? ' | …' : '');
       if (el.checked === true || standIn(el)?.checked === true || el.getAttribute('aria-checked') === 'true') s += ' (checked)';
       if (el.getAttribute('aria-selected') === 'true') s += ' (selected)';
       if (el.getAttribute('aria-expanded')) s += el.getAttribute('aria-expanded') === 'true' ? ' (open)' : ' (closed)';

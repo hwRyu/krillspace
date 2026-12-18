@@ -16,6 +16,14 @@ export interface ApprovalScope {
   label: string
 }
 
+/** 에이전트에게 JSON 대신 맨글로(그림이 있으면 함께) 줄 답 */
+export class ToolText {
+  constructor(
+    readonly text: string,
+    readonly image?: { mime: string; data: string },
+  ) {}
+}
+
 export interface CommandContext {
   opId: string
   source: CommandSource

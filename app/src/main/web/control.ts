@@ -83,6 +83,8 @@ export interface WebWho {
   name: string
   /** 로그에 남길 쪽(ai 또는 플러그인 ID) */
   log: string
+  /** 돌려줄 글의 길이(없으면 LOOK_MAX) */
+  max?: number
   /** 그 주소의 페이지를 조작해도 되는가 */
   allowed(url: string): boolean
 }
@@ -183,7 +185,7 @@ export class WebControl {
         if (!(await this.d.driver.open(url))) throw new AppError('WEB-0007', { reason: 'load' })
       }
       this.guard(who, this.d.driver.current(), site)
-      const page = await this.page(a.query)
+      const page = await this.page(who, a.query)
       if (!a.image) return page
       const image = await this.d.driver.image()
       return image ? { ...page, image } : page
@@ -220,7 +222,7 @@ export class WebControl {
         // 마지막 단계가 허락받지 않은 사이트로 데려갔으면 그 페이지의 글은 주지 않는다
         const end = this.d.driver.current()!
         if (hostOf(end) !== on || !who.allowed(end)) return { done, stopped: stopped ?? { step: done, code: 'WEB-0003', reason: 'moved' }, page: { url: end.split(/[?#]/)[0], title: '', text: '' } }
-        return { done, ...(stopped ? { stopped } : {}), page: await this.page() }
+        return { done, ...(stopped ? { stopped } : {}), page: await this.page(who) }
       },
       { steps: steps.length, kinds: [...new Set(steps.map((s) => s.do))].join(',') },
     )
@@ -306,8 +308,8 @@ export class WebControl {
     }
   }
 
-  private async page(query?: string): Promise<WebPage> {
-    const l = await this.d.driver.look(LOOK_MAX, query)
+  private async page(who: WebWho, query?: string): Promise<WebPage> {
+    const l = await this.d.driver.look(who.max ?? LOOK_MAX, query)
     this.live()
     if (!l) throw new AppError('WEB-0007', { reason: 'script' })
     this.names = l.names

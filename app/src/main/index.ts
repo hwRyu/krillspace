@@ -1303,7 +1303,10 @@ async function main() {
         bus.emit({ name: 'update.changed', status: updater.status() })
       }
       // 설정의 AI가 바뀌면 새 대화를 맡을 AI를 다시 읽게 한다
-      if (keys.includes('agentCommand')) bus.emit({ name: 'ai.changed', what: 'config' })
+      if (keys.includes('agentCommand')) {
+        agentThreads.resetNewAgent()
+        bus.emit({ name: 'ai.changed', what: 'config' })
+      }
       // 막은 기능의 도구는 에이전트의 목록에서도 빠진다
       if (keys.includes('aiTools')) mcp.toolsChanged()
       if (keys.includes('contentIndex')) {

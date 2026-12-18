@@ -101,6 +101,15 @@ describe('대화를 맡을 AI', () => {
     const a = threads.begin('default', '', '첫 말')
     expect(a.agent).toBe('codex')
     expect(threads.newAgent('default').agent).toBe('claude') // 고른 것은 옮겨 갔다
+    // 골라 두고 보내지 않은 것: 새 대화를 다시 시작하거나 설정의 AI를 바꾸면 설정의 것으로 돌아온다
+    threads.setNewAgent('default', 'codex')
+    threads.fresh('default')
+    expect(threads.newAgent('default').agent).toBe('claude')
+    threads.setNewAgent('default', 'codex')
+    base = 'claude'
+    threads.resetNewAgent()
+    expect(threads.newAgent('default').agent).toBe('claude')
+    threads.open('default', a.thread)
     threads.record(run(a.thread, { state: 'done', session: 's1', agent: 'codex' }))
     threads.flush()
     // 다시 켜도, 설정을 바꿔도 그대로

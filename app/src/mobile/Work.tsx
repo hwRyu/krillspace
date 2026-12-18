@@ -137,10 +137,10 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
       }),
     [client, id, load],
   )
-  // 새 대화를 맡을 AI: PC에서 고른 것에서 시작하고, 첫 말을 보내면 정해진다
+  // 새 대화를 맡을 AI: 설정에서 고른 것에서 시작하고, 첫 말을 보내면 정해진다
   const [agent, setAgent] = useState<AgentKind | null>(null)
   useEffect(() => {
-    if (id === 'new' && state === 'ready') void client.call<NewThreadAgent>({ m: 'newAgent', project }).then((r) => setAgent((a) => a ?? r.agent), fail)
+    if (id === 'new' && state === 'ready') void client.call<NewThreadAgent>({ m: 'newAgent', project }).then((r) => setAgent((a) => a ?? r.base), fail)
   }, [client, state, project, id, fail])
   const made = useArtifacts(project)
   const runs = thread?.runs ?? []

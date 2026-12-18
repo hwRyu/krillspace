@@ -9,7 +9,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { AppError, type ErrorCode } from '../../shared/codes'
-import type { CommandContext, CommandRegistry } from '../core/commands'
+import { ToolText, type CommandContext, type CommandRegistry } from '../core/commands'
 import { makeLink, type LinkRegistry } from '../core/links'
 import { newOpId, type ModuleLogger } from '../core/log'
 import { t } from '../../shared/i18n'
@@ -373,9 +373,8 @@ export class McpServer {
       const value = await this.d.commands.execute(tool.id, params['arguments'] ?? {}, ctx)
       const change = keep ? await keep.after({ term, command: tool.id, title: tool.title, args: params['arguments'] ?? {}, value, before, link: this.linkOf(tool.module, value, params['arguments']) }).catch(() => undefined) : undefined
       record(true, value, undefined, change)
-      // 화면 그림(web.view의 image)은 글에 섞지 않고 그림으로 준다
-      const image = tool.module === 'web' ? (value as { image?: { mime: string; data: string } } | null)?.image : undefined
-      const text = JSON.stringify(image ? { ...(value as object), image: undefined } : (value ?? null))
+      const image = value instanceof ToolText ? value.image : undefined
+      const text = value instanceof ToolText ? value.text : JSON.stringify(value ?? null)
       if (text.length > MAX_RESULT) {
         const err = new AppError('MCP-0014', { command: tool.id, bytes: text.length })
         this.d.log.warn('command.failed', { code: err.code, opId, source: 'ai', ...err.context })

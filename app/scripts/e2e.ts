@@ -2046,7 +2046,8 @@ async function main() {
 
   step('AI가 앱 브라우저를 보고 누른다(사이트마다 승인, 이 작업 동안 허용, 멈춤). 플러그인은 browser-control: 권한으로')
   {
-    type Acted = { done: number; stopped?: { code: string }; page: { url: string; text: string } }
+    // AI에게는 맨글로 준다: 보기는 페이지의 글, 조작 뒤에는 바뀐 줄만(web/brief.ts)
+    const said = (r: unknown) => (r as { content: { text: string }[] }).content[0]!.text
     const refOf = (text: string, name: string) => Number(new RegExp(`\\[(\\d+)\\] \\w+ "${name}"`).exec(text)?.[1] ?? 0)
     const viewing = agent.callTool({ name: 'web_view', arguments: { url: `${siteUrl}/form` } })
     await page.waitForSelector('[data-testid=approval-session]')
@@ -2054,7 +2055,7 @@ async function main() {
     assert.equal(await page.locator('[data-testid=approval-always]').count(), 0, '사이트 조작은 "항상 허용"으로 남기지 않는다')
     assert.equal(await appBrowser(), null, '허용하기 전에는 열지 않는다')
     await page.click('[data-testid=approval-allow]')
-    const formPage = toolText(await viewing) as { text: string }
+    const formPage = { text: said(await viewing) }
     assert.ok(formPage.text.includes('e2e 접수') && refOf(formPage.text, '안쪽 단추') > 0, formPage.text)
     const fill = { steps: [{ do: 'type', ref: refOf(formPage.text, '제목'), text: 'e2e 프린터' }, { do: 'choose', ref: refOf(formPage.text, '종류'), option: '장애' }, { do: 'click', ref: refOf(formPage.text, '저장') }] }
     const filling = agent.callTool({ name: 'web_act', arguments: fill })
@@ -2063,22 +2064,23 @@ async function main() {
     for (const x of ['e2e 프린터', '장애', '저장', '1. ', '3. ']) assert.ok(fillAsk.includes(x), `승인 창에 할 일이 보여야 함: ${x}: ${fillAsk}`)
     await page.screenshot({ path: join(shots, '27h-approval-web.png') })
     await page.click('[data-testid=approval-session]')
-    const filled = toolText(await filling) as Acted
-    assert.ok(filled.done === 3 && filled.page.text.includes('e2e-saved e2e 프린터 장애 true'), JSON.stringify(filled))
+    const filled = said(await filling)
+    assert.ok(filled.startsWith('done: 3/3\n') && filled.includes('e2e-saved e2e 프린터 장애 true'), filled)
+    assert.ok(filled.includes('lines and their numbers are as before') && !filled.includes('안쪽 단추'), `바뀐 줄만 준다: ${filled}`)
     // 이 작업 동안 허용했으니 묻지 않는다. 암호 칸에는 넣지 못한다
-    const inner = toolText(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '안쪽 단추') }, { do: 'type', ref: refOf(formPage.text, '암호'), text: 'x' }] } })) as Acted
-    assert.ok(inner.done === 1 && inner.stopped?.code === 'WEB-0006' && inner.page.text.includes('e2e-inner'), JSON.stringify(inner))
+    const inner = said(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '안쪽 단추') }, { do: 'type', ref: refOf(formPage.text, '암호'), text: 'x' }] } }))
+    assert.ok(inner.startsWith('done: 1/2\nstopped at step 2: WEB-0006') && inner.includes('e2e-inner'), inner)
     const seen = (await agent.callTool({ name: 'web_view', arguments: { image: true } })) as { content: { type: string; mimeType?: string; data?: string }[] }
     const pic = seen.content.find((x) => x.type === 'image')
     assert.equal(pic?.mimeType, 'image/jpeg', '화면 그림도 준다')
     writeFileSync(join(shots, '27i-web-cursor.jpg'), Buffer.from(pic!.data!, 'base64'))
     // 새 창이 뜨면 그 창을 본다
-    const popped = toolText(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '새 창') }] } })) as Acted
-    assert.ok(popped.page.url.endsWith('/form-pop') && popped.page.text.includes('e2e-popup'), JSON.stringify(popped))
+    const popped = said(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '새 창') }] } }))
+    assert.ok(popped.includes('/form-pop\n') && popped.includes('e2e-popup'), popped)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('/form-pop'))?.close())
     // 다른 사이트로 넘어가면 멈추고, 그 페이지의 글은 주지 않는다
-    const moved = toolText(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '바깥') }] } })) as Acted
-    assert.ok(moved.stopped?.code === 'WEB-0003' && moved.page.text === '', JSON.stringify(moved))
+    const moved = said(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '바깥') }] } }))
+    assert.ok(moved.includes('WEB-0003') && !moved.includes('\n---\n'), moved)
     assert.equal(await page.locator('[data-testid=approval]').count(), 0)
     // 멈춤을 누르면 하던 것이 끊기고, 다음부터 다시 묻는다
     assert.ok(!(await agent.callTool({ name: 'web_view', arguments: { url: `${siteUrl}/form` } })).isError)
@@ -3597,30 +3599,35 @@ async function main() {
   await page.waitForSelector('[data-testid=agent-mode][data-mode=default]')
 
   // 대화마다 AI 고르기: 시작한 대화의 것은 이름만 보이고, 새 대화에서 Codex를 고르면 그 대화는 Codex로 이어진다
-  await page.waitForSelector('[data-testid=agent-pick][data-agent=claude][disabled]')
+  await page.waitForSelector('[data-testid=agent-name][data-agent=claude]')
   const beforeCodex = (await value<{ id: string; current: boolean }[]>(page, 'agent.threads')).find((x) => x.current)!
   await page.click('[data-testid=agent-conv-new]')
-  await page.click('[data-testid=agent-pick]:not([disabled])')
-  await page.waitForSelector('[data-testid=agent-pick-menu] [data-testid=agent-kind-claude][aria-checked=true]')
-  await page.screenshot({ path: join(shots, '43e7-agent-pick-menu.png') })
+  // 설정의 AI가 기본이다. 골라 두고 다시 새 대화를 시작하면 설정의 것으로 돌아온다
+  await page.waitForSelector('[data-testid=work-hero] [data-testid=agent-kind-claude][aria-checked=true]')
   await page.click('[data-testid=agent-kind-codex]')
-  await page.waitForSelector('[data-testid=agent-pick][data-agent=codex]')
+  await page.waitForSelector('[data-testid=agent-picker][data-agent=codex]')
+  await page.screenshot({ path: join(shots, '43e7-agent-picker.png') })
+  await value(page, 'agent.newThread', { project: 'default' })
+  await page.waitForSelector('[data-testid=agent-picker][data-agent=claude]')
+  await page.click('[data-testid=agent-kind-codex]')
+  await page.waitForSelector('[data-testid=agent-picker][data-agent=codex]')
   await page.fill('[data-testid=agent-ask-input]', 'e2e-codex-first 안녕')
   await page.click('[data-testid=agent-ask-send]')
   await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-codex-answer mode=exec resume=none")')
-  await page.waitForSelector('[data-testid=agent-pick][data-agent=codex][disabled]')
+  await page.waitForSelector('[data-testid=agent-name][data-agent=codex]')
+  assert.equal(await page.locator('[data-testid=agent-picker]').count(), 0, '시작한 대화에서는 고르지 못한다')
   await page.fill('[data-testid=agent-ask-input]', '이어서')
   await page.click('[data-testid=agent-ask-send]')
   await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-codex-answer mode=exec resume=e2e-codex-sess")')
   await page.waitForSelector('[data-testid=thread-agent]:has-text("Codex")')
   await page.screenshot({ path: join(shots, '43e8-agent-codex-thread.png') })
   await page.click('[data-testid=agent-conv-new]')
-  await page.waitForSelector('[data-testid=agent-pick][data-agent=claude]:not([disabled])')
+  await page.waitForSelector('[data-testid=agent-picker][data-agent=claude]')
   // 뒤 단계는 앞의 대화에서 이어 간다
   const codexThread = (await value<{ id: string; project: string; agent?: string }[]>(page, 'agent.threads')).find((x) => x.agent === 'codex')!
   await value(page, 'agent.openThread', { project: codexThread.project, id: beforeCodex.id })
   await value(page, 'agent.removeThread', { project: codexThread.project, id: codexThread.id })
-  await page.waitForSelector('[data-testid=agent-pick][data-agent=claude][disabled]')
+  await page.waitForSelector('[data-testid=agent-name][data-agent=claude]')
 
   // 작업 탭 대화의 AI가 보여 준 것(ui_show)은 화면을 옮기지 않고 오른쪽 칸에 탭으로 쌓인다. 그 화면으로는 단추를 눌러야 간다
   await page.fill('[data-testid=agent-ask-input]', `e2e-uishow ${undoNote.id} 보여 줘`)
