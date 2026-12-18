@@ -79,14 +79,17 @@ export function WorkTab() {
 }
 
 function Conversation({ project, id, onOpen }: { project: string; id: string; onOpen(id: string): void }) {
-  const { client, fail } = useApp()
+  const { client, state, fail } = useApp()
   const [thread, setThread] = useState<AgentThread | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const load = useCallback(() => {
     if (id === 'new') return
     void client.call<AgentThread | null>({ m: 'thread', project, id }).then(setThread, fail)
   }, [client, project, id, fail])
-  useEffect(load, [load])
+  // 다시 붙으면(폰에서 앱으로 돌아오면) 새로 읽는다
+  useEffect(() => {
+    if (state === 'ready') load()
+  }, [state, load])
   useEffect(
     () =>
       client.onEvent((e) => {

@@ -110,7 +110,7 @@ function merge(prev: ChatMessage[], fresh: ChatMessage[]): ChatMessage[] {
 }
 
 function ChannelView({ ws, ch, channel, onBack, onThread }: { ws: string; ch?: Ch; channel: string; onBack(): void; onThread(id: string): void }) {
-  const { client, fail } = useApp()
+  const { client, state, fail } = useApp()
   const [msgs, setMsgs] = useState<ChatMessage[]>([])
   const [more, setMore] = useState(false)
   const box = useRef<HTMLElement>(null)
@@ -122,7 +122,10 @@ function ChannelView({ ws, ch, channel, onBack, onThread }: { ws: string; ch?: C
       void client.call({ m: 'markRead', ws, channel }).catch(() => undefined)
     }, fail)
   }, [client, ws, channel, fail])
-  useEffect(load, [load])
+  // 다시 붙으면(폰에서 앱으로 돌아오면) 새로 읽는다
+  useEffect(() => {
+    if (state === 'ready') load()
+  }, [state, load])
   useEffect(
     () =>
       client.onEvent((e) => {
@@ -187,11 +190,14 @@ function ChannelView({ ws, ch, channel, onBack, onThread }: { ws: string; ch?: C
 }
 
 function ThreadView({ ws, root, title, canPost, onBack }: { ws: string; root: string; title: string; canPost: boolean; onBack(): void }) {
-  const { client, fail } = useApp()
+  const { client, state, fail } = useApp()
   const [msgs, setMsgs] = useState<ChatMessage[]>([])
   const box = useRef<HTMLElement>(null)
   const load = useCallback(() => void client.call<ChatMessage[]>({ m: 'chatThread', ws, message: root }).then(setMsgs, fail), [client, ws, root, fail])
-  useEffect(load, [load])
+  // 다시 붙으면(폰에서 앱으로 돌아오면) 새로 읽는다
+  useEffect(() => {
+    if (state === 'ready') load()
+  }, [state, load])
   useEffect(
     () =>
       client.onEvent((e) => {

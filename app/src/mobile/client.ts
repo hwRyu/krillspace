@@ -8,6 +8,8 @@ const STORE = 'krillspace-mobile-1'
 const CALL_MS = 15_000
 /** 큰 것(그림, 긴 노트, 파일 조각)은 더 기다린다 */
 const SLOW_MS = 60_000
+/** 이만큼 넘게 화면을 떠났다 돌아오면 새로 붙는다 */
+const RESUME_MS = 3_000
 
 interface Saved {
   device: string
@@ -53,8 +55,16 @@ export class MobileClient {
     // 비밀이 든 조각은 바로 지운다(기록·북마크에 남지 않게)
     if (location.hash) history.replaceState(null, '', location.pathname)
     this.pc = loadSaved()?.pc ?? ''
+    // 폰은 화면을 떠나면 페이지를 멈춘다. 그동안 연결은 끊겼어도 끊긴 줄 모르고 남아 있을 수 있어,
+    // 잠깐 넘게 떠났다 돌아오면 묻지 않고 새로 붙는다(저장한 기기 키로, 1초 안팎)
+    let hiddenAt = 0
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && (this.state === 'offline' || this.state === 'connecting') && !this.ws) this.connect()
+      if (document.visibilityState === 'hidden') return void (hiddenAt = Date.now())
+      const away = hiddenAt ? Date.now() - hiddenAt : 0
+      hiddenAt = 0
+      if (this.state === 'none' || this.state === 'rejected') return
+      if (this.ws && away > RESUME_MS) this.drop()
+      if (!this.ws) this.connect()
     })
   }
 
@@ -142,6 +152,21 @@ export class MobileClient {
       this.set('offline')
       this.retryTimer = setTimeout(() => this.connect(), this.retry)
       this.retry = Math.min(this.retry * 2, 15_000)
+    }
+  }
+
+  /** 지금 연결을 버린다(닫힘 처리를 기다리지 않고). 기다리던 요청은 실패로 */
+  private drop(): void {
+    const ws = this.ws
+    this.ws = undefined
+    this.channel = undefined
+    clearTimeout(this.retryTimer)
+    for (const [, w] of this.waiting) (clearTimeout(w.timer), w.reject(new Error('offline')))
+    this.waiting.clear()
+    try {
+      ws?.close()
+    } catch {
+      // 이미 닫힘
     }
   }
 

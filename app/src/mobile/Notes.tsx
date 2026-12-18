@@ -79,10 +79,13 @@ export function NotesTab({ target, workspaces }: { target?: NoteTarget; workspac
 }
 
 function NoteView({ from, id, onBack, onOpen }: { from: string; id: string; onBack(): void; onOpen(id: string): void }) {
-  const { client, fail, go } = useApp()
+  const { client, state, fail, go } = useApp()
   const [doc, setDoc] = useState<NoteBody | null>(null)
   const load = useCallback(() => void client.call<NoteBody>(from === 'mine' ? { m: 'note', id } : { m: 'wsnote', ws: from, note: id }).then(setDoc, fail), [client, from, id, fail])
-  useEffect(load, [load])
+  // 다시 붙으면(폰에서 앱으로 돌아오면) 새로 읽는다
+  useEffect(() => {
+    if (state === 'ready') load()
+  }, [state, load])
   useEffect(
     () =>
       client.onEvent((e) => {
