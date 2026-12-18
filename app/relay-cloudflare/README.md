@@ -73,7 +73,7 @@ npx wrangler secret put RELAY_TOKEN
 ### 6) Krillspace에 넣기
 
 1. Krillspace에서 **설정 > 모바일**을 엽니다.
-2. **중계 서버** 칸에 주소(`https://krillspace-relay.<내 이름>.workers.dev`)와 4)의 토큰을 넣고 **저장**을 누릅니다.
+2. **연결 방법**에서 **중계 서버**를 고르고, 주소(`https://krillspace-relay.<내 이름>.workers.dev`)와 4)의 토큰을 넣고 **저장**을 누릅니다. 이제부터 Tailscale 대신 이 중계 서버만 씁니다. Tailscale로 이어 둔 폰은 다시 연결해야 합니다.
 3. **폰 연결하기**를 누릅니다. 중계 서버 옆의 점이 초록색(연결됨)이 되고 QR 코드가 뜹니다.
 4. 폰 카메라로 QR을 찍으면 폰 브라우저에 Krillspace가 열립니다. 폰에 Tailscale이 없어도 됩니다.
 5. 홈 화면에 추가하려면 이 중계 주소의 페이지에서 추가합니다. 아이폰의 홈 화면 앱은 처음 한 번 QR 아래의 **연결 코드**를 넣어 잇습니다.

@@ -2478,6 +2478,12 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-banner { display: flex; align-items: center; gap: 12px; }
 .mobile-banner span { flex: 1; min-width: 0; }
 .mobile-code { font-family: var(--mono); font-size: 22px; letter-spacing: 2px; margin: 4px 0 8px; user-select: all; }
+.mobile-via { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.mobile-via label { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.mobile-via label[data-on=yes] { border-color: var(--accent); }
+.mobile-via input { margin: 3px 0 0; }
+.mobile-via b, .mobile-via .faint { display: block; word-break: keep-all; }
+.mobile-relay-box { margin: 4px 0 12px; }
 .mobile-relay { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .mobile-relay .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .mobile-relay-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }

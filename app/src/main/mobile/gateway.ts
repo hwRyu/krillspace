@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, LinkTarget, MobileDevice, MobileStatus, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
+import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, LinkTarget, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import { AppError } from '../../shared/codes'
@@ -48,6 +48,8 @@ export interface MobileFile {
   sealed?: string
   /** 중계 서버: 주소, 방 이름(이 PC가 정함), 토큰(잠금) */
   relay?: { url: string; room: string; token: string }
+  /** 사용자가 고른 길. 고른 적이 없으면 중계 서버를 넣었을 때는 중계, 아니면 Tailscale */
+  via?: MobileVia
 }
 
 interface Device {
@@ -57,6 +59,8 @@ interface Device {
   key: string
   pairedAt: number
   lastSeen?: number
+  /** 마지막으로 붙은 길 */
+  via?: MobileVia
 }
 
 export interface MobileSecrets {
@@ -198,6 +202,12 @@ export class MobileGateway {
     return this.d.address ? this.d.address() : tailnetAddress()
   }
 
+  /** 지금 쓰는 길. 중계를 골랐어도 중계 서버가 없으면 Tailscale */
+  private via(): MobileVia {
+    const f = this.d.file.read()
+    return f.relay ? (f.via ?? 'relay') : 'tailscale'
+  }
+
   /** 앱을 켤 때: 기기가 있으면 듣는다 */
   start(): void {
     void this.sync()
@@ -207,10 +217,11 @@ export class MobileGateway {
     const address = this.listening?.address ?? this.address()
     const online = new Set([...this.conns].filter((c) => c.ready && c.device).map((c) => c.device!.id))
     return {
+      via: this.via(),
       address,
       listening: !!this.listening,
       secure: this.d.secrets.available(),
-      devices: this.devices.map((x): MobileDevice => ({ id: x.id, name: x.name, pairedAt: x.pairedAt, ...(x.lastSeen ? { lastSeen: x.lastSeen } : {}), online: online.has(x.id) })),
+      devices: this.devices.map((x): MobileDevice => ({ id: x.id, name: x.name, pairedAt: x.pairedAt, ...(x.lastSeen ? { lastSeen: x.lastSeen } : {}), online: online.has(x.id), ...(x.via ? { via: x.via } : {}) })),
       ...(this.d.file.read().relay ? { relay: { url: this.d.file.read().relay!.url, state: this.relay?.state ?? 'idle' } } : {}),
       ...(this.ticket && this.ticket.expiresAt > this.now() ? { pairing: { url: this.ticket.url, code: this.ticket.code, expiresAt: this.ticket.expiresAt } } : {}),
     }
@@ -220,7 +231,7 @@ export class MobileGateway {
   async pair(opId: string): Promise<MobileStatus> {
     if (!this.d.secrets.available()) throw new AppError('MOBILE-0005')
     if (this.devices.length >= MAX_DEVICES) throw new AppError('MOBILE-0004', { max: MAX_DEVICES })
-    const relay = this.d.file.read().relay
+    const relay = this.via() === 'relay' ? this.d.file.read().relay : undefined
     if (!this.address() && !relay) throw new AppError('MOBILE-0001')
     // QR과 연결 코드는 같은 연결 표: 코드에서 ID와 비밀을 만든다
     const code = pairCode(new Uint8Array(randomBytes(PAIR_CODE_LEN)))
@@ -237,7 +248,7 @@ export class MobileGateway {
       this.ticket = undefined
       throw new AppError('MOBILE-0002', { stage: 'listen' })
     }
-    // 중계를 정했으면 QR은 중계 주소로(Tailscale 밖에서도 열린다)
+    // 중계를 골랐으면 QR은 중계 주소로(Tailscale 밖에서도 열린다)
     const base = relay ? relayPhoneBase(relay.url, relay.room) : `http://${this.listening!.address}:${this.listening!.port}`
     this.ticket.url = pairingUrl(base, id, toHex(secret))
     this.d.log.info('mobile.pairing', { opId, ttl: PAIR_TTL_MS, via: relay ? 'relay' : 'tailscale' })
@@ -252,7 +263,19 @@ export class MobileGateway {
     return this.status()
   }
 
-  /** 중계 서버를 정한다(바꾸면 다시 붙는다). 방 이름은 처음 한 번 만들고 그대로 둔다(폰이 저장한 주소가 바뀌지 않게) */
+  /** 폰과 잇는 길을 고른다. 다른 길은 닫는다(그 길로 붙어 있던 폰은 끊기고, 되돌리면 다시 붙는다) */
+  setVia(via: MobileVia, opId?: string): MobileStatus {
+    const f = this.d.file.read()
+    if (via === 'relay' && !f.relay) throw new AppError('MOBILE-0011', { reason: 'url' })
+    if (via !== this.via()) this.ticket = undefined // QR의 주소가 앞의 길이다
+    this.d.file.write({ ...f, via })
+    this.d.log.info('mobile.via.set', { opId, via })
+    void this.sync()
+    this.changed()
+    return this.status()
+  }
+
+  /** 중계 서버를 정하고 그 길을 쓴다(바꾸면 다시 붙는다). 방 이름은 처음 한 번 만들고 그대로 둔다(폰이 저장한 주소가 바뀌지 않게) */
   setRelay(url: string, token: string, opId?: string): MobileStatus {
     if (!this.d.secrets.available()) throw new AppError('MOBILE-0005')
     let u: URL
@@ -267,7 +290,8 @@ export class MobileGateway {
     const f = this.d.file.read()
     const room = f.relay?.room ?? toHex(randomBytes(16))
     const clean = `${u.origin}${u.pathname.replace(/\/+$/, '')}`
-    this.d.file.write({ ...f, relay: { url: clean, room, token: this.d.secrets.encrypt(token.trim()) } })
+    this.d.file.write({ ...f, via: 'relay', relay: { url: clean, room, token: this.d.secrets.encrypt(token.trim()) } })
+    if (this.ticket) this.ticket.url = pairingUrl(relayPhoneBase(clean, room), this.ticket.id, toHex(this.ticket.secret))
     this.d.log.info('mobile.relay.set', { opId, local })
     this.relay?.stop()
     this.relay = undefined
@@ -277,11 +301,13 @@ export class MobileGateway {
   }
 
   clearRelay(opId?: string): MobileStatus {
-    const { relay: _gone, ...rest } = this.d.file.read()
+    const { relay: _gone, via: _via, ...rest } = this.d.file.read()
+    if (this.via() === 'relay') this.ticket = undefined
     this.d.file.write(rest)
     this.relay?.stop()
     this.relay = undefined
     this.d.log.info('mobile.relay.cleared', { opId })
+    void this.sync()
     this.changed()
     return this.status()
   }
@@ -346,9 +372,11 @@ export class MobileGateway {
   private async syncNow(): Promise<void> {
     if (this.ticket && this.ticket.expiresAt <= this.now()) this.ticket = undefined
     const want = this.want()
-    this.syncRelay(want)
-    const address = want ? this.address() : undefined
-    if (this.listening && (!want || this.listening.address !== address)) this.close()
+    const via = this.via()
+    // 고른 길 하나만 연다. 앞의 길을 먼저 닫는다(close는 붙어 있는 폰을 모두 끊는다)
+    const address = want && via === 'tailscale' ? this.address() : undefined
+    if (this.listening && this.listening.address !== address) (this.close(), this.changed())
+    this.syncRelay(want && via === 'relay')
     if (want && !this.watch) {
       // Tailscale을 나중에 켜거나 주소가 바뀌어도 따라간다
       this.watch = setInterval(() => void this.sync(), 30_000)
@@ -548,9 +576,9 @@ export class MobileGateway {
           clearTimeout(timer)
           stage = 'ready'
           c.ready = true
-          this.seen(dev)
+          this.seen(dev, this.via())
           this.put(c, c.channel.seal({ ok: true, device: dev.id, ...(credential ? { credential } : {}), pc: this.d.pcName(), lang: this.d.lang() }))
-          this.d.log.info('mobile.connected', { phone: dev.id, paired: !!credential })
+          this.d.log.info('mobile.connected', { phone: dev.id, paired: !!credential, via: dev.via })
           this.changed()
           if (pairing) void this.sync()
           return
@@ -758,10 +786,12 @@ export class MobileGateway {
 
   // ── 기기 목록 ──
 
-  private seen(dev: Device): void {
+  private seen(dev: Device, via = dev.via): void {
+    const moved = dev.via !== via
+    dev.via = via
     dev.lastSeen = this.now()
     const last = this.savedSeen.get(dev.id) ?? 0
-    if (dev.lastSeen - last >= SEEN_SAVE_MS) {
+    if (moved || dev.lastSeen - last >= SEEN_SAVE_MS) {
       this.savedSeen.set(dev.id, dev.lastSeen)
       this.save()
     }

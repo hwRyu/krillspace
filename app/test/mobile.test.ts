@@ -384,6 +384,40 @@ describe('중계 서버를 거친 폰 연결', () => {
     expect(t.gw.status().relay).toBeUndefined()
   })
 
+  it('연결 방법은 고른 하나만 쓰고, 바꾸면 앞의 길을 닫고, 되돌리면 그 길로 이은 폰이 다시 붙는다', async () => {
+    const relay = await startRelay({ port: 0, host: '127.0.0.1', token: TOKEN })
+    relays.push(relay)
+    const t = setup()
+    expect(t.gw.status().via).toBe('tailscale')
+    expect(() => t.gw.setVia('relay')).toThrow('MOBILE-0011') // 중계 서버를 넣기 전
+    const st = await t.gw.pair('op')
+    const direct = st.pairing!.url.split('/#')[0]
+    const a = await connect(direct, parsePairing(new URL(st.pairing!.url).hash)!)
+    const w = await a.welcome()
+    expect(t.gw.status().devices[0]).toMatchObject({ online: true, via: 'tailscale' })
+    // 중계 서버를 넣으면 그 길을 쓰고 Tailscale 쪽은 닫는다
+    t.gw.setRelay(`http://127.0.0.1:${relay.port}`, TOKEN)
+    await a.closed
+    await waitFor(() => t.gw.status().relay?.state === 'online' || undefined)
+    expect(t.gw.status()).toMatchObject({ via: 'relay', listening: false })
+    await expect(fetch(`${direct}/`)).rejects.toThrow()
+    const st2 = await t.gw.pair('op')
+    expect(st2.pairing!.url).toContain(`127.0.0.1:${relay.port}/r/`)
+    const b = await connect(st2.pairing!.url.split('/#')[0], parsePairing(new URL(st2.pairing!.url).hash)!)
+    await b.welcome()
+    expect(t.gw.status().devices.map((d) => [d.via, d.online])).toEqual([['tailscale', false], ['relay', true]])
+    // 되돌리면 중계를 떠나고, 같은 주소로 앞의 폰이 다시 붙는다. 중계 설정은 남는다
+    expect(t.gw.setVia('tailscale').via).toBe('tailscale')
+    await b.closed
+    await waitFor(() => t.gw.status().listening || undefined)
+    expect(t.gw.status().relay?.state).toBe('idle')
+    const c = await connect(direct, { device: w.device, credential: w.credential! })
+    expect((await c.welcome()).device).toBe(w.device)
+    // 중계를 지우면 Tailscale
+    t.gw.setVia('relay')
+    expect(t.gw.clearRelay().via).toBe('tailscale')
+  })
+
   it('토큰이 틀리면 다시 붙지 않고 알리고, PC가 없으면 폰에 꺼져 있다고 보인다', async () => {
     const relay = await startRelay({ port: 0, host: '127.0.0.1', token: TOKEN })
     relays.push(relay)

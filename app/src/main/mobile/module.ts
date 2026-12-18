@@ -34,6 +34,15 @@ export function registerMobile(gw: MobileGateway, commands: CommandRegistry): vo
     run: () => gw.cancelPair(),
   })
   commands.register({
+    id: 'mobile.setVia',
+    title: 'Choose how phones connect',
+    module: 'mobile',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({ via: z.enum(['tailscale', 'relay']) }),
+    run: (a, ctx) => gw.setVia(a.via, ctx.opId),
+  })
+  commands.register({
     id: 'mobile.setRelay',
     title: 'Set the relay server',
     module: 'mobile',

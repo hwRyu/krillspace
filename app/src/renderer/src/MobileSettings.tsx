@@ -1,7 +1,7 @@
 // 설정 > 모바일: 폰을 이 PC에 잇는다(Tailscale 안에서, 또는 사용자가 띄운 중계 서버를 거쳐). QR을 폰으로 찍으면 폰 브라우저에 작업 탭 대화가 열린다
 import { useEffect, useMemo, useState } from 'react'
 import { renderSVG } from 'uqr'
-import type { MobileStatus } from '../../shared/api'
+import type { MobileStatus, MobileVia } from '../../shared/api'
 import { t } from '../../shared/i18n'
 import { bridge, cmd } from './api'
 import { Help, Icon, IconButton } from './Icon'
@@ -12,6 +12,7 @@ const RELAY_GUIDE = 'https://github.com/hwRyu/krillspace/blob/main/app/relay-clo
 export function MobileSettings({ onError }: { onError(e: unknown): void }) {
   const [s, setS] = useState<MobileStatus | null>(null)
   const [now, setNow] = useState(Date.now())
+  const [pick, setPick] = useState<MobileVia>()
   useEffect(() => {
     const load = () => void cmd('mobile.status', {}).then(setS, onError)
     load()
@@ -28,25 +29,48 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
   // QR은 화면에서 그린다(주소에 든 비밀은 이 창 밖으로 나가지 않는다)
   const qr = useMemo(() => (pairing ? renderSVG(pairing.url, { ecc: 'M', border: 2, pixelSize: 6 }) : ''), [pairing])
   if (!s) return null
+  // 중계 서버를 아직 넣지 않았으면 고른 것만 보이고(주소·토큰 칸), 저장할 때 길이 바뀐다
+  const via = pick ?? s.via
   const left = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / 1000)) : 0
   const pair = () => void cmd('mobile.pair', {}).then((v) => (setNow(Date.now()), setS(v)), onError)
+  const choose = (v: MobileVia) => {
+    if (v === 'relay' && !s.relay) return setPick(v)
+    setPick(undefined)
+    if (v !== s.via) void cmd('mobile.setVia', { via: v }).then(setS, onError)
+  }
+  const done = (v: MobileStatus) => (setPick(undefined), setS(v))
   return (
     <>
       <h3>
         {t('Use from your phone')}{' '}
         <Help
           testid="settings-mobile-help"
-          text={`${t('Your phone opens the Work tab conversations of this PC in its browser: read answers, send messages (also while the AI is working), stop, and answer approvals.')} ${t('It works only inside your Tailscale network: install Tailscale on this PC and your phone and sign in with the same account. There is no server in between, and everything is end-to-end encrypted with a key from the QR code.')} ${t('On the phone, add the page to the home screen to open it like an app.')}`}
+          text={`${t('Your phone opens the Work tab conversations of this PC in its browser: read answers, send messages (also while the AI is working), stop, and answer approvals.')} ${t('Everything is end-to-end encrypted with a key from the QR code.')} ${t('On the phone, add the page to the home screen to open it like an app.')}`}
         />
       </h3>
-      {!s.secure ? (
+      <div className="mobile-via" role="radiogroup" aria-label={t('How phones connect')}>
+        {(
+          [
+            ['tailscale', 'Tailscale', t('Install Tailscale on this PC and your phone and sign in with the same account. No server in between.')],
+            ['relay', t('Relay server'), t('Goes through a small server you run under your own account. The phone needs nothing installed.')],
+          ] as const
+        ).map(([v, label, note]) => (
+          <label key={v} data-on={via === v ? 'yes' : 'no'}>
+            <input type="radio" name="mobile-via" data-testid={`mobile-via-${v}`} checked={via === v} onChange={() => choose(v)} />
+            <span>
+              <b>{label}</b>
+              <span className="faint">{note}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {!s.secure && (
         <p className="banner" data-testid="mobile-insecure">
           {t("This PC can't keep the phone's key safely (no system key storage), so phones can't be connected.")}
         </p>
-      ) : !s.address && s.relay ? (
-        <p className="faint" data-testid="mobile-address">
-          {t('Phones connect through the relay server.')}
-        </p>
+      )}
+      {via === 'relay' ? (
+        <Relay s={s} setS={done} onError={onError} />
       ) : !s.address ? (
         <div className="banner mobile-banner" data-testid="mobile-no-tailscale">
           <span>{t('Tailscale is not connected on this PC. Install Tailscale on this PC and your phone, sign in with the same account, and turn it on.')}</span>
@@ -56,14 +80,14 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
         </div>
       ) : (
         <p className="faint" data-testid="mobile-address">
-          {s.listening ? t('Waiting for phones at {address} (Tailscale).', { address: s.address }) : t('This PC on Tailscale: {address}', { address: s.address })}
+          {s.listening ? t('Waiting for phones at {address}.', { address: s.address }) : t('This PC on Tailscale: {address}', { address: s.address })}
         </p>
       )}
       {pairing ? (
         <div className="mobile-pair" data-testid="mobile-pairing">
           <div className="mobile-qr" role="img" aria-label={t('QR code to connect a phone')} dangerouslySetInnerHTML={{ __html: qr }} />
           <div>
-            <p>{s.relay ? t('Scan this with the phone camera. It opens through the relay server, so Tailscale is not needed on the phone.') : t('Scan this with the phone camera. The phone must be on Tailscale too.')}</p>
+            <p>{s.via === 'relay' ? t('Scan this with the phone camera. It opens through the relay server, so Tailscale is not needed on the phone.') : t('Scan this with the phone camera. The phone must be on Tailscale too.')}</p>
             <p className="faint">{t('If you open Krillspace from the home screen icon, enter this code there instead:')}</p>
             <p className="mobile-code" data-testid="mobile-code">
               {pairing.code}
@@ -76,11 +100,10 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
           </div>
         </div>
       ) : (
-        <button className="primary with-icon" data-testid="mobile-pair" disabled={!s.secure || (!s.address && !s.relay)} onClick={pair}>
+        <button className="primary with-icon" data-testid="mobile-pair" disabled={!s.secure || via !== s.via || (via === 'tailscale' && !s.address)} onClick={pair}>
           <Icon name="plus" /> {t('Connect a phone')}
         </button>
       )}
-      <Relay s={s} setS={setS} onError={onError} />
       <h3>{t('Connected phones')}</h3>
       {s.devices.length === 0 ? (
         <p className="faint" data-testid="mobile-devices-empty">
@@ -92,6 +115,10 @@ export function MobileSettings({ onError }: { onError(e: unknown): void }) {
             <li key={d.id} data-testid="mobile-device" data-online={d.online ? 'yes' : 'no'}>
               <span className={`term-dot ${d.online ? 'done' : 'waiting'}`} />
               <span className="grow">{d.name}</span>
+              <span className="faint" data-testid="mobile-device-via">
+                {d.via && (d.via === 'relay' ? t('Relay server') : 'Tailscale')}
+                {d.via && d.via !== s.via && <Help text={t('This phone was connected the other way. Switch back to use it, or connect it again this way.')} />}
+              </span>
               <span className="faint">{d.online ? t('Connected now') : d.lastSeen ? t('Last seen {when}', { when: new Date(d.lastSeen).toLocaleString() }) : ''}</span>
               <IconButton icon="trash" label={t('Disconnect this phone')} data-testid="mobile-device-remove" onClick={() => void cmd('mobile.removeDevice', { id: d.id }).then(setS, onError)} />
             </li>
@@ -123,14 +150,7 @@ function Relay({ s, setS, onError }: { s: MobileStatus; setS(v: MobileStatus): v
     }, onError)
   const st = s.relay ? RELAY_STATE[s.relay.state] : undefined
   return (
-    <>
-      <h3>
-        {t('Relay server')}{' '}
-        <Help
-          testid="settings-relay-help"
-          text={`${t('To use your phone without Tailscale, run a small relay server under your own account (Cloudflare free plan, or your own server) and enter its address and token here.')} ${t('The relay only passes encrypted messages; it cannot read your conversations.')}`}
-        />
-      </h3>
+    <div className="mobile-relay-box">
       {s.relay && st && !edit ? (
         <div className="mobile-relay" data-testid="mobile-relay" data-state={s.relay.state}>
           <span className={`term-dot ${st.dot}`} />
@@ -159,9 +179,11 @@ function Relay({ s, setS, onError }: { s: MobileStatus; setS(v: MobileStatus): v
           )}
         </form>
       )}
+      {!s.relay && <p className="faint">{t('When you save, phones connect through this server instead of Tailscale.')}</p>}
       <button className="with-icon" data-testid="mobile-relay-guide" onClick={() => window.open(RELAY_GUIDE)}>
         <Icon name="external" /> {t('How to set up a relay server')}
       </button>
-    </>
+      <Help testid="settings-relay-help" text={t('The relay only passes encrypted messages; it cannot read your conversations.')} />
+    </div>
   )
 }

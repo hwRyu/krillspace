@@ -197,6 +197,7 @@ interface Commands {
   'mobile.pair': [Record<string, never>, MobileStatus]
   'mobile.cancelPair': [Record<string, never>, MobileStatus]
   'mobile.removeDevice': [{ id: string }, MobileStatus]
+  'mobile.setVia': [{ via: 'tailscale' | 'relay' }, MobileStatus]
   'mobile.setRelay': [{ url: string; token: string }, MobileStatus]
   'mobile.clearRelay': [Record<string, never>, MobileStatus]
   'agent.retry': [{ id: string }, AgentRun]

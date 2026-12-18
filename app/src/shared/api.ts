@@ -1579,10 +1579,17 @@ export interface MobileDevice {
   lastSeen?: number
   /** 지금 연결되어 있음 */
   online: boolean
+  /** 이 폰이 마지막으로 붙은 길(예전 판에서 이은 폰은 다시 붙을 때까지 모름) */
+  via?: MobileVia
 }
+
+/** 폰과 잇는 길: Tailscale 또는 사용자가 띄운 중계 서버. 고른 하나만 쓴다 */
+export type MobileVia = 'tailscale' | 'relay'
 
 /** 폰 연결의 상태 */
 export interface MobileStatus {
+  /** 지금 쓰는 길(설정 > 모바일의 연결 방법) */
+  via: MobileVia
   /** 이 PC의 Tailscale 주소(없으면 Tailscale이 꺼져 있거나 없음) */
   address?: string
   /** 폰의 연결을 받는 중 */

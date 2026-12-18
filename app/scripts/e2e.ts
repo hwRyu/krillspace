@@ -4469,10 +4469,15 @@ async function main() {
   const relay = await startRelay({ port: 0, host: '127.0.0.1', token: relayToken })
   try {
     const relayUrl = `http://127.0.0.1:${relay.port}`
+    assert.equal(await page.isChecked('[data-testid=mobile-via-tailscale]'), true)
+    // 연결 방법에서 중계 서버를 고르면 주소·토큰 칸이 나오고, 저장하면 그 길로 바뀐다
+    await page.click('[data-testid=mobile-via-relay]')
     await page.fill('[data-testid=mobile-relay-url]', relayUrl)
     await page.fill('[data-testid=mobile-relay-token]', relayToken)
     await page.click('[data-testid=mobile-relay-save]')
     await page.waitForSelector('[data-testid=mobile-relay][data-state=idle]')
+    assert.equal((await value<MobileStatus>(page, 'mobile.status')).via, 'relay')
+    assert.equal(await page.locator('[data-testid=mobile-address]').count(), 0, '고른 길의 상태만 보인다')
     await page.click('[data-testid=mobile-pair]')
     await page.waitForSelector('[data-testid=mobile-relay][data-state=online]')
     const relayPair = (await value<MobileStatus>(page, 'mobile.status')).pairing!.url
@@ -4485,7 +4490,8 @@ async function main() {
     }, relayPair)
     const rphone = await until('중계를 거친 폰 창', () => app.windows().find((w) => w.url().startsWith(relayBase)))
     await rphone.waitForSelector('.m-new')
-    await page.waitForSelector('[data-testid=mobile-device][data-online=yes]')
+    await page.waitForSelector('[data-testid=mobile-device][data-online=yes] [data-testid=mobile-device-via]:has-text("중계 서버")')
+    await page.screenshot({ path: join(shots, '17r-settings-mobile-relay-phone.png') })
     await rphone.click('.m-new')
     await rphone.fill('.m-input textarea', 'e2e-relay-ask 중계로 보냄')
     await rphone.click('.m-send')
@@ -4494,7 +4500,8 @@ async function main() {
     await page.click('[data-testid=mobile-device-remove]')
     await page.waitForSelector('[data-testid=mobile-devices-empty]')
     await page.click('[data-testid=mobile-relay-remove]')
-    await page.waitForSelector('[data-testid=mobile-relay-url]')
+    await page.waitForSelector('[data-testid=mobile-via-tailscale]:checked')
+    await page.waitForSelector('[data-testid=mobile-address]')
   } finally {
     await relay.close()
   }
