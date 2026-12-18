@@ -1339,7 +1339,7 @@ export const CODES = {
   'PLUGIN-0050': {
     meaning: '플러그인이 웹 페이지를 읽으려는데 로그인이 필요함(spec 10)',
     when: 'krillspace.browser.read가 연 페이지가 browser: 권한에 없는 출처(SSO 로그인 등)에 머물렀거나(reason redirect), 보이는 암호 칸이 있음(form, 하위 프레임 포함). host는 머문 곳의 호스트. 이때 앱이 그 주소를 앱 브라우저로 연다(창을 앞으로 가져오지 않음, 같은 출처는 10분에 한 번)',
-    check: '정상 동작일 수 있음: 세션이 끝났거나 아직 로그인하지 않음. 앱이 열어 둔 앱 브라우저 창에서 사용자가 로그인한 뒤 다시 부른다(창이 없으면 설정 > 플러그인의 사이트 로그인에서 연다). 로그인해도 계속되면 SSO가 다른 출처에 머무는 것인지(host) 보고 그 출처도 browser: 권한에 넣을지 판단',
+    check: '정상 동작일 수 있음: 세션이 끝났거나 아직 로그인하지 않음. 앱이 열어 둔 앱 브라우저 창에서 사용자가 로그인한 뒤 다시 부른다(창이 없으면 AI가 web.open으로 그 주소를 열거나, 설정 > 플러그인의 사이트 로그인에서 연다). 로그인해도 계속되면 SSO가 다른 출처에 머무는 것인지(host) 보고 그 출처도 browser: 권한에 넣을지 판단',
     user: 'You need to sign in to that site first.',
     retryable: false,
   },

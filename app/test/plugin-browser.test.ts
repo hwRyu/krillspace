@@ -85,6 +85,14 @@ describe('웹 읽기', () => {
     expect(t.logText()).not.toContain('secret')
     expect(t.logText()).not.toContain('hello')
   })
+  it('openUrl: 링크 탭과 AI가 주소를 앱 브라우저로 연다(스킴 없으면 https), 웹 주소가 아니면 CORE-0002', async () => {
+    const t = setup()
+    t.web.openUrl('sd.example.com/SR/1', 'ai')
+    await Promise.resolve()
+    expect(t.logins).toEqual(['https://sd.example.com/SR/1'])
+    expect(() => t.web.openUrl('file:///etc/passwd', 'ai')).toThrow(AppError)
+    expect(() => t.web.openUrl('javascript:alert(1)')).toThrow(AppError)
+  })
   it('기다리는 시간은 플러그인 명령 제한(60초) 안에서 끝나게 45초까지(차례를 기다린 시간 포함)', async () => {
     const t = setup()
     await t.web.read(plugin, { url: SITE, timeoutMs: 60_000 })

@@ -1042,15 +1042,16 @@ async function main() {
       return r.response === 0
     },
   })
-  // 앱 브라우저로 주소 열기(채널의 링크 탭에서 "앱 브라우저로 열기"를 고른 것). 화면 전용
+  // 앱 브라우저로 주소 열기: 채널의 링크 탭("앱 브라우저로 열기"), 그리고 AI(플러그인이 사이트를 못 읽을 때 사용자가 로그인하게).
+  // 보이는 창을 열 뿐 앱의 자료는 바꾸지 않으므로 readOnly. 페이지의 글은 돌려주지 않는다
   commands.register({
     id: 'web.open',
     title: 'Open an address in the app browser',
+    help: '웹 주소(http·https)를 앱 브라우저 창에 열어 사용자에게 보여 준다. 앱 브라우저는 로그인이 유지되는 앱 안의 브라우저로, 플러그인의 사이트 읽기(krillspace.browser.read)와 같은 로그인을 쓴다. 플러그인이 로그인이 필요하다(PLUGIN-0050)거나 시간 안에 못 읽었다(PLUGIN-0051 timeout)고 하면 그 주소를 열어 사용자가 로그인하거나 화면을 확인하게 하고, 끝나면 다시 시켜 달라고 한다. 로그인은 대신 하지 않는다. 페이지 글은 돌려주지 않는다(읽기는 플러그인 명령으로).',
     module: 'web',
     readOnly: true,
-    uiOnly: true,
     args: z.object({ url: z.string().min(1).max(2000) }),
-    run: (a) => pluginWeb.openUrl(a.url),
+    run: (a, ctx) => pluginWeb.openUrl(a.url, ctx.source === 'ui' ? 'link' : 'ai'),
   })
   // 이 기기에서 믿는 플러그인 제작자. OS 키 저장소로 잠가 둔다(터미널의 AI가 파일을 고쳐 아무 키나 믿게 하지 못하게)
   const pluginTrust = new DeviceTrust({ file: new JsonFile<TrustFile>(join(dataDir, 'plugin-trust.json'), () => ({ v: 1 }), log), secrets: pluginSecrets, log: pluginLog })

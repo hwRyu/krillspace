@@ -228,11 +228,11 @@ export class PluginBrowser {
     void this.d.loader.login(url, { inactive: true })
   }
 
-  /** 화면에서: 주소(http·https)를 앱 브라우저로 연다(채널의 링크 탭). 기다리지 않는다 */
-  openUrl(input: string): null {
+  /** 주소(http·https)를 앱 브라우저로 연다: 채널의 링크 탭(link), AI의 web.open(ai). 기다리지 않는다 */
+  openUrl(input: string, via: 'link' | 'ai' = 'link'): null {
     const url = webAddress(input)
     if (!url) throw new AppError('CORE-0002', { field: 'url' })
-    this.d.log.info('plugin.browser.login', { via: 'link' })
+    this.d.log.info('plugin.browser.login', { via })
     void this.d.loader.login(url)
     return null
   }
