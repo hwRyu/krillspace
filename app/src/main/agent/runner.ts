@@ -12,7 +12,8 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentMode, AgentRun, AiAccess } from '../../shared/api'
+import { agentKindOf, isClaude, isCodex } from '../../shared/agentKind'
+import type { AgentKind, AgentMode, AgentRun, AiAccess } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
@@ -60,6 +61,8 @@ export interface AgentLaunch {
 
 /** 실행 하나의 조건(업무와 채널 잇기에서 정한 것) */
 export interface RunOptions {
+  /** 맡을 AI(대화가 정한 것). 없으면 설정의 에이전트 명령 */
+  agent?: AgentKind
   /** 일할 폴더. 없으면 노트 폴더 */
   cwd?: string
   /** 에이전트에 넘길 모델 이름 */
@@ -117,7 +120,7 @@ export const ACCESS_TOOLS: Record<AiAccess, string[]> = {
 
 export interface AgentRunnerDeps {
   /** 지금 설정의 에이전트 명령 */
-  command(): string
+  command(agent?: AgentKind): string
   spawn(l: AgentLaunch): SpawnedAgent
   /** 에이전트가 앱 도구를 쓰도록 이 실행에 토큰을 준다. 주소가 없으면(서버가 꺼짐) undefined */
   mcp(run: string): { url: string; token: string } | undefined
@@ -134,9 +137,6 @@ export interface AgentRunnerDeps {
   limit?(): AgentLimit
   now?: () => number
 }
-
-/** Codex CLI인가(명령의 첫 낱말이 codex 실행 파일) */
-export const isCodex = (words: string[]): boolean => /(^|[\\/])codex(\.exe|\.cmd)?$/i.test(words[0] ?? '')
 
 /** Codex에 앱 MCP 토큰을 줄 환경 변수 이름 */
 export const CODEX_TOKEN_ENV = 'KRILLSPACE_MCP_TOKEN'
@@ -285,9 +285,6 @@ export function applyCodexLine(run: AgentRun, line: string): boolean {
   }
   return false
 }
-
-/** Claude Code인가(명령의 첫 낱말이 claude 실행 파일) */
-export const isClaude = (words: string[]): boolean => /(^|[\\/])claude(\.exe|\.cmd)?$/i.test(words[0] ?? '')
 
 /** Claude Code에 줄 인자. 앱 도구의 쓰기는 앱이 따로 승인을 묻는다. 나머지 도구는 허락 범위(access)만큼 미리 허락하고, 그 밖은 앱의 승인 창으로 묻는다 */
 export function claudeArgs(config: string, o: { access?: AiAccess; model?: string; systemFile?: string; resume?: string; mcpServers?: string[]; ownMcp?: string[]; strictMcp?: boolean; addDirs?: string[]; pluginDirs?: string[]; permissionTool?: boolean; mode?: AgentMode } = {}): string[] {
@@ -476,9 +473,13 @@ export class AgentRunner {
     const live: Live = { run, ...(o.projectId ? { projectId: o.projectId } : {}), ...(o.dbSource ? { dbSource: o.dbSource } : {}) }
     this.runs.set(id, live)
     this.trim()
-    const words = this.d.command().split(/\s+/).filter(Boolean)
+    const base = this.d.command()
+    // 업무에 적은 모델 이름은 설정의 AI에 맞춘 것이다: 다른 AI로 도는 대화에는 주지 않는다
+    if (o.agent && o.agent !== agentKindOf(base) && o.model) o = { ...o, model: undefined }
+    const words = this.d.command(o.agent).split(/\s+/).filter(Boolean)
     const claude = isClaude(words)
     const codex = !claude && isCodex(words)
+    if (claude || codex) run.agent = claude ? 'claude' : 'codex'
     const env: Record<string, string> = { ...this.d.env(), KRILLSPACE_AGENT_RUN: id }
     live.cwd = o.cwd ?? this.d.cwd()
     // Codex에 줄 글: 지시문을 앞에 붙인다

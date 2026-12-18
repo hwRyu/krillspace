@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { z } from 'zod'
 import { AppError } from '../shared/codes'
-import type { AgentRun, AppInfo, MeetingStatus, MenuAction, NoteRootsView, BackupStatus } from '../shared/api'
+import type { AgentKind, AgentRun, AppInfo, MeetingStatus, MenuAction, NoteRootsView, BackupStatus } from '../shared/api'
 import { EventBus } from './core/bus'
 import { CommandRegistry } from './core/commands'
 import { loadOrCreateDevice, type DeviceKey } from './core/device'
@@ -97,6 +97,7 @@ import { EventTags, tagsPath } from './calendar/tags'
 import { registerTasks, type LocalTasksFile, type TasksFile } from './tasks/module'
 import { CloudFiles } from './plugins/cloudfiles'
 import { PluginData } from './plugins/data'
+import { agentKindOf, commandFor } from '../shared/agentKind'
 import { AgentRunner, type AgentLaunch } from './agent/runner'
 import { checkAgent, installCommand } from './agent/check'
 import { ContentIndex } from './files/content'
@@ -858,15 +859,21 @@ async function main() {
       ? spawn(agentShell(), ['-l', '-c', 'exec "$0" "$@"', ...l.words, ...l.args], { env: l.env, cwd: l.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
       : winAgent(l)
   // 업무 대화(AI 탭 입력 칸의 말과 답). AI 기록처럼 잠가 둔다
-  const agentThreads = new AgentThreads({ file: new JsonFile<ThreadsFile>(join(dataDir, 'agent-threads.json'), () => ({ v: 1 }), log), secrets: aiSecrets, log: logger.module('agent'), changed: (project) => bus.emit({ name: 'agent.threads', project }), limit: () => threadLimitOf(settings) })
+  // 대화가 정한 AI의 명령(정하지 않았으면 설정의 것). KRILLSPACE_AGENT_BIN: 시험이 두 AI를 가짜로 바꿀 때 쓰는 폴더
+  const agentCommand = (agent?: AgentKind): string => {
+    const command = commandFor(agentCommandOf(settings), agent)
+    const bin = process.env['KRILLSPACE_AGENT_BIN']
+    return bin && command === agent ? `${bin}/${agent}${process.platform === 'win32' ? '.cmd' : ''}` : command
+  }
+  const agentThreads = new AgentThreads({ file: new JsonFile<ThreadsFile>(join(dataDir, 'agent-threads.json'), () => ({ v: 1 }), log), secrets: aiSecrets, log: logger.module('agent'), changed: (project) => bus.emit({ name: 'agent.threads', project }), limit: () => threadLimitOf(settings), agent: () => agentKindOf(agentCommandOf(settings)) })
   // DB 화면 옆 AI 칸의 대화(데이터 소스마다). 작업 탭의 대화 목록에는 보이지 않게 따로 둔다
-  const dbThreads = new AgentThreads({ file: new JsonFile<ThreadsFile>(join(dataDir, 'db-threads.json'), () => ({ v: 1 }), log), secrets: aiSecrets, log: logger.module('db') })
+  const dbThreads = new AgentThreads({ file: new JsonFile<ThreadsFile>(join(dataDir, 'db-threads.json'), () => ({ v: 1 }), log), secrets: aiSecrets, log: logger.module('db'), agent: () => agentKindOf(agentCommandOf(settings)) })
   // 보고 있지 않을 때 대화의 답이 끝나면 알린다(알림 함수가 생긴 뒤에 정한다)
   let answered: ((run: AgentRun) => void) | undefined
   /** 폰 알림(mobile/gateway.ts가 뜬 뒤에 정해진다) */
   let phoneNotify: ((n: PushNote) => void) | undefined
   const agents = new AgentRunner({
-    command: () => agentCommandOf(settings),
+    command: agentCommand,
     limit: () => agentLimitOf(settings),
     spawn: (l) => agentSpawn(l),
     mcp: (run) => (mcp.url ? { url: mcp.url, token: mcp.issueToken(`agent-${run}`) } : undefined),
@@ -904,8 +911,8 @@ async function main() {
       let o = aiMod?.prepare({ project: s.project, ...(x.ws ? { ws: x.ws, channel: x.channel } : {}) }) ?? {}
       // 남이 쓴 글을 읽고 도는 실행: 파일은 읽기까지만, 앱의 MCP 서버만
       if (x.guarded) o = { ...o, access: o.access === 'app' || !o.access ? 'app' : 'read', mcpServers: [], strictMcp: true, ownMcp: undefined }
-      const begin = (target: string) => agentThreads.begin(o.projectId ?? 'default', o.cwd ?? '', x.ask, target)
-      let b: { thread: string }
+      const begin = (target: string) => agentThreads.begin(o.projectId ?? 'default', o.cwd ?? '', x.ask, target, { fresh: true })
+      let b: ReturnType<typeof begin>
       try {
         b = begin(x.thread ?? 'new')
       } catch (e) {
@@ -914,7 +921,7 @@ async function main() {
         b = begin('new')
       }
       // 예약의 모드(사용자가 만든 시간·간격 예약만. 조심해서 도는 실행에는 오지 않는다)
-      const run = agents.start('task', x.prompt, s.name, newOpId(), { ...o, thread: b.thread, ask: x.ask, ...(x.mode ? { mode: x.mode } : {}) })
+      const run = agents.start('task', x.prompt, s.name, newOpId(), { ...o, thread: b.thread, ask: x.ask, ...(b.agent ? { agent: b.agent } : {}), ...(x.mode ? { mode: x.mode } : {}) })
       if (x.guarded) guardedRuns.add(run.id)
       agentThreads.record(run)
       return run
@@ -929,8 +936,8 @@ async function main() {
     commands,
     agents,
     (a) => aiMod?.prepare(a) ?? {},
-    async () => {
-      const r = await checkAgent({ command: () => agentCommandOf(settings), spawn: agentSpawn, env: () => baseEnv(), cwd: () => store.vaultDir })
+    async (agent) => {
+      const r = await checkAgent({ command: () => agentCommand(agent), spawn: agentSpawn, env: () => baseEnv(), cwd: () => store.vaultDir })
       logger.module('agent').info('agent.checked', { claude: r.claude, codex: !!r.codex, found: r.found, loggedIn: r.loggedIn ?? null })
       return r.claude || r.codex || !r.found ? { ...r, install: installCommand(process.platform, userShell(), !!r.codex) } : r
     },
@@ -1275,6 +1282,8 @@ async function main() {
         updater.schedule()
         bus.emit({ name: 'update.changed', status: updater.status() })
       }
+      // 설정의 AI가 바뀌면 새 대화를 맡을 AI를 다시 읽게 한다
+      if (keys.includes('agentCommand')) bus.emit({ name: 'ai.changed', what: 'config' })
       // 막은 기능의 도구는 에이전트의 목록에서도 빠진다
       if (keys.includes('aiTools')) mcp.toolsChanged()
       if (keys.includes('contentIndex')) {

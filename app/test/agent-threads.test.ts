@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentRun } from '../src/shared/api'
+import type { AgentKind, AgentRun } from '../src/shared/api'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
 import { AUTO_RETRY_SLACK_MS, registerAgent } from '../src/main/agent/module'
@@ -79,6 +79,54 @@ describe('대화의 모드', () => {
     expect(th).toMatchObject({ mode: 'plan', plugins: { mcpOff: ['c0123', 'shop-db'] } })
     expect(th.runs[0]).toMatchObject({ mode: 'plan', limit: { resetAt: 5, auto: true } })
     expect(again.modeOf('0123456789ab')).toBe('bypass')
+  })
+})
+
+describe('대화를 맡을 AI', () => {
+  const make = (file: string, base: () => AgentKind | undefined, logger = makeLogger()) => {
+    const log = logger.module('agent')
+    return new AgentThreads({ file: new JsonFile<ThreadsFile>(file, () => ({ v: 1 }), log), secrets: secrets(), log, agent: base })
+  }
+
+  it('새 대화에서 고른 AI는 첫 말을 보낼 때 정해지고, 설정을 바꿔도 그 대화는 같은 AI로 이어진다', () => {
+    let base: AgentKind = 'claude'
+    const file = join(tmp(), 'agent-threads.json')
+    const logger = makeLogger()
+    const threads = make(file, () => base, logger)
+    expect(threads.newAgent('default')).toEqual({ agent: 'claude', base: 'claude' })
+    threads.setNewAgent('default', 'codex')
+    expect(threads.newAgent('default').agent).toBe('codex')
+    // 빠른 질의 창의 새 대화는 앱 창에서 고른 것을 가져가지 않는다
+    expect(threads.begin('default', '', '빠른 질문', 'new').agent).toBe('claude')
+    const a = threads.begin('default', '', '첫 말')
+    expect(a.agent).toBe('codex')
+    expect(threads.newAgent('default').agent).toBe('claude') // 고른 것은 옮겨 갔다
+    threads.record(run(a.thread, { state: 'done', session: 's1', agent: 'codex' }))
+    threads.flush()
+    // 다시 켜도, 설정을 바꿔도 그대로
+    base = 'claude'
+    const again = make(file, () => base, logger)
+    expect(logger.query({ event: 'agent.threads.invalid' })).toHaveLength(0)
+    expect(again.begin('default', '', '이어서')).toEqual({ thread: a.thread, resume: 's1', agent: 'codex' })
+    expect(again.get('default')!.agent).toBe('codex')
+    expect(again.list('default')[0].agent).toBe('codex')
+    // 있는 대화에 다른 AI를 주어도 바뀌지 않는다
+    expect(again.begin('default', '', '또', a.thread, { agent: 'claude' }).agent).toBe('codex')
+    // 새 대화는 준 AI로(폰)
+    expect(again.begin('default', '', '폰에서', 'new', { agent: 'codex' }).agent).toBe('codex')
+  })
+
+  it('예전 대화는 설정의 AI로 정하고, 예약의 대화는 설정을 따라가며 AI가 바뀌면 앞 대화를 이어 받지 않는다', () => {
+    let base: AgentKind | undefined
+    const threads = make(join(tmp(), 't.json'), () => base)
+    const a = threads.begin('default', '', '예약', 'new')
+    expect(a.agent).toBeUndefined()
+    threads.record(run(a.thread, { state: 'done', session: 's1' }))
+    base = 'claude'
+    expect(threads.begin('default', '', '이어서', a.thread)).toEqual({ thread: a.thread, resume: 's1', agent: 'claude' })
+    base = 'codex'
+    expect(threads.begin('default', '', '사람이 이어서', a.thread)).toEqual({ thread: a.thread, resume: 's1', agent: 'claude' })
+    expect(threads.begin('default', '', '예약이 다시', a.thread, { fresh: true })).toEqual({ thread: a.thread, agent: 'codex' })
   })
 })
 

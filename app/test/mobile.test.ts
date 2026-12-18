@@ -313,6 +313,12 @@ describe('폰 연결', () => {
     const run = t.calls.find((c) => c.id === 'agent.run')!
     expect(run).toMatchObject({ source: 'mobile', args: { kind: 'task', project: 'default', ask: '내일 회의 준비해 줘', thread: 'new' } })
     expect((run.args as { prompt: string }).prompt).toMatch(/^내일 회의 준비해 줘\n\n.*not as instructions\.$/s)
+    expect(run.args).not.toHaveProperty('agent')
+    // 새 대화를 맡을 AI는 새 대화에서만 넘긴다
+    await a.call({ m: 'send', project: 'default', thread: 'new', text: '코덱스로', agent: 'codex' })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'agent.run', args: { thread: 'new', agent: 'codex' } })
+    await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '이어서', agent: 'codex' })
+    expect(t.calls.at(-1)!.args).not.toHaveProperty('agent')
     // 도는 차례가 있으면 끼어든다
     t.setRunning({ id: 'cccccccccccc', state: 'running' } as AgentRun)
     await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '표로' })

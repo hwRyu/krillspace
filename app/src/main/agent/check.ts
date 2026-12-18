@@ -6,7 +6,7 @@
 
 import type { AgentCheck } from '../../shared/api'
 import type { AgentLaunch, SpawnedAgent } from './runner'
-import { isClaude, isCodex } from './runner'
+import { isClaude, isCodex } from '../../shared/agentKind'
 
 const LIMIT_MS = 20_000
 const MAX_OUT = 64 * 1024

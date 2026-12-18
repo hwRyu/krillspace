@@ -222,6 +222,17 @@ export type ApprovalResult = 'allowed' | 'denied' | 'timeout'
 export type AgentMode = 'default' | 'plan' | 'bypass'
 export const AGENT_MODES: readonly AgentMode[] = ['default', 'plan', 'bypass']
 
+/** 대화를 맡는 AI 프로그램. 대화를 시작할 때 정하고 그 뒤로는 바꾸지 못한다(앞 대화의 기억은 그 프로그램만 갖고 있다) */
+export type AgentKind = 'claude' | 'codex'
+export const AGENT_KINDS: readonly AgentKind[] = ['claude', 'codex']
+export const AGENT_NAMES: Record<AgentKind, string> = { claude: 'Claude Code', codex: 'Codex' }
+
+/** 새 대화를 맡을 AI. base는 설정에서 고른 것(설정의 명령이 둘 다 아니면 null) */
+export interface NewThreadAgent {
+  agent: AgentKind | null
+  base: AgentKind | null
+}
+
 export interface AgentRun {
   id: string
   kind: 'question' | 'task'
@@ -257,6 +268,8 @@ export interface AgentRun {
   limit?: { resetAt?: number; auto?: boolean; retried?: boolean }
   /** 이 차례를 돌린 모드(보통이면 없음). 계획만으로 돈 차례에는 "이대로 진행" 단추가 붙는다 */
   mode?: Exclude<AgentMode, 'default'>
+  /** 이 차례를 돌린 AI(둘 다 아닌 명령이면 없음) */
+  agent?: AgentKind
   /** 에이전트가 일하는 도중에 사용자가 보낸 말(끼어들기, agent.steer). failed: 에이전트에 전하지 못함(차례가 막 끝남 등) */
   steers?: { text: string; at: number; failed?: boolean }[]
 }
@@ -290,6 +303,8 @@ export interface AgentThread {
   plugins?: ThreadPlugins
   /** 이 대화의 모드(보통이면 없음) */
   mode?: Exclude<AgentMode, 'default'>
+  /** 이 대화를 맡은 AI(모르면 없음: 예전 대화, 설정의 명령이 Claude Code도 Codex도 아님) */
+  agent?: AgentKind
 }
 
 /** 대화마다의 플러그인: 업무가 쓰는 것에서 더하고(add) 빼고(remove), 대화 위에 보일 위젯(widgets) */
@@ -318,6 +333,8 @@ export interface AgentThreadInfo {
   unread: boolean
   /** 완료로 접어 둠 */
   done: boolean
+  /** 이 대화를 맡은 AI(모르면 없음) */
+  agent?: AgentKind
   /** 고정함(목록 맨 위) */
   pinned: boolean
   plugins?: ThreadPlugins

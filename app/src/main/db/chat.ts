@@ -131,6 +131,7 @@ export function registerDbChat(d: { sources: DbSources; runner: AgentRunner; thr
         thread: b.thread,
         ask: a.ask,
         ...(b.resume ? { resume: b.resume } : {}),
+        ...(b.agent ? { agent: b.agent } : {}),
       })
       d.threads.record(run)
       return run

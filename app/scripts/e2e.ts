@@ -138,6 +138,8 @@ const env = {
   // 파일 내용 색인을 곧바로 만든다(보통은 켜고 20초 뒤)
   KRILLSPACE_CONTENT_DELAY_MS: '300',
   KRILLSPACE_SHELL: E2E_SHELL,
+  // 대화마다 고르는 AI(claude·codex)는 이 폴더의 가짜로(설정의 명령과 다른 AI를 고른 대화가 진짜를 부르지 않게)
+  KRILLSPACE_AGENT_BIN: join(root, 'fake-agent').replace(/\\/g, '/'),
   KRILLSPACE_SYNC_HOST: '127.0.0.1',
   KRILLSPACE_SYNC_PORT: '0',
   KRILLSPACE_SYNC_LAN: '0',
@@ -2653,6 +2655,25 @@ async function main() {
     ].join('\n'),
   )
   chmodSync(fakeClaude, 0o755)
+  // 가짜 Codex: app-server를 모르는 옛 판처럼 굴어 앱이 exec --json으로 다시 띄우게 한다
+  const fakeCodex = join(fakeBin, 'codex')
+  writeFileSync(
+    fakeCodex,
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "--version" ]; then echo "codex-cli 8.8.8"; exit 0; fi',
+      'if [ "$1" = "login" ]; then exit 0; fi',
+      'resume=none; mode=none; prev=',
+      'for a in "$@"; do if [ "$a" = "app-server" ]; then exit 2; fi; if [ "$a" = "exec" ]; then mode=exec; fi; if [ "$prev" = "resume" ]; then resume=$a; fi; prev=$a; done',
+      'cat > /dev/null',
+      String.raw`printf '%s\n' '{"type":"thread.started","thread_id":"e2e-codex-sess"}'`,
+      String.raw`printf '{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"e2e-codex-answer mode=%s resume=%s"}}\n' "$mode" "$resume"`,
+      String.raw`printf '%s\n' '{"type":"turn.completed"}'`,
+      '',
+    ].join('\n'),
+  )
+  chmodSync(fakeCodex, 0o755)
+  if (process.platform === 'win32') writeFileSync(`${fakeCodex}.cmd`, `@"${E2E_SHELL}" "%~dp0codex" %*\r\n`)
   // 윈도우는 확장자로 실행 파일을 고르므로 같은 스크립트를 bash로 띄우는 claude.cmd를 둔다(Claude Code도 npm으로 깔면 claude.cmd)
   // 터미널(bash)에도 그대로 치므로 슬래시로 적는다
   const agentCmd = process.platform === 'win32' ? `${fakeClaude}.cmd`.replace(/\\/g, '/') : fakeClaude
@@ -3487,6 +3508,32 @@ async function main() {
   await page.click('[data-testid=agent-mode]')
   await page.click('[data-testid=agent-mode-default]')
   await page.waitForSelector('[data-testid=agent-mode][data-mode=default]')
+
+  // 대화마다 AI 고르기: 시작한 대화의 것은 이름만 보이고, 새 대화에서 Codex를 고르면 그 대화는 Codex로 이어진다
+  await page.waitForSelector('[data-testid=agent-pick][data-agent=claude][disabled]')
+  const beforeCodex = (await value<{ id: string; current: boolean }[]>(page, 'agent.threads')).find((x) => x.current)!
+  await page.click('[data-testid=agent-conv-new]')
+  await page.click('[data-testid=agent-pick]:not([disabled])')
+  await page.waitForSelector('[data-testid=agent-pick-menu] [data-testid=agent-kind-claude][aria-checked=true]')
+  await page.screenshot({ path: join(shots, '43e7-agent-pick-menu.png') })
+  await page.click('[data-testid=agent-kind-codex]')
+  await page.waitForSelector('[data-testid=agent-pick][data-agent=codex]')
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-codex-first 안녕')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-codex-answer mode=exec resume=none")')
+  await page.waitForSelector('[data-testid=agent-pick][data-agent=codex][disabled]')
+  await page.fill('[data-testid=agent-ask-input]', '이어서')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-codex-answer mode=exec resume=e2e-codex-sess")')
+  await page.waitForSelector('[data-testid=thread-agent]:has-text("Codex")')
+  await page.screenshot({ path: join(shots, '43e8-agent-codex-thread.png') })
+  await page.click('[data-testid=agent-conv-new]')
+  await page.waitForSelector('[data-testid=agent-pick][data-agent=claude]:not([disabled])')
+  // 뒤 단계는 앞의 대화에서 이어 간다
+  const codexThread = (await value<{ id: string; project: string; agent?: string }[]>(page, 'agent.threads')).find((x) => x.agent === 'codex')!
+  await value(page, 'agent.openThread', { project: codexThread.project, id: beforeCodex.id })
+  await value(page, 'agent.removeThread', { project: codexThread.project, id: codexThread.id })
+  await page.waitForSelector('[data-testid=agent-pick][data-agent=claude][disabled]')
 
   // 작업 탭 대화의 AI가 보여 준 것(ui_show)은 화면을 옮기지 않고 오른쪽 칸에 탭으로 쌓인다. 그 화면으로는 단추를 눌러야 간다
   await page.fill('[data-testid=agent-ask-input]', `e2e-uishow ${undoNote.id} 보여 줘`)
@@ -4442,6 +4489,17 @@ async function main() {
   assert.equal(await page.locator('[data-testid=mobile-pairing]').count(), 0, '쓴 QR은 사라진다')
   // 여기서도 시험용 에이전트를 쓴다(앞 단계가 명령을 claude로 되돌려 두어, 그대로면 이 컴퓨터의 진짜 Claude Code를 부른다)
   await value(page, 'settings.set', { agentCommand: agentCmd })
+  // 폰의 새 대화에서도 AI를 고른다
+  await phone.click('.m-new')
+  await phone.waitForSelector('.m-agents [data-agent=claude][aria-checked=true]')
+  await phone.click('.m-agents [data-agent=codex]')
+  await phone.waitForSelector('.m-agents [data-agent=codex][aria-checked=true]')
+  await phone.screenshot({ path: join(shots, '17n0-phone-pick-agent.png') })
+  await phone.fill('.m-input textarea', 'e2e-phone-codex')
+  await phone.click('.m-send')
+  await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-codex-answer")', { timeout: 20_000 })
+  await phone.waitForSelector('.m-agent-of:has-text("Codex")')
+  await phone.click('.m-tab:not([hidden]) .m-back')
   await phone.click('.m-new')
   await phone.fill('.m-input textarea', 'e2e-phone-ask 폰에서 보냄')
   await phone.click('.m-send')

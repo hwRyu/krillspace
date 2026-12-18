@@ -54,6 +54,7 @@ import { addWorkShow, type WorkShow } from './WorkShows'
 import { NoteAgent } from './NoteAgent'
 import { channelTitle } from './ChatExtras'
 import { NoteSession, type Conflict, type SaveState } from './session'
+import { commandFor } from '../../shared/agentKind'
 import { getLang, t } from '../../shared/i18n'
 
 interface Toast {
@@ -1699,14 +1700,14 @@ export function App() {
               onCalendar={() => setMode('calendar')}
               onTerminal={typeInTerminal}
               onContinue={(r) => {
-                // 뒤에서 돌린 대화를 터미널에서 이어 한다(Claude Code의 --resume)
+                // 뒤에서 돌린 대화를 그 차례를 돌린 AI로 터미널에서 이어 한다(claude --resume, codex resume)
                 setTermUsed(true)
                 setTermOpen(true)
                 void (async () => {
                   try {
                     const { agent } = await cmd('settings.get', {})
                     for (let i = 0; i < 100 && !terminal.current; i++) await new Promise((res) => setTimeout(res, 30))
-                    await terminal.current?.ask({ command: agent.command, resume: r.session, title: r.title })
+                    await terminal.current?.ask({ command: commandFor(agent.command, r.agent), resume: r.session, title: r.title })
                   } catch (e) {
                     showError(e)
                   }

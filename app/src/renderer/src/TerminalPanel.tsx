@@ -5,6 +5,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { getDragLink, hasDragLink, shellPath } from './dragLink'
 import { quoteArg } from './agentAsk'
+import { agentKindOf } from '../../shared/agentKind'
 import { findTermLinks, joinLines, pathContinues } from '../../shared/termlinks'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
@@ -559,7 +560,7 @@ export const TerminalPanel = forwardRef<TerminalHandle, Props>(function Terminal
       const info = sessionsRef.current.find((x) => x.id === id)
       if (!id || !v || !info) return undefined
       try {
-        const tail = resume && /^[A-Za-z0-9-]{1,100}$/.test(resume) ? `--resume ${resume}` : prompt ? quoteArg(info.shell, prompt) : ''
+        const tail = resume && /^[A-Za-z0-9-]{1,100}$/.test(resume) ? (agentKindOf(command) === 'codex' ? `resume ${resume}` : `--resume ${resume}`) : prompt ? quoteArg(info.shell, prompt) : ''
         v.term.paste(`${command} ${tail}`.trim())
         v.term.input('\r')
         v.term.focus()

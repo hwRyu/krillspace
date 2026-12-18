@@ -6,6 +6,7 @@
 // ⚙️ "업무 설정"은 업무 자체(이름·작업 폴더·모델·실행 범위·쓸 기능·기억·프롬프트, 업무 전체의 내보내기·가져오기·복사·지우기). 지침은 ✏️에서만 고친다.
 
 import { useEffect, useState, type ReactNode } from 'react'
+import { AGENT_SHORT } from './AgentPick'
 import type { AgentThreadInfo, AiConfigView, AiInspect, AiProject, ConnectorInfo } from '../../shared/api'
 import { FOLDER_FILE_NAME, HOOK_EVENTS, HOOK_TOOL_EVENTS, HOOKS_FILE_TEMPLATE, MAX_HOOK_COMMAND, MCP_FILE_TEMPLATE, MCP_SERVER_NAME, folderFileTemplate, hooksFileProblem, hooksFileWith, mcpFileProblem, mcpFileWith, mcpServerOf, type FolderFile, type FolderFileKind, type FolderUiKind, type HookEntry } from '../../shared/aifiles'
 import { t } from '../../shared/i18n'
@@ -49,6 +50,8 @@ function ThreadList({ project, current, threads, onError }: { project: string; c
   const [showDone, setShowDone] = useState(false)
   const open = threads.filter((x) => !x.done)
   const done = threads.filter((x) => x.done)
+  // 두 AI를 섞어 쓰는 업무에서만 어느 AI의 대화인지 적는다
+  const mixed = new Set(threads.flatMap((x) => x.agent ?? [])).size > 1
   const row = (x: AgentThreadInfo) => (
     <li key={x.id} className={x.current ? 'on' : undefined}>
       <button data-testid="thread-item" data-state={x.running ? 'running' : x.unread ? 'unread' : 'idle'} aria-current={x.current || undefined} title={x.title} onClick={() => goThread(project, current, () => cmd('agent.openThread', { project, id: x.id }), onError)}>
@@ -59,6 +62,7 @@ function ThreadList({ project, current, threads, onError }: { project: string; c
           </span>
         )}
         <span className="thread-title">{x.title}</span>
+        {mixed && x.agent && <span className="thread-agent" data-testid="thread-agent">{AGENT_SHORT[x.agent]}</span>}
       </button>
       <IconButton
         icon="pin"

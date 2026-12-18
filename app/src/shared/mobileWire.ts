@@ -9,7 +9,7 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import type { DocKind, PreviewKind } from './api'
+import type { AgentKind, DocKind, PreviewKind } from './api'
 
 export const MOBILE_PROTO = 'krillspace-mobile-1'
 /** 한 메시지의 최대 크기(바이트) */
@@ -125,7 +125,10 @@ export type MobileCall =
   | { m: 'projects' }
   | { m: 'threads'; project: string }
   | { m: 'thread'; project: string; id: string }
-  | { m: 'send'; project: string; thread: string; text: string; attach?: string[] }
+  /** 새 대화를 맡을 AI(→ NewThreadAgent) */
+  | { m: 'newAgent'; project: string }
+  /** agent는 새 대화에서만(있는 대화의 AI는 바뀌지 않는다) */
+  | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind }
   | { m: 'stop'; id: string }
   | { m: 'approvals' }
   | { m: 'answer'; id: string; allow: boolean }

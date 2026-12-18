@@ -4,7 +4,7 @@
 // 설정 창(전체)과 작업 탭(문제가 있을 때만 한 줄)에서 쓴다. 열 때마다 새로 본다(--version과 로그인 확인만이라 금방 끝남).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentCheck } from '../../shared/api'
+import type { AgentCheck, AgentKind } from '../../shared/api'
 import { t } from '../../shared/i18n'
 import { cmd } from './api'
 import { IconButton } from './Icon'
@@ -21,7 +21,7 @@ const known = (r: AgentCheck): string | undefined => (r.claude ? 'Claude Code' :
 export type TerminalTyper = (req: { code: string; title: string; enter: boolean }) => void
 
 /** 점검 결과. 처음 그릴 때와 에이전트 명령(key)이 바뀔 때 보고, again()으로 새로 본다 */
-export function useAgentCheck(onError: (e: unknown) => void, key?: string): { result: AgentCheck | undefined; busy: boolean; again(): void } {
+export function useAgentCheck(onError: (e: unknown) => void, key?: string, agent?: AgentKind): { result: AgentCheck | undefined; busy: boolean; again(): void } {
   const [result, setResult] = useState<AgentCheck | undefined>()
   const [busy, setBusy] = useState(true)
   // 부르는 쪽이 매번 새 함수를 주어도 다시 읽지 않게
@@ -32,7 +32,7 @@ export function useAgentCheck(onError: (e: unknown) => void, key?: string): { re
     () => {
       const n = ++seq.current
       setBusy(true)
-      cmd('agent.check', {}).then(
+      cmd('agent.check', agent ? { agent } : {}).then(
         (r) => {
           if (n !== seq.current) return
           setResult(r)
@@ -45,7 +45,7 @@ export function useAgentCheck(onError: (e: unknown) => void, key?: string): { re
         },
       )
     },
-    [],
+    [agent],
   )
   useEffect(() => load(), [load, key])
   return { result, busy, again: load }
@@ -127,9 +127,9 @@ export function AgentSetup({ command, onTerminal, onError }: { command: string; 
   )
 }
 
-/** 작업 탭 위의 한 줄: 에이전트를 쓸 수 없을 때만 보인다 */
-export function AgentSetupNotice({ onTerminal, onError }: { onTerminal: TerminalTyper; onError(e: unknown): void }) {
-  const { result: r, again } = useAgentCheck(onError)
+/** 작업 탭 위의 한 줄: 에이전트를 쓸 수 없을 때만 보인다. agent: 지금 대화(또는 새 대화)를 맡을 AI */
+export function AgentSetupNotice({ agent, onTerminal, onError }: { agent?: AgentKind; onTerminal: TerminalTyper; onError(e: unknown): void }) {
+  const { result: r, again } = useAgentCheck(onError, undefined, agent)
   const problem = problemOf(r)
   if (!r || problem === 'none') return null
   return (

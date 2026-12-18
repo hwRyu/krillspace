@@ -2,7 +2,7 @@
 
 import type { RefLine } from '../../shared/askRefs'
 import type { ChannelForm, FormDraft, FormValue } from '../../shared/forms'
-import type { AiConnectorRef, AgentAttachment, AgentCheck, AgentRun, AgentSchedule, AiChange, ScheduleWhen, AgentThread, AgentThreadInfo, ThreadPlugins, AgentMode, AiAccess, AiBuiltinId, AiConfigView, AiCopyPart, AiCopyResult, AiExportResult, AiImportPick, AiImportResult, AiFolder, AiHistoryItem, AiInspect, AiProject, AiPrompt, AiSharedLayer, AiStatus, AllowedAction, AppInfo, AppSettingsView, ApprovalInfo, BackupPicked, BackupStatus, Bridge, CalendarEvent, CalendarEventsView, CalendarSource, ChannelInfo, ChannelSettings, ChatActivity, ChatFileHit, ChatGroup, ChatMessage, ChatNotifyMode, ChatOlder, ChatPage, ChatPin, ChatSection, CommandInfo, ConnectorInfo, ConnectorInput, ContentIndexStatus, FileHit, FilePreview, FileProps, FileScope, FolderSearch, FolderView, Place, ExplorerSession, IdentityStatus, InviteInfo, LinkTarget, MeetingStatus, MobileStatus, MemberInfo, NetServers, NetServersInput, NoteDoc, NoteMeta, NoteRootsView, SearchHit, SettingKey, StagedFile, SyncFolder, SyncPeer, TaskItem, TaskSource, TasksView, TermInfo, TermTabs, UpdateResult, UpdateStatus, ViewerStage, WorkspaceInfo, WsDevice, WsNoteDoc, WsNoteFolder, WsNoteInfo, WsNoteOpen, WsRecovery } from '../../shared/api'
+import type { AiConnectorRef, AgentAttachment, AgentCheck, AgentRun, AgentSchedule, AiChange, ScheduleWhen, AgentThread, AgentThreadInfo, ThreadPlugins, AgentKind, AgentMode, NewThreadAgent, AiAccess, AiBuiltinId, AiConfigView, AiCopyPart, AiCopyResult, AiExportResult, AiImportPick, AiImportResult, AiFolder, AiHistoryItem, AiInspect, AiProject, AiPrompt, AiSharedLayer, AiStatus, AllowedAction, AppInfo, AppSettingsView, ApprovalInfo, BackupPicked, BackupStatus, Bridge, CalendarEvent, CalendarEventsView, CalendarSource, ChannelInfo, ChannelSettings, ChatActivity, ChatFileHit, ChatGroup, ChatMessage, ChatNotifyMode, ChatOlder, ChatPage, ChatPin, ChatSection, CommandInfo, ConnectorInfo, ConnectorInput, ContentIndexStatus, FileHit, FilePreview, FileProps, FileScope, FolderSearch, FolderView, Place, ExplorerSession, IdentityStatus, InviteInfo, LinkTarget, MeetingStatus, MobileStatus, MemberInfo, NetServers, NetServersInput, NoteDoc, NoteMeta, NoteRootsView, SearchHit, SettingKey, StagedFile, SyncFolder, SyncPeer, TaskItem, TaskSource, TasksView, TermInfo, TermTabs, UpdateResult, UpdateStatus, ViewerStage, WorkspaceInfo, WsDevice, WsNoteDoc, WsNoteFolder, WsNoteInfo, WsNoteOpen, WsRecovery } from '../../shared/api'
 import type { FolderFile, FolderUiKind } from '../../shared/aifiles'
 import type { PluginInfo, PluginPolicyView, PluginPreview, PluginVarsView, TrustedPublishers } from '../../shared/plugins'
 import type { SerializedError } from '../../shared/codes'
@@ -137,7 +137,7 @@ interface Commands {
   'term.snapshot': [{ id: string }, { info: TermInfo; text: string; truncated: boolean }]
   'ai.status': [Record<string, never>, AiStatus]
   'ai.pending': [Record<string, never>, ApprovalInfo[]]
-  'agent.run': [{ kind: 'question' | 'task'; prompt: string; title: string; project?: string; ws?: string; channel?: string; ask?: string; thread?: string; attach?: string[]; refs?: { title: string; link: string }[] }, AgentRun]
+  'agent.run': [{ kind: 'question' | 'task'; prompt: string; title: string; project?: string; ws?: string; channel?: string; ask?: string; thread?: string; agent?: AgentKind; attach?: string[]; refs?: { title: string; link: string }[] }, AgentRun]
   'agent.attach': [{ name: string; type?: string; data: string }, AgentAttachment]
   'agent.attachPick': [Record<string, never>, AgentAttachment[]]
   'agent.attachDrop': [{ id: string }, void]
@@ -183,10 +183,12 @@ interface Commands {
   'agent.threadPlugins': [{ project: string }, ThreadPlugins]
   'agent.setThreadMode': [{ project: string; id: string; mode: AgentMode }, void]
   'agent.threadMode': [{ project: string }, AgentMode]
+  'agent.setNewAgent': [{ project: string; agent: AgentKind }, void]
+  'agent.newAgent': [{ project: string }, NewThreadAgent]
   'agent.newThread': [{ project: string }, void]
   'agent.openThread': [{ project: string; id: string }, void]
   'agent.removeThread': [{ project: string; id: string }, void]
-  'agent.check': [Record<string, never>, AgentCheck]
+  'agent.check': [{ agent?: AgentKind }, AgentCheck]
   'agent.schedules': [Record<string, never>, AgentSchedule[]]
   'agent.saveSchedule': [{ id?: string; name: string; project: string; prompt: string; refs?: RefLine[]; when: ScheduleWhen; enabled: boolean; once?: boolean }, AgentSchedule]
   'agent.removeSchedule': [{ id: string }, void]

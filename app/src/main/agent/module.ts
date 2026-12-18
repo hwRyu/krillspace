@@ -1,6 +1,6 @@
 // 뒤에서 도는 에이전트의 명령(모두 화면 전용): 작업 탭이 질문·맡긴 일을 돌리고, 지난 실행을 보고, 멈춘다
 import { z } from 'zod'
-import { AGENT_MODES, type AgentAttachment, type AgentCheck, type AgentMode, type AgentRun, type ThreadPlugins } from '../../shared/api'
+import { AGENT_KINDS, AGENT_MODES, type AgentAttachment, type AgentCheck, type AgentKind, type AgentMode, type AgentRun, type NewThreadAgent, type ThreadPlugins } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import { t } from '../../shared/i18n'
 import type { CommandRegistry } from '../core/commands'
@@ -10,6 +10,7 @@ import type { AgentThreads } from './threads'
 
 const runId = z.string().regex(/^[0-9a-f]{12}$/)
 const projectId = z.string().regex(/^(default|[0-9a-f]{12})$/)
+const agentKind = z.enum(AGENT_KINDS as [AgentKind, ...AgentKind[]])
 const pluginId = z.string().regex(/^[a-z][a-z0-9]{1,30}$/)
 
 /** 다시 보낼 수 있게 기억해 두는 것(메모리에만, 최근 것만). 붙인 파일은 이미 준비한 폴더를 그대로 쓴다 */
@@ -19,6 +20,8 @@ interface Again {
   title: string
   o: RunOptions
   ask?: string
+  /** 새 대화를 맡을 AI(폰에서 고른 것). 있는 대화에는 쓰지 않는다 */
+  agent?: AgentKind
 }
 const KEEP_AGAIN = 40
 /** 한도가 풀린 시각보다 이만큼 늦게 다시 보낸다(시계가 조금 어긋나도 풀린 뒤에 가게) */
@@ -29,7 +32,7 @@ export function registerAgent(
   commands: CommandRegistry,
   runner: AgentRunner,
   prepare?: (a: { project?: string; ws?: string; channel?: string }) => RunOptions,
-  check?: () => Promise<AgentCheck>,
+  check?: (agent?: AgentKind) => Promise<AgentCheck>,
   threads?: AgentThreads,
   /** 맡길 때 붙이는 파일(작업 탭의 맡기는 칸). pickFiles는 파일 고르기 창, filePath는 앱의 파일 ID를 경로로 */
   files?: { attachments: AgentAttachments; pickFiles?(): Promise<string[]>; filePath?(id: string): Promise<string> },
@@ -42,8 +45,9 @@ export function registerAgent(
       readOnly: true,
       uiOnly: true,
       // 에이전트 명령의 --version과(Claude Code면) 로그인 여부만 본다. 모델은 부르지 않는다
-      args: z.object({}),
-      run: () => check(),
+      help: 'agent를 주면 그 AI(claude·codex)를, 없으면 설정의 에이전트 명령을 본다',
+      args: z.object({ agent: agentKind.optional() }),
+      run: (a) => check(a.agent),
     })
   commands.register({
     id: 'agent.run',
@@ -65,6 +69,8 @@ export function registerAgent(
       ask: z.string().min(1).max(100_000).optional(),
       /** ask와 함께: 지금 대화가 아닌 곳으로. new면 새 대화(지금 대화는 바꾸지 않는다), 대화 ID면 그 대화에 잇는다(빠른 질의 창) */
       thread: z.union([z.literal('new'), runId]).optional(),
+      /** thread: 'new'와 함께: 새 대화를 맡을 AI(없으면 설정의 것). 있는 대화의 AI는 바꾸지 못한다 */
+      agent: agentKind.optional(),
       /** 붙인 파일(agent.attach·agent.attachPick이 준 ID). 에이전트가 읽을 수 있게 폴더를 주고 글 끝에 경로를 적는다 */
       attach: z.array(runId).max(MAX_ATTACH).optional(),
       /** 붙인 앱의 자료(노트·채널·일정의 링크). 글에는 화면이 이미 적었고, 여기 것은 대화에 이름으로 보인다 */
@@ -84,7 +90,7 @@ export function registerAgent(
         o = { ...o, addDirs: got.dirs, ...(images.length ? { images } : {}) }
       }
       if (shown.length) o = { ...o, attach: shown }
-      return launch({ kind: a.kind, prompt, title: a.title, o, ...(a.ask ? { ask: a.ask } : {}) }, a.thread, ctx.opId)
+      return launch({ kind: a.kind, prompt, title: a.title, o, ...(a.ask ? { ask: a.ask } : {}), ...(a.agent ? { agent: a.agent } : {}) }, a.thread, ctx.opId)
     },
   })
 
@@ -96,13 +102,13 @@ export function registerAgent(
     if (!x.ask || !threads) run = runner.start(x.kind, x.prompt, x.title, opId, x.o)
     else {
       let o = x.o
-      const b = threads.begin(o.projectId ?? 'default', o.cwd ?? '', x.ask, thread)
+      const b = threads.begin(o.projectId ?? 'default', o.cwd ?? '', x.ask, thread, x.agent ? { agent: x.agent } : {})
       // 이 대화에서 뺀 업무 서버는 넣지 않는다(앱에 더한 서버는 MCP 서버 쪽에서 거른다)
       const off = threads.pluginsOf(o.projectId ?? 'default', b.thread)?.mcpOff
       if (off?.length && o.ownMcp) o = { ...o, ownMcp: Object.fromEntries(Object.entries(o.ownMcp).filter(([n]) => !off.includes(n))) }
       // 대화의 모드(보통·계획만·묻지 않고). 대화의 차례에만: 결과 카드로 가는 실행은 늘 보통
       const mode = threads.modeOf(o.projectId ?? 'default', b.thread)
-      run = runner.start(x.kind, x.prompt, x.title, opId, { ...o, thread: b.thread, ask: x.ask, ...(b.resume ? { resume: b.resume } : {}), ...(mode !== 'default' ? { mode } : {}) })
+      run = runner.start(x.kind, x.prompt, x.title, opId, { ...o, thread: b.thread, ask: x.ask, ...(b.resume ? { resume: b.resume } : {}), ...(b.agent ? { agent: b.agent } : {}), ...(mode !== 'default' ? { mode } : {}) })
       threads.record(run)
     }
     again.set(run.id, x)
@@ -321,6 +327,26 @@ export function registerAgent(
       uiOnly: true,
       args: z.object({ project: projectId }),
       run: (a): AgentMode => threads.modeOf(a.project),
+    })
+    // 어느 AI에게 맡길지는 새 대화에서만 고른다: 앞 대화의 기억은 그 AI만 갖고 있어 도중에 바꾸면 이어지지 않는다
+    commands.register({
+      id: 'agent.setNewAgent',
+      title: 'Choose the AI for a new conversation',
+      module: 'agent',
+      readOnly: false,
+      uiOnly: true,
+      help: '아직 시작하지 않은 새 대화를 맡을 AI(claude·codex). 첫 말을 보내면 그 대화의 것이 되고 그 뒤로는 바뀌지 않는다',
+      args: z.object({ project: projectId, agent: agentKind }),
+      run: (a, ctx) => threads.setNewAgent(a.project, a.agent, ctx.opId),
+    })
+    commands.register({
+      id: 'agent.newAgent',
+      title: 'AI chosen for a new conversation',
+      module: 'agent',
+      readOnly: true,
+      uiOnly: true,
+      args: z.object({ project: projectId }),
+      run: (a): NewThreadAgent => threads.newAgent(a.project),
     })
     commands.register({
       id: 'agent.removeThread',

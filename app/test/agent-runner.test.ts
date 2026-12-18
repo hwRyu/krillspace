@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
-import { AgentRunner, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, isClaude, isCodex, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
+import { agentKindOf, commandFor, isClaude, isCodex } from '../src/shared/agentKind'
+import { AgentRunner, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
 import { makeLogger, tmp } from './helpers'
 
 class FakeProc extends EventEmitter {
@@ -46,7 +47,7 @@ function setup(command = 'claude', limit?: () => AgentLimit) {
   const changed: AgentRun[] = []
   const revoked: string[] = []
   const runner = new AgentRunner({
-    command: () => command,
+    command: (agent) => commandFor(command, agent),
     spawn: (l) => {
       launches.push(l)
       const p = new FakeProc()
@@ -433,5 +434,22 @@ describe('Codex CLI', () => {
     const run2 = { id: 'r', kind: 'task', title: 't', state: 'running', startedAt: 0, steps: [], answer: '' } as AgentRun
     applyCodexLine(run2, JSON.stringify({ type: 'error', message: 'stream disconnected' }))
     expect(run2).toMatchObject({ state: 'failed', answer: 'stream disconnected', error: { code: 'AGENT-0003' } })
+  })
+
+  it('대화가 정한 AI의 명령으로 돌고, 설정과 다른 AI면 업무의 모델 이름을 주지 않는다', async () => {
+    expect([agentKindOf('claude --foo'), agentKindOf('/x/codex'), agentKindOf('aider')]).toEqual(['claude', 'codex', undefined])
+    expect(commandFor('claude --foo', 'claude')).toBe('claude --foo')
+    expect(commandFor('claude --foo', 'codex')).toBe('codex')
+    expect(commandFor('aider', undefined)).toBe('aider')
+    const t = setup('claude --foo')
+    const same = t.runner.start('task', 'x', 't', undefined, { agent: 'claude', model: 'opus' })
+    expect(t.launches[0].words).toEqual(['claude', '--foo'])
+    expect(t.launches[0].args).toContain('opus')
+    expect(same.agent).toBe('claude')
+    const other = t.runner.start('task', 'x', 't', undefined, { agent: 'codex', model: 'opus' })
+    expect(t.launches[1].words).toEqual(['codex'])
+    expect(other.agent).toBe('codex')
+    t.procs[1].stdout.emit('data', Buffer.from(''))
+    expect(JSON.stringify(t.launches[1])).not.toContain('opus')
   })
 })

@@ -24,6 +24,7 @@ import { askAgent, briefPrompt, meetingPrepPrompt, missedPrompt, promptRequest, 
 import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
 import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type ActionItem } from './TagPicker'
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
+import { AgentPickButton, useNewAgent } from './AgentPick'
 import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
 import { ChangeList, changesByRun, useAiChanges } from './AiChanges'
 import { SchedulesView } from './Schedules'
@@ -933,9 +934,13 @@ export function WorkMain({
     setText('')
     setView(project ? 'chat' : 'results')
   }
+  const turns = thread?.runs.length ?? 0
   // 대화의 모드: 지금 대화의 것, 아직 시작하지 않은 새 대화면 미리 고른 것
   const pendingMode = usePendingMode(project, onError)
   const mode = thread ? (thread.mode ?? 'default') : pendingMode
+  // 맡을 AI: 시작한 대화의 것은 정해져 있고, 새 대화에서만 고른다
+  const newAgent = useNewAgent(project, onError)
+  const agent = turns ? (thread?.agent ?? null) : newAgent
   /** 계획만으로 받은 계획을 실행: 대화를 보통 모드로 바꾸고 같은 대화에 이어 보낸다 */
   const proceed = () => {
     if (!project || !thread || answering) return
@@ -1001,7 +1006,6 @@ export function WorkMain({
   const hello = hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening')
 
   const needs = pending.length + waiting.length
-  const turns = thread?.runs.length ?? 0
   return (
     <div className={`work-view today-${todayAt}`} data-testid="work-view">
       {/* 파일은 맡기는 칸뿐 아니라 대화 위 어디에 놓아도 붙는다(플러그인 탭을 볼 때는 맡기는 칸이 없어 받지 않는다) */}
@@ -1074,7 +1078,7 @@ export function WorkMain({
             />
           </div>
           {tour.open && <Tour steps={workTour()} onClose={tour.close} testid="tour-work" />}
-          <AgentSetupNotice onTerminal={onTerminal} onError={onError} />
+          <AgentSetupNotice agent={agent ?? undefined} onTerminal={onTerminal} onError={onError} />
           {config && <ProjectPage config={config} onError={onError} />}
         </div>
 
@@ -1210,6 +1214,7 @@ export function WorkMain({
                 }}
               />
               <div className="agent-ask-actions">
+                {project && <AgentPickButton project={project} agent={agent} fixed={turns > 0} onError={onError} />}
                 {project && <AgentModeButton project={project} thread={thread?.id ?? 'new'} mode={mode} onError={onError} />}
                 <IconButton icon="attach" label={t('Attach files (you can also drag or paste)')} data-testid="agent-ask-attach" disabled={attach.busy > 0} onClick={attach.pick} />
                 {project && <ComposerPluginButton plugins={threadUsed} where="work" context={{ project, ...(thread ? { thread: thread.id } : {}) }} onDraft={draftIn} testid="agent-ask" onOpenLink={onOpenLink} />}

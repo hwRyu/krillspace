@@ -10,7 +10,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import type { AgentMode, AgentRun, AgentThread, AgentThreadInfo, ThreadPlugins } from '../../shared/api'
+import type { AgentKind, AgentMode, AgentRun, AgentThread, AgentThreadInfo, NewThreadAgent, ThreadPlugins } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import { describeCause, type ModuleLogger } from '../core/log'
 import type { JsonFile } from '../core/store'
@@ -53,6 +53,8 @@ interface Stored {
   plugins?: ThreadPlugins
   /** 이 대화의 모드(보통이면 없음) */
   mode?: Exclude<AgentMode, 'default'>
+  /** 이 대화를 맡은 AI. 시작할 때 정하고 바꾸지 않는다(session은 이 AI의 것) */
+  agent?: AgentKind
 }
 
 interface Data {
@@ -63,10 +65,13 @@ interface Data {
   pending?: Record<string, ThreadPlugins>
   /** 아직 시작하지 않은 새 대화에서 고른 모드(업무 ID → 모드, 보통이면 없음) */
   pendingMode?: Record<string, Exclude<AgentMode, 'default'>>
+  /** 아직 시작하지 않은 새 대화에서 고른 AI(업무 ID → AI, 설정의 것이면 없음) */
+  pendingAgent?: Record<string, AgentKind>
 }
 
 const pluginIds = z.array(z.string().regex(/^[a-z][a-z0-9]{1,30}$/)).max(64)
 const modeShape = z.enum(['plan', 'bypass'])
+const agentShape = z.enum(['claude', 'codex'])
 // 저장하는 것(ThreadPlugins·AgentRun)에 칸을 더하면 여기도 더한다: 모르는 칸이 있으면 읽지 못하고 대화를 모두 비운다(AGENT-0017)
 const pluginsShape = z.object({ add: pluginIds.optional(), remove: pluginIds.optional(), widgets: pluginIds.optional(), mcpOff: z.array(z.string().max(100)).max(64).optional() }).strict()
 
@@ -92,6 +97,7 @@ const runShape = z
     attach: z.array(z.object({ name: z.string().max(200), link: z.string().max(500).optional() }).strict()).max(20).optional(),
     limit: z.object({ resetAt: z.number().optional(), auto: z.boolean().optional(), retried: z.boolean().optional() }).strict().optional(),
     mode: modeShape.optional(),
+    agent: agentShape.optional(),
     steers: z.array(z.object({ text: z.string().max(MAX_ASK), at: z.number().int().min(0), failed: z.boolean().optional() }).strict()).max(20).optional(),
   })
   .strict()
@@ -103,7 +109,7 @@ const dataShape = z.object({
         project: z.string().regex(/^(default|[0-9a-f]{12})$/),
         title: z.string().max(200),
         startedAt: z.number().int().min(0),
-        session: z.string().regex(/^[A-Za-z0-9-]{1,100}$/).optional(),
+        session: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).optional(),
         dir: z.string().max(4096),
         runs: z.array(runShape).max(MAX_TURNS),
         named: z.boolean().optional(),
@@ -112,6 +118,7 @@ const dataShape = z.object({
         unread: z.boolean().optional(),
         plugins: pluginsShape.optional(),
         mode: modeShape.optional(),
+        agent: agentShape.optional(),
       }),
     )
     // 오래된 대화를 지우지 않기로 하면 수에 한도가 없다
@@ -119,13 +126,14 @@ const dataShape = z.object({
   current: z.record(z.string(), z.string()),
   pending: z.record(z.string(), pluginsShape).optional(),
   pendingMode: z.record(z.string(), modeShape).optional(),
+  pendingAgent: z.record(z.string(), agentShape).optional(),
 })
 
 export class AgentThreads {
   private data: Data = { threads: [], current: {} }
   private timer?: NodeJS.Timeout
 
-  constructor(private readonly d: { file: JsonFile<ThreadsFile>; secrets: Secrets; log: ModuleLogger; now?: () => number; /** 그 업무의 대화 목록이나 상태가 바뀜 */ changed?: (project: string) => void; /** 업무마다 둘 대화 수. null이면 스스로 지우지 않는다. 없으면 MAX_THREADS */ limit?: () => number | null }) {
+  constructor(private readonly d: { file: JsonFile<ThreadsFile>; secrets: Secrets; log: ModuleLogger; now?: () => number; /** 그 업무의 대화 목록이나 상태가 바뀜 */ changed?: (project: string) => void; /** 업무마다 둘 대화 수. null이면 스스로 지우지 않는다. 없으면 MAX_THREADS */ limit?: () => number | null; /** 설정에서 고른 AI(새 대화의 기본). 둘 다 아닌 명령이면 undefined */ agent?: () => AgentKind | undefined }) {
     this.load()
   }
 
@@ -178,6 +186,7 @@ export class AgentThreads {
         done: !!t.done,
         pinned: !!t.pinned,
         ...(t.plugins ? { plugins: t.plugins } : {}),
+        ...(t.agent ? { agent: t.agent } : {}),
       }))
       // 고정한 것이 앞, 그 안에서는 최근 것이 앞
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.at - a.at)
@@ -279,6 +288,21 @@ export class AgentThreads {
     return this.data.threads.find((x) => x.id === id && x.project === project)?.mode ?? 'default'
   }
 
+  /** 새 대화를 맡을 AI를 고른다(설정의 것과 같으면 고르지 않은 것). 시작한 대화의 것은 바꾸지 못한다 */
+  setNewAgent(project: string, agent: AgentKind, opId?: string): void {
+    this.data.pendingAgent ??= {}
+    if (agent === this.d.agent?.()) delete this.data.pendingAgent[project]
+    else this.data.pendingAgent[project] = agent
+    this.d.log.info('agent.thread.agent', { opId, project: project.slice(0, 12), agent })
+    this.touched(project)
+  }
+
+  /** 새 대화를 맡을 AI: 고른 것, 없으면 설정의 것 */
+  newAgent(project: string): NewThreadAgent {
+    const base = this.d.agent?.() ?? null
+    return { agent: this.data.pendingAgent?.[project] ?? base, base }
+  }
+
   /** 그 실행이 도는 대화의 ID */
   threadOfRun(run: string): string | undefined {
     return this.data.threads.find((t) => t.runs.some((r) => r.id === run))?.id
@@ -298,9 +322,12 @@ export class AgentThreads {
   /**
    * 다음 차례를 시작할 준비: 지금 대화(없으면 새로)와 이어 받을 대화 ID.
    * dir은 에이전트가 일할 폴더(노트 폴더면 ''). 그 대화의 앞 차례가 아직 돌면 AGENT-0016(다른 대화는 함께 돌 수 있다).
+   * agent: 그 대화를 맡은 AI. 새 대화면 o.agent, 없으면 미리 고른 것, 없으면 설정의 것으로 정하고, 있는 대화의 것은 바꾸지 않는다.
+   * o.fresh: 차례마다 새로 시작하는 실행(예약). 앞 대화를 이어 받지 않으므로 설정의 AI를 따라간다.
    * target: 'new'면 지금 대화를 바꾸지 않고 새 대화를 만들고, 대화 ID면 그 대화에 잇는다(빠른 질의 창. 앱 창이 보던 대화는 그대로다)
    */
-  begin(project: string, dir: string, ask: string, target?: string): { thread: string; resume?: string } {
+  begin(project: string, dir: string, ask: string, target?: string, o: { agent?: AgentKind; fresh?: boolean } = {}): { thread: string; resume?: string; agent?: AgentKind } {
+    const base = this.d.agent?.()
     let t = target === undefined ? this.currentOf(project) : target === 'new' ? undefined : this.find(project, target)
     if (t && running(t)) throw new AppError('AGENT-0016', { project: project.slice(0, 12) })
     if (!t) {
@@ -316,16 +343,21 @@ export class AgentThreads {
         t.mode = mode
         delete this.data.pendingMode![project]
       }
+      t.agent = o.agent ?? (target === undefined ? this.data.pendingAgent?.[project] : undefined) ?? base
+      if (target === undefined) delete this.data.pendingAgent?.[project]
       this.data.threads.push(t)
       if (target === undefined) this.data.current[project] = t.id
       this.trim(project, t)
     }
+    // 앞 대화의 기억은 그 AI만 갖고 있다: AI가 바뀌는 때(예약)에는 대화 ID를 버린다. 예전 대화는 지금 설정의 AI로 정한다
+    if (o.fresh && t.agent && t.agent !== base) ((t.session = undefined), (t.agent = base))
+    else t.agent ??= base
     if (!t.runs.length && !t.named) t.title = firstLine(ask)
     // 접어 둔 대화에 다시 말하면 꺼낸다
     t.done = false
     // 폴더가 바뀌면 그 대화 ID로는 이어 받지 못한다
     if (t.dir !== dir) ((t.session = undefined), (t.dir = dir))
-    return { thread: t.id, ...(t.session ? { resume: t.session } : {}) }
+    return { thread: t.id, ...(t.session ? { resume: t.session } : {}), ...(t.agent ? { agent: t.agent } : {}) }
   }
 
   /** 실행이 바뀔 때마다(시작, 진행, 끝). 대화의 차례가 아니면 무시한다 */
@@ -383,7 +415,7 @@ export class AgentThreads {
   }
 
   private view(t: Stored): AgentThread {
-    return { id: t.id, project: t.project, title: t.title, startedAt: t.startedAt, runs: t.runs.map((r) => ({ ...r, steps: [...r.steps] })), remembers: !!t.session, done: !!t.done, pinned: !!t.pinned, ...(t.plugins ? { plugins: t.plugins } : {}), ...(t.mode ? { mode: t.mode } : {}) }
+    return { id: t.id, project: t.project, title: t.title, startedAt: t.startedAt, runs: t.runs.map((r) => ({ ...r, steps: [...r.steps] })), remembers: !!t.session, done: !!t.done, pinned: !!t.pinned, ...(t.plugins ? { plugins: t.plugins } : {}), ...(t.mode ? { mode: t.mode } : {}), ...(t.agent ? { agent: t.agent } : {}) }
   }
 
   /** 업무마다 정한 수까지(설정. 지우지 않기로 했으면 그대로 둔다). 완료한 것 중 오래된 것부터, 그다음 오래된 것부터 뺀다(도는 것, 지금 대화, 방금 만든 것, 고정한 것은 남긴다) */

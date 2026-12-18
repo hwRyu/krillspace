@@ -815,6 +815,8 @@ export class MobileGateway {
         return exec('agent.threads', { project: call.project })
       case 'thread':
         return exec('agent.readThread', { project: call.project, id: call.id })
+      case 'newAgent':
+        return exec('agent.newAgent', { project: call.project })
       case 'send': {
         const text = s(call.text, 20_000)?.trim()
         if (!text) throw new AppError('CORE-0002', { command: 'mobile.send' })
@@ -825,7 +827,7 @@ export class MobileGateway {
         if (running && attach) throw new AppError('AGENT-0036', { reason: 'attach' })
         if (running) return exec('agent.steer', { id: running.id, text })
         const first = text.split('\n')[0].slice(0, 30)
-        return exec('agent.run', { kind: 'task', prompt: taskPrompt(text), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread, ...(attach ? { attach } : {}) })
+        return exec('agent.run', { kind: 'task', prompt: taskPrompt(text), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread, ...(attach ? { attach } : {}), ...(call.thread === 'new' && call.agent ? { agent: call.agent } : {}) })
       }
       case 'stop':
         return exec('agent.stop', { id: call.id })

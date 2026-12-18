@@ -1,6 +1,6 @@
 // 폰의 작업 탭: 업무 고르기 → 대화 목록 → 대화(말 보내기·파일 붙이기·일하는 중 끼어들기·멈추기)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { AgentAttachment, AgentRun, AgentThread, AgentThreadInfo } from '../shared/api'
+import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentRun, type AgentThread, type AgentThreadInfo, type NewThreadAgent } from '../shared/api'
 import { t } from '../shared/i18n'
 import { Md } from './md'
 import { PushBell } from './Push'
@@ -123,12 +123,17 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
       }),
     [client, id, load],
   )
+  // 새 대화를 맡을 AI: PC에서 고른 것에서 시작하고, 첫 말을 보내면 정해진다
+  const [agent, setAgent] = useState<AgentKind | null>(null)
+  useEffect(() => {
+    if (id === 'new' && state === 'ready') void client.call<NewThreadAgent>({ m: 'newAgent', project }).then((r) => setAgent((a) => a ?? r.agent), fail)
+  }, [client, state, project, id, fail])
   const runs = thread?.runs ?? []
   const running = runs.find((r) => r.state === 'running')
   const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
   useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.steers?.length])
   const send = (text: string, files: string[]) =>
-    client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}) }).then(
+    client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}), ...(id === 'new' && agent ? { agent } : {}) }).then(
       (r) => {
         if (id === 'new' && r?.thread) onOpen(r.thread)
         else load()
@@ -142,6 +147,16 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
     <>
       <main className="m-conv">
         {id === 'new' && <p className="m-faint m-pad">{t('Ask a question or give the AI a task. It runs on your PC.')}</p>}
+        {id === 'new' && (
+          <div className="m-agents" role="radiogroup" aria-label={t('AI for this conversation')}>
+            {AGENT_KINDS.map((a) => (
+              <button key={a} role="radio" aria-checked={a === agent} className={a === agent ? 'on' : ''} data-agent={a} onClick={() => setAgent(a)}>
+                {AGENT_NAMES[a]}
+              </button>
+            ))}
+          </div>
+        )}
+        {thread?.agent && <p className="m-faint m-agent-of">{AGENT_NAMES[thread.agent]}</p>}
         {runs.map((r) => (
           <Turn key={r.id} run={r} />
         ))}

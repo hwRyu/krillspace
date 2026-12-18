@@ -171,3 +171,9 @@ button { font: inherit; color: inherit; }
 .m-file-bar p { margin: 0 0 6px; text-align: center; }
 .m-file-bar div { display: flex; gap: 8px; }
 .m-file-bar .m-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; }
+
+/* 새 대화를 맡을 AI */
+.m-agents { display: flex; gap: 8px; justify-content: center; padding: 4px 16px 12px; }
+.m-agents button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 20px; background: transparent; color: var(--text); font: inherit; }
+.m-agents button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.m-agent-of { text-align: center; font-size: 12px; margin: 4px 0 8px; }
