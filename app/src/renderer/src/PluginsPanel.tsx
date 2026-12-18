@@ -5,7 +5,7 @@ import type { AppSettingsView, WorkspaceInfo } from '../../shared/api'
 import { DATA_PERMISSION, NET_PERMISSION, PERMISSIONS, PLUGIN_PLACES, TOOLS_PERMISSION, pluginAiText, toolsAndSends, type PluginInfo, type PluginPlace, type PluginPreview, type PluginPublisher, type PluginRequire, type TrustedPublishers } from '../../shared/plugins'
 import { bridge, cmd, CommandError } from './api'
 import { t } from '../../shared/i18n'
-import { Help, IconButton } from './Icon'
+import { Help, Icon, IconButton } from './Icon'
 
 const STATE: Record<string, string> = {
   off: t('Off'),
@@ -290,7 +290,6 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
           testid="plugin-make-help"
           text={`${t('A plugin is a folder with plugin.json at the top. It says where it appears: a settings page under Plugins, its own tab on the left, a tab on top of a channel, or data for the calendar, tasks and search. The development guide has the format, the permission list and a full example; you can show it to an AI and ask for a plugin.')} ${t('Chat permissions work only in workspaces you open to the plugin. If a plugin has write or net: permissions, AI calls to its commands also ask for approval.')}`}
         />
-        {onGuide && <IconButton icon="notes" data-testid="plugin-guide" label={t('Open the plugin development guide')} onClick={onGuide} />}
       </h3>
       {preview ? (
         <div className="plugin-preview" data-testid="plugin-preview">
@@ -381,6 +380,13 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
             <button data-testid="plugin-pick" disabled={busy} onClick={() => void pick()}>
               {t('Install from folder…')}
             </button>
+            {/* 만드는 법(형식·권한·예제). 아이콘만으로는 무엇인지 알기 어려워 글자로 */}
+            {onGuide && (
+              <button className="with-icon" data-testid="plugin-guide" title={t('Open the plugin development guide')} onClick={onGuide}>
+                <Icon name="notes" />
+                {t('Development guide')}
+              </button>
+            )}
           </div>
           {issues && (
             <div className="plugin-issues" role="status" data-testid="plugin-issues">

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { NoteMeta } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
-import { ensureGuide, GUIDE_TITLE, guideFile, PLUGIN_GUIDE_FILE, pluginGuideFile, pluginGuideTitle } from '../src/main/core/guide'
+import { ensureGuide, GUIDE_TITLE, renameLegacy, MEMORY_FOLDER, guideFile, PLUGIN_GUIDE_FILE, pluginGuideFile, pluginGuideHeading, pluginGuideTitle } from '../src/main/core/guide'
 import { readManifest } from '../src/main/plugins/manager'
 import { placesOf } from '../src/main/plugins/manifest'
 import { EVENT_PERMISSIONS, PERMISSIONS, PLUGIN_ICONS, PLUGIN_PLACES, PLUGIN_SPEC } from '../src/shared/plugins'
@@ -51,7 +51,7 @@ describe('사용 안내 노트', () => {
 
   it('배포 묶음에 안내 글이 있고, 단축키·연결 방법을 담는다', () => {
     const text = readFileSync(guideFile(join(__dirname, '..', 'resources')), 'utf8')
-    expect(text.startsWith(`# ${GUIDE_TITLE}`)).toBe(true)
+    expect(text.startsWith('# Krillspace 사용 안내')).toBe(true)
     for (const word of ['⌘/Ctrl+K', 'F6', '공유 폴더', 'WebRTC', '직접 연결']) expect(text).toContain(word)
     expect(readFileSync(join(__dirname, '..', 'electron-builder.yml'), 'utf8')).toContain('resources/guide/**')
   })
@@ -67,7 +67,7 @@ describe('플러그인 개발 문서', () => {
     expect(notes.made[0].title).toBe(`${PLUGIN_GUIDE_FILE} (spec ${PLUGIN_SPEC})`)
     expect(ensureGuide(notes, () => text, pluginGuideTitle(PLUGIN_SPEC))).toBe(id)
     expect(ensureGuide(notes, () => text, pluginGuideTitle(PLUGIN_SPEC + 1))).not.toBe(id)
-    expect(text.startsWith(`# ${pluginGuideTitle(PLUGIN_SPEC)}`)).toBe(true)
+    expect(text.startsWith(pluginGuideHeading(PLUGIN_SPEC))).toBe(true)
   })
 
   it('문서가 코드와 맞는다: 권한, 이벤트, 아이콘 이름, 자리, 메시지 표시', () => {
@@ -90,3 +90,67 @@ describe('플러그인 개발 문서', () => {
   })
 })
 
+
+describe('앱이 만드는 이름은 영어', () => {
+  function legacy(start: { id: string; path: string }[], folders: string[]) {
+    const list = start.map((x) => ({ ...meta(x.id, x.path), folder: x.path.includes('/') ? x.path.slice(0, x.path.lastIndexOf('/')) : '', title: x.path.replace(/^.*\//, '').replace(/\.md$/, '') }))
+    const fs = [...folders]
+    const done: string[] = []
+    return {
+      done,
+      list: () => list,
+      folders: () => fs,
+      create: () => {
+        throw new Error('만들지 않음')
+      },
+      renameFolder: (from: string, to: string) => {
+        done.push(`folder ${from} -> ${to}`)
+        fs[fs.indexOf(from)] = to
+        for (const m of list) if (m.folder === from) Object.assign(m, { folder: to, path: `${to}/${m.title}.md` })
+        return to
+      },
+      rename: (id: string, title: string) => {
+        const m = list.find((x) => x.id === id)!
+        done.push(`note ${m.title} -> ${title}`)
+        Object.assign(m, { title, path: `${m.folder ? m.folder + '/' : ''}${title}.md` })
+        return m
+      },
+    }
+  }
+
+  it('예전 한국어 이름(AI 기억 폴더, 기억 노트, 안내 노트, 개발 문서)을 영어로 바꾸고, 두 번째는 아무것도 하지 않는다', () => {
+    const n = legacy(
+      [
+        { id: 'm1', path: 'AI 기억/기억 - 견적.md' },
+        { id: 'm2', path: 'AI 기억/기억.md' },
+        { id: 'm3', path: 'AI 기억/내가 쓴 메모.md' },
+        { id: 'g', path: 'Krillspace 사용 안내.md' },
+        { id: 'p', path: 'Krillspace 플러그인 개발 문서 (spec 8).md' },
+        { id: 'u', path: '회의/기억 - 남길 것.md' },
+      ],
+      ['AI 기억', '회의'],
+    )
+    expect(renameLegacy(n)).toBe(5)
+    expect(n.done).toEqual([
+      `folder AI 기억 -> ${MEMORY_FOLDER}`,
+      'note 기억 - 견적 -> Memory - 견적',
+      'note 기억 -> Memory',
+      `note Krillspace 사용 안내 -> ${GUIDE_TITLE}`,
+      `note Krillspace 플러그인 개발 문서 (spec 8) -> ${PLUGIN_GUIDE_FILE} (spec 8)`,
+    ])
+    expect(renameLegacy(n)).toBe(0)
+  })
+
+  it('같은 영어 이름이 이미 있으면 건너뛴다(덮어쓰지 않음)', () => {
+    const n = legacy(
+      [
+        { id: 'g', path: 'Krillspace 사용 안내.md' },
+        { id: 'g2', path: `${GUIDE_TITLE}.md` },
+        { id: 'm1', path: 'AI 기억/기억.md' },
+      ],
+      ['AI 기억', MEMORY_FOLDER],
+    )
+    expect(renameLegacy(n)).toBe(0)
+    expect(n.done).toEqual([])
+  })
+})

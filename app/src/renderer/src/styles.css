@@ -2418,3 +2418,6 @@ button.link.pick-tag { border: 0; cursor: pointer; }
 .more-menu { min-width: 220px; }
 .more-menu button { display: flex; align-items: center; gap: 10px; }
 .more-menu button svg { flex: none; width: 16px; height: 16px; color: var(--faint); }
+/* 아이콘 + 글자 단추(플러그인 설정의 "개발 문서" 등) */
+button.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+button.with-icon svg { width: 15px; height: 15px; flex: none; }

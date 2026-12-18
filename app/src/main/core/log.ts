@@ -86,6 +86,7 @@ export const LOG_EVENTS = [
   'mcp.version.newer',
   'calendar.hold.set',
   'app.guide.made',
+  'note.legacy.renamed',
   'backup.made',
   'backup.failed',
   'backup.restore.staged',

@@ -9,7 +9,6 @@ export const main: Record<string, string> = {
   "Use Krillspace on this PC again": "이 PC에서 Krillspace 다시 쓰기",
   "Choose the automatic backup folder": "자동 백업 폴더 고르기",
   "Turn off automatic backup": "자동 백업 끄기",
-  "Krillspace backup": "Krillspace 백업",
   'Calendar sources': '일정 출처',
   'All calendar events': '일정 모아 보기',
   'Create event': '일정 만들기',

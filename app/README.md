@@ -248,7 +248,7 @@ KRILLSPACE_DATA_DIR=/tmp/wa-a KRILLSPACE_VAULT=/tmp/wa-a-notes KRILLSPACE_SYNC_H
     화면에는 `init` 메시지로 지금 자리(`place`)와 채널 탭이면 워크스페이스·채널 ID, 업무 탭과 옆 칸이면 업무 ID(`context`)를 알려 줍니다(알려 주기만 하고 권한은 따로 봅니다).
     업무 탭과 옆 칸의 화면은 `draft` 메시지로 맡기는 칸에 글을 채울 수 있습니다. 채우기만 하고, 보내기는 사람이 누릅니다.
     앱이 모르는 더 새 `spec`은 설치하지 않습니다(`PLUGIN-0002`). 설명서가 틀리면 설치 창 아래에 고칠 항목을 보여 줍니다.
-  - **플러그인 개발 문서**: `resources/guide/Krillspace 플러그인 개발 문서.md`를 앱과 함께 배포하고, 설정 창 "플러그인"의 문서 단추(명령 `app.pluginGuide`)가 노트로 만들어 엽니다. 맨 끝의 "부를 수 있는 명령 전체" 부록은 `scripts/plugin-ref.ts`가 실제 등록된 명령과 기본 제공 플러그인의 도구에서 만들고, e2e가 코드와 같은지 봅니다.
+  - **플러그인 개발 문서**: `resources/guide/Krillspace Plugin Guide.md`를 앱과 함께 배포하고, 설정 창 "플러그인"의 문서 단추(명령 `app.pluginGuide`)가 노트로 만들어 엽니다. 맨 끝의 "부를 수 있는 명령 전체" 부록은 `scripts/plugin-ref.ts`가 실제 등록된 명령과 기본 제공 플러그인의 도구에서 만들고, e2e가 코드와 같은지 봅니다.
     형식·권한·이벤트·메시지·예제가 한 문서에 있어, 만들 사람이 AI에게 보여 주고 원하는 것을 말하면 플러그인 폴더를 받을 수 있게 썼습니다. 예제는 `examples/plugin-hello/`(문서의 코드와 같은지 시험이 확인).
   - **화면 플러그인**: 위 자리의 문서(HTML)를 띄웁니다. 출처가 없는 격리 프레임(`sandbox="allow-scripts"`)이라 앱 화면의 문서·저장소에 닿지 못하고,
     CSP로 자기 파일과 허락한 `net:` 출처에만 닿습니다. 앱과는 `postMessage`로만 말합니다(형식은 `src/shared/plugins.ts`의 `PLUGIN_MESSAGE`: `call`·`subscribe`·`ready`와 `result`·`event`·`init`).

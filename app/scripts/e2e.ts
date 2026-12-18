@@ -2073,9 +2073,12 @@ async function main() {
   await page.waitForSelector('[data-testid=plugin-item]:has-text("노트 세기 화면") [data-testid=plugin-signature][data-sig=signed]')
   await page.screenshot({ path: join(shots, '28c-plugin-untrusted.png') })
   // 플러그인 개발 문서: 노트 폴더에 노트로 만들어 연다(만들 사람이 읽거나 AI에게 보여 준다)
+  // 개발 문서 단추는 "폴더에서 설치…" 옆에 글자로 있다
+  await page.locator('[data-testid=plugin-guide]').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '27d-plugin-guide-button.png') })
   await page.click('[data-testid=plugin-guide]')
   await page.waitForSelector('[data-testid=settings]', { state: 'detached' })
-  const devGuide = await until('개발 문서 노트', async () => (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === 'Krillspace 플러그인 개발 문서 (spec 9)'))
+  const devGuide = await until('개발 문서 노트', async () => (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === 'Krillspace Plugin Guide (spec 9)'))
   assert.match((await value<{ content: string }>(page, 'note.read', { id: devGuide.id })).content, /"channelTab": \{ "title": "Hello", "entry": "index.html" \}/)
   await value(page, 'note.delete', { id: devGuide.id })
   await page.waitForSelector('[data-testid=tab-plugins]', { state: 'detached' })
@@ -4516,16 +4519,16 @@ async function main() {
   delete env['KRILLSPACE_GUIDE']
   ;({ app, page } = await launch())
   running = app
-  await page.waitForSelector('[data-testid=note-tabs] .doc-tab.on:has-text("Krillspace 사용 안내")')
+  await page.waitForSelector('[data-testid=note-tabs] .doc-tab.on:has-text("Krillspace Guide")')
   await until('안내 노트 내용', async () => (await editorText(page)).includes('화면 구성'))
-  assert.ok(existsSync(join(fresh, 'vault', 'Krillspace 사용 안내.md')))
+  assert.ok(existsSync(join(fresh, 'vault', 'Krillspace Guide.md')))
   await page.screenshot({ path: join(shots, '34-guide.png') })
 
   step('전체 백업: 옛 PC에서 복구 키로 잠근 백업을 만들고, 새 PC(빈 앱)에서 그 파일과 복구 키로 그대로 되살린다')
   // 옛 PC: 어두운 화면, 터미널 글자 16, 고정 하나, 복구 키
   const backupFile = join(root, 'Krillspace 백업.krillbackup')
   await value(page, 'settings.set', { theme: 'dark', termFontSize: 16 })
-  const guideNote = (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === 'Krillspace 사용 안내')!
+  const guideNote = (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === 'Krillspace Guide')!
   await value(page, 'pin.set', { link: `krillspace://note/${guideNote.id}`, on: true })
   await page.click('.overlay button.ghost:has-text("나중에")') // 처음 켤 때 복구 키를 권하는 창
   await page.waitForSelector('.overlay', { state: 'detached' })
@@ -4608,7 +4611,7 @@ async function main() {
   await page.click('[data-testid=restore-apply]')
   await exited
   assert.ok(existsSync(join(fresh, 'data2', 'restore-pending.json')))
-  assert.ok(existsSync(join(fresh, 'vault2', 'Krillspace 사용 안내.md')), '노트는 바로 풀린다')
+  assert.ok(existsSync(join(fresh, 'vault2', 'Krillspace Guide.md')), '노트는 바로 풀린다')
   ;({ app, page } = await launch())
   running = app
   await page.waitForSelector('.toast:has-text("백업에서 복구했습니다")')
@@ -4643,13 +4646,19 @@ async function main() {
   env['KRILLSPACE_DATA_DIR'] = join(fresh, 'data')
   delete env['KRILLSPACE_NO_RELAUNCH']
   delete env['KRILLSPACE_GUIDE']
+  // 예전 판이 한국어로 만든 기억 폴더·노트: 켤 때 영어 이름으로 바뀐다(안의 글은 그대로)
+  mkdirSync(join(fresh, 'vault', 'AI 기억'), { recursive: true })
+  writeFileSync(join(fresh, 'vault', 'AI 기억', '기억 - 견적.md'), '견적은 금요일까지\n')
   // 새 버전 9.9.9가 배포된 것처럼(실제 네트워크는 쓰지 않는다)
   env['KRILLSPACE_UPDATE_FAKE'] = '9.9.9'
   ;({ app, page } = await launch())
   running = app
   await page.waitForTimeout(800)
-  assert.equal(await page.locator('[data-testid=note-tabs] .doc-tab:has-text("Krillspace 사용 안내")').count() <= 1, true)
-  assert.equal(readdirSync(join(fresh, 'vault')).filter((n) => n.includes('사용 안내')).length, 1, '두 번째로 켤 때는 다시 만들지 않음')
+  assert.equal(await page.locator('[data-testid=note-tabs] .doc-tab:has-text("Krillspace Guide")').count() <= 1, true)
+  assert.equal(readdirSync(join(fresh, 'vault')).filter((n) => n.includes('Krillspace Guide')).length, 1, '두 번째로 켤 때는 다시 만들지 않음')
+  assert.deepEqual(readdirSync(join(fresh, 'vault', 'AI memory')), ['Memory - 견적.md'], '앱이 만드는 이름은 영어로 바뀐다')
+  assert.equal(readFileSync(join(fresh, 'vault', 'AI memory', 'Memory - 견적.md'), 'utf8'), '견적은 금요일까지\n')
+  assert.ok(!existsSync(join(fresh, 'vault', 'AI 기억')), '예전 폴더는 남지 않는다')
 
   step('설정 > 일반: 버전을 보이고, 새 버전을 확인해 내려받고, 자동 업데이트를 끌 수 있다')
   type Update = { current: string; auto: boolean; mode: string; state: string; latest?: string }

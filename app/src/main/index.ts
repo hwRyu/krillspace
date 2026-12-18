@@ -61,7 +61,7 @@ import { ENV_TOKEN, ENV_URL, McpServer } from './mcp/server'
 import { pluginCommandRef } from './plugins/reference'
 import { indexLinks, registerNotes } from './notes/module'
 import { checkNewRoot, NoteStore, overlaps, type NoteRoot } from './notes/vault'
-import { ensureGuide, pluginGuideTitle, readGuide, readPluginGuide } from './core/guide'
+import { ensureGuide, MEMORY_FOLDER, memoryTitle, pluginGuideTitle, readGuide, readPluginGuide, renameLegacy } from './core/guide'
 import { PLUGIN_SPEC, threadPlugins } from '../shared/plugins'
 import { mergeById, mergePins, mergeSettings, PENDING_FILE, readTransfer, type PathCheck, type TransferFile } from './core/transfer'
 import { TermManager, type SavedTerms } from './term/manager'
@@ -1544,10 +1544,10 @@ async function main() {
       },
       defaultTools: () => aiToolsOf(settings.aiTools),
       makeMemory: (name) => {
-        // 노트 폴더의 "AI 기억" 폴더에 업무마다 노트 하나
-        const folder = t('AI memory')
+        // 노트 폴더의 "AI memory" 폴더에 업무마다 노트 하나(앱이 만드는 이름은 화면 언어와 상관없이 영어)
+        const folder = MEMORY_FOLDER
         if (!store.folders().includes(folder)) store.createFolder(folder)
-        const title = name ? `${t('Memory')} - ${name}` : t('Memory')
+        const title = memoryTitle(name)
         let made
         for (let i = 1; !made; i++) {
           const tt = i === 1 ? title : `${title} ${i}`
@@ -1594,7 +1594,8 @@ async function main() {
   }
   const backupState = new JsonFile<BackupStateFile>(join(dataDir, BACKUP_STATE), () => ({ v: 1 }), log)
   const two = (n: number) => String(n).padStart(2, '0')
-  const backupName = (d: Date) => `${t('Krillspace backup')} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}.${BACKUP_EXT}`
+  // 앱이 만드는 파일 이름이라 화면 언어와 상관없이 영어
+  const backupName = (d: Date) => `Krillspace backup ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}.${BACKUP_EXT}`
   const makeBackup = async (out: string, o: { move?: boolean; auto?: boolean }) => {
     const b = identity.binding()
     if (!b) throw new AppError('BACKUP-0003', { state: identity.status().state })
@@ -2087,6 +2088,15 @@ async function main() {
     vaultError = e instanceof AppError ? e : new AppError('NOTE-0009', {}, e)
   }
 
+  // 예전 판이 한국어로 만든 이름(AI 기억 폴더, 기억 노트, 안내 노트)을 영어로 바꾼다. ID는 그대로
+  if (!vaultError) {
+    try {
+      const renamed = renameLegacy(store)
+      if (renamed) log.info('note.legacy.renamed', { count: renamed })
+    } catch (e) {
+      log.warn('note.legacy.renamed', { code: e instanceof AppError ? e.code : undefined })
+    }
+  }
   // 처음 켤 때 사용 안내 노트를 노트 폴더에 만들어 둔다. 화면은 app.guide {first: true}로 한 번 받아 연다(core/guide.ts)
   const guideRead = readGuide(join(__dirname, '../../resources'))
   let guidePending: string | undefined

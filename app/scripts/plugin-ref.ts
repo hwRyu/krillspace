@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import type { CommandRef } from '../src/main/plugins/reference'
 import { main as koMain } from '../src/shared/locales/ko/main'
 
-export const DOC_PATH = join(__dirname, '../resources/guide/Krillspace 플러그인 개발 문서.md')
+export const DOC_PATH = join(__dirname, '../resources/guide/Krillspace Plugin Guide.md')
 const PLUGINS_DIR = join(__dirname, '../resources/plugins')
 const BEGIN = '<!-- 명령 부록: scripts/plugin-ref.ts가 만든다. 손으로 고치지 않는다 -->'
 const END = '<!-- 명령 부록 끝 -->'
