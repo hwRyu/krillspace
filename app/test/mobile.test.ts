@@ -58,6 +58,8 @@ function setup(dir = tmp()) {
   ])
   reg('note.search', () => [{ meta: { id: 'n2', title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, snippet: '…안건…' }])
   reg('chat.fileData', () => ({ type: 'image/png', data: 'A'.repeat(700_000) }))
+  reg('artifact.list', () => [{ id: 'abcabcabcabc', title: '표' }])
+  reg('artifact.read', (a) => ({ id: a.id, version: a.version ?? 2, content: '<p>x</p>' }))
   reg('link.resolve', (a) => {
     if (a.link !== 'krillspace://note/n2') throw new AppError('CORE-0009', { linkType: 'x' })
     return { title: '회의', exists: true }
@@ -85,6 +87,7 @@ function setup(dir = tmp()) {
   mkdirSync(join(viewerDir, 'pdfjs', 'cmaps'), { recursive: true })
   writeFileSync(join(viewerDir, 'index.html'), '<!doctype html><p>viewer</p>')
   writeFileSync(join(viewerDir, 'extract.html'), 'x')
+  writeFileSync(join(viewerDir, 'artifact.html'), '<!doctype html><p>artifact</p>')
   writeFileSync(join(viewerDir, 'assets', 'w.mjs'), 'export {}')
   writeFileSync(join(viewerDir, 'assets', 'h.wasm'), 'x')
   writeFileSync(join(viewerDir, 'pdfjs', 'cmaps', 'H.bcmap'), 'x')
@@ -171,6 +174,15 @@ describe('파일 탭', () => {
     expect(t.calls.at(-1)).toEqual({ id: 'agent.attachFile', args: { file: 'f2' }, source: 'mobile' })
   })
 
+  it('결과물은 목록과 내용만 읽고(고치거나 지우지 못함), 바뀌면 폰에 알린다', async () => {
+    const { a, t } = await join1()
+    expect((await a.call({ m: 'artifacts', project: 'default' })).value).toEqual([{ id: 'abcabcabcabc', title: '표' }])
+    expect(t.calls.at(-1)).toEqual({ id: 'artifact.list', args: { project: 'default' }, source: 'mobile' })
+    expect((await a.call({ m: 'artifact', id: 'abcabcabcabc', version: 1 })).value).toMatchObject({ version: 1 })
+    t.bus.emit({ name: 'artifact.changed', id: 'abcabcabcabc', project: 'default' })
+    expect(await waitFor(() => a.frames.find((f) => (f as { ev?: string }).ev === 'artifact.changed'))).toMatchObject({ data: { id: 'abcabcabcabc' } })
+  })
+
   it('문서 뷰어는 정해진 파일만, 웹 앱 안의 프레임에서만 뜨게 준다', async () => {
     const { base } = await join1()
     const page = await fetch(`${base}/viewer/index.html`)
@@ -180,6 +192,12 @@ describe('파일 탭', () => {
     expect(page.headers.get('access-control-allow-origin')).toBe('*')
     expect((await fetch(`${base}/viewer/assets/w.mjs`)).headers.get('content-type')).toContain('javascript')
     expect((await fetch(`${base}/viewer/pdfjs/cmaps/H.bcmap`)).status).toBe(200)
+    // 결과물 칸은 자기 안의 스크립트를 돌리지만 출처가 없고 바깥에 닿지 못한다
+    const art = (await fetch(`${base}/viewer/artifact.html`)).headers.get('content-security-policy')!
+    expect(art).toContain("script-src 'self' 'unsafe-inline'")
+    expect(art).toContain('sandbox allow-scripts')
+    expect(art).toContain("frame-ancestors 'self'")
+    expect(art).not.toMatch(/connect-src|allow-same-origin/)
     for (const p of ['extract.html', 'assets/h.wasm', 'pdfjs/x', '%2e%2e/mobile.json', 'assets/../../mobile.json']) expect((await fetch(`${base}/viewer/${p}`)).status).toBe(404)
     // 웹 앱 쪽 자신은 프레임에 넣지 못한다
     expect((await fetch(`${base}/`)).headers.get('x-frame-options')).toBe('DENY')

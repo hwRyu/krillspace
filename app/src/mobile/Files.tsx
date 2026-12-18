@@ -7,7 +7,7 @@ import { getLang, t } from '../shared/i18n'
 import { MOBILE_FILE_MAX, type MobileFileInfo, type MobileFileRow, type MobileFiles } from '../shared/mobileWire'
 import type { MobileClient } from './client'
 import { Md } from './md'
-import { ago, Head, Icon, size, useApp } from './ui'
+import { ago, Head, Icon, saveToPhone, size, useApp } from './ui'
 
 /** 열 파일(앱 링크를 눌렀을 때) */
 export type FileTarget = { id: string; n: number }
@@ -196,26 +196,7 @@ function FileView({ id, onBack, onGive }: { id: string; onBack(): void; onGive(a
     setHint('')
     const blob = await bytes.load()
     if (!blob) return
-    const file = new File([blob], f.name, { type: blob.type })
-    // https(중계 서버)에서는 폰의 공유 창으로(사진 앱·파일 앱에 저장). http(Tailscale)에는 공유 창이 없어 내려받기로
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-      try {
-        return await navigator.share({ files: [file] })
-      } catch (e) {
-        const name = (e as Error).name
-        if (name === 'AbortError') return
-        // 받는 데 오래 걸리면 브라우저가 공유 창을 막는다: 다 받았으니 한 번 더 누르면 된다
-        if (name === 'NotAllowedError') return setHint(t('Downloaded. Press Save once more.'))
-      }
-    }
-    const url = URL.createObjectURL(file)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = f.name
-    document.body.append(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    if (!(await saveToPhone(new File([blob], f.name, { type: blob.type })))) setHint(t('Downloaded. Press Save once more.'))
   }
   const give = () => {
     setGiving(true)

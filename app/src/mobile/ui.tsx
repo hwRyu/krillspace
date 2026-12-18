@@ -46,9 +46,35 @@ const PATHS: Record<string, ReactNode> = {
   clip: <path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.6-7.6" />,
   files: <path d="M3.5 6.5h6l2 2.5h9v10.5h-17z" />,
   save: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14" />,
+  artifact: <path d="M12 3 3 8l9 5 9-5zM3 13l9 5 9-5" />,
+  source: <path d="M8.5 7l-5 5 5 5M15.5 7l5 5-5 5" />,
   file: <path d="M7 3h7l4 4v14H7zM14 3v4h4" />,
   bell: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />,
   bellOff: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M3 3l18 18" />,
+}
+
+/** 받은 파일을 폰에 저장한다. https(중계 서버)에서는 폰의 공유 창으로(사진 앱·파일 앱에 저장), http(Tailscale)에는 공유 창이 없어 내려받기로. 한 번 더 눌러야 하면 false */
+export async function saveToPhone(file: File): Promise<boolean> {
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] })
+      return true
+    } catch (e) {
+      const name = (e as Error).name
+      if (name === 'AbortError') return true
+      // 받는 데 오래 걸리면 브라우저가 공유 창을 막는다: 다 받았으니 한 번 더 누르면 된다
+      if (name === 'NotAllowedError') return false
+    }
+  }
+  const url = URL.createObjectURL(file)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = file.name
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return true
 }
 
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS | string; size?: number }) {

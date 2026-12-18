@@ -26,6 +26,7 @@ import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
 import type { JsonFile } from '../core/store'
+import { ARTIFACT_PAGE, artifactCsp } from '../files/viewer-assets'
 import { docOf, kindOf, MAX_DOC_BYTES, mimeOf } from '../files/preview'
 import { makeVapid, sendPush, validSub, type PushNote, type PushPost, type VapidKeys } from './push'
 import { RelayLink, relayPhoneBase } from './relay'
@@ -136,7 +137,7 @@ export function tailnetAddress(ifaces: ReturnType<typeof networkInterfaces> = ne
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
 // 문서 뷰어(out/viewer)만 쓰는 종류. 한글 뷰어의 WASM(29MB)은 폰에 주지 않는다(hwp는 글로 보인다)
 const VIEWER_TYPES: Record<string, string> = { ...TYPES, '.mjs': 'text/javascript; charset=utf-8', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' }
-const VIEWER_FILE = /^\/viewer\/(index\.html|assets\/[\w.-]+|pdfjs\/(?:cmaps|standard_fonts)\/[\w.-]+)$/
+const VIEWER_FILE = /^\/viewer\/(index\.html|artifact\.html|assets\/[\w.-]+|pdfjs\/(?:cmaps|standard_fonts)\/[\w.-]+)$/
 /** 뷰어는 웹 앱 안의 출처 없는 프레임(sandbox)에서 돈다: 저장 공간과 통로에 닿지 못하고, 파일은 웹 앱이 건넨다 */
 const VIEWER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -231,6 +232,7 @@ export class MobileGateway {
     this.devices = this.load()
     d.bus.onAny((e) => {
       if (e.name === 'agent.changed') this.broadcast({ ev: 'agent.changed', data: e.run })
+      else if (e.name === 'artifact.changed') this.broadcast({ ev: 'artifact.changed', data: { id: e.id, project: e.project, ...(e.deleted ? { deleted: true } : {}) } })
       else if (e.name === 'agent.threads') this.broadcast({ ev: 'agent.threads', data: { project: e.project } })
       else if (e.name === 'ai.approval') {
         this.broadcast({ ev: 'ai.approval', data: e.request })
@@ -592,7 +594,7 @@ export class MobileGateway {
   /** 웹 앱 파일: 정해진 이름만. path는 웹 앱의 맨 위 기준(중계 서버는 /r/<방>을 떼고 넘긴다) */
   asset(path: string, gzip: boolean): AssetReply {
     const viewer = this.d.viewerDir ? VIEWER_FILE.exec(path)?.[1] : undefined
-    if (viewer) return this.file(this.d.viewerDir!, viewer, VIEWER_TYPES, gzip, { 'Content-Security-Policy': VIEWER_CSP, 'Access-Control-Allow-Origin': '*' })
+    if (viewer) return this.file(this.d.viewerDir!, viewer, VIEWER_TYPES, gzip, { 'Content-Security-Policy': viewer === ARTIFACT_PAGE ? `${artifactCsp("'self'")}; frame-ancestors 'self'` : VIEWER_CSP, 'Access-Control-Allow-Origin': '*' })
     const name = path === '/' ? 'index.html' : /^\/(assets\/[\w.-]+|manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.exec(path)?.[1]
     return name ? this.file(this.d.staticDir, name, TYPES, gzip, { 'Content-Security-Policy': CSP, 'X-Frame-Options': 'DENY' }) : NOT_FOUND()
   }
@@ -815,6 +817,10 @@ export class MobileGateway {
         return exec('agent.threads', { project: call.project })
       case 'thread':
         return exec('agent.readThread', { project: call.project, id: call.id })
+      case 'artifacts':
+        return exec('artifact.list', { ...(call.project ? { project: call.project } : {}), ...(call.thread ? { thread: call.thread } : {}) })
+      case 'artifact':
+        return exec('artifact.read', { id: call.id, ...(call.version ? { version: call.version } : {}) })
       case 'newAgent':
         return exec('agent.newAgent', { project: call.project })
       case 'send': {

@@ -125,6 +125,9 @@ export type MobileCall =
   | { m: 'projects' }
   | { m: 'threads'; project: string }
   | { m: 'thread'; project: string; id: string }
+  /** 결과물(→ ArtifactInfo[], ArtifactDoc) */
+  | { m: 'artifacts'; project?: string; thread?: string }
+  | { m: 'artifact'; id: string; version?: number }
   /** 새 대화를 맡을 AI(→ NewThreadAgent) */
   | { m: 'newAgent'; project: string }
   /** agent는 새 대화에서만(있는 대화의 AI는 바뀌지 않는다) */
@@ -200,7 +203,7 @@ export interface MobileFileInfo extends MobileFileRow {
 export type MobileRequest = { id: number; call: MobileCall }
 export type MobileReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: { code: string; user: string } }
 export type MobileEvent = {
-  ev: 'agent.changed' | 'agent.threads' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed'
+  ev: 'agent.changed' | 'agent.threads' | 'artifact.changed' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed'
   data: unknown
 }
 

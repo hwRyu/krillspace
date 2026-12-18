@@ -1,10 +1,11 @@
 // 폰의 작업 탭: 업무 고르기 → 대화 목록 → 대화(말 보내기·파일 붙이기·일하는 중 끼어들기·멈추기)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentRun, type AgentThread, type AgentThreadInfo, type NewThreadAgent } from '../shared/api'
+import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentRun, type AgentThread, type AgentThreadInfo, type ArtifactInfo, type NewThreadAgent } from '../shared/api'
 import { t } from '../shared/i18n'
+import { ArtifactList, TurnArtifacts, useArtifacts } from './Artifacts'
 import { Md } from './md'
 import { PushBell } from './Push'
-import { ago, Composer, Head, useApp, useAttach } from './ui'
+import { ago, Composer, Head, Icon, useApp, useAttach } from './ui'
 
 type Project = { id: string; name: string }
 
@@ -22,16 +23,19 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   const [project, setProject] = useState(() => localStorage.getItem(PROJECT_KEY) ?? 'default')
   const [threads, setThreads] = useState<AgentThreadInfo[]>([])
   const [open, setOpen] = useState<string | null>(null)
+  const [artifacts, setArtifacts] = useState(false)
   // 맡긴 파일은 새 대화의 첨부로. 그 대화를 떠나면 잊는다
   const [give, setGive] = useState<Given>()
   useEffect(() => {
     if (!given) return
+    setArtifacts(false)
     setGive(given)
     setOpen('new')
   }, [given])
   useEffect(() => {
     if (!target) return
     setGive(undefined)
+    setArtifacts(false)
     setProject(target.project)
     setOpen(target.thread)
   }, [target])
@@ -57,6 +61,7 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
     [client, project, loadThreads],
   )
 
+  if (artifacts) return <ArtifactList project={project} onBack={() => setArtifacts(false)} />
   if (open !== null)
     return (
       <>
@@ -66,7 +71,16 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
     )
   return (
     <>
-      <Head end={<PushBell />}>
+      <Head
+        end={
+          <>
+            <button className="m-icon-btn" aria-label={t('Artifacts')} data-testid="m-artifacts-open" onClick={() => setArtifacts(true)}>
+              <Icon name="artifact" />
+            </button>
+            <PushBell />
+          </>
+        }
+      >
         <select className="m-project" value={project} aria-label={t('Work')} onChange={(e) => setProject(e.target.value)}>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
@@ -128,6 +142,7 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
   useEffect(() => {
     if (id === 'new' && state === 'ready') void client.call<NewThreadAgent>({ m: 'newAgent', project }).then((r) => setAgent((a) => a ?? r.agent), fail)
   }, [client, state, project, id, fail])
+  const made = useArtifacts(project)
   const runs = thread?.runs ?? []
   const running = runs.find((r) => r.state === 'running')
   const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
@@ -158,7 +173,7 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
         )}
         {thread?.agent && <p className="m-faint m-agent-of">{AGENT_NAMES[thread.agent]}</p>}
         {runs.map((r) => (
-          <Turn key={r.id} run={r} />
+          <Turn key={r.id} run={r} artifacts={made} />
         ))}
         <div ref={bottom} />
       </main>
@@ -174,7 +189,7 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
 
 const STATE: Record<AgentRun['state'], () => string> = { running: () => t('Working…'), done: () => '', failed: () => t('Failed'), stopped: () => t('Stopped') }
 
-function Turn({ run }: { run: AgentRun }) {
+function Turn({ run, artifacts }: { run: AgentRun; artifacts: ArtifactInfo[] }) {
   const { client, fail } = useApp()
   const steps = useMemo(() => run.steps.slice(-3).join(', '), [run.steps])
   return (
@@ -207,6 +222,7 @@ function Turn({ run }: { run: AgentRun }) {
         </div>
         {run.error && <p className="m-err">{run.error.user}</p>}
         {run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        <TurnArtifacts run={run.id} items={artifacts} />
       </div>
     </section>
   )

@@ -22,6 +22,23 @@ export const VIEWER_CSP = [
   "form-action 'none'",
 ].join('; ')
 
+/** 결과물 칸(artifact.html): AI가 쓴 페이지라 그 안의 스크립트를 돌리지만, 출처가 없고 바깥으로 아무 요청도 보내지 못한다. self는 자기 스크립트의 출처 */
+export const artifactCsp = (self: string): string =>
+  [
+    'sandbox allow-scripts allow-forms',
+    "default-src 'none'",
+    `script-src ${self} 'unsafe-inline' 'unsafe-eval'`,
+    `style-src ${self} 'unsafe-inline'`,
+    'img-src data: blob:',
+    'font-src data: blob:',
+    'media-src data: blob:',
+    // WebRTC는 connect-src에 걸리지 않으므로 따로 막는다(결과물 쪽 준비 스크립트도 지운다)
+    "webrtc 'block'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ')
+export const ARTIFACT_PAGE = 'artifact.html'
+
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -74,7 +91,7 @@ export class ViewerAssets {
         'Cache-Control': 'no-cache',
         // 뷰어 프레임은 출처가 없어서(sandbox), 자기 스크립트도 이 머리글이 있어야 불러온다
         'Access-Control-Allow-Origin': '*',
-        ...(type.startsWith('text/html') ? { 'Content-Security-Policy': VIEWER_CSP } : {}),
+        ...(type.startsWith('text/html') ? { 'Content-Security-Policy': rel === ARTIFACT_PAGE ? artifactCsp(`${VIEWER_SCHEME}:`) : VIEWER_CSP } : {}),
       },
       body: createReadStream(path),
     }

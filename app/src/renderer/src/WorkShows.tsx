@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../../shared/i18n'
 import { cmd } from './api'
+import { ARTIFACT_LINK, ArtifactView } from './ArtifactView'
 import { Editor } from './Editor'
 import { FileView } from './FileView'
 import { IconButton } from './Icon'
@@ -17,7 +18,9 @@ export const MAX_WORK_SHOWS = 8
 /** 새 것을 앞에 더한다. 같은 링크는 하나만(앞으로 옮김) */
 export function addWorkShow(list: WorkShow[], item: WorkShow): WorkShow[] {
   const same = (x: WorkShow) => item.kind !== 'markdown' && x.kind !== 'markdown' && x.link === item.link
-  return [item, ...list.filter((x) => !same(x))].slice(0, MAX_WORK_SHOWS)
+  // 이름 없이 다시 연 것(글 속의 링크를 누름)은 알고 있던 이름을 그대로 쓴다
+  const known = item.title ? '' : (list.find(same)?.title ?? '')
+  return [known ? { ...item, title: known } : item, ...list.filter((x) => !same(x))].slice(0, MAX_WORK_SHOWS)
 }
 
 const NOTE = /^krillspace:\/\/note\/([A-Za-z0-9~_.-]{1,200})$/
@@ -30,6 +33,7 @@ function nameOf(x: WorkShow, noteTitle?: string): string {
   if (noteTitle) return noteTitle
   if (x.kind === 'file' || FILE.test(x.link)) return t('File from the AI')
   if (NOTE.test(x.link)) return t('Note')
+  if (ARTIFACT_LINK.test(x.link)) return t('Artifact')
   return t('Link')
 }
 
@@ -87,6 +91,7 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
   const link = cur.kind === 'markdown' ? undefined : cur.link
   const fileId = link ? FILE.exec(link)?.[1] : undefined
   const noteId = link ? NOTE.exec(link)?.[1] : undefined
+  const artifactId = link ? ARTIFACT_LINK.exec(link)?.[1] : undefined
   return (
     <div className={`work-shows${full.cls}`} data-testid="work-shows">
       <div className="work-show-tabs" role="tablist" aria-label={t('Preview')}>
@@ -100,7 +105,7 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
         ))}
       </div>
       <div className="work-show-actions">
-        <span className="faint work-show-kind">{cur.kind === 'markdown' ? t('Text') : noteId ? t('Note') : fileId ? t('File') : t('Link')}</span>
+        <span className="faint work-show-kind">{cur.kind === 'markdown' ? t('Text') : noteId ? t('Note') : fileId ? t('File') : artifactId ? t('Artifact') : t('Link')}</span>
         <span className="spacer" />
         <FullButton full={full.full} onToggle={full.toggle} testid="work-show-full" />
         {noteId ? (
@@ -108,13 +113,13 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
             <IconButton icon="notes" label={t('Show in the Notes tab')} data-testid="work-show-in-notes" onClick={() => (full.exit(), showInNotes(noteId))} />
             <IconButton icon="files" label={t('Show in the Files tab')} data-testid="work-show-in-files" onClick={() => (full.exit(), showInFiles({ note: noteId }))} />
           </>
-        ) : fileId ? null : link ? (
+        ) : fileId || artifactId ? null : link ? (
           <IconButton icon="external" label={t('Open in its tab')} data-testid="work-show-open" onClick={() => onOpenLink(link)} />
         ) : (
           <IconButton icon="notes" label={t('Save as a note')} data-testid="work-show-save" onClick={() => cur.kind === 'markdown' && onSaveNote(cur.title || t('From the AI'), cur.text)} />
         )}
       </div>
-      <div className="work-show-body" data-testid="work-show-body" data-kind={cur.kind}>
+      <div className="work-show-body" data-testid="work-show-body" data-kind={artifactId ? 'artifact' : cur.kind}>
         {cur.kind === 'markdown' ? (
           <div className="show-panel-md" data-testid="work-show-markdown">
             <Editor key={cur.id} initialText={cur.text} preview readOnly onLocalEdit={() => {}} onOpenLink={onOpenLink} />
@@ -123,6 +128,8 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
           <FileView key={fileId} id={fileId} inFiles onOpenLink={onOpenLink} onError={onError} flash={flash} />
         ) : noteId ? (
           <NoteView key={noteId} id={noteId} onOpenLink={onOpenLink} />
+        ) : artifactId ? (
+          <ArtifactView key={artifactId} id={artifactId} onOpenLink={onOpenLink} onSaveNote={onSaveNote} onError={onError} onEsc={full.exit} onRemoved={() => (full.exit(), onClose(cur.id))} />
         ) : (
           // 채널·메시지·일정 등은 여기서 그리지 않는다: 그 화면에서 연다
           <div className="work-show-link">

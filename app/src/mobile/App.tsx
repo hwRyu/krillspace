@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ApprovalInfo } from '../shared/api'
 import { setLang, isLang, t } from '../shared/i18n'
+import { ArtifactPage } from './Artifacts'
 import { CalendarTab } from './Calendar'
 import { ChatTab, useWorkspaces, type ChatTarget } from './Chat'
 import type { MobileClient } from './client'
@@ -20,7 +21,7 @@ const TABS: { id: Tab; label: () => string }[] = [
   { id: 'notes', label: () => t('Notes') },
   { id: 'files', label: () => t('Files') },
 ]
-const LINK = /^krillspace:\/\/(note|wsnote|channel|file)\/([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/
+const LINK = /^krillspace:\/\/(note|wsnote|channel|file|artifact)\/([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/
 
 export function App({ client }: { client: MobileClient }) {
   // 연결 전 화면도 PC의 말로(지난번에 받은 것, 처음이면 폰의 언어)
@@ -49,10 +50,13 @@ export function App({ client }: { client: MobileClient }) {
   const [noteTarget, setNoteTarget] = useState<NoteTarget>()
   const [fileTarget, setFileTarget] = useState<FileTarget>()
   const [workTarget, setWorkTarget] = useState<WorkTarget>()
+  /** 전체 화면으로 보는 결과물 */
+  const [artifact, setArtifact] = useState('')
   // 알림을 누르면 그 대화·채널로(main/index.ts의 phoneNotify가 적은 모양). 승인 요청은 어느 탭에서나 위에 보인다
   const open = useCallback((go: string) => {
     const m = /^(work|chat):([\w-]+):([\w-]+)$/.exec(go)
     if (!m) return
+    setArtifact('')
     const n = Date.now()
     if (m[1] === 'work') (setWorkTarget({ project: m[2], thread: m[3], n }), setTab('work'))
     else (setChatTarget({ ws: m[2], channel: m[3], n }), setTab('chat'))
@@ -68,6 +72,9 @@ export function App({ client }: { client: MobileClient }) {
   const go = useCallback((link: string) => {
     const m = LINK.exec(link)
     if (!m) return false
+    if (m[1] === 'artifact') return (setArtifact(m[2]), true)
+    // 결과물 안의 링크로 옮겨 가면 결과물은 닫는다
+    setArtifact('')
     const n = Date.now()
     if (m[1] === 'note' && !m[3]) return (setNoteTarget({ from: 'mine', id: m[2], n }), setTab('notes'), true)
     if (m[1] === 'file' && !m[3]) return (setFileTarget({ id: m[2], n }), setTab('files'), true)
@@ -84,6 +91,7 @@ export function App({ client }: { client: MobileClient }) {
     <Ctx.Provider value={ctx}>
       <PushProvider>
         <Shell tab={tab} setTab={setTab} error={error} clearError={() => setError('')} chatTarget={chatTarget} noteTarget={noteTarget} fileTarget={fileTarget} workTarget={workTarget} />
+        {artifact && <ArtifactPage key={artifact} id={artifact} onClose={() => setArtifact('')} />}
       </PushProvider>
     </Ctx.Provider>
   )

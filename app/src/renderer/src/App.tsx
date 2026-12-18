@@ -45,6 +45,7 @@ import { RecoveryDialog } from './RecoveryDialog'
 import { TerminalPanel, type TermDock, type TerminalHandle } from './TerminalPanel'
 import { askAgent, onAskAgent, onChannelAi, onOpenBoard, promptRequest, setBuiltinOverrides } from './agentAsk'
 import { useAiConfig } from './AiSettings'
+import { ARTIFACT_LINK } from './ArtifactView'
 import { ShowPanel, type ShowItem } from './ShowPanel'
 import { modClick, setShowHandlers, showInFiles } from './showIn'
 import { goFolder } from './filesNav'
@@ -651,6 +652,11 @@ export function App() {
       const sn = /^krillspace:\/\/wsnote\/([0-9a-f]{32})~([0-9a-f]{32})$/.exec(link)
       const tm = /^krillspace:\/\/term\/(t[0-9a-f]{12})$/.exec(link)
       const ev = parseEventLink(link)
+      // 결과물은 작업 탭 옆 칸에서 본다
+      if (ARTIFACT_LINK.test(link)) {
+        setWorkShows((s) => ({ list: addWorkShow(s.list, { kind: 'link', title: '', link, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
+        return setMode('work')
+      }
       // 플러그인이 내놓은 데이터: 내용을 읽어 작은 창으로 보여 준다
       if (PLUGIN_DATA_LINK.test(link)) return setPluginData(link)
       // 노트 본문의 상대 경로 링크([공정](0._공정_프로세스.md)): 지금 노트의 폴더 기준으로 다른 노트를 찾는다
@@ -1188,6 +1194,8 @@ export function App() {
             setWorkShows((s) => ({ list: addWorkShow(s.list, { ...v, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
             if (cur.mode !== 'work') flash(t('New preview in the Work tab'))
           }
+          // 결과물은 터미널에서 일하던 자리를 옮기지 않고 오른쪽 칸에
+          else if (v.kind === 'link' && ARTIFACT_LINK.test(v.link)) setShown({ kind: 'artifact', title: v.title, id: ARTIFACT_LINK.exec(v.link)![1] })
           // 앱 링크(노트·채널)는 그 화면을 열고, 파일과 마크다운은 오른쪽 칸에 띄운다
           else if (v.kind === 'link') cur.openLink(v.link)
           else setShown(v)

@@ -23,6 +23,8 @@ import { applyRestore, AUTO_KEEP, BACKUP_EXT, BACKUP_STATE, backupKeyFrom, empty
 import { Firewall, registerFirewall } from './net/firewall'
 import { fakeEngine, feedOf, registerUpdate, releasePage, Updater, type UpdateMode, type UpdateOffReason } from './core/update'
 import { electronEngine } from './core/update-engine'
+import { ArtifactStore } from './artifacts/store'
+import { registerArtifacts } from './artifacts/module'
 import { registerShow } from './core/show'
 import { registerCurrent } from './core/current'
 import { registerPins, type PinFile } from './core/pins'
@@ -1433,6 +1435,23 @@ async function main() {
     fileId: (p) => files.handle(p),
     show: (req) => bus.emit({ name: 'ui.show', show: req }),
     log: logger.module('ui'),
+  })
+  // 결과물: AI가 만든 웹 페이지·문서·순서도 등을 모아 두고 판을 쌓는다
+  const artifacts = new ArtifactStore({ dir: join(dataDir, 'artifacts'), secrets: aiSecrets, log: logger.module('artifact'), changed: (e) => bus.emit({ name: 'artifact.changed', ...e }) })
+  registerArtifacts(commands, links, artifacts, {
+    from: (who) => {
+      const run = who.startsWith('agent-') ? who.slice(6) : undefined
+      const thread = run ? agentThreads.threadOfRun(run) : undefined
+      return { project: termProject(who) ?? 'default', ...(run ? { run } : {}), ...(thread ? { thread } : {}) }
+    },
+    show: (e) => bus.emit({ name: 'ui.show', show: { kind: 'link', title: e.title, link: makeLink('artifact', e.id), ...(e.work ? { work: true as const } : {}) } }),
+    saveFile: async (name, text) => {
+      const opts = { defaultPath: join(app.getPath('documents'), name) }
+      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (r.canceled || !r.filePath) return false
+      writeFileSync(r.filePath, text)
+      return true
+    },
   })
   registerCurrent(commands, {
     links,

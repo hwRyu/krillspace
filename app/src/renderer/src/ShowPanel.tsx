@@ -1,12 +1,13 @@
 // AI가 보여 달라고 한 것(ui.show)을 띄우는 오른쪽 칸. 터미널은 글자만 보이므로 문서·그림·표는 여기서 본다.
 // 키보드 입력은 가져가지 않는다(터미널에서 계속 쓰게). 새로 보여 달라고 하면 바꿔 그린다.
 import { t } from '../../shared/i18n'
+import { ArtifactView } from './ArtifactView'
 import { Editor } from './Editor'
 import { FileView } from './FileView'
 import { IconButton } from './Icon'
 import { FullButton, useFullView } from './fullview'
 
-export type ShowItem = { kind: 'file'; title: string; link: string } | { kind: 'markdown'; title: string; text: string }
+export type ShowItem = { kind: 'file'; title: string; link: string } | { kind: 'artifact'; title: string; id: string } | { kind: 'markdown'; title: string; text: string }
 
 interface Props {
   item: ShowItem
@@ -30,12 +31,14 @@ export function ShowPanel(props: Props) {
         <span className="spacer" />
         <FullButton full={full.full} onToggle={full.toggle} testid="show-full" />
         {/* 파일은 본문(FileView)의 "파일 탭에서 보기"·"노트 탭에서 보기"로 옮긴다 */}
-        {item.kind !== 'file' && <IconButton icon="notes" label={t('Save as a note')} data-testid="show-save" onClick={() => props.onSaveNote(item.title || t('From the AI'), item.text)} />}
+        {item.kind === 'markdown' && <IconButton icon="notes" label={t('Save as a note')} data-testid="show-save" onClick={() => props.onSaveNote(item.title || t('From the AI'), item.text)} />}
         <IconButton icon="close" label={t('Close')} data-testid="show-close" onClick={props.onClose} />
       </div>
       <div className="show-panel-body">
         {item.kind === 'file' ? (
           <FileView key={fileId} id={fileId!} inFiles onOpenLink={props.onOpenLink} onError={props.onError} flash={props.flash} />
+        ) : item.kind === 'artifact' ? (
+          <ArtifactView key={item.id} id={item.id} onOpenLink={props.onOpenLink} onSaveNote={props.onSaveNote} onError={props.onError} onEsc={full.exit} onRemoved={props.onClose} />
         ) : (
           <div className="show-panel-md" data-testid="show-markdown">
             <Editor key={item.text} initialText={item.text} preview readOnly onLocalEdit={() => {}} onOpenLink={props.onOpenLink} />

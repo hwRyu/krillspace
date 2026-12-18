@@ -222,6 +222,31 @@ export type ApprovalResult = 'allowed' | 'denied' | 'timeout'
 export type AgentMode = 'default' | 'plan' | 'bypass'
 export const AGENT_MODES: readonly AgentMode[] = ['default', 'plan', 'bypass']
 
+/** 결과물의 종류: 웹 페이지(격리된 칸에서 돎), 문서(마크다운), 순서도(mermaid), 그림(SVG), 코드 */
+export type ArtifactKind = 'html' | 'markdown' | 'mermaid' | 'svg' | 'code'
+export const ARTIFACT_KINDS: readonly ArtifactKind[] = ['html', 'markdown', 'mermaid', 'svg', 'code']
+
+/** AI가 만든 결과물 하나(내용은 빼고). versions는 오래된 것이 앞 */
+export interface ArtifactInfo {
+  id: string
+  kind: ArtifactKind
+  title: string
+  /** 코드의 언어 */
+  lang?: string
+  /** 만든 업무 ID와 대화 ID */
+  project: string
+  thread?: string
+  createdAt: number
+  /** run: 만든 실행의 ID, from: 되돌린 것이면 그 판 */
+  versions: { n: number; at: number; chars: number; by: 'ai' | 'user'; run?: string; from?: number }[]
+}
+
+/** 결과물의 한 판 */
+export interface ArtifactDoc extends ArtifactInfo {
+  version: number
+  content: string
+}
+
 /** 대화를 맡는 AI 프로그램. 대화를 시작할 때 정하고 그 뒤로는 바꾸지 못한다(앞 대화의 기억은 그 프로그램만 갖고 있다) */
 export type AgentKind = 'claude' | 'codex'
 export const AGENT_KINDS: readonly AgentKind[] = ['claude', 'codex']
@@ -1270,6 +1295,8 @@ export type AppEvent =
   /** AI 에이전트(MCP 클라이언트)가 터미널의 토큰으로 앱에 연결함. client는 에이전트가 스스로 밝힌 이름 */
   | { name: 'ai.connected'; term: string; client: string }
   | { name: 'connector.changed'; id: string }
+  /** 결과물을 만들거나 고치거나 지움 */
+  | { name: 'artifact.changed'; id: string; project: string; deleted?: true }
   | { name: 'connector.draft'; draft: ConnectorDraft }
   | { name: 'plugin.changed'; id: string }
   /** 일정 출처의 설정(보이기, 색)이 바뀜 */

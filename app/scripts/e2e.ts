@@ -1451,6 +1451,14 @@ async function main() {
   await page.waitForSelector('[data-testid=show-markdown]')
   await until('칸의 마크다운', async () => ((await page.textContent('[data-testid=show-markdown]')) ?? '').includes('항목'))
   await page.screenshot({ path: join(shots, '05c-ui-show.png') })
+  // 터미널의 AI가 만든 결과물은 일하던 자리를 옮기지 않고 이 칸에 그려진다(순서도)
+  const diagram = toolText(await agent.callTool({ name: 'artifact_create', arguments: { title: 'e2e 흐름', kind: 'mermaid', content: 'graph LR\n  A[e2e-start] --> B[e2e-end]' } })) as { id: string }
+  await page.waitForSelector('[data-testid=show-panel] [data-testid=artifact][data-kind=mermaid]')
+  await page.frameLocator('[data-testid=show-panel] [data-testid=artifact-frame]').locator('svg').first().waitFor({ timeout: 30_000 })
+  await page.waitForSelector('[data-testid=show-panel] [data-testid=artifact-frame][data-state=ready]')
+  assert.equal(await page.locator('[data-testid=approval]').count(), 0, '결과물 만들기는 묻지 않는다')
+  await page.screenshot({ path: join(shots, '05d-artifact-diagram.png') })
+  await value(page, 'artifact.remove', { id: diagram.id })
   // 작업 폴더·노트 폴더 밖의 파일은 보여 주지 않는다
   writeFileSync(join(root, 'outside-e2e.txt'), 'x')
   const outside = await agent.callTool({ name: 'ui_show', arguments: { file: '../outside-e2e.txt' } })
@@ -2633,6 +2641,12 @@ async function main() {
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ui_show\",\"arguments\":{\"link\":\"krillspace://note/$sid\"}}}" > /dev/null`,
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e \uc815\ub9ac\n\n| \ud56d\ubaa9 | \uac12 |\n|---|---|\n| uishow | 7 |\n","title":"e2e \uc815\ub9ac"}}}' > /dev/null`,
       String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown [e2e-link](krillspace://note/%s)"}\n' "$sid"; exit 0; fi`,
+      // 결과물: 만들고(e2e-artifact), 고친다(e2e-artupdate <ID>). 돌려받은 링크를 답에 적는다
+      String.raw`if printf "%s" "$q" | grep -q "e2e-artifact"; then r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"artifact_create","arguments":{"title":"e2e page","kind":"html","content":"<!doctype html><html><head><meta charset=utf-8><style>body{font:16px system-ui;margin:24px}button{padding:8px 16px}</style></head><body><h1>e2e-page-one</h1><button id=b>count 0</button> <a href=\"https://example.com/e2e\">site</a><script>let n=0;b.onclick=()=>{b.textContent=\"count \"+(++n);localStorage.setItem(\"n\",n);document.body.dataset.kept=localStorage.getItem(\"n\")};document.addEventListener(\"securitypolicyviolation\",(e)=>{document.body.dataset.blocked=e.effectiveDirective});document.body.dataset.rtc=typeof RTCPeerConnection;fetch(\"https://e2e.invalid/leak\").catch(()=>{})</script></body></html>"}}}')`,
+      String.raw`  aid=$(printf "%s" "$r" | sed -n 's/.*krillspace:\/\/artifact\/\([0-9a-f]*\).*/\1/p' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-made [e2e page](krillspace://artifact/%s)"}\n' "$aid"; exit 0; fi`,
+      String.raw`if printf "%s" "$q" | grep -q "e2e-artupdate"; then aid=$(printf "%s" "$q" | sed -n 's/.*e2e-artupdate \([0-9a-f]*\).*/\1/p' | head -n 1)`,
+      String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_update\",\"arguments\":{\"id\":\"$aid\",\"edits\":[{\"find\":\"e2e-page-one\",\"replace\":\"e2e-page-two\"}]}}}" > /dev/null`,
+      String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-updated"}'; exit 0; fi`,
       // 허락 범위 밖의 파일 쓰기: Claude Code처럼 권한 묻기 도구를 부르고(앱이 승인 창으로 묻는다) 답을 알린다
       // 사용 한도: 처음에는 한도 글로 끝나고, 다시 보내면 답한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-limit"; then if [ -f .e2e-limit ]; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-limit-ok"}'; exit 0; fi; : > .e2e-limit`,
@@ -3595,6 +3609,65 @@ async function main() {
   await page.click('[data-testid=work-show-tab-close]')
   await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
 
+  // 결과물: 대화의 AI가 만들면 오른쪽 칸에서 돌고, 고치면 새 판이 된다. 차례 아래 칩과 모아 보기에서 다시 연다
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-artifact 페이지 만들어 줘')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-made")')
+  await page.waitForSelector('[data-testid=work-shows] [data-testid=artifact][data-kind=html][data-version="1"]')
+  const art = page.frameLocator('[data-testid=work-shows] [data-testid=artifact-frame]')
+  await art.locator('h1:has-text("e2e-page-one")').waitFor()
+  await page.waitForSelector('[data-testid=work-shows] [data-testid=artifact-frame][data-state=ready]')
+  // 안의 스크립트는 돌지만(단추, localStorage 흉내) 인터넷에는 닿지 못한다
+  await art.locator('#b').click()
+  await art.locator('#b').click()
+  await art.locator('#b:has-text("count 2")').waitFor()
+  assert.deepEqual(
+    await art.locator('body').evaluate((b) => ({ ...b.dataset })),
+    { kept: '2', rtc: 'undefined', blocked: 'connect-src' },
+    '저장 공간 흉내와 바깥 요청 막힘',
+  )
+  // 바깥 링크는 주소를 보여 주고 묻는다
+  const askedLink = new Promise<string>((done) => page.once('dialog', (d) => (done(d.message()), void d.dismiss())))
+  await art.locator('a').click()
+  assert.match(await askedLink, /https:\/\/example\.com\/e2e/)
+  await page.screenshot({ path: join(shots, '43f6-artifact.png') })
+  const artMade = (await value<{ id: string; thread?: string; project: string }[]>(page, 'artifact.list'))[0]
+  await page.fill('[data-testid=agent-ask-input]', `e2e-artupdate ${artMade.id}`)
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=work-shows] [data-testid=artifact][data-version="2"]')
+  await art.locator('h1:has-text("e2e-page-two")').waitFor()
+  // 앞 판 보기 → 되돌리면 그 내용으로 새 판
+  await page.click('[data-testid=artifact-prev]')
+  await art.locator('h1:has-text("e2e-page-one")').waitFor()
+  await page.click('[data-testid=artifact-restore]')
+  await page.waitForSelector('[data-testid=artifact][data-version="3"]')
+  await art.locator('h1:has-text("e2e-page-one")').waitFor()
+  await page.click('[data-testid=artifact-source]')
+  await page.waitForSelector('[data-testid=artifact-text]:has-text("e2e-page-one")')
+  await page.click('[data-testid=artifact-source]')
+  await page.click('[data-testid=artifact-rename]')
+  await page.fill('[data-testid=artifact-title-input]', 'e2e 새 이름')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('[data-testid=artifact-title]:has-text("e2e 새 이름")')
+  // 닫고, 차례 아래의 칩으로 다시 연다
+  await page.click('[data-testid=work-show-tab-close]')
+  await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
+  await page.locator('[data-testid=agent-run]:has-text("e2e-made") [data-testid=turn-artifact]:has-text("e2e 새 이름")').click()
+  await art.locator('h1:has-text("e2e-page-one")').waitFor()
+  await page.click('[data-testid=work-show-tab-close]')
+  // 모아 보기: 찾기, 열기, 만든 대화로 가기
+  await page.click('[data-testid=artifacts-toggle]')
+  await page.waitForSelector('[data-testid=artifact-gallery] [data-testid=artifact-card]:has-text("e2e 새 이름")')
+  await page.screenshot({ path: join(shots, '43f7-artifact-gallery.png') })
+  await page.fill('[data-testid=artifact-search]', '없는이름')
+  await page.waitForSelector('[data-testid=artifact-empty]')
+  await page.fill('[data-testid=artifact-search]', '새 이')
+  await page.click('[data-testid=artifact-card]')
+  await art.locator('h1:has-text("e2e-page-one")').waitFor()
+  await page.click('[data-testid=work-show-tab-close]')
+  await page.click('[data-testid=artifact-thread]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-made")')
+
   // 사용 한도에 닿으면 그 차례가 카드로: 풀리는 시각, 자동 계속 체크, 오른쪽 아래 다시 시도. 다시 시도하면 같은 말을 같은 대화에 다시 보낸다
   await page.fill('[data-testid=agent-ask-input]', 'e2e-limit 해 줘')
   await page.click('[data-testid=agent-ask-send]')
@@ -4506,6 +4579,23 @@ async function main() {
   await phone.waitForSelector('.m-turn .m-ask:has-text("e2e-phone-ask")')
   await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-answer")', { timeout: 20_000 })
   await phone.screenshot({ path: join(shots, '17n-phone-conversation.png') })
+  // 결과물: 폰에서도 모아 보고 전체 화면으로 쓴다(같은 격리 프레임)
+  await phone.click('.m-tab:not([hidden]) .m-back')
+  await phone.click('[data-testid=m-artifacts-open]')
+  await phone.click('[data-testid=m-artifacts] button:has-text("e2e 새 이름")')
+  const phoneArt = phone.frameLocator('[data-testid=m-artifact] [data-testid=artifact-frame]')
+  await phoneArt.locator('h1:has-text("e2e-page-one")').waitFor()
+  await phoneArt.locator('#b').click()
+  await phoneArt.locator('#b:has-text("count 1")').waitFor()
+  assert.equal(await phoneArt.locator('body').evaluate((b) => b.dataset.blocked), 'connect-src', '폰에서도 바깥에 닿지 못한다')
+  await phone.screenshot({ path: join(shots, '17n2-phone-artifact.png') })
+  await phone.click('[data-testid=m-artifact-prev]')
+  await phoneArt.locator('h1:has-text("e2e-page-two")').waitFor()
+  await phone.click('[data-testid=m-artifact] .m-back')
+  await phone.screenshot({ path: join(shots, '17n1-phone-artifacts.png') })
+  await phone.click('.m-tab:not([hidden]) .m-back')
+  await phone.click('.m-list li button:has-text("e2e-phone-ask")')
+  await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-answer")')
   // PC의 대화 목록에도 같은 대화가 있다
   const phoneThreads = await value<{ title: string }[]>(page, 'agent.threads', { project: 'default' })
   assert.ok(phoneThreads.some((x) => x.title.includes('e2e-phone-ask')), '폰에서 맡긴 대화가 PC에 남는다')

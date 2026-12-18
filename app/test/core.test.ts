@@ -266,7 +266,7 @@ describe('기기 키', () => {
 describe('오류 코드 목록', () => {
   it('모든 코드가 영역-번호 형식이고 네 항목을 갖는다', () => {
     for (const [code, info] of Object.entries(CODES)) {
-      expect(code).toMatch(/^(NOTE|SEARCH|TERM|CHAT|CORE|MCP|SYNC|NET|MEMBER|CRYPTO|PREVIEW|PLUGIN|CONN|CAL|TASK|AGENT|STORE|UPDATE|DB|FS|BACKUP|MOBILE)-\d{4}$/)
+      expect(code).toMatch(/^(NOTE|SEARCH|TERM|CHAT|CORE|MCP|SYNC|NET|MEMBER|CRYPTO|PREVIEW|PLUGIN|CONN|CAL|TASK|AGENT|STORE|UPDATE|DB|FS|BACKUP|MOBILE|ARTIFACT)-\d{4}$/)
       for (const k of ['meaning', 'when', 'check', 'user'] as const) expect(info[k].length).toBeGreaterThan(3)
     }
     expect(new AppError('NOTE-0001', { note: 'x' }).serialize()).toMatchObject({ code: 'NOTE-0001', retryable: false, context: { note: 'x' } })

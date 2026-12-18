@@ -44,7 +44,7 @@ const MAX_ENTRY_JSON = 64 * 1024
 const PLAIN = '\u0000ks-plain:'
 
 /** 앱 데이터 폴더에서 담는 폴더 */
-const DATA_DIRS = new Set(['plugin-data', 'plugins', 'agent-attach'])
+const DATA_DIRS = new Set(['plugin-data', 'plugins', 'agent-attach', 'artifacts'])
 /** 앱 데이터 폴더의 JSON 가운데 담지 않는 것(이 PC에만 맞거나 다시 만드는 것) */
 const DATA_SKIP = new Set(['data-location.json', 'import-pending.json', RESTORE_PENDING, RESTORE_DONE, MOVED_FILE, BACKUP_STATE, 'notes-index.json'])
 

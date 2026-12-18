@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { WorkShows, type WorkShow } from './WorkShows'
-import type { AgentRun, AgentThread, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
+import type { AgentRun, AgentThread, ArtifactInfo, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
 
 import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
@@ -25,6 +25,7 @@ import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from
 import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type ActionItem } from './TagPicker'
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
 import { AgentPickButton, useNewAgent } from './AgentPick'
+import { ArtifactGallery, TurnArtifacts, useArtifacts } from './ArtifactView'
 import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
 import { ChangeList, changesByRun, useAiChanges } from './AiChanges'
 import { SchedulesView } from './Schedules'
@@ -188,7 +189,7 @@ function LimitCard({ run, onError }: { run: AgentRun; onError(e: unknown): void 
 }
 
 /** 업무 대화의 한 차례: 사용자가 쓴 말과 에이전트의 답 */
-function Turn({ run, changes, last, onOpenLink, onError, onContinue, onProceed }: { run: AgentRun; changes?: AiChange[]; last: boolean; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed?(): void }) {
+function Turn({ run, changes, artifacts, last, onOpenLink, onError, onContinue, onProceed }: { run: AgentRun; changes?: AiChange[]; artifacts: ArtifactInfo[]; last: boolean; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed?(): void }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     if (run.state !== 'running') return
@@ -250,6 +251,7 @@ function Turn({ run, changes, last, onOpenLink, onError, onContinue, onProceed }
         </div>
         {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
         {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        <TurnArtifacts run={run.id} items={artifacts} onOpenLink={onOpenLink} />
         {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
         {canProceed && (
           <div className="agent-proceed">
@@ -355,7 +357,7 @@ function ConvHead({ thread, onError }: { thread: AgentThread; onError(e: unknown
 }
 
 /** 업무 대화: 차례들(오래된 것이 위). 새 차례가 오면 맨 아래로 */
-function Conversation({ thread, changes, onOpenLink, onError, onContinue, onProceed }: { thread: AgentThread; changes: Map<string, AiChange[]>; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed(): void }) {
+function Conversation({ thread, changes, artifacts, onOpenLink, onError, onContinue, onProceed }: { thread: AgentThread; changes: Map<string, AiChange[]>; artifacts: ArtifactInfo[]; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed(): void }) {
   const box = useRef<HTMLOListElement>(null)
   const last = thread.runs.at(-1)
   // 스크롤은 본문 하나다. 새 차례가 오면 맨 아래로 가고, 답이 쓰이는 동안에는 아래를 보고 있을 때만 따라 내려간다(위를 읽는 중이면 두지 않는다)
@@ -373,7 +375,7 @@ function Conversation({ thread, changes, onOpenLink, onError, onContinue, onProc
       <ConvHead thread={thread} onError={onError} />
       <ol className="agent-turns" ref={box}>
         {thread.runs.map((r) => (
-          <Turn key={r.id} run={r} changes={changes.get(r.id)} last={r === last} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={onProceed} />
+          <Turn key={r.id} run={r} changes={changes.get(r.id)} artifacts={artifacts} last={r === last} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={onProceed} />
         ))}
       </ol>
       {last && last.state !== 'running' && !thread.remembers && (
@@ -729,7 +731,7 @@ export function WorkMain({
   // 튜토리얼: 처음 이 탭을 열면 한 번, 위 줄의 💡로 다시
   const tour = useTour('work', !!config)
   // tab:<플러그인 ID>는 업무 위에 더한 플러그인 탭
-  const [view, setView] = useState<'chat' | 'results' | 'history' | 'schedules' | `tab:${string}`>('chat')
+  const [view, setView] = useState<'chat' | 'results' | 'artifacts' | 'history' | 'schedules' | `tab:${string}`>('chat')
   // 오늘 칸: 창이 넓으면 열어 두고, 사용자가 여닫은 것을 기억한다
   const [today, setToday] = useState(() => {
     const saved = localStorage.getItem('krillspace.work.today')
@@ -899,7 +901,7 @@ export function WorkMain({
   /** 플러그인이 맡기는 칸에 글을 채운다(쓰던 글이 있으면 그 아래에). 보내지는 않는다 */
   const draftIn = (body: string) => {
     setText((v) => (v.trim() ? `${v.replace(/\s+$/, '')}\n${body}` : body))
-    setView((v) => (v.startsWith('tab:') || v === 'history' || v === 'schedules' ? 'chat' : v))
+    setView((v) => (v.startsWith('tab:') || v === 'artifacts' || v === 'history' || v === 'schedules' ? 'chat' : v))
     requestAnimationFrame(() => input.current?.focus())
   }
   /** 맡기는 칸과 업무 프롬프트는 지금 업무의 대화로 간다(에이전트가 앞 대화를 이어 받는다) */
@@ -938,6 +940,7 @@ export function WorkMain({
   // 대화의 모드: 지금 대화의 것, 아직 시작하지 않은 새 대화면 미리 고른 것
   const pendingMode = usePendingMode(project, onError)
   const mode = thread ? (thread.mode ?? 'default') : pendingMode
+  const artifacts = useArtifacts(onError)
   // 맡을 AI: 시작한 대화의 것은 정해져 있고, 새 대화에서만 고른다
   const newAgent = useNewAgent(project, onError)
   const agent = turns ? (thread?.agent ?? null) : newAgent
@@ -1036,6 +1039,7 @@ export function WorkMain({
             {project && view === 'chat' && <ThreadPluginsButton project={project} thread={thread?.id ?? 'new'} own={threadOwn} used={usedPlugins} plugins={plugins} widgets={projectWidgets} onError={onError} />}
             {project && view === 'chat' && <ThreadMcpButton project={project} thread={thread?.id ?? 'new'} own={threadOwn} used={usedMcp} byPlugin={threadMcp} onError={onError} />}
             <span className="spacer" />
+            <IconButton icon="archive" label={view === 'artifacts' ? t('Back to the conversation') : t('Artifacts: pages, documents and diagrams the AI made')} aria-pressed={view === 'artifacts'} data-testid="artifacts-toggle" className={view === 'artifacts' ? 'on' : undefined} onClick={() => setView((v) => (v === 'artifacts' ? 'chat' : 'artifacts'))} />
             <IconButton icon="clock" label={view === 'schedules' ? t('Back to the conversation') : t('Schedules: hand work to the AI at a set time or when something happens')} aria-pressed={view === 'schedules'} data-testid="agent-schedules-toggle" className={view === 'schedules' ? 'on' : undefined} onClick={() => setView((v) => (v === 'schedules' ? 'chat' : 'schedules'))} />
             <IconButton icon="history" label={view === 'history' ? t('Back to the conversation') : t('AI history: what AI changed')} aria-pressed={view === 'history'} data-testid="agent-history-toggle" className={view === 'history' ? 'on' : undefined} onClick={() => setView((v) => (v === 'history' ? 'chat' : 'history'))} />
             <IconButton
@@ -1098,7 +1102,20 @@ export function WorkMain({
 
         <div className="work-scroll" data-testid="work-scroll" hidden={!!tabOn}>
           <div className="work-inner">
-            {view === 'history' ? (
+            {view === 'artifacts' ? (
+              <ArtifactGallery
+                items={artifacts}
+                project={project ?? 'default'}
+                projects={config?.projects ?? []}
+                onOpen={onOpenLink}
+                onOpenThread={(p, id) =>
+                  void (p === project ? Promise.resolve() : cmd('ai.setCurrent', { project: p }))
+                    .then(() => cmd('agent.openThread', { project: p, id }))
+                    .then(() => setView('chat'), onError)
+                }
+                onError={onError}
+              />
+            ) : view === 'history' ? (
               <AiHistoryList onOpenLink={onOpenLink} onError={onError} />
             ) : view === 'schedules' ? (
               <SchedulesView
@@ -1124,7 +1141,7 @@ export function WorkMain({
                 </p>
               )
             ) : thread && turns > 0 ? (
-              <Conversation thread={thread} changes={changes} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={proceed} />
+              <Conversation thread={thread} changes={changes} artifacts={artifacts} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={proceed} />
             ) : (
               <div className="work-hero" data-testid="work-hero">
                 <p className="work-date">{date}</p>
