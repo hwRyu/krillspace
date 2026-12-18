@@ -31,8 +31,8 @@ export function registerAgent(
   prepare?: (a: { project?: string; ws?: string; channel?: string }) => RunOptions,
   check?: () => Promise<AgentCheck>,
   threads?: AgentThreads,
-  /** 맡길 때 붙이는 파일(작업 탭의 맡기는 칸). pickFiles는 파일 고르기 창 */
-  files?: { attachments: AgentAttachments; pickFiles?(): Promise<string[]> },
+  /** 맡길 때 붙이는 파일(작업 탭의 맡기는 칸). pickFiles는 파일 고르기 창, filePath는 앱의 파일 ID를 경로로 */
+  files?: { attachments: AgentAttachments; pickFiles?(): Promise<string[]>; filePath?(id: string): Promise<string> },
 ): void {
   if (check)
     commands.register({
@@ -181,6 +181,19 @@ export function registerAgent(
       uiOnly: true,
       args: z.object({}),
       run: async (_a, ctx): Promise<AgentAttachment[]> => ((await files.pickFiles?.()) ?? []).slice(0, MAX_ATTACH).map((p) => files.attachments.stagePath(p, ctx.opId)),
+    })
+    commands.register({
+      id: 'agent.attachFile',
+      title: 'Attach a file on this PC',
+      module: 'agent',
+      readOnly: false,
+      uiOnly: true,
+      // 폰의 파일 탭에서 AI에게 맡길 때. 파일은 폰을 거치지 않고 이 PC에서 바로 복사한다
+      args: z.object({ file: z.string().regex(/^f[0-9a-f]{16}$/) }),
+      run: async (a, ctx): Promise<AgentAttachment> => {
+        if (!files.filePath) throw new AppError('AGENT-0023', { reason: 'missing' })
+        return files.attachments.stagePath(await files.filePath(a.file), ctx.opId)
+      },
     })
     commands.register({
       id: 'agent.attachDrop',

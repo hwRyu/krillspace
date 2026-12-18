@@ -937,6 +937,7 @@ async function main() {
         const r = await dialog.showOpenDialog(win!, { title: t('Files to hand to the AI'), properties: ['openFile', 'multiSelections'] })
         return r.canceled ? [] : r.filePaths
       },
+      filePath: async (id) => (await files.locate(id, (name) => fileSearch.findByName(name))).entry.path,
     },
   )
 
@@ -1627,6 +1628,7 @@ async function main() {
     commands,
     bus,
     staticDir: join(__dirname, '../mobile'),
+    viewerDir: join(__dirname, '../viewer'),
     ...(process.env['KRILLSPACE_MOBILE_HOST'] ? { address: () => process.env['KRILLSPACE_MOBILE_HOST'] } : {}),
     pcName: () => hostname().replace(/\.local$/, '').slice(0, 60),
     lang: () => getLang(),

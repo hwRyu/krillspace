@@ -1,6 +1,7 @@
 // 폰 웹 앱의 공용 부품: 연결과 이동(문맥), 머리 줄, 아이콘, 시각 글, 파일 올리기
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../shared/i18n'
+import type { AgentAttachment } from '../shared/api'
 import { MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, toHex } from '../shared/mobileWire'
 import type { ConnState, MobileClient } from './client'
 
@@ -42,6 +43,8 @@ const PATHS: Record<string, ReactNode> = {
   ),
   notes: <path d="M6 3h8.5L19 7.5V21H6zM14 3v5h5M9 12.5h7M9 16.5h7" />,
   clip: <path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.6-7.6" />,
+  files: <path d="M3.5 6.5h6l2 2.5h9v10.5h-17z" />,
+  save: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14" />,
   file: <path d="M7 3h7l4 4v14H7zM14 3v4h4" />,
 }
 
@@ -120,13 +123,16 @@ async function upload(client: MobileClient, file: File, target: UploadTarget): P
   return r.id
 }
 
-/** 붙일 파일 목록: 고르면 바로 올리고, 보낼 때 ID를 쓴다 */
-export function useAttach(target: UploadTarget | undefined) {
+/** 붙일 파일 목록: 고르면 바로 올리고, 보낼 때 ID를 쓴다. given은 이미 PC에 붙어 있는 것(파일 탭에서 맡긴 파일) */
+export function useAttach(target: UploadTarget | undefined, given?: AgentAttachment) {
   const { client, fail } = useApp()
   const [items, setItems] = useState<Picked[]>([])
   const input = useRef<HTMLInputElement>(null)
   const urls = useRef<string[]>([])
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+  useEffect(() => {
+    if (given) setItems((l) => (l.length >= MOBILE_UPLOADS || l.some((x) => x.id === given.id) ? l : [...l, { key: given.id, name: given.name, size: given.size, state: 'ok', id: given.id }]))
+  }, [given])
   const add = useCallback(
     (files: FileList | null) => {
       if (!files || !target) return

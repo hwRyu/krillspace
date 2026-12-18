@@ -170,7 +170,24 @@ export function sameToken(a: string, b: string): boolean {
   return diff === 0 && x.length > 0
 }
 
-/** PC가 꺼져 있을 때 폰에 보이는 쪽(웹 앱을 받을 수 없으니 여기서 직접 준다) */
+const KO = {
+  off: 'PC가 꺼져 있거나 Krillspace가 실행 중이 아닙니다.', // i18n-ok
+  done: '연결을 끊었습니다. PC에서 Krillspace를 켜고 설정 &gt; 모바일 &gt; 폰 연결하기를 누른 뒤, 새 QR 코드를 찍거나 여기서 다시 시도를 눌러 연결 코드를 넣으세요.', // i18n-ok
+  ask: '이 폰의 연결을 끊고 처음부터 다시 연결할까요?', // i18n-ok
+  retry: '다시 시도', // i18n-ok
+  forget: '연결 끊고 처음부터', // i18n-ok
+}
+
+/**
+ * PC가 꺼져 있을 때 폰에 보이는 쪽(웹 앱을 받을 수 없으니 여기서 직접 준다).
+ * 연결 끊기: 웹 앱이 이 폰에 둔 것(저장 이름이 krillspace-mobile로 시작, src/mobile/client.ts의 forget과 같다)을 지운다.
+ * 이은 적이 없는 폰에는 단추가 보이지 않는다. 앱 밖(중계 서버)의 쪽이라 두 말로 쓴다
+ */
 export const OFFLINE_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Krillspace</title>
-<style>body{font:16px -apple-system,system-ui,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;padding:24px}p{color:#94a3b8}</style></head>
-<body><div><h2>Krillspace</h2><p>PC가 꺼져 있거나 Krillspace가 실행 중이 아닙니다.<br>The PC is off or Krillspace is not running.</p><p><a href="" style="color:#93c5fd">다시 시도 · Retry</a></p></div></body></html>` // i18n-ok 앱 밖(중계 서버)의 쪽이라 두 말로 쓴다
+<style>body{font:16px -apple-system,system-ui,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;padding:24px;word-break:keep-all}p{color:#94a3b8}a,button{display:block;width:100%;max-width:280px;margin:12px auto 0;padding:12px;box-sizing:border-box;border-radius:10px;font:inherit;text-decoration:none}a{background:#2563eb;color:#fff}button{background:none;border:1px solid #475569;color:#cbd5e1}[hidden]{display:none}</style></head>
+<body><div><h2>Krillspace</h2><p id="off">${KO.off}<br>The PC is off or Krillspace is not running.</p>
+<p id="done" hidden>${KO.done}<br><br>Disconnected. Start Krillspace on the PC, open Settings &gt; Mobile &gt; Connect a phone, then scan the new QR code, or press Retry and enter the code.</p>
+<a href="">${KO.retry} · Retry</a><button id="forget" hidden>${KO.forget} · Disconnect</button></div>
+<script>(function(){var b=document.getElementById('forget');function keys(){var r=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('krillspace-mobile')===0)r.push(k)}return r}
+try{b.hidden=!localStorage.getItem('krillspace-mobile-1')}catch(e){}
+b.onclick=function(){if(!confirm('${KO.ask}\\nDisconnect this phone and start over?'))return;keys().forEach(function(k){localStorage.removeItem(k)});b.hidden=true;document.getElementById('off').hidden=true;document.getElementById('done').hidden=false}})()</script></body></html>`

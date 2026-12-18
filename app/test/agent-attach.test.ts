@@ -106,7 +106,7 @@ describe('맡길 때 붙이는 파일', () => {
     const attachments = new AgentAttachments({ dir: join(dir, 'agent-attach'), log: makeLogger(logs).module('agent') })
     const commands = new CommandRegistry(makeLogger(logs))
     const exec = <T>(id: string, args: unknown) => commands.execute(id, args, { opId: 'op', source: 'ui' }) as Promise<T>
-    registerAgent(commands, runner, () => ({ projectId: 'default' }), undefined, undefined, { attachments, pickFiles: async () => [] })
+    registerAgent(commands, runner, () => ({ projectId: 'default' }), undefined, undefined, { attachments, pickFiles: async () => [], filePath: async () => join(dir, 'PC 문서.txt') })
     const file = await exec<AgentAttachment>('agent.attach', { name: '비밀 화면.png', type: 'image/png', data: Buffer.from('그림').toString('base64') })
     const run = await exec<AgentRun>('agent.run', { kind: 'task', prompt: '이것 봐 줘', title: '🤖 봐 줘', attach: [file.id], refs: [{ title: '회의록', link: 'krillspace://note/abc' }] })
     expect(run.attach).toEqual([{ name: '비밀 화면.png' }, { name: '회의록', link: 'krillspace://note/abc' }])
@@ -119,6 +119,12 @@ describe('맡길 때 붙이는 파일', () => {
     // 없는 첨부로는 돌리지 않는다
     await expect(exec('agent.run', { kind: 'task', prompt: 'x', title: 'x', attach: ['0123456789ab'] })).rejects.toMatchObject({ code: 'AGENT-0023' })
     expect(launches).toHaveLength(1)
+    // 폰의 파일 탭에서 맡긴 것: 앱의 파일 ID로 가리킨 이 PC의 파일을 바로 복사한다
+    writeFileSync(join(dir, 'PC 문서.txt'), '본문')
+    const own = await exec<AgentAttachment>('agent.attachFile', { file: 'f0123456789abcdef' })
+    expect(own).toMatchObject({ name: 'PC 문서.txt', size: 6 })
+    expect(readFileSync(join(dir, 'agent-attach', own.id, 'PC 문서.txt'), 'utf8')).toBe('본문')
+    await expect(exec('agent.attachFile', { file: '/etc/passwd' })).rejects.toMatchObject({ code: 'CORE-0002' })
     // 화면 전용이다(AI가 부르지 못한다)
     expect(commands.aiTools().some((c) => c.id.startsWith('agent.attach'))).toBe(false)
     // 이름은 로그에 남기지 않는다

@@ -12,7 +12,7 @@ import { AppError } from '../src/shared/codes'
 import { MobileGateway, tailnetAddress, type MobileFile } from '../src/main/mobile/gateway'
 import { startRelay } from '../src/relay/node'
 import type { AgentRun } from '../src/shared/api'
-import { deriveKeys, deviceKeyOf, fromHex, Joiner, MobileChannel, MOBILE_MAX_DOWN, MOBILE_PROTO, normalizeCode, pieces, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileWelcome } from '../src/shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, Joiner, MobileChannel, MOBILE_FILE_PART, MOBILE_MAX_DOWN, MOBILE_PROTO, normalizeCode, pieces, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileFiles, type MobileWelcome } from '../src/shared/mobileWire'
 import { makeLogger, sleep, tmp, waitFor } from './helpers'
 
 const secrets = { available: () => true, encrypt: (s: string) => Buffer.from(s).toString('base64').split('').reverse().join(''), decrypt: (s: string) => Buffer.from(s.split('').reverse().join(''), 'base64').toString() }
@@ -63,12 +63,37 @@ function setup(dir = tmp()) {
     return { title: '회의', exists: true }
   })
   reg('note.read', (a) => ({ meta: { id: a.id, title: '회의', folder: '팀', path: '팀/회의.md', mtime: 9 }, content: '[옛](../오래된 노트.md)' }))
+  // 파일: 큰 것(60MB 흉내)은 크기만 크게 알린다
+  const big = Buffer.alloc(MOBILE_FILE_PART + 5, 7)
+  const fileRow = (id: string, name: string, kind: string, d = '~/문서') => ({ id, link: `krillspace://file/${id}`, name, dir: d, size: 10, mtime: 5, kind })
+  reg('file.search', (a) =>
+    String(a.query).includes('dm:30days')
+      ? [fileRow('f1', '앱 그림.png', 'image', '~/Library/Application Support/x'), fileRow('f2', '보고서.docx', 'office')]
+      : [fileRow('f2', '보고서.docx', 'office'), fileRow('f3', '보고서 폴더', 'folder')],
+  )
+  reg('file.searchText', () => ({ results: [{ id: 'f2', link: '', name: '보고서.docx', dir: '~/문서', snippet: '겹침' }, { id: 'f4', link: '', name: '계약.hwp', dir: '~/문서', snippet: '…보고서…' }], indexing: true, on: true, files: 2 }))
+  reg('file.info', (a) => (a.id === 'f4' ? fileRow('f4', '계약.hwp', 'hwp') : fileRow(String(a.id), '보고서.docx', 'office')))
+  reg('file.text', (a) => ({ text: '본문', offset: a.offset, total: 2, truncated: false }))
+  reg('file.bytes', (a) => {
+    if (a.id === 'f9') return { data: '', total: 200 * 1024 * 1024, mtime: 1 }
+    const at = Number(a.offset)
+    return { data: big.subarray(at, at + Number(a.limit)).toString('base64'), total: big.length, mtime: 1 }
+  })
+  reg('agent.attachFile', (a) => ({ id: 'cccccccccccc', name: '보고서.docx', size: 10, image: false, file: a.file }))
+  const viewerDir = join(dir, 'viewer')
+  mkdirSync(join(viewerDir, 'assets'), { recursive: true })
+  mkdirSync(join(viewerDir, 'pdfjs', 'cmaps'), { recursive: true })
+  writeFileSync(join(viewerDir, 'index.html'), '<!doctype html><p>viewer</p>')
+  writeFileSync(join(viewerDir, 'extract.html'), 'x')
+  writeFileSync(join(viewerDir, 'assets', 'w.mjs'), 'export {}')
+  writeFileSync(join(viewerDir, 'assets', 'h.wasm'), 'x')
+  writeFileSync(join(viewerDir, 'pdfjs', 'cmaps', 'H.bcmap'), 'x')
   const staticDir = join(dir, 'mobile')
   mkdirSync(join(staticDir, 'assets'), { recursive: true })
   writeFileSync(join(staticDir, 'index.html'), '<!doctype html><p>mobile</p>')
   writeFileSync(join(staticDir, 'assets', 'app.js'), 'console.log(1)')
   const file = new JsonFile<MobileFile>(join(dir, 'mobile.json'), () => ({ v: 1 }), logger.module('mobile'))
-  const gw = new MobileGateway({ file, secrets, log: logger.module('mobile'), commands, bus, staticDir, address: () => '127.0.0.1', pcName: () => 'my-pc', lang: () => 'ko' })
+  const gw = new MobileGateway({ file, secrets, log: logger.module('mobile'), commands, bus, staticDir, viewerDir, address: () => '127.0.0.1', pcName: () => 'my-pc', lang: () => 'ko' })
   open.push(gw)
   const logText = () => readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join('')
   return { gw, bus, calls, dir, file, logText, setRunning: (r?: AgentRun) => (running = r) }
@@ -106,6 +131,60 @@ async function connect(base: string, auth: { ticket: string; secret: string } | 
   }
   return { ws, frames, closed, call, welcome: () => waitFor(() => frames.find((f) => (f as MobileWelcome).ok && (f as MobileWelcome).device) as MobileWelcome | undefined) }
 }
+
+describe('파일 탭', () => {
+  const join1 = async () => {
+    const t = setup()
+    const st = await t.gw.pair('op1')
+    const base = st.pairing!.url.split('/#')[0]
+    const a = await connect(base, parsePairing(new URL(st.pairing!.url).hash)!)
+    await a.welcome()
+    return { t, a, base }
+  }
+
+  it('이름과 내용으로 찾고(겹친 것·폴더는 뺀다), 글이 없으면 최근에 고친 문서와 사진', async () => {
+    const { a, t } = await join1()
+    expect((await a.call({ m: 'files', query: ' 보고서 ' })).value).toEqual({
+      names: [{ id: 'f2', name: '보고서.docx', dir: '~/문서', kind: 'office', size: 10, mtime: 5 }],
+      texts: [{ id: 'f4', name: '계약.hwp', dir: '~/문서', kind: 'hwp', snippet: '…보고서…' }],
+      indexing: true,
+    } satisfies MobileFiles)
+    // 앱들이 스스로 만드는 폴더의 것은 최근 목록에 없다
+    expect((await a.call({ m: 'files' })).value).toMatchObject({ names: [{ id: 'f2' }], texts: [] })
+    expect(t.calls.filter((c) => c.id.startsWith('file.')).every((c) => c.source === 'mobile')).toBe(true)
+  })
+
+  it('문서는 뷰어로 그릴 종류를 알려 주고(한글은 글로), 내용은 조각으로 준다. 100MB를 넘으면 MOBILE-0012', async () => {
+    const { a } = await join1()
+    expect((await a.call({ m: 'file', id: 'f2' })).value).toMatchObject({ name: '보고서.docx', doc: 'docx', type: expect.stringContaining('wordprocessingml') })
+    expect((await a.call({ m: 'file', id: 'f4' })).value).not.toHaveProperty('doc')
+    expect((await a.call({ m: 'fileText', id: 'f4', offset: 0 })).value).toMatchObject({ text: '본문' })
+    const one = (await a.call({ m: 'filePart', id: 'f2', offset: 0 })).value as { data: string; total: number }
+    const two = (await a.call({ m: 'filePart', id: 'f2', offset: MOBILE_FILE_PART })).value as { data: string }
+    expect(Buffer.from(one.data, 'base64').length + Buffer.from(two.data, 'base64').length).toBe(one.total)
+    expect((await a.call({ m: 'filePart', id: 'f9', offset: 0 })).error?.code).toBe('MOBILE-0012')
+  })
+
+  it('AI에게 맡기면 PC에서 바로 첨부가 된다', async () => {
+    const { a, t } = await join1()
+    expect((await a.call({ m: 'fileToAi', id: 'f2' })).value).toMatchObject({ id: 'cccccccccccc' })
+    expect(t.calls.at(-1)).toEqual({ id: 'agent.attachFile', args: { file: 'f2' }, source: 'mobile' })
+  })
+
+  it('문서 뷰어는 정해진 파일만, 웹 앱 안의 프레임에서만 뜨게 준다', async () => {
+    const { base } = await join1()
+    const page = await fetch(`${base}/viewer/index.html`)
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-security-policy')).toContain("default-src 'none'")
+    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'self'")
+    expect(page.headers.get('access-control-allow-origin')).toBe('*')
+    expect((await fetch(`${base}/viewer/assets/w.mjs`)).headers.get('content-type')).toContain('javascript')
+    expect((await fetch(`${base}/viewer/pdfjs/cmaps/H.bcmap`)).status).toBe(200)
+    for (const p of ['extract.html', 'assets/h.wasm', 'pdfjs/x', '%2e%2e/mobile.json', 'assets/../../mobile.json']) expect((await fetch(`${base}/viewer/${p}`)).status).toBe(404)
+    // 웹 앱 쪽 자신은 프레임에 넣지 못한다
+    expect((await fetch(`${base}/`)).headers.get('x-frame-options')).toBe('DENY')
+  })
+})
 
 describe('연결 코드', () => {
   it('QR 대신 코드로도 같은 연결 표에 붙고, 코드는 사람이 친 모양을 받아 준다', async () => {

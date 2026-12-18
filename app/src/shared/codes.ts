@@ -705,6 +705,13 @@ export const CODES = {
     user: 'Enter the relay address starting with https:// and a token of at least 16 characters.',
     retryable: false,
   },
+  'MOBILE-0012': {
+    meaning: '폰에서 받기에 너무 큰 파일',
+    when: '폰의 파일 탭에서 100MB(MOBILE_FILE_MAX)를 넘는 파일을 열거나 저장하려 함. 폰은 받은 것을 메모리에 모으므로 막는다',
+    check: '로그의 bytes. 파일은 PC에서 연다',
+    user: 'This file is too large to open on the phone (up to 100 MB).',
+    retryable: false,
+  },
   'MCP-0001': {
     meaning: '로컬 MCP 서버를 시작하지 못함',
     when: '127.0.0.1의 포트를 여는 중 오류. 터미널은 쓸 수 있지만 AI 에이전트가 앱에 연결하지 못함',

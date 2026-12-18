@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { AppError, CODES } from '../../shared/codes'
 import { t, codeText } from '../../shared/i18n'
 import type { FileHit, FilePreview, FileProps, FileScope, FolderSearch, SearchHit } from '../../shared/api'
-import { access, constants, readdir, stat } from 'node:fs/promises'
+import { access, constants, open as openFile, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { isNoteHref } from '../../shared/notelink'
 import type { CommandRegistry } from '../core/commands'
@@ -63,6 +63,8 @@ const id = z.string().regex(/^f[0-9a-f]{16}$/)
 /** file.text가 한 번에 돌려주는 글자 수의 기본값과 한도 */
 export const TEXT_PAGE = 100_000
 export const MAX_TEXT_PAGE = 500_000
+/** file.bytes가 한 번에 주는 바이트의 한도 */
+const MAX_BYTES_PAGE = 1024 * 1024
 
 export function registerFiles(d: FilesDeps, commands: CommandRegistry, links: LinkRegistry, search: SearchRegistry): void {
   const { registry } = d
@@ -343,6 +345,32 @@ export function registerFiles(d: FilesDeps, commands: CommandRegistry, links: Li
         const err = e instanceof AppError ? e : new AppError('PREVIEW-0002', { file: a.id }, e)
         d.log.warn('preview.failed', { code: err.code, ...err.context, ext: extOf(base.name), cause: err.cause === undefined ? undefined : describeCause(err.cause) })
         throw err
+      }
+    },
+  })
+  commands.register({
+    id: 'file.bytes',
+    title: 'Read part of a file',
+    module: 'file',
+    readOnly: true,
+    // 폰(파일 탭)이 파일을 조각으로 받아 간다. 조각마다 불리므로 기록하지 않는다
+    uiOnly: true,
+    quiet: true,
+    args: z.object({ id, offset: z.number().int().min(0), limit: z.number().int().min(1).max(MAX_BYTES_PAGE) }),
+    run: async (a): Promise<{ data: string; total: number; mtime: number }> => {
+      const { entry, stat } = await locate(a.id)
+      if (stat.isDir) throw new AppError('PREVIEW-0002', { file: a.id, sysCode: 'EISDIR' })
+      try {
+        const f = await openFile(entry.path, 'r')
+        try {
+          const buf = Buffer.alloc(Math.max(0, Math.min(a.limit, stat.size - a.offset)))
+          const { bytesRead } = await f.read(buf, 0, buf.length, a.offset)
+          return { data: buf.subarray(0, bytesRead).toString('base64'), total: stat.size, mtime: stat.mtime }
+        } finally {
+          await f.close()
+        }
+      } catch (e) {
+        throw new AppError('PREVIEW-0002', { file: a.id, sysCode: (e as NodeJS.ErrnoException).code }, e)
       }
     },
   })

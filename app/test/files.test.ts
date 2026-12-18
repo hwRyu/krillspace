@@ -143,6 +143,9 @@ describe('파일 검색어', () => {
 describe('검색 제공자', () => {
   it('Spotlight: 따옴표와 별표를 글자 그대로 찾게 바꿔 넘긴다', () => {
     expect(spotlightQuery(parseFileQuery('a*b ext:pdf'))).toBe('kMDItemFSName == "*a\\*b*"cd && (kMDItemFSName == "*.pdf"c)')
+    // 고친 날은 Spotlight에 넘긴다(받는 수의 한도 때문에 최근 것이 옛것에 밀리지 않게)
+    expect(spotlightQuery(parseFileQuery('a dm:>=2026-11-01'))).toMatch(/^kMDItemFSName == "\*a\*"cd && kMDItemFSContentChangeDate >= \$time\.iso\(2026-1[01]-\d\dT\d\d:00:00Z\)$/)
+    expect(spotlightQuery(parseFileQuery('dm:today'))).toBe('')
     expect(spotlightQuery({ terms: ['x" || kMDItemFSName == "*'], exts: [], paths: [] })).toBe('kMDItemFSName == "*x\\" || kMDItemFSName == \\"\\**"cd')
   })
 
@@ -279,6 +282,19 @@ describe('파일 검색 명령', () => {
     await expect(t.run('file.preview', { id: 'f0123456789abcdef' })).rejects.toEqual(code('SEARCH-0004'))
     await expect(t.run('file.preview', { id: join(t.root, 'a.txt') })).rejects.toEqual(code('CORE-0002'))
     await expect(t.run('file.open', { id: '../../etc/passwd' })).rejects.toEqual(code('CORE-0002'))
+  })
+
+  it('file.bytes: 조각으로 읽고, 화면(과 폰)에서만 부른다. 폴더는 거절한다', async () => {
+    const t = setup({ files: { '자료/큰 파일.bin': '0123456789' } })
+    const [h] = await t.find('큰 파일')
+    const read = (offset: number, limit: number) => t.run<{ data: string; total: number; mtime: number }>('file.bytes', { id: h.id, offset, limit })
+    const text = (r: { data: string }) => Buffer.from(r.data, 'base64').toString()
+    expect(text(await read(0, 4))).toBe('0123')
+    expect(await read(8, 4)).toMatchObject({ data: Buffer.from('89').toString('base64'), total: 10, mtime: h.mtime })
+    expect(text(await read(50, 4))).toBe('')
+    await expect(t.run('file.bytes', { id: h.id, offset: 0, limit: 1 }, { opId: 'op-ai', source: 'ai' })).rejects.toEqual(code('CORE-0011'))
+    const dir = (await t.run<FileHit[]>('file.search', { query: '자료 folder:' }))[0]
+    if (dir) await expect(t.run('file.bytes', { id: dir.id, offset: 0, limit: 1 })).rejects.toEqual(code('PREVIEW-0002'))
   })
 
   it('미리보기, 열기, 작은 그림은 화면에서만 부를 수 있다', async () => {

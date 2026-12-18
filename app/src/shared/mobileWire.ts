@@ -9,6 +9,7 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
+import type { DocKind, PreviewKind } from './api'
 
 export const MOBILE_PROTO = 'krillspace-mobile-1'
 /** 한 메시지의 최대 크기(바이트) */
@@ -19,6 +20,9 @@ export const MOBILE_MAX_DOWN = 24 * 1024 * 1024
 export const MOBILE_UPLOAD_PART = 768 * 1024
 export const MOBILE_UPLOAD_MAX = 10 * 1024 * 1024
 export const MOBILE_UPLOADS = 8
+/** 파일 탭에서 폰이 받는 한 조각(바이트)과 한 파일의 상한. 폰은 받은 것을 메모리에 모은다 */
+export const MOBILE_FILE_PART = 768 * 1024
+export const MOBILE_FILE_MAX = 100 * 1024 * 1024
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -130,9 +134,44 @@ export type MobileCall =
   | { m: 'linkTitles'; links: string[] }
   | { m: 'wsnotes'; ws: string }
   | { m: 'wsnote'; ws: string; note: string }
+  // 파일(읽기만): 글이 없으면 최근에 고친 것. 내용은 조각으로(filePart) 또는 글로(fileText) 받는다
+  | { m: 'files'; query?: string }
+  | { m: 'file'; id: string }
+  | { m: 'fileThumb'; id: string }
+  | { m: 'fileText'; id: string; offset: number }
+  | { m: 'filePart'; id: string; offset: number }
+  /** PC의 파일을 AI에게 맡길 첨부로(→ AgentAttachment). 폰을 거치지 않는다 */
+  | { m: 'fileToAi'; id: string }
   // 파일 올리기: 조각을 차례로 보내고(upload), 다 보내면 붙일 곳에 맡긴다(stage → 첨부 ID)
   | { m: 'upload'; up: string; part: number; data: string }
   | ({ m: 'stage'; up: string; name: string; type?: string } & ({ to: 'agent' } | { to: 'chat'; ws: string }))
+
+/** 파일 탭의 한 줄 */
+export interface MobileFileRow {
+  id: string
+  name: string
+  /** 든 폴더(홈은 ~) */
+  dir: string
+  kind: PreviewKind
+  size?: number
+  mtime?: number
+  /** 내용에서 찾은 자리의 앞뒤 */
+  snippet?: string
+}
+export interface MobileFiles {
+  names: MobileFileRow[]
+  /** 내용에서 찾은 것(이름으로도 찾은 것은 뺀다) */
+  texts: MobileFileRow[]
+  /** 내용 색인을 아직 만드는 중(결과가 적을 수 있다) */
+  indexing?: boolean
+}
+export interface MobileFileInfo extends MobileFileRow {
+  size: number
+  mtime: number
+  type?: string
+  /** 문서 뷰어로 그릴 수 있는 종류 */
+  doc?: DocKind
+}
 
 /** 폰 → 메인: { id, call }, 메인 → 폰: { id, ok, value | error } 또는 알림 { ev } */
 export type MobileRequest = { id: number; call: MobileCall }

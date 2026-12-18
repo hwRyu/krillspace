@@ -81,12 +81,16 @@ function fail(provider: string, e: unknown): never {
 /** Spotlight 질의 문자열 안의 값. 따옴표, 역슬래시, 와일드카드(*)를 글자 그대로 찾게 한다 */
 const mdEscape = (s: string) => s.replace(/[\\\x22*]/g, (c) => '\\' + c) // \x22: 큰따옴표
 
-/** 이름과 확장자 조건만 Spotlight에 넘긴다. 경로 조건은 결과를 받은 뒤에 거른다(matchesQuery) */
+/** 이름, 확장자, 고친 날 조건만 Spotlight에 넘긴다(받는 수에 한도가 있어, 최근 것만 찾을 때 옛것에 밀리지 않게). 경로 조건은 결과를 받은 뒤에 거른다(matchesQuery) */
 export function spotlightQuery(q: FileQuery): string {
   const parts = q.terms.map((t) => `kMDItemFSName == "*${mdEscape(t)}*"cd`)
   if (q.exts.length) parts.push('(' + q.exts.map((e) => `kMDItemFSName == "*.${mdEscape(e)}"c`).join(' || ') + ')')
   // 경로만 준 검색: 이름에 그 글자가 든 것부터 좁힌다. 폴더 안의 것까지 찾으려면 폴더 훑기 제공자를 쓴다
   if (!parts.length) parts.push(...q.paths.map((p) => `kMDItemFSName == "*${mdEscape(p.split('/').filter(Boolean).pop() ?? p)}*"cd`))
+  if (!parts.length) return ''
+  const day = (t: number) => `$time.iso(${new Date(t).toISOString().replace(/\.\d+Z$/, 'Z')})`
+  if (q.after !== undefined) parts.push(`kMDItemFSContentChangeDate >= ${day(q.after)}`)
+  if (q.before !== undefined) parts.push(`kMDItemFSContentChangeDate < ${day(q.before)}`)
   return parts.join(' && ')
 }
 

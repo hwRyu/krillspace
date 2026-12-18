@@ -14,15 +14,16 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, LinkTarget, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
+import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, FileHit, LinkTarget, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import { AppError } from '../../shared/codes'
-import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MOBILE_FILE_MAX, MOBILE_FILE_PART, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileFileInfo, type MobileFileRow, type MobileFiles, type MobileProof, type MobileRequest } from '../../shared/mobileWire'
 import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
 import type { JsonFile } from '../core/store'
+import { docOf, kindOf, MAX_DOC_BYTES, mimeOf } from '../files/preview'
 import { RelayLink, relayPhoneBase } from './relay'
 
 export const PAIR_TTL_MS = 5 * 60_000
@@ -33,6 +34,12 @@ const MAX_UNAUTH = 4
 const MAX_CONNS = 12
 /** 한 번에 이름을 알려 주는 링크 수 */
 const LINK_TITLES = 50
+/** 파일 탭: 이름으로 찾은 것의 수, 한 번에 주는 글자 수, 찾는 글이 없을 때 보일 것(최근에 고친 문서와 사진) */
+const FILE_LIST = 50
+const FILE_CHARS = 60_000
+/** 최근 목록에서 뺄 곳: 앱들이 스스로 만드는 파일 */
+const NOT_MINE = /^~[\\/](Library[\\/](?!CloudStorage|Mobile Documents)|AppData[\\/])|[\\/](node_modules|\.[^\\/]+)([\\/]|$)/
+const RECENT_FILES = 'ext:pdf;docx;doc;xlsx;xls;pptx;ppt;hwp;hwpx;jpg;jpeg;png;heic dm:30days file:'
 /** 짧은 사이에 인증이 이만큼 실패하면 잠깐 새 연결을 받지 않는다 */
 const FAIL_LIMIT = 5
 const FAIL_WINDOW_MS = 60_000
@@ -78,6 +85,8 @@ export interface MobileDeps {
   bus: EventBus
   /** 웹 앱 파일이 든 폴더(out/mobile) */
   staticDir: string
+  /** 문서 뷰어의 파일이 든 폴더(out/viewer). 없으면 폰에서 문서를 그리지 않는다 */
+  viewerDir?: string
   /** 들을 주소. 없으면 이 PC의 Tailscale 주소 */
   address?(): string | undefined
   /** 폰에 보일 이 PC의 이름 */
@@ -99,7 +108,12 @@ export function tailnetAddress(ifaces: ReturnType<typeof networkInterfaces> = ne
 }
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+// 문서 뷰어(out/viewer)만 쓰는 종류. 한글 뷰어의 WASM(29MB)은 폰에 주지 않는다(hwp는 글로 보인다)
+const VIEWER_TYPES: Record<string, string> = { ...TYPES, '.mjs': 'text/javascript; charset=utf-8', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' }
+const VIEWER_FILE = /^\/viewer\/(index\.html|assets\/[\w.-]+|pdfjs\/(?:cmaps|standard_fonts)\/[\w.-]+)$/
+/** 뷰어는 웹 앱 안의 출처 없는 프레임(sandbox)에서 돈다: 저장 공간과 통로에 닿지 못하고, 파일은 웹 앱이 건넨다 */
+const VIEWER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 /** 폰 하나와의 길: 이 PC가 직접 받은 WebSocket(Tailscale) 또는 중계 서버를 거친 것(relay.ts) */
 export interface PhoneSock {
@@ -455,32 +469,38 @@ export class MobileGateway {
 
   /** 웹 앱 파일: 정해진 이름만. path는 웹 앱의 맨 위 기준(중계 서버는 /r/<방>을 떼고 넘긴다) */
   asset(path: string, gzip: boolean): AssetReply {
+    const viewer = this.d.viewerDir ? VIEWER_FILE.exec(path)?.[1] : undefined
+    if (viewer) return this.file(this.d.viewerDir!, viewer, VIEWER_TYPES, gzip, { 'Content-Security-Policy': VIEWER_CSP, 'Access-Control-Allow-Origin': '*' })
     const name = path === '/' ? 'index.html' : /^\/(assets\/[\w.-]+|manifest\.webmanifest|icon-\d+\.png)$/.exec(path)?.[1]
-    const ext = name ? /\.[a-z]+$/.exec(name)?.[0] : undefined
-    if (!name || !ext || !TYPES[ext]) return NOT_FOUND()
+    return name ? this.file(this.d.staticDir, name, TYPES, gzip, { 'Content-Security-Policy': CSP, 'X-Frame-Options': 'DENY' }) : NOT_FOUND()
+  }
+
+  private file(dir: string, name: string, types: Record<string, string>, gzip: boolean, headers: Record<string, string>): AssetReply {
+    const type = types[/\.[a-z]+$/.exec(name)?.[0] ?? '']
+    if (!type) return NOT_FOUND()
     let body: Buffer
     try {
-      body = readFileSync(join(this.d.staticDir, name))
+      body = readFileSync(join(dir, name))
     } catch {
       return NOT_FOUND()
     }
     // 폰은 느린 망일 수 있어 글 파일은 압축해 준다
-    const zip = /\.(js|css|html|webmanifest)$/.test(name) && gzip
+    const zip = /\.(js|mjs|css|html|webmanifest)$/.test(name) && gzip
     if (zip) {
-      let z = this.gz.get(name)
-      if (!z) this.gz.set(name, (z = gzipSync(body)))
+      const key = join(dir, name)
+      let z = this.gz.get(key)
+      if (!z) this.gz.set(key, (z = gzipSync(body)))
       body = z
     }
     return {
       status: 200,
       headers: {
-        'Content-Type': TYPES[ext],
+        'Content-Type': type,
         ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
         'Cache-Control': name.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
-        'Content-Security-Policy': CSP,
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
-        'X-Frame-Options': 'DENY',
+        ...headers,
       },
       body,
     }
@@ -740,6 +760,39 @@ export class MobileGateway {
         const doc = (await exec('wsnote.read', { ws: call.ws, note: call.note })) as WsNoteDoc
         return { id: doc.info.id, title: doc.info.title, edited: doc.info.edited, content: doc.content.slice(0, NOTE_CHARS), cut: doc.content.length > NOTE_CHARS }
       }
+      // ── 파일(읽기만). 찾는 곳은 PC의 파일 탭과 같다(설정의 찾는 곳) ──
+      case 'files': {
+        const q = typeof call.query === 'string' ? call.query.trim().slice(0, 200) : ''
+        const row = (f: FileHit): MobileFileRow => ({ id: f.id, name: f.name, dir: f.dir, kind: f.kind, size: f.size, mtime: f.mtime })
+        const found = (await exec('file.search', { query: q || RECENT_FILES, limit: q ? FILE_LIST : FILE_LIST * 6 })) as FileHit[]
+        const names = found
+          .filter((f) => f.kind !== 'folder' && (q || !NOT_MINE.test(f.dir)))
+          .slice(0, FILE_LIST)
+          .map(row)
+        if (!q) return { names, texts: [] } satisfies MobileFiles
+        // 내용 색인이 없거나 실패해도 이름으로 찾은 것은 보인다(실패는 명령이 기록한다)
+        const text = (await exec('file.searchText', { query: q, limit: 20 }).catch(() => undefined)) as { results: { id: string; name: string; dir: string; snippet: string }[]; indexing: boolean } | undefined
+        const seen = new Set(names.map((f) => f.id))
+        const texts = (text?.results ?? []).filter((r) => !seen.has(r.id)).map((r): MobileFileRow => ({ id: r.id, name: r.name, dir: r.dir, kind: kindOf(r.name), snippet: r.snippet }))
+        return { names, texts, ...(text?.indexing ? { indexing: true } : {}) } satisfies MobileFiles
+      }
+      case 'file': {
+        const f = (await exec('file.info', { id: call.id })) as FileHit
+        const doc = f.kind === 'pdf' ? 'pdf' : docOf(f.name)
+        const type = mimeOf(f.name)
+        return { id: f.id, name: f.name, dir: f.dir, kind: f.kind, size: f.size, mtime: f.mtime, ...(type ? { type } : {}), ...(doc && doc !== 'hwp' && this.d.viewerDir && f.size <= MAX_DOC_BYTES ? { doc } : {}) } satisfies MobileFileInfo
+      }
+      case 'fileThumb':
+        return exec('file.thumbnail', { id: call.id, size: 96 })
+      case 'fileText':
+        return exec('file.text', { id: call.id, offset: call.offset, limit: FILE_CHARS })
+      case 'filePart': {
+        const r = (await exec('file.bytes', { id: call.id, offset: call.offset, limit: MOBILE_FILE_PART })) as { data: string; total: number; mtime: number }
+        if (r.total > MOBILE_FILE_MAX) throw new AppError('MOBILE-0012', { bytes: r.total })
+        return r
+      }
+      case 'fileToAi':
+        return exec('agent.attachFile', { file: call.id })
       // ── 파일 올리기 ──
       case 'upload': {
         if (typeof call.up !== 'string' || !UP_ID.test(call.up) || typeof call.data !== 'string') throw new AppError('MOBILE-0008', { reason: 'shape' })

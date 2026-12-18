@@ -15,7 +15,7 @@ export interface RenderResult {
 export type Render = (data: ArrayBuffer, root: HTMLElement) => Promise<RenderResult>
 
 /** 뷰어가 앱 화면에 보내는 것 */
-export type ViewerMessage = { krillspaceViewer: 1 } & ({ type: 'ready' } | { type: 'error'; stage: ViewerStage } | { type: 'key'; key: string })
+export type ViewerMessage = { krillspaceViewer: 1 } & ({ type: 'ready' } | { type: 'want' } | { type: 'error'; stage: ViewerStage } | { type: 'key'; key: string })
 
 const post = (m: ViewerMessage) => window.parent.postMessage(m, '*')
 
@@ -25,6 +25,23 @@ const engines: Record<DocKind, () => Promise<{ default: Render }>> = {
   pptx: () => import('./pptx'),
   hwp: () => import('./hwp'),
   pdf: () => import('./pdf'),
+}
+
+async function fetched(src: string): Promise<ArrayBuffer> {
+  if (!/^krillspace-file:\/\/[0-9a-f]{32}\//.test(src)) throw new Error('bad request')
+  const res = await fetch(src)
+  if (!res.ok) throw new Error('fetch')
+  return res.arrayBuffer()
+}
+
+function handed(): Promise<ArrayBuffer> {
+  return new Promise((resolve) => {
+    window.addEventListener('message', (e) => {
+      const m = e.data as { krillspaceViewer?: number; type?: string; data?: unknown } | null
+      if (e.source === window.parent && m?.krillspaceViewer === 1 && m.type === 'file' && m.data instanceof ArrayBuffer) resolve(m.data)
+    })
+    post({ krillspaceViewer: 1, type: 'want' })
+  })
 }
 
 async function run(): Promise<void> {
@@ -41,10 +58,11 @@ async function run(): Promise<void> {
   const src = params.get('src') ?? ''
   let stage: ViewerStage = 'fetch'
   try {
-    if (!(kind in engines) || !/^krillspace-file:\/\/[0-9a-f]{32}\//.test(src)) throw new Error('bad request')
-    const res = await fetch(src)
-    if (!res.ok) throw new Error('fetch')
-    const data = await res.arrayBuffer()
+    if (!(kind in engines)) throw new Error('bad request')
+    // 폰 웹 앱 안에서는 파일 주소가 없다: 준비됐다고 알리고, 웹 앱이 통로로 받은 바이트를 건네받는다
+    const phone = params.get('phone') === '1'
+    if (phone) document.body.dataset['phone'] = '1'
+    const data = phone ? await handed() : await fetched(src)
     stage = 'engine'
     const render = (await engines[kind]()).default
     stage = 'parse'

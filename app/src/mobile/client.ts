@@ -84,6 +84,21 @@ export class MobileClient {
     return !!loadSaved() || !!this.pairing
   }
 
+  /** 이은 적이 있는 폰인가(연결 표로 처음 잇는 중인 것은 아님) */
+  get paired(): boolean {
+    return !!loadSaved()
+  }
+
+  /** 이 폰에서 연결을 끊는다: 기기 키와 보던 자리를 지우고 처음(연결 코드 넣기)으로. PC의 폰 목록에는 남으니 거기서 지운다 */
+  forget(): void {
+    this.pairing = undefined
+    this.drop()
+    // 중계 서버의 꺼짐 쪽(relay/core.ts)도 같은 이름들을 지운다
+    for (const k of Object.keys(localStorage)) if (k.startsWith('krillspace-mobile') && k !== LANG_KEY) localStorage.removeItem(k)
+    this.pc = ''
+    this.set('none')
+  }
+
   onEvent(fn: (e: MobileEvent) => void): () => void {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
@@ -196,7 +211,7 @@ export class MobileClient {
     if (this.state !== 'ready' || !ws || !this.channel) return Promise.reject(new Error('offline'))
     const id = this.next++
     return new Promise<T>((resolve, reject) => {
-      const slow = c.m === 'upload' || c.m === 'stage' || c.m === 'chatImage' || c.m === 'note' || c.m === 'wsnote'
+      const slow = c.m === 'upload' || c.m === 'stage' || c.m === 'chatImage' || c.m === 'note' || c.m === 'wsnote' || c.m.startsWith('file')
       const timer = setTimeout(
         () => {
           this.waiting.delete(id)

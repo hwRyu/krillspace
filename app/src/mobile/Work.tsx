@@ -1,20 +1,31 @@
 // 폰의 작업 탭: 업무 고르기 → 대화 목록 → 대화(말 보내기·파일 붙이기·일하는 중 끼어들기·멈추기)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { AgentRun, AgentThread, AgentThreadInfo } from '../shared/api'
+import type { AgentAttachment, AgentRun, AgentThread, AgentThreadInfo } from '../shared/api'
 import { t } from '../shared/i18n'
 import { Md } from './md'
 import { ago, Composer, Head, useApp, useAttach } from './ui'
 
 type Project = { id: string; name: string }
 
+/** 파일 탭에서 AI에게 맡긴 PC의 파일(이미 첨부로 올라 있다) */
+export type Given = { file: AgentAttachment; n: number }
+
 const PROJECT_KEY = 'krillspace-mobile-project'
 
-export function WorkTab() {
+export function WorkTab({ given }: { given?: Given }) {
   const { client, state, fail } = useApp()
   const [projects, setProjects] = useState<Project[]>([])
   const [project, setProject] = useState(() => localStorage.getItem(PROJECT_KEY) ?? 'default')
   const [threads, setThreads] = useState<AgentThreadInfo[]>([])
   const [open, setOpen] = useState<string | null>(null)
+  // 맡긴 파일은 새 대화의 첨부로. 그 대화를 떠나면 잊는다
+  const [give, setGive] = useState<Given>()
+  useEffect(() => {
+    if (!given) return
+    setGive(given)
+    setOpen('new')
+  }, [given])
+  const show = (id: string | null) => (setGive(undefined), setOpen(id))
 
   const loadThreads = useCallback(() => void client.call<AgentThreadInfo[]>({ m: 'threads', project }).then((l) => setThreads(l.filter((x) => !x.done)), fail), [client, project, fail])
   useEffect(() => {
@@ -39,8 +50,8 @@ export function WorkTab() {
   if (open !== null)
     return (
       <>
-        <Head back={() => (setOpen(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? (project === 'default' ? t('Default project') : projects.find((p) => p.id === project)?.name)} />
-        <Conversation key={open} project={project} id={open} onOpen={setOpen} />
+        <Head back={() => (show(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? (project === 'default' ? t('Default project') : projects.find((p) => p.id === project)?.name)} />
+        <Conversation key={open} project={project} id={open} given={give} onOpen={show} />
       </>
     )
   return (
@@ -55,14 +66,14 @@ export function WorkTab() {
         </select>
       </Head>
       <main className="m-list">
-        <button className="m-new" onClick={() => setOpen('new')}>
+        <button className="m-new" onClick={() => show('new')}>
           + {t('New conversation')}
         </button>
         {threads.length === 0 && <p className="m-faint m-pad">{t('No conversations in this work yet.')}</p>}
         <ul>
           {threads.map((x) => (
             <li key={x.id}>
-              <button onClick={() => setOpen(x.id)}>
+              <button onClick={() => show(x.id)}>
                 <span className={`m-dot ${x.running ? 'running' : x.unread ? 'unread' : 'idle'}`} />
                 <span className="m-row-title">
                   {x.pinned ? '📌 ' : ''}
@@ -78,7 +89,7 @@ export function WorkTab() {
   )
 }
 
-function Conversation({ project, id, onOpen }: { project: string; id: string; onOpen(id: string): void }) {
+function Conversation({ project, id, given, onOpen }: { project: string; id: string; given?: Given; onOpen(id: string): void }) {
   const { client, state, fail } = useApp()
   const [thread, setThread] = useState<AgentThread | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
@@ -104,7 +115,7 @@ function Conversation({ project, id, onOpen }: { project: string; id: string; on
   )
   const runs = thread?.runs ?? []
   const running = runs.find((r) => r.state === 'running')
-  const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []))
+  const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
   useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.steers?.length])
   const send = (text: string, files: string[]) =>
     client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}) }).then(

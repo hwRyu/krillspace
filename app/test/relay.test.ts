@@ -120,7 +120,27 @@ describe('중계 서버(Cloudflare판)', () => {
     // PC가 없으면 꺼져 있다는 쪽
     const off = await t.call(`/r/${ROOM}/`)
     expect(off.status).toBe(503)
-    expect(await off.text()).toContain('Krillspace')
+    const html = await off.text()
+    expect(html).toContain('Krillspace')
+    // 그 쪽의 연결 끊기: 물어본 뒤 이 폰에 둔 것만 지운다. 이은 적이 없으면 단추가 없다
+    const script = /<script>([\s\S]*)<\/script>/.exec(html)![1]
+    const open = (stored: Record<string, string>, yes: boolean) => {
+      const data = new Map(Object.entries(stored))
+      const els: Record<string, { hidden: boolean; onclick?: () => void }> = { forget: { hidden: true }, off: { hidden: false }, done: { hidden: true } }
+      const storage = { get length() { return data.size }, key: (i: number) => [...data.keys()][i], getItem: (k: string) => data.get(k) ?? null, removeItem: (k: string) => void data.delete(k) }
+      new Function('document', 'localStorage', 'confirm', script)({ getElementById: (id: string) => els[id] }, storage, () => yes)
+      return { data, els }
+    }
+    expect(open({}, true).els.forget.hidden).toBe(true)
+    const saved = { 'krillspace-mobile-1': '{}', 'krillspace-mobile-tab': 'work', other: '1' }
+    const no = open(saved, false)
+    expect(no.els.forget.hidden).toBe(false)
+    no.els.forget.onclick!()
+    expect(no.data.size).toBe(3)
+    const yes = open(saved, true)
+    yes.els.forget.onclick!()
+    expect([...yes.data.keys()]).toEqual(['other'])
+    expect(yes.els).toMatchObject({ forget: { hidden: true }, off: { hidden: true }, done: { hidden: false } })
     // 다른 사이트에서 연 폰 연결은 거절
     expect((await t.ws(`/r/${ROOM}/ws`, { Origin: 'https://evil.test' })).status).toBe(403)
     expect((await t.ws(`/r/${ROOM}/ws`, {})).status).toBe(403)

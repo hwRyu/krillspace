@@ -1,23 +1,25 @@
-// 폰 웹 앱의 바탕: 연결 상태, 아래 탭(작업·채팅·일정·노트), 위의 승인 요청과 오류 띠, 앱 링크로 탭 사이 이동
+// 폰 웹 앱의 바탕: 연결 상태, 아래 탭(작업·채팅·일정·노트·파일), 위의 승인 요청과 오류 띠, 앱 링크로 탭 사이 이동
 import { useCallback, useEffect, useState } from 'react'
 import type { ApprovalInfo } from '../shared/api'
 import { setLang, isLang, t } from '../shared/i18n'
 import { CalendarTab } from './Calendar'
 import { ChatTab, useWorkspaces, type ChatTarget } from './Chat'
 import type { MobileClient } from './client'
+import { FilesTab, type FileTarget } from './Files'
 import { NotesTab, type NoteTarget } from './Notes'
 import { Ctx, Icon, useApp, type AppCtx } from './ui'
-import { WorkTab } from './Work'
+import { WorkTab, type Given } from './Work'
 
-type Tab = 'work' | 'chat' | 'calendar' | 'notes'
+type Tab = 'work' | 'chat' | 'calendar' | 'notes' | 'files'
 const TAB_KEY = 'krillspace-mobile-tab'
 const TABS: { id: Tab; label: () => string }[] = [
   { id: 'work', label: () => t('Work') },
   { id: 'chat', label: () => t('Chat') },
   { id: 'calendar', label: () => t('Calendar') },
   { id: 'notes', label: () => t('Notes') },
+  { id: 'files', label: () => t('Files') },
 ]
-const LINK = /^krillspace:\/\/(note|wsnote|channel)\/([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/
+const LINK = /^krillspace:\/\/(note|wsnote|channel|file)\/([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/
 
 export function App({ client }: { client: MobileClient }) {
   // 연결 전 화면도 PC의 말로(지난번에 받은 것, 처음이면 폰의 언어)
@@ -44,30 +46,34 @@ export function App({ client }: { client: MobileClient }) {
   const fail = useCallback((e: unknown) => setError(e instanceof Error && e.message !== 'offline' ? e.message : ''), [])
   const [chatTarget, setChatTarget] = useState<ChatTarget>()
   const [noteTarget, setNoteTarget] = useState<NoteTarget>()
+  const [fileTarget, setFileTarget] = useState<FileTarget>()
   const go = useCallback((link: string) => {
     const m = LINK.exec(link)
     if (!m) return false
     const n = Date.now()
     if (m[1] === 'note' && !m[3]) return (setNoteTarget({ from: 'mine', id: m[2], n }), setTab('notes'), true)
+    if (m[1] === 'file' && !m[3]) return (setFileTarget({ id: m[2], n }), setTab('files'), true)
     if (m[1] === 'wsnote' && m[3]) return (setNoteTarget({ from: m[2], id: m[3], n }), setTab('notes'), true)
     if (m[1] === 'channel' && m[3]) return (setChatTarget({ ws: m[2], channel: m[3], n }), setTab('chat'), true)
     return false
   }, [])
   const ctx: AppCtx = { client, state, fail, go }
 
-  if (state === 'none' || state === 'rejected' || (state === 'connecting' && codeTried))
+  if (state === 'none' || state === 'rejected' || (state !== 'ready' && codeTried && !client.paired))
     return <Pair client={client} state={state} tried={codeTried} onTry={() => setCodeTried(true)} />
 
   return (
     <Ctx.Provider value={ctx}>
-      <Shell tab={tab} setTab={setTab} error={error} clearError={() => setError('')} chatTarget={chatTarget} noteTarget={noteTarget} />
+      <Shell tab={tab} setTab={setTab} error={error} clearError={() => setError('')} chatTarget={chatTarget} noteTarget={noteTarget} fileTarget={fileTarget} />
     </Ctx.Provider>
   )
 }
 
-function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget }: { tab: Tab; setTab(t: Tab): void; error: string; clearError(): void; chatTarget?: ChatTarget; noteTarget?: NoteTarget }) {
+function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget, fileTarget }: { tab: Tab; setTab(t: Tab): void; error: string; clearError(): void; chatTarget?: ChatTarget; noteTarget?: NoteTarget; fileTarget?: FileTarget }) {
   const { client, state, fail } = useApp()
   const workspaces = useWorkspaces()
+  /** 파일 탭에서 AI에게 맡긴 파일: 작업 탭의 새 대화에 붙인다 */
+  const [given, setGiven] = useState<Given>()
   const [approvals, setApprovals] = useState<ApprovalInfo[]>([])
   const loadApprovals = useCallback(() => void client.call<ApprovalInfo[]>({ m: 'approvals' }).then(setApprovals, fail), [client, fail])
   useEffect(() => {
@@ -84,7 +90,7 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget }: { tab
   const mentions = workspaces.reduce((n, w) => n + w.mentions, 0)
   return (
     <div className="m-app">
-      {state !== 'ready' && <div className="m-banner">{t('Reconnecting to {pc}…', { pc: client.pc || 'PC' })}</div>}
+      {state !== 'ready' && <Reconnecting />}
       {error && (
         <div className="m-banner err" onClick={clearError}>
           {error}
@@ -93,7 +99,7 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget }: { tab
       {approvals.length > 0 && <Approvals list={approvals} />}
       {/* 탭은 모두 그려 두고 숨긴다(돌아오면 보던 자리 그대로) */}
       <div className="m-tab" hidden={tab !== 'work'}>
-        <WorkTab />
+        <WorkTab given={given} />
       </div>
       <div className="m-tab" hidden={tab !== 'chat'}>
         <ChatTab target={chatTarget} workspaces={workspaces} />
@@ -104,6 +110,9 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget }: { tab
       <div className="m-tab" hidden={tab !== 'notes'}>
         <NotesTab target={noteTarget} workspaces={workspaces} />
       </div>
+      <div className="m-tab" hidden={tab !== 'files'}>
+        <FilesTab target={fileTarget} onGive={(file) => (setGiven({ file, n: Date.now() }), setTab('work'))} />
+      </div>
       <nav className="m-nav">
         {TABS.map((x) => (
           <button key={x.id} className={tab === x.id ? 'on' : ''} aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)} data-testid={`m-tab-${x.id}`}>
@@ -113,6 +122,29 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget }: { tab
           </button>
         ))}
       </nav>
+    </div>
+  )
+}
+
+/** 다시 붙는 중. 잠깐이면 글만, 오래 걸리면 연결을 끊고 처음부터 할 수 있게 */
+function Reconnecting() {
+  const { client } = useApp()
+  const [long, setLong] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), 5000)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div className="m-banner m-reconnect">
+      <span>
+        {t('Reconnecting to {pc}…', { pc: client.pc || 'PC' })}
+        {long && <small>{t('Make sure the PC is on and Krillspace is running.')}</small>}
+      </span>
+      {long && (
+        <button onClick={() => confirm(t('Disconnect this phone and start over? You will need a new QR code or connection code from the PC.')) && client.forget()} data-testid="m-forget">
+          {t('Disconnect')}
+        </button>
+      )}
     </div>
   )
 }
@@ -162,11 +194,12 @@ function Pair({ client, state, tried, onTry }: { client: MobileClient; state: st
     onTry()
   }
   const failed = tried && state === 'rejected'
+  const away = tried && state === 'offline'
   return (
     <div className="m-empty">
       <img src="icon-192.png" alt="" width={72} height={72} />
       <h1>Krillspace</h1>
-      <p>{failed ? t('The code is wrong or expired. Make a new one on the PC.') : state === 'rejected' ? t('This phone is no longer connected, or the QR code expired.') : t('Not connected to a PC yet.')}</p>
+      <p>{away ? t("Couldn't reach the PC. Make sure it is on and Krillspace is running.") : failed ? t('The code is wrong or expired. Make a new one on the PC.') : state === 'rejected' ? t('This phone is no longer connected, or the QR code expired.') : t('Not connected to a PC yet.')}</p>
       <p className="m-faint">{t('On your PC, open Settings > Mobile and press Connect a phone. Scan the QR code with the camera, or enter the code shown under it here.')}</p>
       <form
         className="m-code"
