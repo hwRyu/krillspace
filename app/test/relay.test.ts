@@ -134,14 +134,14 @@ describe('중계 서버(Cloudflare판)', () => {
       return { data, els }
     }
     expect(open({}, true).els.forget.hidden).toBe(true)
-    const saved = { 'krillspace-mobile-1': '{}', 'krillspace-mobile-tab': 'work', other: '1' }
+    const saved = { 'krillspace-mobile-1': '{}', 'krillspace-mobile-tab': 'work', 'krillspace-mobile-lang': 'ko', other: '1' }
     const no = open(saved, false)
     expect(no.els.forget.hidden).toBe(false)
     no.els.forget.onclick!()
-    expect(no.data.size).toBe(3)
+    expect(no.data.size).toBe(4)
     const yes = open(saved, true)
     yes.els.forget.onclick!()
-    expect([...yes.data.keys()]).toEqual(['other'])
+    expect([...yes.data.keys()]).toEqual(['krillspace-mobile-lang', 'other']) // 화면의 언어는 남는다
     expect(yes.els).toMatchObject({ forget: { hidden: true }, off: { hidden: true }, done: { hidden: false } })
     // 다른 사이트에서 연 폰 연결은 거절
     expect((await t.ws(`/r/${ROOM}/ws`, { Origin: 'https://evil.test' })).status).toBe(403)

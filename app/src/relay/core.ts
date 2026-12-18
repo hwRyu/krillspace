@@ -181,6 +181,7 @@ const KO = {
 /**
  * PC가 꺼져 있을 때 폰에 보이는 쪽(웹 앱을 받을 수 없으니 여기서 직접 준다).
  * 연결 끊기: 웹 앱이 이 폰에 둔 것(저장 이름이 krillspace-mobile로 시작, src/mobile/client.ts의 forget과 같다)을 지운다.
+ * 화면의 언어(krillspace-mobile-lang)는 남긴다.
  * 이은 적이 없는 폰에는 단추가 보이지 않는다. 앱 밖(중계 서버)의 쪽이라 두 말로 쓴다
  */
 export const OFFLINE_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Krillspace</title>
@@ -188,6 +189,6 @@ export const OFFLINE_HTML = `<!doctype html><html><head><meta charset="utf-8"><m
 <body><div><h2>Krillspace</h2><p id="off">${KO.off}<br>The PC is off or Krillspace is not running.</p>
 <p id="done" hidden>${KO.done}<br><br>Disconnected. Start Krillspace on the PC, open Settings &gt; Mobile &gt; Connect a phone, then scan the new QR code, or press Retry and enter the code.</p>
 <a href="">${KO.retry} · Retry</a><button id="forget" hidden>${KO.forget} · Disconnect</button></div>
-<script>(function(){var b=document.getElementById('forget');function keys(){var r=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('krillspace-mobile')===0)r.push(k)}return r}
+<script>(function(){var b=document.getElementById('forget');function keys(){var r=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('krillspace-mobile')===0&&k!=='krillspace-mobile-lang')r.push(k)}return r}
 try{b.hidden=!localStorage.getItem('krillspace-mobile-1')}catch(e){}
 b.onclick=function(){if(!confirm('${KO.ask}\\nDisconnect this phone and start over?'))return;keys().forEach(function(k){localStorage.removeItem(k)});if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(function(r){if(r)r.unregister()});b.hidden=true;document.getElementById('off').hidden=true;document.getElementById('done').hidden=false}})()</script></body></html>`
