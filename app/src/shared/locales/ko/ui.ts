@@ -667,6 +667,22 @@ export const ui: Record<string, string> = {
   'For example: Summarize today’s schedule, tasks due and unread chat.': '예: 오늘 일정과 마감인 할 일, 안 읽은 채팅을 정리해 줘.',
   'Starts': '시작하는 때',
   'At a set time': '정한 시간에',
+  'At a set interval': '정한 간격마다',
+  '{n} min': '{n}분',
+  '1 hour': '1시간',
+  '{n} hours': '{n}시간',
+  'Every {interval}': '{interval}마다',
+  Every: '간격',
+  'Each run uses the AI, so the shortest interval is 15 minutes. If the previous run is still going, that turn is skipped. Turns missed while the app was closed are not made up; it waits for the next one.':
+    '돌 때마다 AI를 쓰므로 가장 짧은 간격은 15분입니다. 앞 차례가 아직 돌고 있으면 그 차례는 건너뜁니다. 앱이 꺼져 있던 동안 지나간 차례는 몰아서 돌지 않고 다음 차례를 기다립니다.',
+  'Only between': '이 시간에만',
+  From: '시작',
+  To: '끝',
+  'Pick none to run every day.': '고르지 않으면 매일 돕니다.',
+  Mode: '모드',
+  'A schedule may run while you are away. Without asking: edits files and runs commands without asking. App actions such as posting to chat still ask, unless you chose “Always allow” for them. If the request points to what others wrote (a channel, message or form), it always runs in Normal mode.':
+    '예약은 자리에 없을 때 돌 수도 있습니다. 묻지 않고: 파일 고치기와 명령 실행을 묻지 않습니다. 채팅에 글 올리기 같은 앱 기능은 그 기능에 "항상 허용"을 고르지 않았다면 그래도 묻습니다. 요청에 채널·메시지·양식처럼 남이 쓴 글을 붙이면 늘 보통으로 돕니다.',
+  'The start of the time range must be earlier than its end.': '시간대의 시작이 끝보다 앞이어야 합니다.',
   'When a message arrives in a channel': '채널에 글이 올 때',
   'Days': '요일',
   'Time': '시간',
@@ -868,6 +884,17 @@ export const ui: Record<string, string> = {
   'Sign in': '로그인',
   'Sign out of "{name}"? Its saved sign-in is deleted from this device.': '"{name}"에서 로그아웃할까요? 이 기기에 저장된 로그인 정보가 삭제됩니다.',
   'Sign out': '로그아웃',
+  'Read the text of web pages under {domain} with the app’s browser, where you stay signed in (read only, never your password or cookies)':
+    '로그인이 유지되는 앱의 브라우저로 {domain} 아래 주소의 웹 페이지 글 읽기(읽기만, 암호·쿠키는 받지 않음)',
+  'Read the text of web pages on {origin} with the app’s browser, where you stay signed in (read only, never your password or cookies)':
+    '로그인이 유지되는 앱의 브라우저로 {origin}의 웹 페이지 글 읽기(읽기만, 암호·쿠키는 받지 않음)',
+  'This plugin can read pages of a site you are signed in to and send requests outside. Install it only if you trust where it sends data.':
+    '이 플러그인은 로그인한 사이트의 페이지를 읽고 바깥으로 요청을 보낼 수 있습니다. 데이터를 보내는 곳을 믿을 때만 설치하세요.',
+  'Site sign-in': '사이트 로그인',
+  'The plugin reads these sites with the app’s browser, where you stay signed in. Open the sign-in window, sign in, then close it. To forget the sign-in on this device, sign out.':
+    '플러그인은 로그인이 유지되는 앱의 브라우저로 이 사이트들을 읽습니다. 로그인 창을 열어 로그인한 뒤 닫으세요. 이 기기에서 로그인을 지우려면 로그아웃하세요.',
+  'Open the sign-in window': '로그인 창 열기',
+  'Sign out of {site} on this device? Plugins that read it will need you to sign in again.': '이 기기에서 {site} 로그인을 지울까요? 이 사이트를 읽는 플러그인은 다시 로그인해야 합니다.',
   'The command type runs that command on this computer. Add only servers you trust. For HTTP servers that need sign-in, press Sign in after adding, or put a token in the headers.': '명령 방식은 이 컴퓨터에서 해당 명령을 실행합니다. 신뢰할 수 있는 서버만 추가하세요. 로그인이 필요한 HTTP 서버는 추가한 뒤 "로그인"을 누르거나 헤더에 토큰을 넣으세요.',
   'OAuth sign-in (optional)': 'OAuth 로그인(선택)',
   'Most servers register Krillspace by themselves, so leave these empty. Enter a client ID only if the server owner gave you one. Use http://127.0.0.1/callback (any port) as its redirect address.': '대부분의 서버는 Krillspace를 자동으로 등록하므로 비워 두세요. 서버 운영자가 클라이언트 ID를 제공한 경우에만 입력하세요. 리디렉션 주소로는 http://127.0.0.1/callback(포트 무관)을 사용하세요.',

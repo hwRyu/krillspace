@@ -1500,6 +1500,13 @@ button.brief-main:hover { background: var(--hover); }
 .sched-prompt .ask-refs { top: calc(100% + 4px); bottom: auto; }
 .sched-prompt .tag-rules-pop { top: calc(100% + 6px); bottom: auto; right: 0; }
 .sched-form .sched-workday { flex: none; flex-direction: row; align-self: flex-end; padding-bottom: 6px; }
+/* 간격 예약: 시간대 체크와 시작·끝 칸(끝까지 한 줄) */
+.sched-form .sched-window { flex: none; flex-direction: row; align-self: flex-end; padding-bottom: 6px; }
+/* 설정 > 플러그인: 웹 읽기 사이트(로그인 창 열기·로그아웃) */
+.plugin-web-site { display: inline-flex; align-items: center; gap: 2px; padding-left: 8px; border: 1px solid var(--border); border-radius: 7px; font-size: 12.5px; }
+.plugin-web-site .icon-button { width: 24px; height: 24px; }
+.sched-window-times { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.sched-form .sched-window-times input { width: 130px; }
 .sched-days > div { display: flex; gap: 4px; }
 .sched-days button { min-width: 30px; height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .sched-days button.on { background: var(--accent); border-color: var(--accent); color: #fff; }

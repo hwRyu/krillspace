@@ -78,6 +78,12 @@ export const NET_PERMISSION = /^net:https:\/\/(?:\*\.(?=[a-z0-9-]+\.[a-z0-9.-]*[
 /** 하위 주소 모두를 허락하는 net 권한인가 */
 export const isWildcardNet = (p: string): boolean => p.startsWith('net:https://*.')
 
+/**
+ * 로그인이 유지되는 앱의 브라우저로 그 출처의 웹 페이지 글을 읽는 권한(spec 10, krillspace.browser.*). net:과 같은 모양(예: browser:https://sd.example.com, browser:https://*.example.com).
+ * 읽기만 하고(입력·클릭 없음) 쿠키는 주지 않으므로 읽기 권한이다(AI가 그 플러그인의 명령을 불러도 묻지 않는다)
+ */
+export const BROWSER_PERMISSION = /^browser:https:\/\/(?:\*\.(?=[a-z0-9-]+\.[a-z0-9.-]*[a-z]))?[a-z0-9.-]{1,200}(:\d{1,5})?$/
+
 /** 다른 플러그인이 내놓은 데이터를 읽는 권한. 플러그인마다 따로 허락받는다(예: data:jira). 그 플러그인이 설명서의 data에서 허용한 것만 읽는다 */
 export const DATA_PERMISSION = /^data:[a-z][a-z0-9]{1,30}$/
 
@@ -96,6 +102,11 @@ export const TOOLS_PERMISSION = /^tools:[a-z][a-z0-9]{1,30}$/
 /** 다른 플러그인의 도구로 읽은 것을 바깥으로 보낼 수 있는 권한 묶음인가(설치할 때 경고한다) */
 export function toolsAndSends(perms: readonly string[]): boolean {
   return perms.some((p) => TOOLS_PERMISSION.test(p)) && perms.some((p) => p.startsWith('net:'))
+}
+
+/** 로그인된 웹 페이지에서 읽은 것을 바깥으로 보낼 수 있는 권한 묶음인가(설치할 때 경고한다) */
+export function browserAndSends(perms: readonly string[]): boolean {
+  return perms.some((p) => p.startsWith('browser:')) && perms.some((p) => p.startsWith('net:'))
 }
 
 /** 플러그인이 받을 수 있는 앱 이벤트와 필요한 권한. 터미널의 입출력(term.data)은 주지 않는다 */
@@ -338,7 +349,7 @@ export interface PluginPreview {
 }
 
 /** 설명서(plugin.json) 형식의 판. 설명서의 spec이 이보다 크면 설치하지 않는다(더 새 앱이 필요한 플러그인) */
-export const PLUGIN_SPEC = 9
+export const PLUGIN_SPEC = 10
 
 export type PluginPlace = 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
 /** 자리의 순서(목록과 설치 창에 이 순서로 보인다) */

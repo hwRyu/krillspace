@@ -31,6 +31,7 @@ import { pubAllows, type Publisher } from './policy'
 import { checkSig, type SigCheck } from './signature'
 import type { TrustedKey } from './trust'
 import type { PluginNet } from './net'
+import type { PluginBrowser } from './browser'
 import type { PluginAuth, PluginRef } from './oauth'
 import type { OAuthClient, PluginStore } from './store'
 import type { AgentRun, AgentSchedule } from '../../shared/api'
@@ -143,7 +144,7 @@ export interface PluginDeps {
   /** 기본 제공 플러그인이 든 폴더(앱 안의 resources/plugins) */
   builtinDir?: string
   /** 플러그인 전용 기능. 없으면 krillspace.* 를 모른다(CORE-0001) */
-  api?: { store: PluginStore; auth: PluginAuth; net: PluginNet }
+  api?: { store: PluginStore; auth: PluginAuth; net: PluginNet; web?: PluginBrowser }
   /** 믿는 제작자. 없으면 서명한 플러그인도 개발자 모드에서만 돈다 */
   trust?: TrustDeps
   /** AI 예약(krillspace.schedules.*). 없으면 그 기능을 모른다(CORE-0001) */
@@ -201,6 +202,9 @@ export const PLUGIN_API = [
   'krillspace.keys.status',
   'krillspace.vars.get',
   'krillspace.http.request',
+  'krillspace.browser.read',
+  'krillspace.browser.login',
+  'krillspace.browser.logout',
   'krillspace.locale',
   'krillspace.schedules.list',
   'krillspace.schedules.save',
@@ -881,6 +885,15 @@ export class PluginManager {
         const view = this.varsView(p.id, project)
         return { vars: Object.fromEntries(view.vars.map((v) => [v.name, m?.vars?.[v.name]?.secret ? { set: v.set } : (v.value ?? null)])) }
       }
+      // 로그인이 유지되는 앱의 브라우저로 웹 페이지의 글을 읽는다(browser: 권한의 출처만, 읽기만, 쿠키는 주지 않는다)
+      case 'krillspace.browser.read':
+      case 'krillspace.browser.login':
+      case 'krillspace.browser.logout': {
+        if (!a.web) throw new AppError('CORE-0001', { command })
+        if (command === 'krillspace.browser.read') return a.web.read(ref, args)
+        if (command === 'krillspace.browser.login') return a.web.login(ref, args)
+        return a.web.logout(ref, args)
+      }
       case 'krillspace.keys.status': {
         const name = text(o['name'], 'name')
         if (!this.manifests.get(p.id)?.keys?.[name]) throw new AppError('CORE-0002', { field: 'name' })
@@ -1072,6 +1085,26 @@ export class PluginManager {
   }
 
   /** 이 플러그인을 필요로 하는, 지금 켜져 있는 플러그인들(끄거나 지우기 전에 알리려고) */
+  /**
+   * 화면(설정 > 플러그인)에서: 그 플러그인의 browser: 출처에 로그인 창을 연다(사용자가 누른 것이라 묻지 않는다).
+   * *.도메인 권한은 열 주소를 모르므로 열지 않는다(플러그인이 krillspace.browser.login으로 연다)
+   */
+  async webSignIn(id: string, origin: string): Promise<null> {
+    const p = this.plugins.find((x) => x.id === id)
+    const web = this.d.api?.web
+    if (!p || !web) throw new AppError('PLUGIN-0004', { plugin: id })
+    if (origin.startsWith('https://*.') || !p.granted.includes(`browser:${origin}`)) throw new AppError('PLUGIN-0016', { plugin: id, use: 'browser' })
+    return web.login({ id: p.id, name: this.manifests.get(p.id)?.name ?? p.id, granted: p.granted }, { url: `${origin}/` }, false)
+  }
+
+  /** 화면에서: 그 출처의 로그인(쿠키)을 지운다. 지운 쿠키 수 */
+  async webSignOut(id: string, origin: string): Promise<number> {
+    const p = this.plugins.find((x) => x.id === id)
+    const web = this.d.api?.web
+    if (!p || !web) throw new AppError('PLUGIN-0004', { plugin: id })
+    return web.clearOrigin({ id: p.id, granted: p.granted }, origin)
+  }
+
   dependents(id: string): { id: string; name: string }[] {
     this.load()
     return this.plugins.flatMap((p) => {

@@ -867,9 +867,10 @@ function EventForm({ cal, onError }: { cal: CalendarState; onError(e: unknown): 
         />
         <span>{t('All day')}</span>
       </label>
+      {/* 시작 날짜(·시각)와 끝 날짜(·시각). 여러 날에 걸친 일정은 끝 날짜를 뒤로 고른다 */}
       <div className="cal-row">
         <label className="cal-field">
-          <span>{allDay ? t('Start date') : t('Date')}</span>
+          <span>{t('Start date')}</span>
           <input
             type="date"
             value={date}
@@ -884,25 +885,25 @@ function EventForm({ cal, onError }: { cal: CalendarState; onError(e: unknown): 
             data-testid="cal-form-date"
           />
         </label>
-        {(allDay || endDate !== date) && (
-          <label className="cal-field">
-            <span>{t('End date')}</span>
-            <input type="date" value={endDate} min={date} onChange={(e) => setEndDate(e.target.value)} data-testid="cal-form-end-date" />
-          </label>
-        )}
-      </div>
-      {!allDay && (
-        <div className="cal-row">
+        {!allDay && (
           <label className="cal-field">
             <span>{t('Start')}</span>
             <input type="time" value={start} onChange={(e) => setStart(e.target.value)} data-testid="cal-form-start" />
           </label>
+        )}
+      </div>
+      <div className="cal-row">
+        <label className="cal-field">
+          <span>{t('End date')}</span>
+          <input type="date" value={endDate} min={date} onChange={(e) => e.target.value && setEndDate(e.target.value)} data-testid="cal-form-end-date" />
+        </label>
+        {!allDay && (
           <label className="cal-field">
             <span>{t('End')}</span>
             <input type="time" value={endTime} onChange={(e) => setEnd(e.target.value)} data-testid="cal-form-end" />
           </label>
-        </div>
-      )}
+        )}
+      </div>
       {isLocal && (
         <label className="cal-field">
           <span>{t('Reminder')}</span>

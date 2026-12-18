@@ -4,6 +4,9 @@
 //   그때 앱이 꺼져 있었고 CATCHUP_MS도 지났으면 돌지 않고 꺼 둔다(AGENT-0028).
 // - 플러그인이 만든 예약(by: 플러그인 ID, schedules.write 권한): 맡길 글을 플러그인이 썼으므로 언제나 조심 실행으로 돈다(지금 돌리기도).
 //   플러그인은 자기가 만든 것만 고치고 돌리고 지운다(AGENT-0026 reason owner). 플러그인마다 MAX_PLUGIN_SCHEDULES개. 플러그인을 지우면 그 예약은 꺼 둔다.
+// - 간격 예약(every): from(없으면 0시)부터 minutes마다, to까지(포함), 고른 요일에만. 앱이 꺼져 있어 지나친 차례는 몰아서 돌지 않고
+//   다음 차례를 기다린다(EVERY_LATE_MS 안에 본 차례만 돈다). 앞 차례가 아직 돌고 있으면 그 차례는 조용히 건너뛴다(오류로 보이지 않음).
+// - 모드(mode: plan·bypass): 사용자가 만든 시간·간격 예약에만 둔다. 조심해서 도는 실행(아래)에서는 쓰지 않고 늘 보통으로 돈다.
 // - 시간 예약은 30초마다 본다. 앱이 꺼져 있어 지나친 것은 켠 뒤 CATCHUP_MS 안이면 한 번 돈다. 예약을 만들거나 고치기 전의 때는 돌지 않는다.
 // - 일정 알림·채널 글로 시작한 실행은 남이 쓴 글(일정 제목, 채널의 글)을 읽게 되므로 조심해서 돈다(guarded):
 //   쓰기 도구는 '항상 허용'이어도 그때마다 묻고, 파일은 읽기까지만, 앱의 MCP 서버만 쓴다(index.ts가 그렇게 시작한다).
@@ -13,7 +16,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import type { AgentRun, AgentSchedule, ScheduleMonth, ScheduleWhen } from '../../shared/api'
+import { SCHEDULE_EVERY, type AgentMode, type AgentRun, type AgentSchedule, type ScheduleMonth, type ScheduleWhen } from '../../shared/api'
 import { ASK_RANGES, refsText, type RefLine } from '../../shared/askRefs'
 import { AppError } from '../../shared/codes'
 import { t } from '../../shared/i18n'
@@ -32,6 +35,11 @@ export const TICK_MS = 30_000
 export const CATCHUP_MS = 12 * 3_600_000
 /** 채널 글 예약이 다시 도는 가장 짧은 간격 */
 export const CHAT_COOLDOWN_MS = 5 * 60_000
+/** 간격 예약: 차례가 지난 뒤 이 안에 보았을 때만 돈다(앱이 꺼져 있거나 잠들어 지나친 차례는 건너뛴다) */
+export const EVERY_LATE_MS = 5 * 60_000
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const minutesOf = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3))
 
 const whenShape = z.discriminatedUnion('kind', [
   // days: 0(일)~6(토). 비면 매일. date(YYYY-MM-DD, 한 번만 도는 예약): 그날 그 시각에만(days는 쓰지 않는다)
@@ -53,7 +61,19 @@ const whenShape = z.discriminatedUnion('kind', [
   // match: 제목에 이 말이 들어간 일정만
   z.object({ kind: z.literal('event'), match: z.string().max(100).optional() }).strict(),
   z.object({ kind: z.literal('chat'), ws: z.string().min(1).max(80), channel: z.string().regex(/^[0-9a-f]{32}$/), on: z.enum(['mention', 'message']) }).strict(),
+  // 간격(분)마다. from~to는 둘 다 있거나 둘 다 없고, from이 to보다 앞이다(밤을 넘기는 시간대는 받지 않는다)
+  z
+    .object({
+      kind: z.literal('every'),
+      minutes: z.number().int().refine((n) => (SCHEDULE_EVERY as readonly number[]).includes(n)),
+      from: hhmm.optional(),
+      to: hhmm.optional(),
+      days: z.array(z.number().int().min(0).max(6)).max(7),
+    })
+    .strict()
+    .refine((w) => (w.from === undefined) === (w.to === undefined) && (w.from === undefined || minutesOf(w.from) < minutesOf(w.to!)), { message: 'window' }),
 ])
+const modeShape = z.enum(['plan', 'bypass'])
 const idShape = z.string().regex(/^[0-9a-f]{12}$/)
 /** #·@로 붙인 것 하나(화면의 AskRef에서 글로 바꿀 때 쓰는 것만). 링크는 앱 안의 것만 */
 const refShape = z
@@ -93,6 +113,8 @@ const itemShape = z
     thread: idShape.optional(),
     /** 만든 플러그인의 ID(사용자가 화면에서 만든 것은 없음) */
     by: z.string().regex(/^[a-z][a-z0-9]{1,30}$/).optional(),
+    /** 실행의 모드(사용자가 만든 시간·간격 예약만) */
+    mode: modeShape.optional(),
   })
   .strict()
 type Stored = z.infer<typeof itemShape>
@@ -107,6 +129,8 @@ export const scheduleInput = z.object({
   when: whenShape,
   enabled: z.boolean(),
   once: z.boolean().optional(),
+  /** 실행의 모드. 플러그인이 넘긴 것은 쓰지 않는다 */
+  mode: z.enum(['default', 'plan', 'bypass']).optional(),
 })
 export type ScheduleInput = z.infer<typeof scheduleInput>
 export const scheduleId = idShape
@@ -124,6 +148,8 @@ export interface ScheduleStart {
   thread?: string
   /** 남이 쓴 글을 읽게 되는 실행: 쓰기는 늘 묻고, 파일은 읽기까지만 */
   guarded: boolean
+  /** 실행의 모드(조심해서 도는 실행이면 없다) */
+  mode?: Exclude<AgentMode, 'default'>
   ws?: string
   channel?: string
 }
@@ -225,6 +251,43 @@ export function nextAt(when: TimeWhen, now: number): number | undefined {
   return undefined
 }
 
+type EveryWhen = Extract<ScheduleWhen, { kind: 'every' }>
+
+/** 그날(d의 날짜)의 간격 예약 시간대: 첫 차례와 끝(포함). 고르지 않은 요일이면 undefined */
+function everyWindow(w: EveryWhen, d: Date): { start: number; end: number; step: number } | undefined {
+  if (w.days.length && !w.days.includes(d.getDay())) return undefined
+  const from = w.from ? minutesOf(w.from) : 0
+  const to = w.to ? minutesOf(w.to) : 24 * 60 - 1
+  const at = (m: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(m / 60), m % 60, 0, 0).getTime()
+  return { start: at(from), end: at(to), step: w.minutes * 60_000 }
+}
+
+/** 간격 예약의 가장 최근에 지난 차례(지난 일주일 안) */
+export function everyDue(w: EveryWhen, now: number): number | undefined {
+  for (let back = 0; back <= 7; back++) {
+    const d = new Date(now)
+    d.setDate(d.getDate() - back)
+    const win = everyWindow(w, d)
+    if (!win || win.start > now) continue
+    const cap = Math.min(now, win.end)
+    return win.start + Math.floor((cap - win.start) / win.step) * win.step
+  }
+  return undefined
+}
+
+/** 간격 예약의 다음 차례 */
+export function everyNext(w: EveryWhen, now: number): number | undefined {
+  for (let ahead = 0; ahead <= 8; ahead++) {
+    const d = new Date(now)
+    d.setDate(d.getDate() + ahead)
+    const win = everyWindow(w, d)
+    if (!win) continue
+    const at = win.start > now ? win.start : win.start + (Math.floor((now - win.start) / win.step) + 1) * win.step
+    if (at <= win.end) return at
+  }
+  return undefined
+}
+
 export class AgentSchedules {
   private items: Stored[] = []
   private timer?: ReturnType<typeof setInterval>
@@ -242,15 +305,22 @@ export class AgentSchedules {
   }
 
   /** 만들거나(id 없음) 고친다. by: 플러그인이 부른 것이면 그 ID(자기가 만든 것만 고친다) */
-  save(a: { id?: string; name: string; project: string; prompt: string; refs?: RefLine[]; when: ScheduleWhen; enabled: boolean; once?: boolean }, opId?: string, by?: string): AgentSchedule {
+  save(a: { id?: string; name: string; project: string; prompt: string; refs?: RefLine[]; when: ScheduleWhen; enabled: boolean; once?: boolean; mode?: AgentMode }, opId?: string, by?: string): AgentSchedule {
     if (!this.d.projectOk(a.project)) throw new AppError('AGENT-0026', { reason: 'project' })
     if (a.when.kind === 'chat' && !this.d.aiAllowed(a.when.ws)) throw new AppError('CHAT-0004', { ws: a.when.ws.slice(0, 16) })
-    const once = !!a.once
+    // 간격 예약은 되풀이하는 것이라 한 번만을 두지 않는다
+    const once = !!a.once && a.when.kind !== 'every'
     // 날짜는 한 번만 도는 시간 예약에만 둔다(그때는 요일을 쓰지 않는다)
     const dated = a.when.kind === 'time' && once && a.when.date ? a.when.date : undefined
     // 매달: 날짜를 정한 한 번짜리가 아닐 때만(그때는 요일을 쓰지 않는다)
     const month = a.when.kind === 'time' && !dated ? a.when.month : undefined
-    const when = whenShape.parse(a.when.kind === 'time' ? { kind: 'time', at: a.when.at, days: dated || month ? [] : [...new Set(a.when.days)].sort(), ...(dated ? { date: dated } : {}), ...(month ? { month } : {}) } : a.when)
+    const when = whenShape.parse(
+      a.when.kind === 'time'
+        ? { kind: 'time', at: a.when.at, days: dated || month ? [] : [...new Set(a.when.days)].sort(), ...(dated ? { date: dated } : {}), ...(month ? { month } : {}) }
+        : a.when.kind === 'every'
+          ? { ...a.when, days: [...new Set(a.when.days)].sort() }
+          : a.when,
+    )
     // #·@로 붙인 것은 사용자가 화면에서 고른 것만 받는다(플러그인이 만든 예약은 붙이지 않는다)
     const refs = by ? [] : refsShape.parse(a.refs ?? [])
     // 켜 두는데 그때가 이미 지났으면(또는 없는 날짜면) 돌 일이 없다
@@ -261,10 +331,12 @@ export class AgentSchedules {
     let s = a.id ? this.items.find((x) => x.id === a.id) : undefined
     if (a.id && !s) throw new AppError('AGENT-0026', { reason: 'gone' })
     if (s) this.own(s, by)
+    // 모드는 사용자가 만든 시간·간격 예약에만(플러그인이 만들거나 넘긴 것, 일정 알림·채널 글 예약은 늘 보통)
+    const mode = !by && !s?.by && (when.kind === 'time' || when.kind === 'every') && a.mode && a.mode !== 'default' ? a.mode : undefined
     if (!s) {
       if (this.items.length >= MAX_SCHEDULES) throw new AppError('AGENT-0026', { reason: 'count', max: MAX_SCHEDULES })
       if (by && this.items.filter((x) => x.by === by).length >= MAX_PLUGIN_SCHEDULES) throw new AppError('AGENT-0026', { reason: 'count', max: MAX_PLUGIN_SCHEDULES, plugin: by })
-      s = { id: randomBytes(6).toString('hex'), name: a.name, project: a.project, prompt: a.prompt, ...(refs.length ? { refs } : {}), when, enabled: a.enabled, ...(once ? { once } : {}), armedAt: this.now(), ...(by ? { by } : {}) }
+      s = { id: randomBytes(6).toString('hex'), name: a.name, project: a.project, prompt: a.prompt, ...(refs.length ? { refs } : {}), when, enabled: a.enabled, ...(once ? { once } : {}), armedAt: this.now(), ...(by ? { by } : {}), ...(mode ? { mode } : {}) }
       this.items.push(s)
     } else {
       // 때를 고치거나 다시 켜면 그 전의 때는 돌지 않는다. 업무를 바꾸면 그 업무에 새 대화를 만든다
@@ -275,8 +347,13 @@ export class AgentSchedules {
       else delete s.refs
       if (once) s.once = true
       else delete s.once
+      // 플러그인이 고친 것은 모드를 그대로 둔다(플러그인 예약에는 모드가 없다)
+      if (!by) {
+        if (mode) s.mode = mode
+        else delete s.mode
+      }
     }
-    this.d.log.info('agent.schedule.saved', { opId, schedule: s.id, kind: when.kind, enabled: s.enabled, once, made: !a.id, count: this.items.length, ...(s.by ? { plugin: s.by } : {}) })
+    this.d.log.info('agent.schedule.saved', { opId, schedule: s.id, kind: when.kind, enabled: s.enabled, once, made: !a.id, count: this.items.length, ...(s.by ? { plugin: s.by } : {}), ...(s.mode ? { mode: s.mode } : {}) })
     this.touched()
     return this.view(s)
   }
@@ -320,6 +397,12 @@ export class AgentSchedules {
     if (this.d.ready && !this.d.ready()) return
     const now = this.now()
     for (const s of this.items) {
+      if (s.enabled && s.when.kind === 'every') {
+        const due = everyDue(s.when, now)
+        // 지나친 차례(앱이 꺼져 있었거나 잠들었음)는 몰아서 돌지 않고 다음 차례를 기다린다
+        if (due !== undefined && due > Math.max(s.lastAt ?? 0, s.armedAt) && now - due <= EVERY_LATE_MS) this.fire(s, 'time')
+        continue
+      }
       if (!s.enabled || s.when.kind !== 'time') continue
       const due = dueAt(s.when, now)
       if (due === undefined || due <= Math.max(s.lastAt ?? 0, s.armedAt)) continue
@@ -404,6 +487,7 @@ export class AgentSchedules {
         ask: `⏰ ${s.name}${x?.label ? ` · ${x.label}` : ''}`,
         ...(s.thread ? { thread: s.thread } : {}),
         guarded,
+        ...(s.mode && !guarded ? { mode: s.mode } : {}),
         ...(x?.ws ? { ws: x.ws, channel: x.channel } : {}),
       })
       s.lastRun = run.id
@@ -414,6 +498,12 @@ export class AgentSchedules {
     } catch (e) {
       // 시작하지 못함(앞 차례가 아직 돎, 업무가 없어짐, 에이전트가 없음 등): 다음 때를 기다린다
       const code = e instanceof AppError ? e.code : 'AGENT-0026'
+      // 간격 예약의 앞 차례가 아직 돌고 있다: 이 차례는 건너뛴다(늘 있는 일이라 오류로 남기지 않는다)
+      if (by === 'time' && s.when.kind === 'every' && code === 'AGENT-0016') {
+        this.d.log.info('agent.schedule.skipped', { schedule: s.id, kind: 'every', by, code })
+        this.touched()
+        return undefined
+      }
       s.lastCode = code
       // 날짜를 정한 한 번짜리는 다시 올 때가 없다: 꺼 두고 코드를 남긴다
       if (by === 'time' && s.when.kind === 'time' && s.when.date) s.enabled = false
@@ -429,7 +519,7 @@ export class AgentSchedules {
   }
 
   private view(s: Stored): AgentSchedule {
-    const next = s.enabled && s.when.kind === 'time' ? nextAt(s.when, this.now()) : undefined
+    const next = !s.enabled ? undefined : s.when.kind === 'time' ? nextAt(s.when, this.now()) : s.when.kind === 'every' ? everyNext(s.when, this.now()) : undefined
     return {
       id: s.id,
       name: s.name,
@@ -444,6 +534,7 @@ export class AgentSchedules {
       ...(s.lastCode ? { lastCode: s.lastCode } : {}),
       ...(s.thread ? { thread: s.thread } : {}),
       ...(s.by ? { by: s.by } : {}),
+      ...(s.mode ? { mode: s.mode } : {}),
       ...(next !== undefined ? { next } : {}),
     }
   }

@@ -77,6 +77,8 @@ import { teamGuidance } from './ai/compose'
 import { PluginStore } from './plugins/store'
 import { PluginAuth } from './plugins/oauth'
 import { allowUrl, PluginNet } from './plugins/net'
+import { PluginBrowser } from './plugins/browser'
+import { ElectronWeb } from './plugins/web-electron'
 import { PluginManager, type PluginsFile } from './plugins/manager'
 import { registerPlugins } from './plugins/module'
 import { PluginPolicies } from './plugins/policy'
@@ -903,7 +905,8 @@ async function main() {
         if (!(e instanceof AppError && e.code === 'AGENT-0004' && x.thread)) throw e
         b = begin('new')
       }
-      const run = agents.start('task', x.prompt, s.name, newOpId(), { ...o, thread: b.thread, ask: x.ask })
+      // 예약의 모드(사용자가 만든 시간·간격 예약만. 조심해서 도는 실행에는 오지 않는다)
+      const run = agents.start('task', x.prompt, s.name, newOpId(), { ...o, thread: b.thread, ask: x.ask, ...(x.mode ? { mode: x.mode } : {}) })
       if (x.guarded) guardedRuns.add(run.id)
       agentThreads.record(run)
       return run
@@ -1018,6 +1021,27 @@ async function main() {
     openExternal: (url) => shell.openExternal(url),
   })
   const pluginNet = new PluginNet({ log: pluginLog })
+  // 로그인이 유지되는 앱의 브라우저로 웹 페이지의 글을 읽는다(browser: 권한, 읽기만). 로그인 창을 열기 전에 묻는다
+  const pluginWeb = new PluginBrowser({
+    log: pluginLog,
+    loader: new ElectronWeb({ preloadDir: join(__dirname, '../preload') }),
+    // 시험에서만: http://127.0.0.1(권한은 https로 적은 것)
+    allowLoopback: process.env['KRILLSPACE_E2E_WEB_LOOPBACK'] === '1',
+    confirm: async ({ pluginName, host }) => {
+      const r = await dialog.showMessageBox(win!, {
+        type: 'question',
+        buttons: [t('Open sign-in window'), t('Cancel')],
+        defaultId: 0,
+        cancelId: 1,
+        message: t('Plugin "{name}" needs you to sign in to {host}', { name: pluginName.slice(0, 60), host }),
+        detail: t(
+          'Opens {host} in an app window. Sign in there and close the window when done; the app remembers the sign-in on this device. The plugin can only read the text of pages it is allowed to, and never gets your password or cookies.',
+          { host },
+        ),
+      })
+      return r.response === 0
+    },
+  })
   // 이 기기에서 믿는 플러그인 제작자. OS 키 저장소로 잠가 둔다(터미널의 AI가 파일을 고쳐 아무 키나 믿게 하지 못하게)
   const pluginTrust = new DeviceTrust({ file: new JsonFile<TrustFile>(join(dataDir, 'plugin-trust.json'), () => ({ v: 1 }), log), secrets: pluginSecrets, log: pluginLog })
   // 워크스페이스 관리자가 정한 플러그인 정책. 동기화 관리자를 만든 뒤에 붙인다(아래)
@@ -1033,7 +1057,7 @@ async function main() {
     // AI가 부른 플러그인 명령: 그 AI의 업무를 처리 함수에 알려 준다
     projectOf: (term) => termProject(term),
     builtinDir: join(__dirname, '../../resources/plugins'),
-    api: { store: pluginStore, auth: pluginAuth, net: pluginNet },
+    api: { store: pluginStore, auth: pluginAuth, net: pluginNet, web: pluginWeb },
     trust: { device: pluginTrust, policies: () => pluginPolicies?.list() ?? [] },
     // AI 예약: 플러그인은 schedules.read·write 권한으로 읽고, 자기가 만든 것만 고친다(언제나 조심 실행)
     schedules: agentSchedules,

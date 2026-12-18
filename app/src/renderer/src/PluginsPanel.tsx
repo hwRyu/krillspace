@@ -2,7 +2,7 @@
 // 플러그인의 이름과 설명은 제작자가 쓴 글이라 글자로만 보여 준다.
 import { useCallback, useEffect, useState } from 'react'
 import type { AppSettingsView, WorkspaceInfo } from '../../shared/api'
-import { DATA_PERMISSION, NET_PERMISSION, PERMISSIONS, PLUGIN_PLACES, TOOLS_PERMISSION, pluginAiText, toolsAndSends, type PluginInfo, type PluginPlace, type PluginPreview, type PluginPublisher, type PluginRequire, type TrustedPublishers } from '../../shared/plugins'
+import { BROWSER_PERMISSION, browserAndSends, DATA_PERMISSION, NET_PERMISSION, PERMISSIONS, PLUGIN_PLACES, TOOLS_PERMISSION, pluginAiText, toolsAndSends, type PluginInfo, type PluginPlace, type PluginPreview, type PluginPublisher, type PluginRequire, type TrustedPublishers } from '../../shared/plugins'
 import { bridge, cmd, CommandError } from './api'
 import { t } from '../../shared/i18n'
 import { Help, Icon, IconButton } from './Icon'
@@ -18,6 +18,8 @@ export function permissionText(p: string): string {
   if (p in PERMISSIONS) return PERMISSIONS[p as keyof typeof PERMISSIONS]
   if (NET_PERMISSION.test(p) && p.startsWith('net:https://*.')) return t('Send requests to every address under {domain}, such as your own company address there (it can send what it received to those addresses)', { domain: p.slice('net:https://*.'.length) })
   if (NET_PERMISSION.test(p)) return t('Send requests to {origin} (it can send what it received to that address)', { origin: p.slice(4) })
+  if (BROWSER_PERMISSION.test(p) && p.startsWith('browser:https://*.')) return t('Read the text of web pages under {domain} with the app’s browser, where you stay signed in (read only, never your password or cookies)', { domain: p.slice('browser:https://*.'.length) })
+  if (BROWSER_PERMISSION.test(p)) return t('Read the text of web pages on {origin} with the app’s browser, where you stay signed in (read only, never your password or cookies)', { origin: p.slice('browser:'.length) })
   if (DATA_PERMISSION.test(p)) return t('Read the data the plugin “{plugin}” shares with other plugins', { plugin: p.slice(5) })
   if (TOOLS_PERMISSION.test(p)) return t('Use the tools of the plugin “{plugin}” the same way the AI does (writes ask you every time)', { plugin: p.slice(6) })
   return p
@@ -239,6 +241,34 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
             ))}
           </div>
         )}
+        {p.permissions.some((x) => x.startsWith('browser:')) && (
+          <div className="plugin-ws plugin-web" data-testid="plugin-web">
+            <span className="faint">
+              {t('Site sign-in')}
+              <Help text={t('The plugin reads these sites with the app’s browser, where you stay signed in. Open the sign-in window, sign in, then close it. To forget the sign-in on this device, sign out.')} />
+            </span>
+            {p.permissions
+              .filter((x) => x.startsWith('browser:'))
+              .map((x) => {
+                const origin = x.slice('browser:'.length)
+                const site = origin.replace('https://', '')
+                return (
+                  <span key={x} className="plugin-web-site" data-testid="plugin-web-site">
+                    <span>{site}</span>
+                    {!origin.startsWith('https://*.') && <IconButton icon="globe" label={t('Open the sign-in window')} data-testid="plugin-web-signin" onClick={() => void cmd('plugin.webSignIn', { id: p.id, origin }).catch(onError)} />}
+                    <IconButton
+                      icon="leave"
+                      label={t('Sign out')}
+                      data-testid="plugin-web-signout"
+                      onClick={() => {
+                        if (window.confirm(t('Sign out of {site} on this device? Plugins that read it will need you to sign in again.', { site }))) void cmd('plugin.webSignOut', { id: p.id, origin }).catch(onError)
+                      }}
+                    />
+                  </span>
+                )
+              })}
+          </div>
+        )}
       </li>
     )
   }
@@ -339,6 +369,11 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
               {t('Asks for values per project: {list}. Enter them under the project in the Work tab.', { list: preview.vars.map((v) => v.title).join(', ') })}
             </p>
           ) : null}
+          {browserAndSends(preview.permissions) && (
+            <p className="warn" data-testid="plugin-preview-browser-net">
+              {t('This plugin can read pages of a site you are signed in to and send requests outside. Install it only if you trust where it sends data.')}
+            </p>
+          )}
           {toolsAndSends(preview.permissions) && (
             <p className="warn" data-testid="plugin-preview-tools-net">
               {t('This plugin can read through another plugin’s tools (for example a database) and send requests outside. Install it only if you trust where it sends data.')}

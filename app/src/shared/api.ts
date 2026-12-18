@@ -515,6 +515,11 @@ export type ScheduleWhen =
   | { kind: 'event'; match?: string }
   /** 채널에 다른 사람의 새 글이 올 때. mention은 나를 부른 글만 */
   | { kind: 'chat'; ws: string; channel: string; on: 'mention' | 'message' }
+  /** 정한 간격(분)마다. from~to(HH:MM, 둘 다 있거나 둘 다 없음. to도 포함)에만, days는 0(일)~6(토)(비면 매일). 차례는 from(없으면 0시)부터 minutes씩 */
+  | { kind: 'every'; minutes: number; from?: string; to?: string; days: number[] }
+
+/** 간격 예약이 고를 수 있는 간격(분). 15분보다 짧게는 두지 않는다(차례마다 에이전트를 쓴다) */
+export const SCHEDULE_EVERY = [15, 30, 60, 120, 180, 360, 720] as const
 
 /** 예약: 정한 때에 앱이 에이전트에게 맡기는 일 */
 export interface AgentSchedule {
@@ -531,6 +536,8 @@ export interface AgentSchedule {
   once?: boolean
   /** 만든 플러그인의 ID(사용자가 만든 것은 없음). 이런 예약은 언제나 조심해서 돈다 */
   by?: string
+  /** 실행의 모드(계획만·묻지 않고). 사용자가 만든 시간·간격 예약에만. 조심해서 도는 실행에서는 쓰지 않는다(늘 보통) */
+  mode?: Exclude<AgentMode, 'default'>
   /** 마지막으로 돌린(돌리려 한) 때 */
   lastAt?: number
   lastRun?: string
@@ -538,7 +545,7 @@ export interface AgentSchedule {
   lastCode?: string
   /** 결과가 모이는 대화 */
   thread?: string
-  /** 시간 예약의 다음 때 */
+  /** 시간·간격 예약의 다음 때 */
   next?: number
 }
 

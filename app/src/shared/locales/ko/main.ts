@@ -214,6 +214,10 @@ export const main: Record<string, string> = {
   'Previous group': '이전 묶음',
   'Folder to open terminal in': '터미널을 열 폴더',
   'Sign in with browser': '브라우저에서 로그인',
+  'Open sign-in window': '로그인 창 열기',
+  'Plugin "{name}" needs you to sign in to {host}': '플러그인 "{name}"이(가) {host} 로그인을 청합니다',
+  'Opens {host} in an app window. Sign in there and close the window when done; the app remembers the sign-in on this device. The plugin can only read the text of pages it is allowed to, and never gets your password or cookies.':
+    '{host}를 앱의 창으로 엽니다. 거기서 로그인한 뒤 창을 닫으면, 앱이 이 기기에 로그인 상태를 기억합니다. 플러그인은 허락받은 페이지의 글만 읽고, 암호나 쿠키는 받지 않습니다.',
   'Cancel': '취소',
   'Plugin "{name}" wants to sign in': '플러그인 "{name}"이(가) 로그인하려 합니다',
   'Opens the {host} sign-in page in your browser. Once you sign in, this plugin can access that account within the scope you allow. The token is locked on this device and never given to the plugin.': '브라우저에서 {host} 로그인 페이지를 엽니다. 로그인하면 이 플러그인이 허용한 범위 안에서 그 계정에 접근할 수 있습니다. 받은 토큰은 이 기기에 암호화해 저장하며 플러그인에는 전달하지 않습니다.',

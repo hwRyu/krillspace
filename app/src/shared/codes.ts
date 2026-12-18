@@ -1113,8 +1113,8 @@ export const CODES = {
 
   'PLUGIN-0016': {
     meaning: '플러그인이 허락받지 않은 주소에 닿으려 함',
-    when: '바깥 요청(krillspace.http.request)이나 로그인(krillspace.oauth.login)의 주소가 https가 아니거나, 그 출처가 플러그인의 net: 권한에 없음(use가 http·oauth)',
-    check: '플러그인 설명서(plugin.json)의 permissions에 그 출처(net:https://호스트)가 있는지. 사용자 이름·암호가 든 주소는 받지 않음',
+    when: '바깥 요청(krillspace.http.request)이나 로그인(krillspace.oauth.login)의 주소가 https가 아니거나, 그 출처가 플러그인의 net: 권한에 없음(use가 http·oauth). 웹 페이지 읽기(krillspace.browser.*)의 주소가 browser: 권한에 없음(use가 browser)',
+    check: '플러그인 설명서(plugin.json)의 permissions에 그 출처(net:https://호스트, 웹 읽기는 browser:https://호스트)가 있는지. 사용자 이름·암호가 든 주소는 받지 않음',
     user: "The plugin tried to access an address it isn't allowed to.",
     retryable: false,
   },
@@ -1335,6 +1335,20 @@ export const CODES = {
     check: 'missing(빠진 플러그인 ID). plugin.list의 requires[].state. 그 플러그인을 설치하거나 켜고 판을 올린다',
     user: 'This plugin needs other plugins that are missing or turned off. Check Settings > Plugins.',
     retryable: false,
+  },
+  'PLUGIN-0050': {
+    meaning: '플러그인이 웹 페이지를 읽으려는데 로그인이 필요함(spec 10)',
+    when: 'krillspace.browser.read가 연 페이지가 browser: 권한에 없는 출처(SSO 로그인 등)에 머물렀거나(reason redirect), 보이는 암호 칸이 있음(form). host는 머문 곳의 호스트',
+    check: '정상 동작일 수 있음: 세션이 끝났거나 아직 로그인하지 않음. 플러그인이 krillspace.browser.login으로 로그인 창을 열거나, 설정 > 플러그인에서 그 주소의 로그인 창을 열어 사용자가 로그인한다. 로그인해도 계속되면 SSO가 다른 출처에 머무는 것인지(host) 보고 그 출처도 browser: 권한에 넣을지 판단',
+    user: 'You need to sign in to that site first.',
+    retryable: false,
+  },
+  'PLUGIN-0051': {
+    meaning: '플러그인이 웹 페이지를 읽지 못함(spec 10)',
+    when: 'krillspace.browser.read: 페이지를 열지 못함(load, 네트워크·주소 오류), HTTP 오류(status, 400 이상), 기다린 시간 안에 선택자가 나오지 않음(selector)',
+    check: 'reason과 status. 주소가 맞는지, 그 사이트가 열리는지. selector면 페이지 구조가 바뀌었거나 나중에 불러오는 내용이 늦는 것: timeoutMs를 늘리거나 선택자를 고친다',
+    user: "The plugin couldn't read that web page.",
+    retryable: true,
   },
   'PLUGIN-0049': {
     meaning: '코드 플러그인의 스크립트가 준비 전에 오류를 냄',

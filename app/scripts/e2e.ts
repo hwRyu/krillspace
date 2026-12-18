@@ -2,7 +2,7 @@
 //   npm run e2e
 import assert from 'node:assert/strict'
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { execFileSync, spawn } from 'node:child_process'
 import { basename, dirname, join } from 'node:path'
@@ -148,6 +148,8 @@ const env = {
   KRILLSPACE_EVENT_KEY: 'off',
   // MCP 서버의 OAuth 로그인: 브라우저 대신 이 컴퓨터 안의 시험 권한 서버 주소를 앱이 바로 읽는다
   KRILLSPACE_E2E_BROWSER: 'fetch',
+  // 플러그인 웹 읽기(browser: 권한): 시험 서버 http://127.0.0.1을 그 https 권한으로 읽게 한다
+  KRILLSPACE_E2E_WEB_LOOPBACK: '1',
   // 처음 켤 때의 사용 안내 노트는 맨 끝 단계에서 새 폴더로 따로 본다(노트 수를 세는 단계와 부딪치지 않게)
   KRILLSPACE_GUIDE: '0',
   // 플러그인이 부를 수 있는 명령의 목록을 쓴다(플러그인 개발 문서의 부록과 견준다)
@@ -1822,6 +1824,48 @@ async function main() {
   await page.waitForSelector('[data-testid=plugin-item]:has-text("노트 세기") [data-testid=plugin-state]:has-text("실행 중")', { timeout: 20000 })
   assert.ok(existsSync(join(data, 'plugins', 'hello', 'index.html')), '앱 데이터 폴더로 복사한다')
   await page.screenshot({ path: join(shots, '27-plugins.png') })
+  // 웹 읽기(spec 10): 로그인이 유지되는 앱의 브라우저로 browser: 권한의 페이지 글만 읽는다. 나중에 불러오는 글과 iframe도,
+  // 쿠키는 읽기마다 이어지고(로그인 유지), 암호 칸이 보이면 PLUGIN-0050, 권한에 없는 주소는 PLUGIN-0016. alert는 창을 막지 않는다
+  const site = createServer((req, res) => {
+    const signed = /(?:^|; )e2esid=1/.test(req.headers.cookie ?? '')
+    const html = (body: string, head: Record<string, string> = {}) => (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...head }), res.end(`<!doctype html><meta charset="utf-8"><title>SR</title><body>${body}</body>`))
+    if (req.url === '/sr/42') return html(`<h1>SR 목록</h1><iframe src="/frame"></iframe><script>alert('e2e'); setTimeout(() => { const d = document.createElement('div'); d.id = 'detail'; d.textContent = 'SR-42 프린터 고장 상세'; document.body.appendChild(d) }, 700)</script>`)
+    if (req.url === '/frame') return html('<p>iframe 안의 처리 이력</p>')
+    if (req.url === '/set') return html('세션 시작', { 'set-cookie': 'e2esid=1; Path=/; HttpOnly' })
+    if (req.url === '/me') return html(signed ? '로그인됨' : '로그인 안 됨')
+    if (req.url === '/login') return html('<form><input name="id"><input type="password" name="pw"></form>')
+    res.writeHead(404).end()
+  })
+  await new Promise<void>((r) => site.listen(0, '127.0.0.1', () => r()))
+  const sitePort = (site.address() as { port: number }).port
+  const siteUrl = `http://127.0.0.1:${sitePort}`
+  const webDir = mkdtempSync(join(tmpdir(), 'krillspace-e2e-webread-'))
+  writeFileSync(join(webDir, 'plugin.json'), JSON.stringify({ spec: 10, id: 'webread', name: 'Web read', version: '1.0.0', permissions: [`browser:https://127.0.0.1:${sitePort}`], main: 'main.js', commands: [{ name: 'read', title: 'Read a page', readOnly: true }, { name: 'code', title: 'Read and give the error code', readOnly: true }] }))
+  writeFileSync(join(webDir, 'main.js'), `krillspace.handle('read', (a) => krillspace.call('krillspace.browser.read', a))\nkrillspace.handle('code', async (a) => { try { await krillspace.call('krillspace.browser.read', a); return 'none' } catch (e) { return e.code } })\nkrillspace.ready()\n`)
+  await pickFolder(webDir)
+  await page.click('[data-testid=plugin-pick]')
+  await page.waitForSelector('[data-testid=plugin-preview]:has-text("로그인이 유지되는 앱의 브라우저로")')
+  await page.click('[data-testid=plugin-install]')
+  await restoreDialog()
+  await page.waitForSelector('[data-testid=plugin-item]:has-text("Web read") [data-testid=plugin-state]:has-text("실행 중")', { timeout: 20000 })
+  await page.waitForSelector(`[data-testid=plugin-item]:has-text("Web read") [data-testid=plugin-web-site]:has-text("127.0.0.1:${sitePort}") [data-testid=plugin-web-signin]`)
+  await page.locator('[data-testid=plugin-item]:has-text("Web read")').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '27e-plugin-web-signin.png') })
+  const detail = await value<{ url: string; title: string; text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/sr/42`, selector: '#detail', timeoutMs: 15000 })
+  assert.equal(detail.text, 'SR-42 프린터 고장 상세', '나중에 불러오는 글을 기다려 선택자의 글만 읽는다')
+  const whole = await value<{ text: string; links?: unknown }>(page, 'plugin.webread.read', { url: `${siteUrl}/sr/42`, timeoutMs: 15000 })
+  assert.ok(whole.text.includes('SR 목록') && whole.text.includes('iframe 안의 처리 이력') && whole.text.includes('SR-42'), `iframe까지 읽는다: ${whole.text}`)
+  assert.equal(whole.links, undefined)
+  assert.equal((await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text, '로그인 안 됨')
+  await value(page, 'plugin.webread.read', { url: `${siteUrl}/set` })
+  assert.equal((await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text, '로그인됨', '세션(쿠키)이 읽기마다 이어진다')
+  assert.equal(await value(page, 'plugin.webread.code', { url: `${siteUrl}/login` }), 'PLUGIN-0050', '암호 칸이 보이면 로그인이 필요하다')
+  assert.equal(await value(page, 'plugin.webread.code', { url: 'https://example.com/' }), 'PLUGIN-0016', '권한에 없는 주소는 열지 않는다')
+  // 설정에서 로그아웃하면 그 사이트의 세션이 지워진다
+  page.once('dialog', (d) => void d.accept())
+  await page.click('[data-testid=plugin-item]:has-text("Web read") [data-testid=plugin-web-signout]')
+  await until('웹 로그아웃', async () => (await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text === '로그인 안 됨')
+  site.close()
   // 예전 판의 화면(panel)은 설정 화면 자리로 보인다
   assert.match((await page.locator('[data-testid=plugin-item]:has-text("노트 세기 화면") [data-testid=plugin-places]').textContent())!, /설정 화면/)
   // 설명서가 틀린 폴더를 고르면 고칠 곳을 항목 이름과 함께 알려 준다
@@ -2078,7 +2122,7 @@ async function main() {
   await page.screenshot({ path: join(shots, '27d-plugin-guide-button.png') })
   await page.click('[data-testid=plugin-guide]')
   await page.waitForSelector('[data-testid=settings]', { state: 'detached' })
-  const devGuide = await until('개발 문서 노트', async () => (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === 'Krillspace Plugin Guide (spec 9)'))
+  const devGuide = await until('개발 문서 노트', async () => (await value<{ id: string; title: string }[]>(page, 'note.list')).find((n) => n.title === 'Krillspace Plugin Guide (spec 10)'))
   assert.match((await value<{ content: string }>(page, 'note.read', { id: devGuide.id })).content, /"channelTab": \{ "title": "Hello", "entry": "index.html" \}/)
   await value(page, 'note.delete', { id: devGuide.id })
   await page.waitForSelector('[data-testid=tab-plugins]', { state: 'detached' })
@@ -2301,6 +2345,28 @@ async function main() {
   assert.equal(await page.inputValue('[data-testid=cal-form-title]'), dragNote.title)
   assert.equal(await page.inputValue('[data-testid=cal-form-date]'), cellKey)
   assert.equal(await page.inputValue('[data-testid=cal-form-memo]'), noteDrag.link)
+  // 시간 일정도 끝 날짜를 골라 여러 날에 걸치게 만든다(종일이 아니어도 끝 날짜 칸이 있다)
+  const nextKey = (() => {
+    const d = new Date(cellDay.getTime() + 86400000)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })()
+  assert.equal(await page.inputValue('[data-testid=cal-form-end-date]'), cellKey)
+  await page.fill('[data-testid=cal-form-title]', 'e2e 출장')
+  await page.selectOption('[data-testid=cal-form-source]', 'local')
+  await page.fill('[data-testid=cal-form-start]', '14:00')
+  await page.fill('[data-testid=cal-form-end-date]', nextKey)
+  await page.fill('[data-testid=cal-form-end]', '11:00')
+  await page.screenshot({ path: join(shots, '21c-event-multi-day-form.png') })
+  await page.click('[data-testid=cal-form-save]')
+  await page.waitForSelector('[data-testid=cal-form]', { state: 'detached' })
+  const trip = await until('여러 날 일정', async () => (await value<{ events: { source: string; id: string; title: string; start: string; end?: string; allDay: boolean }[] }>(page, 'calendar.events', { from: new Date(cellDay.getTime() - 2 * 86400000).toISOString(), to: new Date(cellDay.getTime() + 4 * 86400000).toISOString() })).events.find((e) => e.title === 'e2e 출장'))
+  assert.equal(trip.allDay, false)
+  assert.equal(new Date(trip.start).getTime(), new Date(`${cellKey}T14:00`).getTime())
+  assert.equal(new Date(trip.end!).getTime(), new Date(`${nextKey}T11:00`).getTime())
+  await page.screenshot({ path: join(shots, '21d-event-multi-day.png') })
+  await value(page, 'calendar.deleteEvent', { source: trip.source, id: trip.id })
+  await dropLink(`.cal-cell[data-day="${cellKey}"]`, noteDrag)
+  await page.waitForSelector('[data-testid=cal-form]')
   await page.click('[data-testid=cal-form] button:has-text("취소")')
   await dropLink('[data-testid=tasks]', noteDrag)
   const droppedTask = await until('놓아서 만든 할 일', async () => {
@@ -3308,6 +3374,40 @@ async function main() {
   const monthly = (await value<{ refs?: { title: string }[]; when: unknown }[]>(page, 'agent.schedules'))[0]
   assert.deepEqual(monthly.when, { kind: 'time', at: '18:00', days: [], month: { day: -1, workday: true } })
   assert.equal(monthly.refs?.[0]?.title, dragNote.title)
+  page.once('dialog', (d) => void d.accept())
+  await page.click('[data-testid=sched-remove]')
+  await page.waitForSelector('[data-testid=sched-empty]')
+  // 정한 간격마다: 간격·시간대·요일·모드. 한 번만은 없고, 시간대가 거꾸로면 저장할 수 없다. 줄에 고른 모드가 보인다
+  await page.click('[data-testid=sched-new]')
+  await page.fill('[data-testid=sched-name]', '접수 확인')
+  await page.fill('[data-testid=sched-prompt]', 'e2e-schedule 새 접수 건을 정리해 줘')
+  await page.selectOption('[data-testid=sched-kind]', 'every')
+  await page.waitForSelector('[data-testid=sched-every]')
+  assert.equal(await page.locator('[data-testid=sched-once]').count(), 0, '간격 예약에는 한 번만이 없다')
+  await page.selectOption('[data-testid=sched-minutes]', '30')
+  await page.check('[data-testid=sched-window]')
+  await page.fill('[data-testid=sched-from]', '18:00')
+  await page.fill('[data-testid=sched-to]', '09:00')
+  await page.waitForSelector('[data-testid=sched-bad-window]')
+  assert.equal(await page.isDisabled('[data-testid=sched-save]'), true, '거꾸로 된 시간대는 저장할 수 없다')
+  await page.fill('[data-testid=sched-from]', '09:00')
+  await page.fill('[data-testid=sched-to]', '18:00')
+  await page.waitForSelector('[data-testid=sched-bad-window]', { state: 'detached' })
+  for (const d of [1, 2, 3, 4, 5]) await page.click(`[data-testid=sched-every] [data-testid=sched-day-${d}]`)
+  await page.selectOption('[data-testid=sched-mode]', 'bypass')
+  await page.screenshot({ path: join(shots, '43e3-schedule-every.png') })
+  await page.click('[data-testid=sched-save]')
+  await page.waitForSelector('[data-testid=sched-item]:has-text("접수 확인") [data-testid=sched-mode-chip]:has-text("묻지 않고")')
+  assert.match((await page.textContent('[data-testid=sched-when]'))!, /^30분마다 · 09:00–18:00 · 월·화·수·목·금 · 다음 /)
+  const every = (await value<{ when: unknown; mode?: string; once?: boolean }[]>(page, 'agent.schedules'))[0]
+  assert.deepEqual(every.when, { kind: 'every', minutes: 30, from: '09:00', to: '18:00', days: [1, 2, 3, 4, 5] })
+  assert.equal(every.mode, 'bypass')
+  await page.screenshot({ path: join(shots, '43e4-schedule-every-list.png') })
+  // 일정 알림 예약으로 바꾸면 모드를 고르지 않는다
+  await page.click('[data-testid=sched-edit]')
+  await page.selectOption('[data-testid=sched-kind]', 'event')
+  assert.equal(await page.locator('[data-testid=sched-mode]').count(), 0, '일정 알림 예약에는 모드가 없다')
+  await page.click('[data-testid=sched-cancel]')
   page.once('dialog', (d) => void d.accept())
   await page.click('[data-testid=sched-remove]')
   await page.waitForSelector('[data-testid=sched-empty]')

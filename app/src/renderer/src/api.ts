@@ -237,6 +237,8 @@ interface Commands {
   'plugin.vars': [{ id: string; project: string }, PluginVarsView]
   'plugin.setVars': [{ id: string; project: string; values: Record<string, string | null> }, PluginVarsView]
   'plugin.dependents': [{ id: string }, { id: string; name: string }[]]
+  'plugin.webSignIn': [{ id: string; origin: string }, null]
+  'plugin.webSignOut': [{ id: string; origin: string }, number]
   'plugin.call': [{ plugin: string; command: string; args?: unknown; project?: string }, unknown]
   'vault.reveal': [{ key?: string }, void]
   'note.roots': [Record<string, never>, NoteRootsView]

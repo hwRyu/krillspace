@@ -1,0 +1,211 @@
+// 코드 플러그인이 로그인이 유지되는 앱의 브라우저 세션으로 웹 페이지의 글을 읽는다(krillspace.browser.*, spec 10).
+// - 권한 browser:https://<호스트>(net:과 같은 모양, *.도메인도 됨). 그 출처의 주소만 연다. 읽기 권한이라 AI가 그 플러그인의 명령을 불러도 묻지 않는다.
+// - 세션(쿠키)은 앱이 이 기기에 둔다(electron.ts의 WEB_PARTITION, 플러그인끼리 같이 씀. 읽을 수 있는 주소는 플러그인마다 권한으로 갈린다).
+//   쿠키·세션 값은 플러그인과 AI에 주지 않는다.
+// - 읽기만: 숨은 창에 주소를 열고 글(바라면 링크)만 돌려준다. 입력·클릭·제출·스크립트 실행 API는 없다. 읽을 때마다 새 창을 열고 닫는다.
+// - 로그인 화면이 나오면(허락하지 않은 출처로 넘어감, 또는 보이는 암호 칸) PLUGIN-0050. 플러그인은 krillspace.browser.login으로
+//   로그인 창을 열어 달라 하고(앱이 먼저 사용자에게 묻는다), 사용자는 그 창에서 직접 로그인한다(2차 인증 포함).
+// - 로그에는 플러그인 ID, 걸린 시간, 글 길이, 코드만 남긴다(주소와 글은 남기지 않는다).
+
+import { z } from 'zod'
+import { AppError } from '../../shared/codes'
+import type { ModuleLogger } from '../core/log'
+import { originAllowed } from './net'
+
+/** 읽기를 기다리는 기본 시간과 가장 긴 시간 */
+export const WEB_READ_MS = 30_000
+export const WEB_READ_MAX_MS = 60_000
+/** 돌려주는 글의 길이(글자)와 링크 수 */
+export const WEB_MAX_TEXT = 500_000
+export const WEB_MAX_LINKS = 500
+/** 한꺼번에 여는 숨은 창 */
+export const WEB_PARALLEL = 2
+
+export const webReadInput = z
+  .object({
+    url: z.string().min(1).max(8000),
+    /** 이 CSS 선택자의 글만(나올 때까지 기다린다) */
+    selector: z.string().min(1).max(300).optional(),
+    /** 페이지의 링크(글과 주소)도 */
+    links: z.boolean().optional(),
+    timeoutMs: z.number().int().min(1000).max(WEB_READ_MAX_MS).optional(),
+  })
+  .strict()
+export const webUrlInput = z.object({ url: z.string().min(1).max(8000) }).strict()
+
+/** 숨은 창이 읽어 온 것(electron.ts의 ElectronWeb.read) */
+export interface PageRead {
+  /** 마지막에 닿은 주소 */
+  url: string
+  title: string
+  text: string
+  links?: { text: string; href: string }[]
+  /** 주 문서의 HTTP 상태 */
+  status?: number
+  /** 보이는 암호 칸이 있다(로그인 화면) */
+  password: boolean
+  /** 선택자를 주었으면 찾았는가 */
+  found: boolean
+  /** 열지 못함(네트워크 오류 등) */
+  failed?: boolean
+}
+
+export interface WebLoader {
+  read(url: string, o: { selector?: string; links: boolean; timeoutMs: number; allowed(url: string): boolean }): Promise<PageRead>
+  /** 보이는 로그인 창을 열고, 사용자가 닫을 때까지 기다린다 */
+  login(url: string): Promise<void>
+  /** 그 출처(https://*.x면 그 아래 모두)의 쿠키를 지운다. 지운 수 */
+  clear(origin: string): Promise<number>
+}
+
+export interface WebReply {
+  url: string
+  title: string
+  text: string
+  /** 글이 WEB_MAX_TEXT보다 길어 잘랐다 */
+  truncated?: boolean
+  links?: { text: string; href: string }[]
+}
+
+/** 플러그인이 밝힌 browser: 출처들 */
+export function browserOrigins(granted: readonly string[]): string[] {
+  return granted.filter((p) => p.startsWith('browser:')).map((p) => p.slice('browser:'.length))
+}
+
+/** https이고 browser: 권한의 출처인가. allowLoopback은 시험에서만(http://127.0.0.1, 권한은 https로 적는다) */
+export function allowBrowserUrl(url: string, granted: readonly string[], allowLoopback = false): boolean {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return false
+  }
+  if (u.username || u.password) return false
+  const origins = browserOrigins(granted)
+  if (u.protocol === 'https:') return origins.some((o) => originAllowed(o, u))
+  return allowLoopback && u.protocol === 'http:' && u.hostname === '127.0.0.1' && origins.includes(u.origin.replace(/^http:/, 'https:'))
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host.slice(0, 120)
+  } catch {
+    return ''
+  }
+}
+
+export class PluginBrowser {
+  private running = 0
+  private readonly waiting: (() => void)[] = []
+  /** 열려 있는 로그인 창(출처마다 하나) */
+  private readonly logins = new Map<string, Promise<void>>()
+
+  constructor(
+    private readonly d: {
+      log: ModuleLogger
+      loader: WebLoader
+      /** 로그인 창을 열기 전에 묻는다 */
+      confirm(info: { plugin: string; pluginName: string; host: string }): Promise<boolean>
+      allowLoopback?: boolean
+      now?: () => number
+    },
+  ) {}
+
+  private allowed(p: { granted: readonly string[] }, url: string): boolean {
+    return allowBrowserUrl(url, p.granted, this.d.allowLoopback)
+  }
+
+  private check(p: { id: string; granted: readonly string[] }, url: string, use: string): void {
+    if (this.allowed(p, url)) return
+    this.d.log.warn('plugin.browser.failed', { code: 'PLUGIN-0016', plugin: p.id, use })
+    throw new AppError('PLUGIN-0016', { plugin: p.id, use: 'browser' })
+  }
+
+  /** 페이지의 글을 읽는다(로그인된 세션으로, 읽기만) */
+  async read(p: { id: string; granted: readonly string[] }, input: unknown): Promise<WebReply> {
+    const r = webReadInput.safeParse(input)
+    if (!r.success) throw new AppError('CORE-0002', { field: 'browser', issues: r.error.issues.length })
+    const a = r.data
+    this.check(p, a.url, 'read')
+    const now = this.d.now ?? Date.now
+    const started = now()
+    await this.slot()
+    let page: PageRead
+    try {
+      page = await this.d.loader.read(a.url, { ...(a.selector ? { selector: a.selector } : {}), links: !!a.links, timeoutMs: a.timeoutMs ?? WEB_READ_MS, allowed: (u) => this.allowed(p, u) })
+    } finally {
+      this.release()
+    }
+    const ms = now() - started
+    const fail = (code: 'PLUGIN-0050' | 'PLUGIN-0051', ctx: Record<string, unknown>) => {
+      this.d.log.warn('plugin.browser.failed', { code, plugin: p.id, use: 'read', ms, ...ctx })
+      return new AppError(code, { plugin: p.id, ...ctx })
+    }
+    // 로그인 화면: 허락하지 않은 출처(SSO)로 넘어갔거나, 보이는 암호 칸이 있다
+    if (!this.allowed(p, page.url)) throw fail('PLUGIN-0050', { host: hostOf(page.url), reason: 'redirect' })
+    if (page.password) throw fail('PLUGIN-0050', { host: hostOf(page.url), reason: 'form' })
+    if (page.failed) throw fail('PLUGIN-0051', { reason: 'load' })
+    if (page.status !== undefined && page.status >= 400) throw fail('PLUGIN-0051', { reason: 'status', status: page.status })
+    if (a.selector && !page.found) throw fail('PLUGIN-0051', { reason: 'selector' })
+    const truncated = page.text.length > WEB_MAX_TEXT
+    const text = truncated ? page.text.slice(0, WEB_MAX_TEXT) : page.text
+    this.d.log.info('plugin.browser.read', { plugin: p.id, ms, chars: text.length, ...(truncated ? { truncated } : {}) })
+    return {
+      url: page.url,
+      title: page.title.slice(0, 500),
+      text,
+      ...(truncated ? { truncated } : {}),
+      ...(a.links ? { links: (page.links ?? []).slice(0, WEB_MAX_LINKS).map((l) => ({ text: l.text.slice(0, 300), href: l.href.slice(0, 2000) })) } : {}),
+    }
+  }
+
+  /** 로그인 창을 연다: 먼저 묻고(ask), 사용자가 창을 닫을 때까지 기다린다. 같은 출처의 창이 열려 있으면 그것을 기다린다 */
+  async login(p: { id: string; name: string; granted: readonly string[] }, input: unknown, ask = true): Promise<null> {
+    const r = webUrlInput.safeParse(input)
+    if (!r.success) throw new AppError('CORE-0002', { field: 'browser', issues: r.error.issues.length })
+    this.check(p, r.data.url, 'login')
+    const origin = new URL(r.data.url).origin
+    const open = this.logins.get(origin)
+    if (open) return open.then(() => null)
+    if (ask && !(await this.d.confirm({ plugin: p.id, pluginName: p.name, host: hostOf(r.data.url) }))) {
+      this.d.log.info('plugin.browser.login', { plugin: p.id, code: 'PLUGIN-0017' })
+      throw new AppError('PLUGIN-0017', { plugin: p.id })
+    }
+    this.d.log.info('plugin.browser.login', { plugin: p.id, asked: ask })
+    const run = this.d.loader.login(r.data.url).finally(() => this.logins.delete(origin))
+    this.logins.set(origin, run)
+    await run
+    return null
+  }
+
+  /** 그 출처의 로그인(쿠키)을 지운다. 플러그인은 자기 권한의 출처만 */
+  async logout(p: { id: string; granted: readonly string[] }, input: unknown): Promise<null> {
+    const r = webUrlInput.safeParse(input)
+    if (!r.success) throw new AppError('CORE-0002', { field: 'browser', issues: r.error.issues.length })
+    this.check(p, r.data.url, 'logout')
+    const n = await this.d.loader.clear(new URL(r.data.url).origin)
+    this.d.log.info('plugin.browser.logout', { plugin: p.id, cookies: n })
+    return null
+  }
+
+  /** 화면(설정 > 플러그인)에서: 권한의 출처(https://*.x 포함)의 로그인을 지운다 */
+  async clearOrigin(p: { id: string; granted: readonly string[] }, origin: string): Promise<number> {
+    if (!browserOrigins(p.granted).includes(origin)) throw new AppError('PLUGIN-0016', { plugin: p.id, use: 'browser' })
+    const n = await this.d.loader.clear(origin)
+    this.d.log.info('plugin.browser.logout', { plugin: p.id, cookies: n, via: 'ui' })
+    return n
+  }
+
+  private slot(): Promise<void> {
+    if (this.running < WEB_PARALLEL) {
+      this.running++
+      return Promise.resolve()
+    }
+    return new Promise((res) => this.waiting.push(() => (this.running++, res())))
+  }
+
+  private release(): void {
+    this.running--
+    this.waiting.shift()?.()
+  }
+}

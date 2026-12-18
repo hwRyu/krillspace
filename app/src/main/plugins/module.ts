@@ -171,6 +171,10 @@ export function registerPlugins(m: PluginManager, commands: CommandRegistry, d: 
     args: z.object({ id, project, values: z.record(z.string().max(40), z.string().max(2000).nullable()).refine((o) => Object.keys(o).length <= 32) }),
     run: (a) => m.setVars(a.id, a.project, a.values),
   })
+  // 웹 읽기(browser: 권한)의 로그인 창 열기와 로그인 지우기. origin은 권한의 출처(https://호스트, 지우기는 https://*.도메인도)
+  const origin = z.string().regex(/^https:\/\/(?:\*\.)?[a-z0-9.-]{1,200}(:\d{1,5})?$/)
+  reg({ id: 'plugin.webSignIn', title: 'Open the sign-in window of a plugin site', module: 'plugin', readOnly: true, args: z.object({ id, origin }), run: (a) => m.webSignIn(a.id, a.origin) })
+  reg({ id: 'plugin.webSignOut', title: 'Sign out of a plugin site', module: 'plugin', readOnly: false, args: z.object({ id, origin }), run: (a) => m.webSignOut(a.id, a.origin) })
   // 끄거나 지우기 전에: 이 플러그인을 필요로 하는 켜진 플러그인
   reg({ id: 'plugin.dependents', title: 'Plugins that need a plugin', module: 'plugin', readOnly: true, args: z.object({ id }), run: (a) => m.dependents(a.id) })
   // 화면 플러그인의 요청을 앱 화면이 넘긴다. 어느 플러그인의 프레임에서 왔는지는 앱 화면이 프레임으로 가린다

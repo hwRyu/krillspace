@@ -14,8 +14,8 @@ export default defineConfig({
     build: { externalizeDeps: { exclude: ['chokidar', 'readdirp', 'node-diff3', 'cborg'] } },
   },
   preload: {
-    // 샌드박스 프리로드는 단일 CommonJS 파일이어야 한다. plugin은 코드 플러그인의 숨은 창, extract는 문서 글 뽑기 창에 붙는 것
-    build: { externalizeDeps: false, rollupOptions: { input: { index: 'src/preload/index.ts', plugin: 'src/preload/plugin.ts', extract: 'src/preload/extract.ts' } } },
+    // 샌드박스 프리로드는 단일 CommonJS 파일이어야 한다. plugin은 코드 플러그인의 숨은 창, extract는 문서 글 뽑기 창, web은 플러그인이 웹 페이지를 읽는 창에 붙는 것
+    build: { externalizeDeps: false, rollupOptions: { input: { index: 'src/preload/index.ts', plugin: 'src/preload/plugin.ts', extract: 'src/preload/extract.ts', web: 'src/preload/web.ts' } } },
   },
   renderer: {
     plugins: [

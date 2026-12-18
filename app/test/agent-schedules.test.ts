@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentRun, AgentSchedule } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
 import type { AiConfigFile } from '../src/main/ai/config'
-import { AgentSchedules, CATCHUP_MS, CHAT_COOLDOWN_MS, dueAt, MAX_SCHEDULES, monthMoment, nextAt, registerSchedules, type ScheduleStart } from '../src/main/agent/schedules'
+import { AgentSchedules, CATCHUP_MS, CHAT_COOLDOWN_MS, dueAt, EVERY_LATE_MS, everyDue, everyNext, MAX_SCHEDULES, monthMoment, nextAt, registerSchedules, type ScheduleStart } from '../src/main/agent/schedules'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
 import { makeLogger, tmp } from './helpers'
@@ -60,6 +60,23 @@ describe('예약한 때 계산', () => {
     expect(dueAt({ at: '09:00', days: [5] }, now)).toBe(at(2026, 12, 11, 9, 0)) // 지난 금요일
     expect(nextAt({ at: '09:00', days: [] }, now)).toBe(at(2026, 12, 15, 9, 0))
     expect(nextAt({ at: '07:00', days: [1, 3] }, now)).toBe(at(2026, 12, 16, 7, 0)) // 수요일
+  })
+})
+
+describe('간격 예약한 때 계산', () => {
+  it('0시부터 간격마다, 시간대를 정하면 그 안에서(끝 포함), 고른 요일만', () => {
+    const now = at(2026, 12, 15, 8, 47) // 화
+    expect(everyDue({ kind: 'every', minutes: 30, days: [] }, now)).toBe(at(2026, 12, 15, 8, 30))
+    expect(everyNext({ kind: 'every', minutes: 30, days: [] }, now)).toBe(at(2026, 12, 15, 9, 0))
+    expect(everyNext({ kind: 'every', minutes: 120, days: [] }, now)).toBe(at(2026, 12, 15, 10, 0))
+    const w = { kind: 'every' as const, minutes: 60, from: '09:15', to: '18:15', days: [1, 2, 3, 4, 5] }
+    // 시간대 앞: 지난 차례는 어제(월) 끝, 다음은 오늘 9:15
+    expect(everyDue(w, now)).toBe(at(2026, 12, 14, 18, 15))
+    expect(everyNext(w, now)).toBe(at(2026, 12, 15, 9, 15))
+    expect(everyNext(w, at(2026, 12, 15, 17, 20))).toBe(at(2026, 12, 15, 18, 15)) // 끝도 돈다
+    // 금요일 끝 뒤 → 다음은 월요일
+    expect(everyNext(w, at(2026, 12, 18, 18, 16))).toBe(at(2026, 12, 21, 9, 15))
+    expect(everyDue(w, at(2026, 12, 19, 12, 0))).toBe(at(2026, 12, 18, 18, 15))
   })
 })
 
@@ -124,6 +141,64 @@ describe('예약', () => {
     t.set(at(2027, 1, 1, 10, 0) + 1_000)
     t.schedules.tick()
     expect(t.started.at(-1)!.x.guarded).toBe(false)
+  })
+
+  it('간격 예약: 차례마다 한 번 돌고, 지나친 차례는 몰아서 돌지 않으며, 앞 차례가 돌고 있으면 조용히 건너뛴다. 한 번만은 두지 않는다', () => {
+    let busy = false
+    const t = setup({ fail: () => (busy ? new AppError('AGENT-0016', {}) : undefined) })
+    const s = t.schedules.save({ name: 'a', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 30, days: [] }, enabled: true, once: true })
+    expect(s.once).toBeUndefined()
+    expect(s.next).toBe(at(2026, 12, 15, 8, 30))
+    t.set(at(2026, 12, 15, 8, 30) + 20_000)
+    t.schedules.tick()
+    t.schedules.tick()
+    expect(t.started).toHaveLength(1)
+    // 앞 차례가 아직 돈다: 건너뛰고 오류로 남기지 않는다
+    busy = true
+    t.set(at(2026, 12, 15, 9, 0) + 5_000)
+    t.schedules.tick()
+    expect(t.started).toHaveLength(1)
+    expect(t.schedules.list()[0].lastCode).toBeUndefined()
+    busy = false
+    t.schedules.tick()
+    expect(t.started).toHaveLength(1)
+    // 앱이 꺼져 있다가 차례에서 한참 뒤에 켰다: 지나친 차례는 돌지 않고 다음 차례에 돈다
+    t.set(at(2026, 12, 15, 11, 0) + EVERY_LATE_MS + 60_000)
+    t.schedules.tick()
+    expect(t.started).toHaveLength(1)
+    t.set(at(2026, 12, 15, 11, 30) + 1_000)
+    t.schedules.tick()
+    expect(t.started).toHaveLength(2)
+    // 15분보다 짧은 간격, 밤을 넘기거나 한쪽만 있는 시간대는 받지 않는다
+    expect(() => t.schedules.save({ name: 'b', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 5, days: [] }, enabled: true })).toThrow()
+    expect(() => t.schedules.save({ name: 'b', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 60, from: '22:00', to: '06:00', days: [] }, enabled: true })).toThrow()
+    expect(() => t.schedules.save({ name: 'b', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 60, from: '09:00', days: [] }, enabled: true })).toThrow()
+  })
+
+  it('모드: 사용자가 만든 시간·간격 예약에만 두고 실행에 넘긴다. 플러그인 예약·일정 알림 예약·남의 글을 붙인 실행은 늘 보통', () => {
+    const t = setup()
+    const mine = t.schedules.save({ name: 'a', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 60, days: [] }, enabled: true, mode: 'bypass' })
+    expect(mine.mode).toBe('bypass')
+    expect(t.schedules.save({ name: 'e', project: 'default', prompt: 'p', when: { kind: 'event' }, enabled: true, mode: 'bypass' }).mode).toBeUndefined()
+    const plug = t.schedules.save({ name: 'p', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 60, days: [] }, enabled: true, mode: 'bypass' }, undefined, 'myplugin')
+    expect(plug.mode).toBeUndefined()
+    // 사용자가 화면에서 플러그인 예약을 고쳐도 모드는 두지 않는다
+    expect(t.schedules.save({ id: plug.id, name: 'p', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 60, days: [] }, enabled: true, mode: 'bypass' }).mode).toBeUndefined()
+    t.set(at(2026, 12, 15, 9, 0) + 1_000)
+    t.schedules.tick()
+    const byName = (n: string) => t.started.find((x) => x.s.name === n)!.x
+    expect(byName('a')).toMatchObject({ guarded: false, mode: 'bypass' })
+    expect(byName('p').guarded).toBe(true)
+    expect(byName('p').mode).toBeUndefined()
+    // 남의 글을 붙이면 조심해서 돌고 모드를 넘기지 않는다
+    t.schedules.save({ id: mine.id, name: 'a', project: 'default', prompt: 'p', refs: [{ title: 'c', link: `krillspace://channel/${WS}~${CH}`, kind: 'channel', ws: WS, channel: CH }], when: { kind: 'every', minutes: 60, days: [] }, enabled: true, mode: 'bypass' })
+    t.set(at(2026, 12, 15, 10, 0) + 1_000)
+    t.schedules.tick()
+    const last = t.started.filter((x) => x.s.name === 'a').at(-1)!.x
+    expect(last.guarded).toBe(true)
+    expect(last.mode).toBeUndefined()
+    // 보통으로 고치면 모드가 빠진다
+    expect(t.schedules.save({ id: mine.id, name: 'a', project: 'default', prompt: 'p', when: { kind: 'every', minutes: 60, days: [] }, enabled: true, mode: 'default' }).mode).toBeUndefined()
   })
 
   it('시간 예약: 만든 뒤의 때에 한 번 돌고, 같은 때에 다시 돌지 않는다. 결과는 같은 대화에 모인다', () => {
