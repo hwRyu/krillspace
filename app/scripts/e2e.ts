@@ -4662,7 +4662,8 @@ async function main() {
   await phone.screenshot({ path: join(shots, '17n-phone-conversation.png') })
   // 승인: PC의 창과 같은 것을 고를 수 있고, 단추의 글이 쪼개지지 않는다. 폰에서 거부하면 PC의 창도 닫힌다
   for (const [name, args, wide] of [
-    ['web_view', { url: `${siteUrl}/form` }, 'm-approval-session'],
+    // 긴 주소: 한글은 풀어 보이고, 두 줄만 보이다가 누르면 다 보인다
+    ['web_view', { url: `${siteUrl}/form?where=nexearch&query=${encodeURIComponent('페이커 검색 결과')}&list=${'abcdefgh'.repeat(30)}` }, 'm-approval-session'],
     ['note_create', { title: 'e2e 폰 승인', body: Array.from({ length: 40 }, (_, i) => `줄 ${i}`).join('\n') }, 'm-approval-always'],
   ] as const) {
     const asked = agent.callTool({ name, arguments: args })
@@ -4671,6 +4672,18 @@ async function main() {
     assert.equal(await phone.locator('.m-approval dt').count(), await page.locator('[data-testid=approval] dt').count(), 'PC와 같은 항목이 보인다')
     for (const id of ['m-approval-deny', 'm-approval-allow']) assert.ok((await phone.locator(`[data-testid=${id}]`).boundingBox())!.height < 50, `단추의 글은 한 줄: ${id}`)
     await phone.screenshot({ path: join(shots, `17n3-phone-approval-${name}.png`) })
+    if (name === 'web_view') {
+      await page.screenshot({ path: join(shots, '17n4-approval-long-link.png') })
+      for (const [w, link] of [[phone, 'm-approval-link'], [page, 'approval-link']] as const) {
+        const box = async () => (await w.locator(`[data-testid=${link}]`).boundingBox())!
+        const tall = async () => (await box()).height
+        const clipped = await tall()
+        assert.ok(clipped < 45 && (await box()).width > 250, `긴 주소는 칸을 다 쓰는 두 줄: ${clipped}`)
+        await w.click(`[data-testid=${link}-more]`)
+        assert.ok((await tall()) > clipped, '누르면 다 보인다')
+      }
+      await phone.screenshot({ path: join(shots, '17n5-phone-approval-link-open.png') })
+    }
     await phone.click('[data-testid=m-approval-deny]')
     assert.ok((await asked).isError, '폰에서 거부')
     await page.waitForSelector('[data-testid=approval]', { state: 'detached' })

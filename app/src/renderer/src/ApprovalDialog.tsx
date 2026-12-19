@@ -3,6 +3,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ApprovalInfo } from '../../shared/api'
+import { isLongLink } from '../../shared/approvalLink'
 import { getLang, t } from '../../shared/i18n'
 import { bridge, cmd, errorCode } from './api'
 import { commandTitle } from './Palette'
@@ -13,6 +14,22 @@ function fillNodes(text: string, nodes: Record<string, ReactNode>): ReactNode {
     const m = /^\{(\w+)\}$/.exec(part)
     return <Fragment key={i}>{m && m[1] in nodes ? nodes[m[1]] : part}</Fragment>
   })
+}
+
+/** 항목의 값. 긴 주소는 두 줄만 보이고 눌러서 편다 */
+function FieldValue({ value }: { value: string }) {
+  const [open, setOpen] = useState(false)
+  if (!isLongLink(value)) return <pre>{value}</pre>
+  return (
+    <>
+      <pre className={open ? undefined : 'clip'} data-testid="approval-link">
+        {value}
+      </pre>
+      <button type="button" className="link-btn" data-testid="approval-link-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? t('Show less') : t('Show full address')}
+      </button>
+    </>
+  )
 }
 
 interface Props {
@@ -82,10 +99,10 @@ export function ApprovalDialog({ onError }: Props) {
         )}
         <dl className="approval-fields">
           {current.fields.map((f, i) => (
-            <div key={i}>
+            <div key={`${current.id}:${i}`}>
               <dt>{f.label}</dt>
               <dd>
-                <pre>{f.value}</pre>
+                <FieldValue value={f.value} />
                 {f.more ? <span className="faint">{t('… {count} more characters', { count: f.more.toLocaleString(getLang() === 'ko' ? 'ko-KR' : 'en-US') })}</span> : null}
               </dd>
             </div>
@@ -112,7 +129,7 @@ export function ApprovalDialog({ onError }: Props) {
           )}
           {current.scope && (
             <button data-testid="approval-session" data-tip={t('Until the app closes, this conversation (or terminal) can use {site} without asking. Press Stop in the app browser to take it back.', { site: current.scope })} data-tip-wide="" onClick={() => answer(true, false, true)}>
-              {t('Allow {site} for this task', { site: current.scope })}
+              {t('Allow this site for this task')}
             </button>
           )}
           <button className="primary" data-testid="approval-allow" onClick={() => answer(true)}>

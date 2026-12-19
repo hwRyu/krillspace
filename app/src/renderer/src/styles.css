@@ -400,6 +400,8 @@ select.ghost:hover { background-color: var(--hover); }
 .approval-fields dt { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .approval-fields dd { margin: 0; min-width: 0; }
 .approval-fields pre { margin: 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-fields pre.clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.approval-fields .link-btn { margin-top: 2px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; }
 
 /* ---- 채팅 ---- */
 [hidden] { display: none !important; }

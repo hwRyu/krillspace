@@ -2488,6 +2488,8 @@ export const ui: Record<string, string> = {
   "Save an artifact as a file": "결과물을 파일로 저장",
   // 앱 브라우저 조작
   'Until the app closes, this conversation (or terminal) can use {site} without asking. Press Stop in the app browser to take it back.': '앱을 끌 때까지 이 대화(또는 터미널)는 묻지 않고 {site}을(를) 씁니다. 앱 브라우저에서 멈춤을 누르면 취소됩니다.',
-  'Allow {site} for this task': '이 작업 동안 {site} 허용',
+  'Allow this site for this task': '이 작업 동안 이 사이트 허용',
+  'Show full address': '주소 모두 보기',
+  'Show less': '접기',
   'Open pages on {origin} in the app’s browser, read them, click and type there as you (except passwords, card numbers and files)': '앱 브라우저에서 {origin}의 페이지를 열어 읽고, 사용자의 로그인으로 누르고 입력하기(암호, 카드 번호, 파일은 제외)',
 }

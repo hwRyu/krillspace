@@ -1,6 +1,7 @@
 // 폰 웹 앱의 바탕: 연결 상태, 아래 탭(작업·채팅·일정·노트·파일), 위의 승인 요청과 오류 띠, 앱 링크로 탭 사이 이동
 import { useCallback, useEffect, useState } from 'react'
 import type { ApprovalInfo } from '../shared/api'
+import { isLongLink } from '../shared/approvalLink'
 import { setLang, isLang, t } from '../shared/i18n'
 import { ArtifactPage } from './Artifacts'
 import { CalendarTab } from './Calendar'
@@ -178,6 +179,22 @@ function Reconnecting() {
   )
 }
 
+/** 항목의 값. 긴 주소는 두 줄만 보이고 눌러서 편다 */
+function FieldValue({ value }: { value: string }) {
+  const [open, setOpen] = useState(false)
+  if (!isLongLink(value)) return <>{value}</>
+  return (
+    <>
+      <span className={open ? undefined : 'm-approval-clip'} data-testid="m-approval-link">
+        {value}
+      </span>
+      <button className="m-approval-more" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="m-approval-link-more">
+        {open ? t('Show less') : t('Show full address')}
+      </button>
+    </>
+  )
+}
+
 /** 승인 요청: PC의 승인 창(ApprovalDialog)과 같은 내용을 보이고 같은 것을 고른다 */
 function Approvals({ list }: { list: ApprovalInfo[] }) {
   const { client, fail } = useApp()
@@ -197,7 +214,7 @@ function Approvals({ list }: { list: ApprovalInfo[] }) {
           <div key={i}>
             <dt>{f.label}</dt>
             <dd>
-              {f.value}
+              <FieldValue value={f.value} />
               {f.more ? ` … (+${f.more})` : ''}
             </dd>
           </div>
@@ -212,7 +229,7 @@ function Approvals({ list }: { list: ApprovalInfo[] }) {
         )}
         {a.scope && (
           <button className="m-btn ghost wide" onClick={() => answer(true, 'session')} data-testid="m-approval-session">
-            {t('Allow {site} for this task', { site: a.scope })}
+            {t('Allow this site for this task')}
           </button>
         )}
         <button className="m-btn ghost" onClick={() => answer(false)} data-testid="m-approval-deny">

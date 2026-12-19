@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import type { ApprovalInfo } from '../../shared/api'
 import { AppError } from '../../shared/codes'
+import { readableLink } from '../../shared/approvalLink'
 import { t } from '../../shared/i18n'
 import type { ModuleLogger } from '../core/log'
 import { webAddress } from '../plugins/browser'
@@ -165,9 +166,10 @@ export class WebControl {
       if (s.do === 'wait') return t('Wait')
       return s.do === 'back' ? t('Go back a page') : t('Reload the page')
     }
+    const address = a.url ? readableLink(a.url) : ''
     return [
       { label: t('Site'), value: this.site(a.url) },
-      ...(a.url ? [{ label: t('Address'), value: a.url.slice(0, 600) }] : []),
+      ...(address ? [{ label: t('Address'), value: address.slice(0, 600), ...(address.length > 600 ? { more: address.length - 600 } : {}) }] : []),
       { label: t('What it does'), value: a.steps ? a.steps.map((s, i) => `${i + 1}. ${line(s)}`).join('\n') : t('Reads the page') },
     ]
   }

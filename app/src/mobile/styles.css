@@ -92,6 +92,8 @@ button { font: inherit; color: inherit; }
   /* 더 있으면 위아래 끝에 그림자가 보인다(끝까지 내리면 사라짐) */
   background: linear-gradient(var(--panel) 30%, transparent) top / 100% 28px local, linear-gradient(transparent, var(--panel) 70%) bottom / 100% 28px local, linear-gradient(color-mix(in srgb, var(--text) 28%, transparent), transparent) top / 100% 9px scroll, linear-gradient(transparent, color-mix(in srgb, var(--text) 28%, transparent)) bottom / 100% 9px scroll; background-repeat: no-repeat; }
 .m-approval p { margin: 6px 0 10px; font-size: 12px; }
+.m-approval-clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.m-approval-more { display: block; padding: 6px 12px 6px 0; border: 0; background: none; color: var(--accent); font: inherit; }
 .m-approval-origin { margin: 4px 0; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
 .m-approval dt { color: var(--muted); }
 .m-approval dd { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
