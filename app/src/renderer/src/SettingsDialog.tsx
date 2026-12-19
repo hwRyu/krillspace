@@ -693,7 +693,7 @@ export function SettingsDialog(p: Props) {
                   </label>
                 ))}
               </div>
-              {s.agent.command === 'codex' && <p className="faint" data-testid="agent-codex-note">{t('With Codex, MCP servers and skills you keep in a work are not passed in yet. Your own Codex settings (~/.codex/config.toml) apply.')}</p>}
+              {s.agent.command === 'codex' && <p className="faint" data-testid="agent-codex-note">{t('MCP servers and skills added to a project work with Codex too. Your own Codex settings (~/.codex/config.toml) also apply.')}</p>}
               <AgentSetup command={s.agent.command} onTerminal={p.onTerminal} onError={onError} />
               {/* 예전 판에서 다른 명령으로 바꿔 둔 기기: 바꾸는 칸은 없애고 되돌리는 단추만 둔다 */}
               {s.agent.command !== 'claude' && s.agent.command !== 'codex' && (

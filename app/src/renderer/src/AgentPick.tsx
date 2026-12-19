@@ -9,8 +9,8 @@ import { bridge, cmd } from './api'
 export const AGENT_SHORT: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex' }
 
 const DETAIL: Record<AgentKind, () => string> = {
-  claude: () => t('Uses the MCP servers and skills kept in this work.'),
-  codex: () => t('Uses the app tools. MCP servers and skills kept in this work are not passed to it yet.'),
+  claude: () => t('Uses the MCP servers and skills added to this project. Asks before doing anything the project does not allow.'),
+  codex: () => t('Uses the MCP servers and skills added to this project. Skips anything in the project folder that is not allowed, without asking.'),
 }
 
 /** 새 대화를 맡을 AI(고른 것, 없으면 설정의 것). 설정의 명령이 둘 다 아니면 null */
