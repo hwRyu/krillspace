@@ -141,7 +141,7 @@ const day = (days: number) => {
 }
 
 /** Claude Code 대신 답하는 가짜 에이전트. 맡긴 글의 낱말을 보고 준비한 답을 낸다. "잡아"가 있으면 앱의 도구로 일정을 만들어 승인 창을 띄운다 */
-function fakeAgent(ids: Record<string, string>): string {
+function fakeAgent(ids: Record<string, unknown>): string {
   const dir = join(root, 'agent')
   mkdirSync(dir, { recursive: true })
   const js = join(dir, 'agent.mjs')
@@ -171,6 +171,33 @@ createInterface({ input: process.stdin }).once('line', async (l) => {
     tool('calendar_events'); tool('chat_messages'); tool('artifact_create')
     const a = await mcp('artifact_create', { title: '배포 준비 현황', kind: 'html', content: ids.board })
     done('배포 준비 현황을 한 페이지로 만들었습니다. 오른쪽에서 바로 눌러 볼 수 있고, 고칠 것을 말하면 새 판으로 바꿉니다.\\n\\n[배포 준비 현황](krillspace://artifact/' + a.id + ')')
+  }
+  if (q.includes('70%까지')) {
+    tool('artifact_list'); tool('artifact_update')
+    const [x] = await mcp('artifact_list', {})
+    await mcp('artifact_update', { id: x.id, edits: [{ find: '<b>40%</b>', replace: '<b>70%</b>' }, { find: 'width:40%', replace: 'width:70%' }] })
+    done('알림 문구를 70%로 바꿨습니다. 앞의 판은 그대로 남아 있습니다.')
+  }
+  if (q.includes('되돌리는 순서도')) {
+    tool('artifact_create')
+    await mcp('artifact_create', ids.more.at(-1))
+    done('배포하고 되돌리는 순서를 그렸습니다. 결제 시험에서 실패하면 앞 판으로 되돌립니다.')
+  }
+  if (q.includes('세는 SQL')) {
+    tool('artifact_create')
+    for (const a of ids.more.slice(0, -1)) await mcp('artifact_create', a)
+    done('SQL과 안내문 초안을 만들었습니다.')
+  }
+  if (q.includes('배포 날짜 적어')) {
+    tool('note_read'); tool('note_update')
+    const n = await mcp('note_read', { id: ids.meeting })
+    const text = n.content.replace('| 시험 서버부터 | 박도윤 |', '| 시험 서버 통과, ' + ids.checkDay + ' 배포 | 박도윤 |').replace('- [ ] 배포 순서 정하기', '- [x] 배포 순서 정하기\\n- [ ] 배포 전 점검(' + ids.checkDay + ' 11시)')
+    await mcp('note_update', { id: ids.meeting, content: text, baseHash: n.meta?.hash ?? n.hash })
+    done('회의록의 **결제 연동** 줄에 배포 날짜를 적고, 할 일을 고쳤습니다.')
+  }
+  if (q.includes('정해야 할 것만')) {
+    for (const t of ['notes_search', 'chat_messages']) tool(t)
+    done(['이번 주에 정할 것은 두 가지입니다.', '', '1. **알림을 받는 시각** – 이서연 님이 내일까지 정하기로 했습니다.', '2. **배포를 되돌리는 기준** – 회의록에 아직 빈칸입니다.'].join('\\n'))
   }
   if (q.includes('접수해')) {
     tool('web_view')
@@ -225,6 +252,13 @@ label{display:flex;gap:8px;padding:4px 0}input{width:16px;height:16px}
 <div class="c"><div class="r"><span>알림 문구</span><b>40%</b></div><div class="b"><i style="width:40%;background:#e0973a"></i></div></div>
 <div class="c" id="t"><b>배포 전 점검</b><label><input type="checkbox" checked>결제 성공·실패·취소 시험</label><label><input type="checkbox" checked>승인서 올리기</label><label><input type="checkbox">알림 문구 정하기</label><label><input type="checkbox">되돌리는 순서 적기</label></div>
 <script>const s=()=>{const a=[...document.querySelectorAll('input')];n.textContent=a.filter(x=>x.checked).length+' / '+a.length};t.onchange=s;s()</script></body></html>`
+
+/** 모아 보기에 함께 보일 아티팩트(마지막 것은 따로 부탁해 만든다) */
+const MORE = [
+  { title: '고객 안내문 초안', kind: 'markdown', content: '# 예약 화면이 바뀝니다\n\n날짜와 시간을 한 화면에서 고르고, 결제까지 이어서 마칠 수 있습니다.\n' },
+  { title: '취소된 예약 세기', kind: 'code', lang: 'sql', content: "select date(canceled_at) as d, count(*)\nfrom reservations\nwhere status = 'canceled'\ngroup by d\norder by d;\n" },
+  { title: '배포와 되돌리기 순서', kind: 'mermaid', content: 'flowchart TD\n  A[예약 서버 배포] --> B{결제 시험}\n  B -->|통과| C[알림 서버 배포]\n  B -->|실패| D[앞 판으로 되돌리기]\n  C --> E[채널에 알리기]\n  D --> F[원인 적기]' },
+]
 
 /** AI가 조작할 예시 사이트 */
 const DESK = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>서비스데스크</title><style>
@@ -344,7 +378,7 @@ flowchart LR
   }
   const work = await addWork('예약 서비스', join(files, '예약 서비스'))
   await addWork('보고서', join(files, '보고서'))
-  await call(page, 'settings.set', { agentCommand: fakeAgent({ board: BOARD, desk: deskUrl, meeting: meeting.id, checkStart: at(3, 11).toISOString(), checkEnd: at(3, 11, 30).toISOString() }) })
+  await call(page, 'settings.set', { agentCommand: fakeAgent({ board: BOARD, more: MORE, checkDay: `${at(3, 11).getMonth() + 1}월 ${at(3, 11).getDate()}일`, desk: deskUrl, meeting: meeting.id, checkStart: at(3, 11).toISOString(), checkEnd: at(3, 11, 30).toISOString() }) })
 
   // 워크스페이스와 채널
   step('워크스페이스')
@@ -400,13 +434,22 @@ flowchart LR
       { id: 'f2', label: '배포 날짜', type: 'date', required: true },
       { id: 'f3', label: '승인자', type: 'person', required: true },
     ],
-    flow: { who: ['f3'], buttons: [{ id: 'b1', label: '승인', style: 'primary', actions: [{ type: 'reply', text: '승인했습니다. 진행해 주세요.' }] }, { id: 'b2', label: '반려', style: 'danger' }] },
+    flow: { who: ['f3'], buttons: [{ id: 'b1', label: '승인', style: 'primary', actions: [{ type: 'reply', text: '승인했습니다. 진행해 주세요.' }, { type: 'post', channel: ch['배포'], text: '승인되었습니다. 배포를 시작합니다.' }] }, { id: 'b2', label: '반려', style: 'danger' }] },
   })
   await until('양식이 b에 보임', async () => (await call<{ forms: { id: string }[] }>(b.page, 'chat.forms', { ws, channel: dev })).forms.some((f) => f.id === form.id))
   await call(b.page, 'chat.postForm', { ws, channel: dev, form: form.id, values: { f1: '예약 서비스 2.4', f2: day(3), f3: [me] } })
   await page.click('[data-testid=channels] li:has-text("예약-개발")')
   await page.waitForSelector('[data-testid=msgs] button:has-text("승인")')
   await shot(page, 'chat')
+  await page.click('[data-testid$=-form][aria-pressed]')
+  await page.hover('[data-testid=form-pick-item]')
+  await page.click('[data-testid=form-pick-edit]')
+  await page.waitForSelector('[data-testid=form-edit] [data-testid=form-flow]')
+  await page.locator('[data-testid=form-flow-who]').first().evaluate((e) => e.scrollIntoView({ block: 'start' }))
+  await shot(page, 'form-edit', { of: '[data-testid=form-edit]' })
+  await page.click('[data-testid=form-edit] .dialog-actions button:has-text("취소")')
+  await page.waitForSelector('[data-testid=form-edit]', { state: 'detached' })
+  await page.keyboard.press('Escape')
 
   // 작업
   step('작업')
@@ -442,11 +485,60 @@ flowchart LR
   await ask('배포 준비 현황을 한 페이지로 만들어 줘')
   await page.waitForSelector('[data-testid=work-shows] [data-testid=artifact-frame][data-state=ready]')
   await page.frameLocator('[data-testid=work-shows] [data-testid=artifact-frame]').locator('#n:has-text("2 / 4")').waitFor()
+  await ask('알림 문구는 70%까지 왔어. 반영해 줘')
+  await page.waitForSelector('[data-testid=work-shows] [data-testid=artifact][data-version="2"]')
+  await page.waitForSelector('[data-testid=agent-answer]:has-text("70%로 바꿨습니다")')
+  await page.frameLocator('[data-testid=work-shows] [data-testid=artifact-frame]').locator('b:has-text("70%")').waitFor()
   await pause(800)
   await shot(page, 'artifact')
+  await ask('배포하고 문제가 생기면 되돌리는 순서도 그려 줘')
+  await page.waitForSelector('[data-testid=agent-answer]:has-text("되돌리는 순서를 그렸습니다")')
+  await page.waitForSelector('[data-testid=work-shows] [data-testid=artifact]:has-text("배포와 되돌리기 순서")')
+  await pause(1500)
+  await shot(page, 'artifact-flow')
+  await ask('취소된 예약 세는 SQL이랑 고객 안내문도 만들어 줘')
+  await page.waitForSelector('[data-testid=agent-answer]:has-text("안내문 초안을 만들었습니다")')
+  while (await page.locator('[data-testid=work-show-tab-close]').count()) await page.locator('[data-testid=work-show-tab-close]').first().click()
+  await page.click('[data-testid=artifacts-toggle]')
+  await until('아티팩트 네 개', async () => (await page.locator('[data-testid=artifact-gallery] [data-testid=artifact-card]').count()) >= 4)
+  await shot(page, 'artifact-list', { clip: { x: 332, y: 0, width: 728, height: 300 } })
+  await page.click('[data-testid=artifacts-toggle]')
+
+  // AI가 바꾼 것: 노트를 고치게 하고 앞뒤를 견준다
+  await page.click('[data-testid=agent-conv-new]')
+  await ask('회의록에 배포 날짜 적어 줘')
+  await until('회의록을 고침', async () => {
+    if (await page.locator('[data-testid=agent-answer]:has-text("배포 날짜를 적고")').count()) return true
+    if (await page.locator('[data-testid=approval-allow]').count()) await page.click('[data-testid=approval-allow]', { timeout: 1000 }).catch(() => undefined)
+    return false
+  })
+  await page.locator('[data-testid=ai-change-diff]').last().click()
+  await page.waitForSelector('[data-testid=ai-diff-body] .ai-diff-add')
+  await shot(page, 'diff', { of: '[data-testid=ai-diff]' })
+  await page.click('[data-testid=ai-diff-close]')
+
+  // 자료 붙이기: 채널 안으로 들어가 고른다
+  await page.click('[data-testid=agent-conv-new]')
+  await page.click('[data-testid=agent-ask-channel]')
+  await page.fill('[data-testid=tag-input]', '예약-개발')
+  await page.locator('[data-testid=tag-hit]:has-text("예약-개발") [data-testid=tag-enter]').first().click()
+  await page.waitForSelector('[data-testid=tag-crumb]:has-text("예약-개발")')
+  await pause(600)
+  await page.mouse.move(0, 0)
+  await shot(page, 'attach', { keep: true, clip: { x: 332, y: 396, width: 728, height: 389 } })
+  await page.keyboard.press('Escape')
+
+  // 빠른 AI 질의 창
+  await call(page, 'ask.show')
+  const quick = await until('빠른 질의 창', () => app.windows().find((w) => w.url().endsWith('#ask')))
+  await quick.waitForSelector('[data-testid=asker-input]')
+  await quick.fill('[data-testid=asker-input]', '이번 주에 정해야 할 것만 짧게')
+  await quick.press('[data-testid=asker-input]', 'Enter')
+  await quick.waitForSelector('[data-testid=asker-answer]:has-text("두 가지입니다")')
+  await shot(quick, 'quick-ask')
+  await call(page, 'ask.hide')
 
   // 사이트 조작: 승인 창과, AI가 조작하는 앱 브라우저(주소 줄과 페이지를 이어 붙인다)
-  await page.click('[data-testid=agent-conv-new]')
   await ask('서비스데스크에 결제 시험 계정 권한 요청 접수해 줘')
   await page.waitForSelector('[data-testid=approval]')
   await page.click('[data-testid=approval-allow]')
@@ -478,6 +570,53 @@ flowchart LR
   await page.waitForSelector('[data-testid=sched-item]:has-text("요청 정리")')
   await shot(page, 'schedules', { clip: { x: 332, y: 0, width: 588, height: 400 } })
   await page.click('[data-testid=agent-schedules-toggle]')
+
+  // 업무의 지침과 AI 설정
+  await page.click('[data-testid=project-open]')
+  await page.fill('[data-testid=project-guidelines]', '결론부터 쓰고, 날짜는 요일까지 적는다.\n코드를 고치면 시험을 돌린 결과를 함께 알려 준다.')
+  await page.click('[data-testid=project-guidelines-save]')
+  const addFile = async (kind: string, name: string, desc: string) => {
+    await page.click(`[data-testid=project-${kind}-add]`)
+    await page.fill('[data-testid=project-new-name]', name)
+    await page.fill('[data-testid=project-new-desc]', desc)
+    await page.click('[data-testid=project-new-save]')
+    await page.waitForSelector(`[data-testid=project-file]:has-text("${name}")`)
+  }
+  await addFile('skill', 'weekly-report', '주간 보고를 쓸 때')
+  await addFile('skill', 'release-note', '배포 안내문을 쓸 때')
+  await addFile('agent', 'reviewer', '고친 코드를 검토할 때')
+  await addFile('command', 'review', '내가 바꾼 파일을 검토해 줘')
+  await page.click('[data-testid=project-mcp-add]')
+  await page.fill('[data-testid=project-mcp-name]', 'reservation-db')
+  await page.fill('[data-testid=project-mcp-line]', 'node tools/db-server.mjs')
+  await page.click('[data-testid=project-mcp-save]')
+  await page.waitForSelector('[data-testid=project-mcp-item]:has-text("reservation-db")')
+  await page.click('[data-testid=project-hook-add]')
+  await page.selectOption('[data-testid=project-hook-event]', 'PostToolUse')
+  await page.fill('[data-testid=project-hook-matcher]', 'Edit|Write')
+  await page.fill('[data-testid=project-hook-command]', 'npx prettier --write .')
+  await page.click('[data-testid=project-hook-save]')
+  await page.waitForSelector('[data-testid=project-hook-item]:has-text("prettier")')
+  await page.mouse.click(700, 20)
+  // 이 컴퓨터 사용자의 Claude Code 설정(~/.claude.json의 서버 이름 등)은 사진에 넣지 않는다. 빈 안내 줄도 빼서 한 장에 담는다
+  await page.evaluate(`(() => {
+    for (const s of ['[data-testid=project-mcp-folder]', '[data-testid=project-mcp-app]', '[data-testid=project-hooks-folder]', '[data-testid=project-plugin-ai]']) document.querySelectorAll(s).forEach((x) => (x.style.display = 'none'))
+    document.querySelectorAll('[data-testid=project-file][data-origin=folder]').forEach((x) => (x.style.display = 'none'))
+    document.querySelectorAll('.project-body details').forEach((x) => (x.style.display = 'none'))
+    document.querySelector('[data-testid=project-guidelines]').style.height = '54px'
+    // 업무 칸 아래의 대화와 맡기는 칸을 잠깐 빼서 설정이 한눈에 들어오게 한다
+    const top = document.querySelector('.work-top')
+    for (const x of top.parentElement.children) if (x !== top) (x.dataset.shotHid = '1'), x.style.setProperty('display', 'none', 'important')
+    const b = document.querySelector('.project-body')
+    b.style.maxHeight = '690px'
+    b.scrollTo(0, 0)
+  })()`)
+  await pause(500)
+  const seenText = await page.evaluate(`document.querySelector('.project-page').innerText`) as string
+  if (seenText.includes('내 Claude Code 설정')) throw new Error('사진에 이 컴퓨터의 설정이 보인다')
+  await shot(page, 'project', { of: '.project-page' })
+  await page.evaluate(`document.querySelectorAll('[data-shot-hid]').forEach((x) => x.style.removeProperty('display'))`)
+  await page.click('[data-testid=project-open]')
 
   // 노트, 파일, 일정
   await goTab(page, 'notes')
