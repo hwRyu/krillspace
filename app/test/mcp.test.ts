@@ -877,6 +877,8 @@ describe('승인을 오래 기다릴 때', () => {
     const a = ask(t.token, '가')
     const b = ask(other, '나')
     await waitFor(() => t.asked.length === 2)
+    // holdMs가 지나 답을 나눠 보내기 시작한 뒤에 본다(그 전에 답하면 JSON 하나로 온다)
+    await pause(60)
     expect((await raw(t.url, { headers: headers(t.token), body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 7 } }) })).status).toBe(202)
     expect((await a).body).toContain('MCP-0019')
     expect(t.approvals.list().map((x) => x.term)).toEqual(['t000000000002'])

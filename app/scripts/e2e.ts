@@ -5787,8 +5787,17 @@ main().then(() => clearTimeout(watchdog)).catch(async (e) => {
     const page = running?.windows()[0]
     if (page) {
       await page.screenshot({ path: join(shots, 'zz-failed.png') })
+      // 떠 있던 알림과, 경고·오류 기록(알림이 단추를 가려 실패했을 때 무슨 오류였는지 보도록)
+      const toasts = await page.locator('.toasts .toast').allInnerTexts().catch(() => [])
+      if (toasts.length) console.error('toasts:', JSON.stringify(toasts).slice(0, 2000))
+      for (const level of ['error', 'warn']) {
+        const bad = await page.evaluate((l) => window.krillspace.invoke('diag.logs', { level: l, limit: 15 }, 'e2e'), level).catch(() => null)
+        if (bad) console.error(`${level} logs:`, JSON.stringify(bad).slice(0, 5000))
+      }
       const runs = await page.evaluate(() => window.krillspace.invoke('agent.runs', {}, 'e2e')).catch(() => null)
       if (runs) console.error('agent.runs:', JSON.stringify(runs).slice(0, 3000))
+      const recent = await page.evaluate(() => window.krillspace.invoke('diag.logs', { module: 'ui', limit: 30 }, 'e2e')).catch(() => null)
+      if (recent) console.error('ui logs:', JSON.stringify(recent).slice(0, 5000))
       const logs = await page.evaluate(() => window.krillspace.invoke('diag.logs', { module: 'term', limit: 60 }, 'e2e')).catch(() => null)
       if (logs) console.error('term logs:', JSON.stringify(logs).slice(0, 8000))
       // 터미널 상태가 바뀐 기록만(입력 기록에 묻히지 않게)과 각 터미널 탭의 보이는 글
