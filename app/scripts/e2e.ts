@@ -5126,7 +5126,13 @@ async function main() {
   const onDisk = JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8')) as Record<string, unknown>
   assert.deepEqual([onDisk['theme'], onDisk['notify'], onDisk['termFontSize'], onDisk['shell'], onDisk['syncPort']], ['dark', false, 16, undefined, undefined])
 
+  // 앞의 시험이 일부러 낸 오류의 알림이 쌓여 있으면 작은 창(윈도우 시험)에서 터미널을 가려 누를 수 없다
+  const closeErrorToasts = async () => {
+    while (await page.locator('.toast.error').count()) await page.locator('.toast.error button:has-text("닫기")').first().click()
+  }
+
   step('터미널 탭을 더 열 수 있고, 셸이 끝나면 그 터미널의 토큰은 무효가 된다')
+  await closeErrorToasts()
   await page.click('[data-testid=terminal] button[aria-label="새 터미널"]')
   await until('둘째 터미널', async () => (await value<unknown[]>(page, 'term.list')).length === 2)
   await until('둘째 터미널의 탭', async () => (await page.locator('.term-tab').count()) === 2)
@@ -5247,8 +5253,7 @@ async function main() {
   await until('칸 하나로', async () => (await page.locator('.term-pane').count()) === 1 && (await page.locator('.term-pane-head').count()) === 0)
 
   step('터미널 묶음: 탭을 작업별로 묶고 목록에서 오간다. 폴더 묶음의 터미널은 그 폴더에서 뜬다')
-  // 앞의 시험이 일부러 낸 오류의 알림이 쌓여 있으면 작은 창에서 터미널을 가린다
-  while (await page.locator('.toast.error').count()) await page.locator('.toast.error button:has-text("닫기")').first().click()
+  await closeErrorToasts()
   type Grouped = { sessions: { id: string; group: string; title: string }[]; groups: { id: string; title: string; folder: boolean }[] }
   const grouped = () => value<Grouped>(page, 'term.tabs')
   const groupCount = (name: string) => page.locator(`.term-group:has-text("${name}") .term-count`).textContent()
