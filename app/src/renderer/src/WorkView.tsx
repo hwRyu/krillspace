@@ -594,7 +594,7 @@ function suggestionsOf(brief: Brief | null, briefMe: () => void): Suggestion[] {
   const chat = brief.chats.find(({ ws, c }) => ws.aiAccess && !c.aiHidden)
   if (chat) {
     const name = channelTitle(chat.c)
-    out.push({ key: 'missed', label: `📋 ${t('Catch up on {channel} ({count})', { channel: `${chat.c.kind === 'dm' ? '@' : '#'}${name}`.slice(0, 30), count: chat.c.unread })}`, title: t('Summarize what I missed'), run: () => askAgent(missedPrompt({ ws: chat.ws.id, channel: chat.c.id, name, link: chat.c.link, unread: chat.c.unread })) })
+    out.push({ key: 'missed', label: `📋 ${t('Catch up on {channel} ({count})', { channel: `${chat.c.kind === 'dm' ? '@' : ''}${name}`.slice(0, 30), count: chat.c.unread })}`, title: t('Summarize what I missed'), run: () => askAgent(missedPrompt({ ws: chat.ws.id, channel: chat.c.id, name, link: chat.c.link, unread: chat.c.unread })) })
   }
   const due = (brief.tasks ?? []).filter((x) => x.due && x.due <= today)
   if (due.length > 0) {
@@ -1163,9 +1163,9 @@ export function WorkMain({
                     className="chip suggest agent-context"
                     data-testid="agent-context"
                     title={t("Attach the channel you just viewed. The AI then reads it and follows its team guidelines.")}
-                    onClick={() => attach.addRef({ kind: 'channel', title: `# ${offer.name}`, link: `krillspace://channel/${offer.ws}~${offer.channel}`, range: 'today', ws: offer.ws, channel: offer.channel })}
+                    onClick={() => attach.addRef({ kind: 'channel', title: offer.name, link: `krillspace://channel/${offer.ws}~${offer.channel}`, range: 'today', ws: offer.ws, channel: offer.channel })}
                   >
-                    {t('Attach #{channel}', { channel: offer.name })}
+                    {t('Attach {channel}', { channel: offer.name })}
                   </button>
                 )}
                 {ctx && (

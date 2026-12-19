@@ -390,6 +390,8 @@ select.ghost:hover { background-color: var(--hover); }
 .term-pane-body { flex: 1; min-height: 0; position: relative; }
 .term-host { position: absolute; inset: 6px 4px 4px 10px; }
 .term-host .xterm { height: 100%; }
+/* xterm의 기본은 검정이라, 줄 높이로 나누고 남은 아래 여백이 검은 띠로 보인다 */
+.term-host .xterm .xterm-viewport { background-color: transparent; }
 
 /* ---- 승인 창 ---- */
 .overlay.top { z-index: 60; }

@@ -1861,7 +1861,7 @@ export const ui: Record<string, string> = {
   "Team": "팀",
   "Prompt": "프롬프트",
   "Attach the channel you just viewed. The AI then reads it and follows its team guidelines.": "방금 본 채널을 붙입니다. 그러면 AI가 그 채널을 읽고 그 채널의 팀 지침을 따릅니다.",
-  "Attach #{channel}": "#{channel} 붙이기",
+  "Attach {channel}": "{channel} 붙이기",
   "Follows #{channel}'s team guidelines": "#{channel} 팀 지침을 따릅니다",
   "Point to a channel, message, form, note, file or event (or type #)": "채널·메시지·양식·노트·파일·일정 넣기(또는 # 입력)",
   "Point to a person or group (or type @)": "사람·그룹 부르기(또는 @ 입력)",
