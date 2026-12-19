@@ -144,6 +144,9 @@ export const CODEX_TOKEN_ENV = 'KRILLSPACE_MCP_TOKEN'
 /** 허락 범위 → Codex의 샌드박스. 앱 도구의 쓰기는 앱이 따로 승인을 묻는다 */
 export const CODEX_SANDBOX: Record<AiAccess, string> = { app: 'read-only', read: 'read-only', edit: 'workspace-write', full: 'danger-full-access' }
 
+/** Codex는 도구의 답을 60초만 기다린다(설정하지 않으면). 앱의 승인 창은 2분을 기다리므로 넉넉히 둔다 */
+const CODEX_TOOL_WAIT = 'mcp_servers.krillspace.tool_timeout_sec=600'
+
 /** Codex CLI(codex exec)에 줄 인자. 맡길 글은 표준 입력(-)으로 준다 */
 export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: string; resume?: string; addDirs?: string[]; images?: string[]; mode?: AgentMode } = {}): string[] {
   // 묻지 않고: 승인과 샌드박스를 모두 끈다. 계획만: 읽기만 되는 샌드박스(계획하라는 말은 맡길 글에 붙인다). 보통: 업무의 허락 범위
@@ -151,7 +154,7 @@ export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: strin
   const args = ['exec', '--json', '--skip-git-repo-check', ...guard]
   // 앱의 MCP 서버. 주소는 이 기기의 127.0.0.1이라 따옴표 밖 글자가 없다. 토큰은 환경 변수로
   if (o.mcpUrl && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/.test(o.mcpUrl)) {
-    args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`)
+    args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', CODEX_TOOL_WAIT)
   }
   if (o.model && /^[\w.:-]{1,80}$/.test(o.model)) args.push('--model', o.model)
   for (const dir of o.addDirs ?? []) args.push('--add-dir', dir)
@@ -171,7 +174,7 @@ export function codexServerArgs(o: { access?: AiAccess; mcpUrl?: string; addDirs
   const args = ['-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"']
   if (o.mcpUrl && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/.test(o.mcpUrl)) {
     // 앱의 도구는 Codex가 묻지 않게 한다: 쓰기는 앱이 승인 창으로 묻는다(Codex가 물으면 approval_policy never라 모두 거절됨)
-    args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', 'mcp_servers.krillspace.default_tools_approval_mode="approve"')
+    args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', CODEX_TOOL_WAIT, '-c', 'mcp_servers.krillspace.default_tools_approval_mode="approve"')
   }
   // 붙인 파일이 든 폴더(앱이 만든 경로): 쓰기 샌드박스면 그 폴더도 쓸 수 있게(읽기는 어디든 된다). TOML의 작은따옴표 글은 \를 풀지 않는다
   const dirs = (o.addDirs ?? []).filter((d) => !/['\n\r]/.test(d))

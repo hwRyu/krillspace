@@ -29,6 +29,11 @@ const MAX_RESULT = 4 * 1024 * 1024
 const MAX_STREAMS_PER_TERM = 4
 /** 알림 통로가 끊기지 않게 보내는 빈 줄의 간격 */
 const KEEPALIVE_MS = 25_000
+/**
+ * 도구의 답이 이보다 늦으면(승인을 기다리는 동안 등) 먼저 SSE로 답을 시작해 두고 끝나면 그 통로로 준다.
+ * Claude Code는 POST의 답이 60초 안에 시작되지 않으면 포기하는데, 승인 창은 2분을 기다린다
+ */
+const HOLD_MS = 5_000
 /** 도구 목록이 잇달아 바뀌면 한 번만 알린다 */
 const NOTIFY_DELAY_MS = 200
 /** 거부한 요청은 1분에 이만큼만 기록한다(웹 페이지가 포트를 계속 찔러도 로그가 불어나지 않게) */
@@ -68,6 +73,8 @@ export interface McpDeps {
   planOnly?(term: string): boolean
   /** 에이전트가 연결함(터미널 탭에 표시한다). client는 에이전트가 스스로 밝힌 이름 */
   connected?(term: string, client: string): void
+  /** 답을 SSE로 시작할 때까지의 시간(시험용) */
+  holdMs?: number
 }
 
 interface Rpc {
@@ -85,6 +92,8 @@ export class McpServer {
   private blocked = { minute: 0, count: 0 }
   /** 열어 둔 알림 통로 → 그 통로를 연 터미널 세션 */
   private readonly streams = new Map<ServerResponse, string>()
+  /** 하고 있는 도구 부르기(터미널 + 요청 ID) → 에이전트가 포기하면 울릴 것. ID는 클라이언트마다 세므로 겹칠 수 있다 */
+  private readonly calls = new Map<string, Set<AbortController>>()
   private keepalive?: NodeJS.Timeout
   private notifyTimer?: NodeJS.Timeout
 
@@ -203,7 +212,7 @@ export class McpServer {
    * 작업 탭 실행의 Claude Code가 업무의 "묻지 않고 할 일" 밖의 도구(파일 쓰기, 명령 실행 등)를 쓰려 할 때 부른다(--permission-prompt-tool).
    * 앱의 승인 창으로 묻고, 허용하면 그대로 돌게 한다. '항상 허용'은 그 업무에 기억한다. 명령 실행은 매번 묻는다(명령마다 다르다)
    */
-  private async permission(id: string | number, params: Record<string, unknown>, term: string): Promise<unknown> {
+  private async permission(id: string | number, params: Record<string, unknown>, term: string, signal?: AbortSignal): Promise<unknown> {
     const a = (params['arguments'] ?? {}) as { tool_name?: unknown; input?: unknown }
     const tool = typeof a.tool_name === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(a.tool_name) ? a.tool_name : undefined
     const input = a.input && typeof a.input === 'object' && !Array.isArray(a.input) ? (a.input as Record<string, unknown>) : undefined
@@ -221,7 +230,7 @@ export class McpServer {
     }
     const title = AGENT_TOOL_TITLES[tool] ?? tool
     try {
-      await this.d.approve({ command: `agent.${tool}`, title: t(title), rawTitle: title, origin: 'Claude Code', term, opId: newOpId(), fields: describeArgs(input), ...(tool === 'Bash' ? { alwaysAsk: true } : {}) })
+      await this.d.approve({ command: `agent.${tool}`, title: t(title), rawTitle: title, origin: 'Claude Code', term, opId: newOpId(), fields: describeArgs(input), ...(tool === 'Bash' ? { alwaysAsk: true } : {}), signal })
       return answer({ behavior: 'allow', updatedInput: input })
     } catch (e) {
       const code = e instanceof AppError ? e.code : 'MCP-0009'
@@ -289,13 +298,46 @@ export class McpServer {
     }
     // 알림과 응답에는 본문 없이 202로 답한다
     if (typeof msg.method !== 'string' || msg.id === undefined || msg.id === null) {
+      if (msg.method === 'notifications/cancelled') {
+        const same = this.calls.get(callKey(term, (msg.params as { requestId?: unknown } | undefined)?.requestId))
+        // 같은 터미널의 두 클라이언트가 같은 ID를 쓰고 있으면 누구의 것인지 모른다: 연결이 끊기는 것으로 안다
+        if (same?.size === 1) for (const c of same) c.abort()
+      }
       res.writeHead(202).end()
       return
     }
-    send(res, 200, await this.dispatch(msg, term))
+    if (msg.method !== 'tools/call') return send(res, 200, await this.dispatch(msg, term))
+    await this.hold(req, res, msg, term)
   }
 
-  private async dispatch(msg: Rpc, term: string): Promise<unknown> {
+  /** 도구 부르기: 오래 걸리면 답을 먼저 시작해 두고(HOLD_MS), 에이전트가 포기하면 기다리던 승인을 거둔다 */
+  private async hold(req: IncomingMessage, res: ServerResponse, msg: Rpc, term: string): Promise<void> {
+    const gone = new AbortController()
+    const key = callKey(term, msg.id)
+    const same = this.calls.get(key) ?? new Set()
+    this.calls.set(key, same.add(gone))
+    res.on('close', () => !res.writableEnded && gone.abort())
+    let ping: NodeJS.Timeout | undefined
+    const start = setTimeout(() => {
+      if (res.destroyed || !String(req.headers.accept ?? '').includes('text/event-stream')) return
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+      res.write(': waiting\n\n')
+      ping = setInterval(() => res.write(': ping\n\n'), KEEPALIVE_MS)
+    }, this.d.holdMs ?? HOLD_MS)
+    try {
+      const answer = await this.dispatch(msg, term, gone.signal)
+      clearTimeout(start)
+      if (!res.headersSent) send(res, 200, answer)
+      else if (!res.destroyed) res.end(`event: message\ndata: ${JSON.stringify(answer)}\n\n`)
+    } finally {
+      clearTimeout(start)
+      clearInterval(ping)
+      same.delete(gone)
+      if (!same.size) this.calls.delete(key)
+    }
+  }
+
+  private async dispatch(msg: Rpc, term: string, signal?: AbortSignal): Promise<unknown> {
     const id = msg.id!
     const params = (msg.params ?? {}) as Record<string, unknown>
     switch (msg.method) {
@@ -318,15 +360,15 @@ export class McpServer {
         // 목록은 요청마다 명령 등록소에서 새로 만든다. 플러그인이나 외부 MCP가 명령을 더하면 다음 요청부터 보인다
         return rpcResult(id, { tools: this.tools(term) })
       case 'tools/call':
-        return this.call(id, params, term)
+        return this.call(id, params, term, signal)
       default:
         return rpcError(id, -32601, 'Method not found')
     }
   }
 
-  private async call(id: string | number, params: Record<string, unknown>, term: string): Promise<unknown> {
+  private async call(id: string | number, params: Record<string, unknown>, term: string, signal?: AbortSignal): Promise<unknown> {
     const name = String(params['name'] ?? '')
-    if (name === PERMISSION_TOOL && term.startsWith('agent-')) return this.permission(id, params, term)
+    if (name === PERMISSION_TOOL && term.startsWith('agent-')) return this.permission(id, params, term, signal)
     const tool = this.d.commands.aiTools().find((c) => toolName(c.id) === name)
     const access = tool ? this.accessOf(tool, term) : 'no'
     if (tool && access === 'no') {
@@ -353,7 +395,7 @@ export class McpServer {
       term,
       confirm: async (args, def) => {
         try {
-          const how = await this.d.approve({ command: def.id, title: t(def.title), rawTitle: def.title, origin: def.origin, term, opId, fields: def.fields ?? describeArgs(args, def.target ?? this.targetOf(def.module, args)), ...(def.scope ? { scope: def.scope } : {}), ...(def.alwaysAsk ? { alwaysAsk: true } : {}) })
+          const how = await this.d.approve({ signal, command: def.id, title: t(def.title), rawTitle: def.title, origin: def.origin, term, opId, fields: def.fields ?? describeArgs(args, def.target ?? this.targetOf(def.module, args)), ...(def.scope ? { scope: def.scope } : {}), ...(def.alwaysAsk ? { alwaysAsk: true } : {}) })
           approval = how === 'always' ? 'always' : 'asked'
         } catch (e) {
           approval = 'denied'
@@ -515,6 +557,9 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body)
   res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(text)
 }
+
+/** 하고 있는 도구 부르기의 이름(1과 "1"은 다른 ID다) */
+const callKey = (term: string, id: unknown): string => `${term}\n${JSON.stringify(id)}`
 
 const rpcResult = (id: string | number, result: unknown) => ({ jsonrpc: '2.0', id, result })
 

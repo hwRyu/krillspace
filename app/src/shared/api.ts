@@ -209,7 +209,8 @@ export type TermState = 'idle' | 'working' | 'waiting' | 'done'
 /** approval: AI의 승인 요청, signal: 터미널의 알림 신호(벨), quiet: 프로그램이 돌다가 출력이 멈춤 */
 export type TermWaitReason = 'approval' | 'signal' | 'quiet'
 
-export type ApprovalResult = 'allowed' | 'denied' | 'timeout'
+/** canceled: 물은 에이전트가 먼저 포기했거나 끝났다 */
+export type ApprovalResult = 'allowed' | 'denied' | 'timeout' | 'canceled'
 
 /** AI가 요청한 쓰기 명령 하나. 사용자가 허용해야 실행한다 */
 /** 앱이 뒤에서 돌린 에이전트 한 번(질문이나 맡긴 일). 답은 앱의 작업 탭에 보인다 */

@@ -37,7 +37,7 @@ const fakeSecrets = (available = true) => ({
   },
 })
 
-async function setup(opts: { hasWindow?: boolean; timeoutMs?: number; max?: number; auto?: 'allow' | 'deny'; secrets?: boolean; allowDir?: string; extra?: (term: string) => string; policy?: Partial<Record<AiToolGroup, AiToolPolicy>>; policyOf?: (g: AiToolGroup, term?: string) => AiToolPolicy; connector?: (id: string, term?: string) => boolean; planOnly?: (term: string) => boolean; projects?: Record<string, string>; projectOf?: (term?: string) => string } = {}) {
+async function setup(opts: { holdMs?: number; hasWindow?: boolean; timeoutMs?: number; max?: number; auto?: 'allow' | 'deny'; secrets?: boolean; allowDir?: string; extra?: (term: string) => string; policy?: Partial<Record<AiToolGroup, AiToolPolicy>>; policyOf?: (g: AiToolGroup, term?: string) => AiToolPolicy; connector?: (id: string, term?: string) => boolean; planOnly?: (term: string) => boolean; projects?: Record<string, string>; projectOf?: (term?: string) => string } = {}) {
   const s = await makeStore()
   const commands = new CommandRegistry(s.logger)
   const links = new LinkRegistry()
@@ -68,6 +68,7 @@ async function setup(opts: { hasWindow?: boolean; timeoutMs?: number; max?: numb
     log: s.logger.module('mcp'),
     version: '9.9.9',
     approve: (a) => approvals.request(a),
+    holdMs: opts.holdMs,
     connected: (term, client) => s.bus.emit({ name: 'ai.connected', term, client }),
     instructions: opts.extra,
     record: (e) => records.push(e),
@@ -815,5 +816,73 @@ describe('작업 탭 실행의 권한 묻기 도구(--permission-prompt-tool)', 
     expect(await ask('../x', {})).toMatchObject({ behavior: 'deny' })
     expect(await client.callTool({ name: 'agent_permission', arguments: { tool_name: 'Write', input: 'x' } }).then(textOf)).toMatchObject({ behavior: 'deny' })
     expect(t.asked).toHaveLength(2)
+  })
+})
+
+describe('승인을 오래 기다릴 때', () => {
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const titles = (t: Awaited<ReturnType<typeof setup>>) => t.store.list().map((n) => n.title)
+  /** Claude Code의 연결처럼: POST의 답이 그 시간 안에 시작되지 않으면 포기한다 */
+  const impatient = (url: string, token: string, ms: number) =>
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      fetch: async (u, init) => {
+        if ((init?.method ?? 'GET').toUpperCase() === 'GET') return fetch(u, init)
+        const c = new AbortController()
+        const timer = setTimeout(() => c.abort(), ms)
+        init?.signal?.addEventListener('abort', () => c.abort())
+        return fetch(u, { ...init, signal: c.signal }).finally(() => clearTimeout(timer))
+      },
+    })
+
+  it('답을 먼저 시작해 두므로, 60초만 기다리는 에이전트도 승인을 끝까지 기다린다', async () => {
+    const t = await setup({ holdMs: 20 })
+    const client = new Client({ name: 'impatient', version: '1' })
+    await client.connect(impatient(t.url, t.token, 200))
+    stops.push(() => client.close())
+    const p = client.callTool({ name: 'note_create', arguments: { title: '늦은 승인', content: '본문' } })
+    await waitFor(() => t.asked.length === 1)
+    await pause(500)
+    expect(t.approvals.list()).toHaveLength(1)
+    t.approvals.answer(t.asked[0].id, true)
+    const r = await p
+    expect(r.isError).toBeFalsy()
+    expect(textOf(r)).toMatchObject({ title: '늦은 승인' })
+    // 빨리 끝나는 것은 예전처럼 JSON으로 답한다
+    expect((await raw(t.url, { headers: { Authorization: `Bearer ${t.token}` }, body: rpc('tools/call', { name: 'note_list', arguments: {} }) })).headers['content-type']).toBe('application/json')
+  })
+
+  it('에이전트가 연결을 끊으면 승인 창에서 거두고, 늦게 허용해도 실행하지 않는다', async () => {
+    for (const holdMs of [10, 10_000]) {
+      const t = await setup({ holdMs })
+      const c = new AbortController()
+      const p = fetch(t.url, { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${t.token}` }, body: rpc('tools/call', { name: 'note_create', arguments: { title: '포기한 노트', content: '본문' } }) }).then((r) => r.text()).catch(() => 'gone')
+      await waitFor(() => t.asked.length === 1)
+      await pause(40)
+      c.abort()
+      expect(await p).toBe('gone')
+      await waitFor(() => t.approvals.list().length === 0)
+      expect(t.events.filter((e) => e.name === 'ai.approvalClosed')).toEqual([{ name: 'ai.approvalClosed', id: t.asked[0].id, result: 'canceled' }])
+      expect(() => t.approvals.answer(t.asked[0].id, true)).toThrow(expect.objectContaining({ code: 'MCP-0013' }))
+      expect(titles(t)).not.toContain('포기한 노트')
+      expect(t.logger.query({ event: 'ai.approval.closed' })[0]).toMatchObject({ code: 'MCP-0019', result: 'canceled' })
+    }
+  })
+
+  it('요청을 취소했다고 알려 와도 거둔다. 다른 터미널의 같은 번호는 건드리지 않는다', async () => {
+    const t = await setup({ holdMs: 10 })
+    const headers = (token: string) => ({ Authorization: `Bearer ${token}` })
+    const ask = (token: string, title: string) => raw(t.url, { headers: headers(token), body: rpc('tools/call', { name: 'note_create', arguments: { title, content: '' } }, 7) })
+    const other = t.server.issueToken('t000000000002')
+    const a = ask(t.token, '가')
+    const b = ask(other, '나')
+    await waitFor(() => t.asked.length === 2)
+    expect((await raw(t.url, { headers: headers(t.token), body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 7 } }) })).status).toBe(202)
+    expect((await a).body).toContain('MCP-0019')
+    expect(t.approvals.list().map((x) => x.term)).toEqual(['t000000000002'])
+    t.approvals.answer(t.approvals.list()[0].id, true)
+    expect((await b).body).toContain('event: message')
+    expect(titles(t)).toContain('나')
+    expect(titles(t)).not.toContain('가')
   })
 })

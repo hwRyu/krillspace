@@ -881,6 +881,13 @@ export const CODES = {
     user: 'This feature is turned off for AI in the project settings (AI tab).',
     retryable: false,
   },
+  'MCP-0019': {
+    meaning: 'AI가 승인을 기다리지 않고 요청을 거둠',
+    when: '승인 창에 답하기 전에 에이전트가 연결을 끊거나(기다리는 시간이 지남, 실행을 멈춤) 요청을 취소함. 늦게 허용해도 실행되지 않게 창에서 거둔다',
+    check: '로그 ai.approval.closed의 result canceled와 ms. 60초 안팎에서 되풀이되면 에이전트가 기다리는 시간(Claude Code의 MCP_TOOL_TIMEOUT, Codex의 tool_timeout_sec)',
+    user: 'The AI stopped waiting, so the request was withdrawn.',
+    retryable: true,
+  },
   'MCP-0017': {
     meaning: "'항상 허용'을 저장할 수 없음",
     when: 'OS 키 저장소(safeStorage)를 쓸 수 없는 환경에서 항상 허용을 고름. 이번 요청만 허용으로 처리하지 않고 오류로 끝낸다',

@@ -407,6 +407,8 @@ describe('Codex CLI', () => {
     expect(codexServerArgs({ access: 'app', addDirs: ['/a/b'] }).join(' ')).not.toContain('writable_roots')
     // 앱의 도구는 Codex가 묻지 않는다(쓰기는 앱이 승인 창으로 묻고, Codex가 물으면 approval_policy never라 거절됨)
     expect(codexServerArgs({ mcpUrl: 'http://127.0.0.1:5000/mcp' })).toContain('mcp_servers.krillspace.default_tools_approval_mode="approve"')
+    // 승인 창(2분)보다 오래 기다린다
+    expect(codexServerArgs({ mcpUrl: 'http://127.0.0.1:5000/mcp' })).toContain('mcp_servers.krillspace.tool_timeout_sec=600')
     expect(codexServerArgs({}).join(' ')).not.toContain('default_tools_approval_mode')
     expect(codexServerArgs({ mcpUrl: 'http://evil.example/mcp' }).join(' ')).not.toContain('evil')
   })

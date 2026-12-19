@@ -42,6 +42,8 @@ export interface ApprovalAsk {
   alwaysAsk?: boolean
   /** 승인을 묶는 범위(조작할 사이트). 있으면 '항상 허용' 대신 "이 작업 동안 허용"을 고를 수 있다 */
   scope?: ApprovalScope
+  /** 물은 쪽이 포기하면(연결을 끊음, 요청을 취소함) 울린다: 창에서 거두고, 늦은 답으로 실행되지 않게 한다 */
+  signal?: AbortSignal
 }
 
 interface Pending {
@@ -78,6 +80,7 @@ export class Approvals {
   /** 사용자가 허용하면 끝나고(asked: 창에서 허용, always: 항상 허용 목록), 거부하거나 답이 없으면 오류를 던진다. */
   request(ask: ApprovalAsk): Promise<'asked' | 'always'> {
     const base = { command: ask.command, opId: ask.opId, term: ask.term }
+    if (ask.signal?.aborted) return Promise.reject(new AppError('MCP-0019', { command: ask.command }))
     const project = this.d.projectOf?.(ask.term) ?? { id: LEGACY_PROJECT, name: '' }
     if (!ask.alwaysAsk && !ask.scope && this.d.allow?.has(ask.command, ask.origin, project.id)) {
       // 사용자가 이 업무의 승인 창에서 '항상 허용'을 고른 것. 창을 띄우지 않고 실행한다
@@ -96,8 +99,10 @@ export class Approvals {
     const info: ApprovalInfo = { id, command: ask.command, title: ask.title, origin: ask.origin, term: ask.term, fields: ask.fields, askedAt: Date.now(), canRemember: !ask.alwaysAsk && !ask.scope && (this.d.allow?.available() ?? false), ...(project.name ? { project } : {}), ...(session ? { scope: ask.scope!.label } : {}) }
     return new Promise<'asked' | 'always'>((resolve, reject) => {
       const timer = setTimeout(() => this.pending.get(id)?.finish('timeout'), this.d.timeoutMs ?? APPROVAL_TIMEOUT_MS)
+      const gone = () => this.pending.get(id)?.finish('canceled')
       const finish = (result: ApprovalResult, auto?: boolean) => {
         clearTimeout(timer)
+        ask.signal?.removeEventListener('abort', gone)
         this.pending.delete(id)
         const fields = { ...base, approval: id, result, ms: Date.now() - info.askedAt, ...(auto ? { auto } : {}) }
         this.d.bus.emit({ name: 'ai.approvalClosed', id, result })
@@ -105,12 +110,13 @@ export class Approvals {
           this.d.log.info('ai.approval.closed', fields)
           resolve(auto ? 'always' : 'asked')
         } else {
-          const code = result === 'denied' ? 'MCP-0009' : 'MCP-0010'
+          const code = result === 'denied' ? 'MCP-0009' : result === 'canceled' ? 'MCP-0019' : 'MCP-0010'
           this.d.log.warn('ai.approval.closed', { code, ...fields })
           reject(new AppError(code, { command: ask.command }))
         }
       }
       this.pending.set(id, { info, opId: ask.opId, title: ask.rawTitle ?? ask.title, project: project.id, ...(ask.alwaysAsk ? { alwaysAsk: true } : {}), ...(session ? { session } : {}), finish })
+      ask.signal?.addEventListener('abort', gone, { once: true })
       this.d.log.info('ai.approval.asked', { ...base, approval: id, count: this.pending.size })
       this.d.bus.emit({ name: 'ai.approval', request: info })
       this.d.attention?.()
