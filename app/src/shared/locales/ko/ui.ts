@@ -1201,6 +1201,8 @@ export const ui: Record<string, string> = {
   'Your PC is still reading file contents, so some results may be missing.': 'PC가 파일 내용을 아직 읽는 중이라 빠진 것이 있을 수 있습니다.',
   "Couldn't reach the PC. Make sure it is on and Krillspace is running.": 'PC에 연결하지 못했습니다. PC가 켜져 있고 Krillspace가 실행 중인지 확인해 주세요.',
   Disconnect: '연결 끊기',
+  'This phone is also removed from the list on {pc}. To connect again, make a new QR code or connection code on the PC. Work you gave the AI keeps running.': '{pc}의 폰 목록에서도 지워집니다. 다시 연결하려면 PC에서 새 QR 코드나 연결 코드를 만들어야 합니다. AI에게 맡긴 일은 PC에서 계속됩니다.',
+  "The PC can't be reached right now, so this phone stays in its list. Remove it there later, in Settings > Mobile. To connect again, make a new QR code or connection code on the PC.": '지금은 PC에 닿지 않아 PC의 폰 목록에는 이 폰이 남습니다. 나중에 설정 > 모바일에서 지워 주세요. 다시 연결하려면 PC에서 새 QR 코드나 연결 코드를 만들어야 합니다.',
   'Disconnect this phone and start over? You will need a new QR code or connection code from the PC.': '이 폰의 연결을 끊고 처음부터 다시 연결할까요? PC에서 새 QR 코드나 연결 코드를 만들어야 합니다.',
   'Make sure the PC is on and Krillspace is running.': 'PC가 켜져 있고 Krillspace가 실행 중인지 확인해 주세요.',
   'Notifications from {pc} will appear here.': '{pc}의 알림이 이 폰으로 옵니다.',

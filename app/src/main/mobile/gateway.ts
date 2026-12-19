@@ -783,6 +783,12 @@ export class MobileGateway {
       case 'seen':
         c.visible = call.on === true
         return null
+      // 폰에서 연결을 끊음: 답이 나간 뒤에 기기를 지운다(지우면 통로도 닫힌다)
+      case 'leave': {
+        const { id } = c.device!
+        setImmediate(() => this.devices.some((x) => x.id === id) && this.removeDevice(id, opId))
+        return null
+      }
       case 'push':
         return { key: this.vapid().pub, on: !!c.device!.push }
       case 'pushOn': {

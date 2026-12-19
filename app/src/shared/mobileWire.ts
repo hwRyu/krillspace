@@ -120,6 +120,8 @@ export type MobileCall =
   | { m: 'push' }
   | { m: 'pushOn'; sub: MobilePushSub; quiet?: boolean }
   | { m: 'pushOff' }
+  /** 이 폰의 연결을 끊는다: PC가 기기 목록에서 지운다 */
+  | { m: 'leave' }
   /** 폰 화면이 보이는가(보고 있는 폰에는 알림을 보내지 않는다) */
   | { m: 'seen'; on: boolean }
   | { m: 'projects' }

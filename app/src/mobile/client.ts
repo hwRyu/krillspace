@@ -10,6 +10,8 @@ export const LANG_KEY = 'krillspace-mobile-lang'
 const CALL_MS = 15_000
 /** 큰 것(그림, 긴 노트, 파일 조각)은 더 기다린다 */
 const SLOW_MS = 60_000
+/** 연결을 끊을 때 PC의 답을 이만큼만 기다린다 */
+const LEAVE_MS = 3_000
 /** 붙은 뒤 PC의 첫 인사와 확인까지 이만큼 기다린다 */
 const HANDSHAKE_MS = 12_000
 /** 이만큼 넘게 화면을 떠났다 돌아오면 새로 붙는다 */
@@ -105,7 +107,13 @@ export class MobileClient {
     return !!loadSaved()
   }
 
-  /** 이 폰에서 연결을 끊는다: 기기 키와 보던 자리를 지우고 처음(연결 코드 넣기)으로. PC의 폰 목록에는 남으니 거기서 지운다 */
+  /** 연결을 끊는다. PC에 닿아 있으면 PC의 폰 목록에서도 지우게 하고, 답이 없어도 이 폰에서는 끊는다 */
+  async leave(): Promise<void> {
+    if (this.state === 'ready') await Promise.race([this.call({ m: 'leave' }).catch(() => undefined), new Promise((r) => setTimeout(r, LEAVE_MS))])
+    this.forget()
+  }
+
+  /** 이 폰에 저장한 연결만 지운다: 기기 키와 보던 자리를 지우고 처음(연결 코드 넣기)으로. PC의 폰 목록은 그대로다 */
   forget(): void {
     this.pairing = undefined
     this.drop()

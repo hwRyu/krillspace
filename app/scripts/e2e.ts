@@ -4811,8 +4811,28 @@ async function main() {
   await phone.click('[data-testid=m-code-go]')
   await phone.waitForSelector('.m-nav')
   await page.waitForSelector('[data-testid=mobile-device][data-online=yes]')
-  await page.click('[data-testid=mobile-device-remove]')
+  // 폰에서 연결 끊기: 어느 탭에서나 머리 줄 끝의 단추로. 취소하면 그대로고, 끊으면 PC의 폰 목록에서도 사라진다
+  for (const tab of ['chat', 'calendar', 'notes', 'files', 'work']) {
+    await phone.click(`[data-testid=m-tab-${tab}]`)
+    // 대화·노트 안에는 없다: 앞에서 연 것이 있으면 뒤로
+    const here = phone.locator('.m-app > .m-tab:not([hidden])')
+    await here.locator('.m-head >> visible=true').waitFor()
+    if (!(await here.locator('[data-testid=m-leave] >> visible=true').count())) await here.locator('.m-head .m-back >> visible=true').click()
+    const box = await phone.locator('.m-app > .m-tab:not([hidden]) [data-testid=m-leave]').boundingBox()
+    const wide = await phone.evaluate(() => innerWidth)
+    assert.ok(box && box.width >= 40 && box.x + box.width <= wide, `${tab} 탭의 끊기 단추가 화면 안에 있다: ${JSON.stringify(box)} / ${wide}`)
+  }
+  await phone.click('.m-app > .m-tab:not([hidden]) [data-testid=m-leave]')
+  await phone.waitForSelector('[data-testid=m-leave-sheet]')
+  await phone.screenshot({ path: join(shots, '17x-phone-leave.png') })
+  await phone.click('[data-testid=m-leave-sheet] .m-btn.ghost')
+  await phone.waitForSelector('[data-testid=m-leave-sheet]', { state: 'detached' })
+  await phone.waitForSelector('.m-app > .m-tab:not([hidden]) .m-dot.ready')
+  await phone.click('.m-app > .m-tab:not([hidden]) [data-testid=m-leave]')
+  await phone.click('[data-testid=m-leave-go]')
+  await phone.waitForSelector('[data-testid=m-code]')
   await page.waitForSelector('[data-testid=mobile-devices-empty]')
+  assert.equal(await phone.evaluate(() => localStorage.getItem('krillspace-mobile-1')), null, '끊으면 폰의 기기 키가 없어진다')
   await phone.close()
   // 중계 서버: 주소·토큰을 넣으면 QR이 중계 주소를 가리키고, 폰 웹 앱이 /r/<방>/ 아래에서 열려 중계를 거쳐 붙는다
   const relayToken = 'e2e-relay-token-0123456789'

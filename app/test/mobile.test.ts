@@ -370,6 +370,29 @@ describe('폰 연결', () => {
     expect(log).not.toContain(p.secret)
   })
 
+  it('폰에서 연결을 끊으면 답을 준 뒤 그 폰만 목록에서 지우고, 그 키로는 다시 붙지 못한다', async () => {
+    const t = setup()
+    const join = async (label: string) => {
+      const st = await t.gw.pair('op')
+      const base = st.pairing!.url.split('/#')[0]
+      const c = await connect(base, parsePairing(new URL(st.pairing!.url).hash)!, { label })
+      return { base, c, w: await c.welcome() }
+    }
+    const a = await join('iPhone')
+    const b = await join('Android')
+    expect(await a.c.call({ m: 'leave' })).toMatchObject({ ok: true })
+    expect(await a.c.closed).toBe(4001)
+    expect(t.gw.status().devices).toEqual([expect.objectContaining({ id: b.w.device, online: true })])
+    expect((await b.c.call({ m: 'projects' })).ok).toBe(true)
+    const again = await connect(a.base, { device: a.w.device, credential: a.w.credential! })
+    expect(MOBILE_REFUSED.concat(1008)).toContain(await again.closed)
+    // 마지막 폰이 끊으면 듣지 않는다
+    await b.c.call({ m: 'leave' })
+    await waitFor(() => !t.gw.status().listening)
+    expect(t.gw.status().devices).toEqual([])
+    expect(t.logText()).toContain('mobile.device.removed')
+  })
+
   it('키가 맞지 않으면 끊고, 실패가 잦으면 잠깐 막는다. 앱을 다시 켜도 기기와 포트를 기억한다', async () => {
     const t = setup()
     const st = await t.gw.pair('op')

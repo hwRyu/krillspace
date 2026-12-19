@@ -29,12 +29,13 @@ button { font: inherit; color: inherit; }
 .m-faint { color: var(--muted); font-size: 13px; }
 .m-pad { padding: 12px 16px; }
 .m-btn { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 600; }
+.m-btn.danger { background: var(--danger); }
 .m-btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
 .m-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; height: 100%; padding: 24px; }
 .m-empty h1 { margin: 8px 0 0; font-size: 22px; }
 .m-app { display: flex; flex-direction: column; height: 100%; }
 .m-head { display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.m-project { flex: none; max-width: 60%; font: inherit; font-weight: 600; border: 0; background: transparent; color: var(--text); padding: 6px 2px; }
+.m-project { flex: 0 1 auto; min-width: 0; max-width: 60%; text-overflow: ellipsis; font: inherit; font-weight: 600; border: 0; background: transparent; color: var(--text); padding: 6px 2px; }
 .m-back { border: 0; background: transparent; font-size: 28px; line-height: 1; padding: 0 8px 4px 0; }
 .m-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
@@ -48,6 +49,7 @@ button { font: inherit; color: inherit; }
 .m-reconnect small { display: block; color: var(--muted); }
 .m-reconnect button { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; font-size: 13px; }
 .m-bell { flex: none; display: inline-flex; border: 0; background: transparent; padding: 6px; color: var(--muted); }
+.m-leave { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin-right: -8px; border: 0; background: transparent; color: var(--muted); }
 .m-bell.on { color: var(--accent); }
 .m-sheet-back { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; background: rgb(0 0 0 / 0.4); }
 .m-sheet { width: 100%; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); border-radius: 16px 16px 0 0; background: var(--panel); word-break: keep-all; }

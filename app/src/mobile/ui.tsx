@@ -29,7 +29,42 @@ export function Head({ back, title, children, end }: { back?: () => void; title?
       <span className="m-title">{title}</span>
       {end}
       <span className={`m-dot ${state}`} title={state === 'ready' ? client.pc : t('Reconnecting…')} />
+      {!back && <Leave />}
     </header>
+  )
+}
+
+/** 탭마다 머리 줄 끝에: 이 폰의 연결을 끊는다(한 번 더 묻는다) */
+function Leave() {
+  const { client, state } = useApp()
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  return (
+    <>
+      <button className="m-leave" aria-label={t('Disconnect this phone')} onClick={() => setOpen(true)} data-testid="m-leave">
+        <Icon name="leave" size={20} />
+      </button>
+      {open && (
+        <div className="m-sheet-back" onClick={() => !busy && setOpen(false)}>
+          <div className="m-sheet" role="dialog" aria-label={t('Disconnect this phone')} onClick={(e) => e.stopPropagation()} data-testid="m-leave-sheet">
+            <strong>{t('Disconnect this phone')}</strong>
+            <p>
+              {state === 'ready'
+                ? t('This phone is also removed from the list on {pc}. To connect again, make a new QR code or connection code on the PC. Work you gave the AI keeps running.', { pc: client.pc || 'PC' })
+                : t("The PC can't be reached right now, so this phone stays in its list. Remove it there later, in Settings > Mobile. To connect again, make a new QR code or connection code on the PC.")}
+            </p>
+            <div className="m-approval-btns">
+              <button className="m-btn ghost" disabled={busy} onClick={() => setOpen(false)}>
+                {t('Cancel')}
+              </button>
+              <button className="m-btn danger" disabled={busy} onClick={() => (setBusy(true), void client.leave())} data-testid="m-leave-go">
+                {t('Disconnect')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -49,6 +84,7 @@ const PATHS: Record<string, ReactNode> = {
   artifact: <path d="M12 3 3 8l9 5 9-5zM3 13l9 5 9-5" />,
   source: <path d="M8.5 7l-5 5 5 5M15.5 7l5 5-5 5" />,
   file: <path d="M7 3h7l4 4v14H7zM14 3v4h4" />,
+  leave: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H10" />,
   bell: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />,
   bellOff: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M3 3l18 18" />,
 }
