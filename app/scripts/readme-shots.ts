@@ -1,7 +1,10 @@
 // README에 넣는 화면 사진을 찍는다: 빌드한 앱 두 개를 임시 폴더로 띄우고, 지어낸 예시 자료를 넣어 docs/images에 저장한다.
-//   npx electron-vite build && npm run build:mobile && npx tsx scripts/readme-shots.ts
+//   npx electron-vite build && npm run build:viewer && npm run build:mobile && npx tsx scripts/readme-shots.ts
+// 사진마다 모서리를 둥글게 하고 옅은 테두리를 두른다(흰 배경의 GitHub에서 화면의 끝이 보이게). hero.png는 PC와 폰 화면을 겹친 것.
 // 실제 네트워크와 실제 에이전트는 쓰지 않는다(127.0.0.1만, 에이전트는 아래의 가짜 스크립트).
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright-core'
@@ -45,6 +48,7 @@ async function launch(name: string, files: string) {
     KRILLSPACE_FILE_ROOTS: files,
     KRILLSPACE_GUIDE: '0',
     KRILLSPACE_SHELL: '/bin/sh',
+    PS1: '\\W $ ',
     KRILLSPACE_SYNC_HOST: '127.0.0.1',
     KRILLSPACE_SYNC_PORT: '0',
     KRILLSPACE_SYNC_LAN: '0',
@@ -59,7 +63,7 @@ async function launch(name: string, files: string) {
     KRILLSPACE_EVENT_KEY: 'off',
   } as Record<string, string>
   delete env['ELECTRON_RENDERER_URL']
-  const app = await electron.launch({ args: ['.'], env })
+  const app = await electron.launch({ args: ['.'], env, colorScheme: null })
   apps.push(app)
   const page = await app.firstWindow()
   page.on('dialog', (d) => void d.accept())
@@ -78,13 +82,52 @@ async function launch(name: string, files: string) {
 }
 
 /** 찍기 전에: 마우스를 치우고 잠깐 뜨는 알림이 사라지길 기다린다 */
-async function shot(page: Page, name: string) {
-  await page.mouse.move(0, 0)
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.())
+async function shot(page: Page, name: string, o: { keep?: boolean; radius?: number; /** 이 부분만 */ of?: string; clip?: { x: number; y: number; width: number; height: number } } = {}) {
+  if (!o.keep) {
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.())
+  }
   await pause(500)
-  await page.screenshot({ path: join(out, `${name}.png`) })
+  await save(name, [{ png: o.of ? await page.locator(o.of).first().screenshot() : await page.screenshot(o.clip ? { clip: o.clip } : {}), x: 0, y: 0, w: 0 }], o.radius)
+}
+
+type Layer = { png: Buffer; x: number; y: number; /** 그릴 폭(0이면 그대로) */ w: number; radius?: number }
+/** 그림을 겹치거나 쌓아 저장한다. 화면마다 모서리를 둥글게 하고 옅은 테두리를 두른다 */
+async function save(name: string, layers: Layer[], radius = 20, whole = false, shrink = !name.endsWith('-dark') && name !== 'work') {
+  // 글로 넘긴다(tsx가 함수에 넣는 도우미가 화면에는 없다)
+  const made = (await painter!.evaluate(`(async () => {
+    const layers = ${JSON.stringify(layers.map((l) => ({ ...l, png: l.png.toString('base64') })))}
+    const whole = ${whole}
+    const imgs = []
+    for (const l of layers) {
+      const bytes = Uint8Array.from(atob(l.png), (c) => c.charCodeAt(0))
+      const b = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+      const w = l.w || b.width
+      imgs.push({ b, x: l.x, y: l.y, w, h: Math.round((b.height * w) / b.width), r: l.radius ?? ${radius} })
+    }
+    const c = document.createElement('canvas')
+    const W = Math.max(...imgs.map((i) => i.x + i.w)), H = Math.max(...imgs.map((i) => i.y + i.h))
+    // GitHub는 글 폭(약 880)에 맞춰 보이므로 그 두 배면 넉넉하다
+    const k = ${shrink} ? Math.min(1, 1760 / W) : 1
+    c.width = Math.round(W * k)
+    c.height = Math.round(H * k)
+    const g = c.getContext('2d')
+    g.scale(k, k)
+    g.imageSmoothingQuality = 'high'
+    const frame = (x, y, w, h, r, draw, shadow) => {
+      if (shadow) { g.save(); g.shadowColor = 'rgba(15,23,42,.35)'; g.shadowBlur = 60; g.shadowOffsetY = 16; g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = '#fff'; g.fill(); g.restore() }
+      g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip(); draw(); g.restore()
+      g.beginPath(); g.roundRect(x + 1, y + 1, w - 2, h - 2, r); g.lineWidth = 2; g.strokeStyle = '#c9ced6'; g.stroke()
+    }
+    if (whole) frame(0, 0, W, H, ${radius}, () => { for (const i of imgs) g.drawImage(i.b, i.x, i.y, i.w, i.h) })
+    else imgs.forEach((i, n) => frame(i.x, i.y, i.w, i.h, i.r, () => g.drawImage(i.b, i.x, i.y, i.w, i.h), n > 0))
+    return c.toDataURL('image/png').split(',')[1]
+  })()`)) as string
+  writeFileSync(join(out, `${name}.png`), Buffer.from(made, 'base64'))
   step(name)
 }
+/** 그림을 다듬을 때 쓰는 창(b의 화면) */
+let painter: Page | undefined
 
 const at = (days: number, h: number, m = 0) => {
   const d = new Date()
@@ -117,12 +160,26 @@ const tool = (name) => out({ type: 'assistant', message: { content: [{ type: 'to
 const mcp = async (name, a) => {
   const r = await fetch(cfg.url, { method: 'POST', headers: { ...cfg.headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: a } }) })
   const t = await r.text()
-  return JSON.parse(JSON.parse(t.replace(/^[\\s\\S]*?data: /, '')).result.content[0].text)
+  const text = JSON.parse(t.replace(/^[\\s\\S]*?data: /, '')).result.content[0].text
+  try { return JSON.parse(text) } catch { return text }
 }
 const done = (result) => { out({ type: 'result', subtype: 'success', is_error: false, result }); process.exit(0) }
 createInterface({ input: process.stdin }).once('line', async (l) => {
   const q = JSON.parse(l).message.content
   out({ type: 'system', subtype: 'init', session_id: 'demo-1' })
+  if (q.includes('페이지로')) {
+    tool('calendar_events'); tool('chat_messages'); tool('artifact_create')
+    const a = await mcp('artifact_create', { title: '배포 준비 현황', kind: 'html', content: ids.board })
+    done('배포 준비 현황을 한 페이지로 만들었습니다. 오른쪽에서 바로 눌러 볼 수 있고, 고칠 것을 말하면 새 판으로 바꿉니다.\\n\\n[배포 준비 현황](krillspace://artifact/' + a.id + ')')
+  }
+  if (q.includes('접수해')) {
+    tool('web_view')
+    const seen = String(await mcp('web_view', { url: ids.desk }))
+    const ref = (n) => Number(new RegExp('\\\\[(\\\\d+)\\\\] \\\\w+ "' + n + '"').exec(seen)?.[1])
+    tool('web_act')
+    await mcp('web_act', { steps: [{ do: 'type', ref: ref('제목'), text: '결제 시험 계정 권한 요청' }, { do: 'choose', ref: ref('종류'), option: '권한' }, { do: 'type', ref: ref('내용'), text: '예약 서비스 2.4 배포 전 점검에 필요합니다. 기간은 점검하는 날 하루입니다.' }, { do: 'click', ref: ref('접수') }, { do: 'wait', ms: 6000 }] })
+    done('서비스데스크에 접수했습니다.')
+  }
   if (q.includes('잡아')) {
     tool('calendar_createEvent')
     await mcp('calendar_createEvent', { source: 'local', title: '배포 전 점검', start: ids.checkStart, end: ids.checkEnd, location: '회의실 B', description: '결제 흐름과 알림 문구를 확인합니다.' })
@@ -154,6 +211,28 @@ createInterface({ input: process.stdin }).once('line', async (l) => {
   return bin
 }
 
+/** AI가 만든 것처럼 보일 아티팩트: 배포 준비 현황 */
+const BOARD = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+body{font:15px/1.5 system-ui;margin:0;padding:24px;background:#f6f8fb;color:#172033}h1{font-size:21px;margin:0 0 2px}small{color:#68748a}
+.k{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.k div{background:#fff;border-radius:12px;padding:12px 14px}.k b{display:block;font-size:23px}
+.c{background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:10px}.r{display:flex;justify-content:space-between;margin-bottom:6px}
+.b{height:9px;border-radius:5px;background:#e6ebf3;overflow:hidden}.b i{display:block;height:100%;border-radius:5px;background:#3867e0}
+label{display:flex;gap:8px;padding:4px 0}input{width:16px;height:16px}
+</style></head><body><h1>예약 서비스 2.4 배포 준비</h1><small>회의록, 채널, 할 일에서 모음</small>
+<div class="k"><div><small>남은 날</small><b>D-3</b></div><div><small>끝난 일</small><b id="n"></b></div><div><small>막힌 것</small><b>1건</b></div></div>
+<div class="c"><div class="r"><span>예약 화면</span><b>90%</b></div><div class="b"><i style="width:90%"></i></div></div>
+<div class="c"><div class="r"><span>결제 연동</span><b>100%</b></div><div class="b"><i style="width:100%;background:#2f9e62"></i></div></div>
+<div class="c"><div class="r"><span>알림 문구</span><b>40%</b></div><div class="b"><i style="width:40%;background:#e0973a"></i></div></div>
+<div class="c" id="t"><b>배포 전 점검</b><label><input type="checkbox" checked>결제 성공·실패·취소 시험</label><label><input type="checkbox" checked>승인서 올리기</label><label><input type="checkbox">알림 문구 정하기</label><label><input type="checkbox">되돌리는 순서 적기</label></div>
+<script>const s=()=>{const a=[...document.querySelectorAll('input')];n.textContent=a.filter(x=>x.checked).length+' / '+a.length};t.onchange=s;s()</script></body></html>`
+
+/** AI가 조작할 예시 사이트 */
+const DESK = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>서비스데스크</title><style>
+body{font:15px/1.5 system-ui;margin:0;background:#f3f5f8;color:#1c2433}header{background:#22304a;color:#fff;padding:14px 28px;font-weight:700}main{max-width:820px;margin:22px auto;background:#fff;border-radius:12px;padding:22px 28px}
+h1{font-size:20px;margin:0 0 14px}label{display:block;font-weight:600;margin:12px 0}input,select,textarea{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:9px 11px;border:1px solid #ccd3de;border-radius:8px;font:inherit}
+button{margin-top:6px;padding:10px 22px;border:0;border-radius:8px;background:#2f6fde;color:#fff;font:inherit;font-weight:600}#o{margin:16px 0 0;padding:12px 14px;border-radius:8px;background:#e8f6ee;color:#1d6b41}#o:empty{display:none}
+</style></head><body><header>서비스데스크</header><main><h1>새 요청</h1><label>제목<input aria-label="제목"></label><label>종류<select aria-label="종류"><option>문의</option><option>권한</option><option>장애</option></select></label><label>내용<textarea aria-label="내용" rows="3"></textarea></label><button onclick="o.textContent='접수했습니다. 요청 번호 SR-1042 · '+document.querySelector('input').value">접수</button><p id="o"></p></main></body></html>`
+
 async function main() {
   const files = join(root, '업무 자료')
   for (const d of ['예약 서비스/견적', '예약 서비스/설계', '보고서', '계약']) mkdirSync(join(files, d), { recursive: true })
@@ -178,9 +257,18 @@ async function main() {
   writeFileSync(join(files, '보고서/분기 발표.pptx'), samplePptx(['4분기 정리', '다음 분기 계획']))
   writeFileSync(join(files, '계약/용역 계약서.hwp'), (await sampleHwp('용역 계약서')).hwp)
 
+  writeFileSync(join(files, '예약 서비스/test.sh'), `printf '\\033[32m✓\\033[0m 예약 만들기 (12)\\n\\033[32m✓\\033[0m 예약 바꾸기 (8)\\n\\033[32m✓\\033[0m 결제 성공·실패·취소 (15)\\n\\033[32m✓\\033[0m 알림 발송 (6)\\n\\n\\033[1m시험 41개 통과\\033[0m  3.2초\\n'\n`)
+
   const a = await launch('a', files)
   const b = await launch('b', files)
+  painter = b.page
+  // AI가 조작할 사이트(이 컴퓨터 안의 예시 서비스데스크)
+  const desk = createServer((_q, r) => void r.setHeader('Content-Type', 'text/html; charset=utf-8').end(DESK))
+  await new Promise<void>((done) => desk.listen(0, '127.0.0.1', done))
+  desk.unref()
+  const deskUrl = `http://127.0.0.1:${(desk.address() as AddressInfo).port}/`
   const { app, page } = a
+  await call(page, 'settings.set', { theme: 'light' })
 
   // 노트
   const note = (title: string, content: string, folder?: string) => call<{ id: string }>(page, 'note.create', { title, content, ...(folder ? { folder } : {}) })
@@ -256,7 +344,7 @@ flowchart LR
   }
   const work = await addWork('예약 서비스', join(files, '예약 서비스'))
   await addWork('보고서', join(files, '보고서'))
-  await call(page, 'settings.set', { agentCommand: fakeAgent({ meeting: meeting.id, checkStart: at(3, 11).toISOString(), checkEnd: at(3, 11, 30).toISOString() }) })
+  await call(page, 'settings.set', { agentCommand: fakeAgent({ board: BOARD, desk: deskUrl, meeting: meeting.id, checkStart: at(3, 11).toISOString(), checkEnd: at(3, 11, 30).toISOString() }) })
 
   // 워크스페이스와 채널
   step('워크스페이스')
@@ -286,6 +374,7 @@ flowchart LR
   await until('두 사람', async () => (await call<{ members?: unknown[] } | unknown[]>(page, 'ws.members', { ws }).then((m) => (Array.isArray(m) ? m : (m.members ?? [])).length)) === 2)
   await until('채널이 b에 보임', async () => (await call<{ id: string }[]>(b.page, 'chat.channels', { ws })).some((c) => c.id === ch['배포']))
   const members = await call<unknown>(page, 'ws.members', { ws })
+  await call(page, 'ws.setAi', { ws, on: true })
   const list = (Array.isArray(members) ? members : (members as { members: unknown[] }).members) as { user: string; name: string }[]
   const me = list.find((m) => m.name.includes('김하늘'))!.user
   const dev = ch['예약-개발']
@@ -339,11 +428,56 @@ flowchart LR
   await ask('내일 설계 검토 준비해 줘')
   await page.waitForSelector('[data-testid=agent-answer] table')
   await shot(page, 'work')
-  await ask('월요일 11시에 배포 전 점검 30분 잡아 줘')
+  await call(page, 'settings.set', { theme: 'dark' })
+  await until('어두운 화면', () => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
+  await shot(page, 'work-dark')
+  await call(page, 'settings.set', { theme: 'light' })
+  await ask(`${'일월화수목금토'[at(3, 11).getDay()]}요일 11시에 배포 전 점검 30분 잡아 줘`)
   await page.waitForSelector('[data-testid=approval]')
-  await shot(page, 'approval')
   await page.click('[data-testid=approval-allow]')
   await page.waitForSelector('[data-testid=agent-answer]:has-text("일정을 잡았습니다")')
+
+  // 아티팩트
+  await page.click('[data-testid=agent-conv-new]')
+  await ask('배포 준비 현황을 한 페이지로 만들어 줘')
+  await page.waitForSelector('[data-testid=work-shows] [data-testid=artifact-frame][data-state=ready]')
+  await page.frameLocator('[data-testid=work-shows] [data-testid=artifact-frame]').locator('#n:has-text("2 / 4")').waitFor()
+  await pause(800)
+  await shot(page, 'artifact')
+
+  // 사이트 조작: 승인 창과, AI가 조작하는 앱 브라우저(주소 줄과 페이지를 이어 붙인다)
+  await page.click('[data-testid=agent-conv-new]')
+  await ask('서비스데스크에 결제 시험 계정 권한 요청 접수해 줘')
+  await page.waitForSelector('[data-testid=approval]')
+  await page.click('[data-testid=approval-allow]')
+  await page.waitForSelector('[data-testid=approval]:has-text("접수")')
+  await page.waitForSelector('[data-testid=approval]:has-text("결제 시험 계정")')
+  await shot(page, 'approval', { of: '[data-testid=approval]' })
+  await page.click('[data-testid=approval-session]')
+  const grab = () =>
+    app.evaluate(async ({ BaseWindow }) => {
+      const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))!
+      const views = w.contentView.children as unknown as { webContents: Electron.WebContents }[]
+      if (!String(await views[1].webContents.executeJavaScript('document.getElementById("o").textContent')).includes('SR-1042')) return null
+      return Promise.all(views.map(async (v) => (await v.webContents.capturePage()).toPNG().toString('base64')))
+    })
+  await until('접수됨', grab)
+  await pause(700)
+  const [bar, pg] = (await grab())!.map((x) => Buffer.from(x, 'base64'))
+  await save('web-control', [{ png: bar, x: 0, y: 0, w: 0 }, { png: pg, x: 0, y: bar.readUInt32BE(20), w: 0 }], 20, true)
+  await page.waitForSelector('[data-testid=agent-answer]:has-text("접수했습니다")', { timeout: 30_000 })
+  await app.evaluate(({ BaseWindow }) => void setTimeout(() => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close()))
+
+  // 예약
+  const sched = (o: object) => call(page, 'agent.saveSchedule', { project: work, refs: [], enabled: true, ...o })
+  await sched({ name: '아침 브리핑', prompt: '오늘 일정과 밤사이 채널 글을 정리해 줘', when: { kind: 'time', at: '08:50', days: [1, 2, 3, 4, 5] } })
+  await sched({ name: '주간 보고 초안', prompt: '이번 주에 한 일을 주간 보고로 써 줘', when: { kind: 'time', at: '16:00', days: [5] } })
+  await sched({ name: '회의 준비', prompt: '이 회의에 필요한 자료를 모아 줘', when: { kind: 'event', match: '검토' } })
+  await sched({ name: '요청 정리', prompt: '나를 부른 글에 답할 초안을 써 줘', when: { kind: 'chat', ws, channel: dev, on: 'mention' } })
+  await page.click('[data-testid=agent-schedules-toggle]')
+  await page.waitForSelector('[data-testid=sched-item]:has-text("요청 정리")')
+  await shot(page, 'schedules', { clip: { x: 332, y: 0, width: 588, height: 400 } })
+  await page.click('[data-testid=agent-schedules-toggle]')
 
   // 노트, 파일, 일정
   await goTab(page, 'notes')
@@ -353,6 +487,26 @@ flowchart LR
   })
   await page.waitForSelector('.cm-content svg', { timeout: 20_000 })
   await shot(page, 'notes')
+
+  // 터미널: 노트를 보면서 아래에서 두 칸
+  const menu = (id: string) => app.evaluate(({ BrowserWindow }, m) => BrowserWindow.getAllWindows().find((w) => /\/renderer\/index\.html$/.test(w.webContents.getURL()))!.webContents.send('menu', m), id)
+  await menu('term.toggle')
+  await page.waitForSelector('.xterm')
+  const type = async (line: string) => {
+    await page.locator('.term-pane.on .xterm, .xterm').last().click()
+    await page.keyboard.type(line + '\n')
+    await pause(400)
+  }
+  await pause(800)
+  await type(`cd "${join(files, '예약 서비스')}" && clear`)
+  await type('sh test.sh')
+  await page.click('[data-testid=term-split-row]')
+  await until('칸 둘', async () => (await page.locator('.term-pane').count()) === 2)
+  await pause(800)
+  await type(`cd "${join(files, '예약 서비스')}" && clear`)
+  await type('ls */')
+  await shot(page, 'terminal', { keep: true })
+  await menu('term.toggle')
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => /\/renderer\/index\.html$/.test(w.webContents.getURL()))!.webContents.send('menu', 'files.focus'))
   await page.waitForSelector('[data-testid=file-pane]')
@@ -383,31 +537,87 @@ flowchart LR
   await page.waitForSelector('[data-testid=cal-span]')
   await shot(page, 'calendar')
 
-  // 폰
-  step('폰')
+  // 폰 연결 설정
+  step('설정')
   await page.click('[data-testid=app-settings]')
   await page.click('[data-testid=settings-tab-mobile]')
   await page.click('[data-testid=mobile-pair]')
   await page.waitForSelector('[data-testid=mobile-pairing] svg')
+  await shot(page, 'phone-connect', { of: '[data-testid=settings]' })
+
+  // 폰
+  step('폰')
+  const R = 44
   const url = (await call<{ pairing: { url: string } }>(page, 'mobile.status')).pairing.url
-  await app.evaluate(({ BrowserWindow }, u) => void new BrowserWindow({ width: 390, height: 780, useContentSize: true, webPreferences: { partition: 'shots-phone' } }).loadURL(u), url)
+  await app.evaluate(({ BrowserWindow }, u) => void new BrowserWindow({ width: 390, height: 800, useContentSize: true, webPreferences: { partition: 'shots-phone' } }).loadURL(u), url)
   const phone = await until('폰 창', () => app.windows().find((w) => w.url().startsWith(url.split('/#')[0])))
+  // 폰에는 스크롤 막대가 보이지 않는다
   await phone.waitForSelector('.m-new')
-  await phone.selectOption('.m-tab:not([hidden]) select.m-project', work)
-  await phone.waitForSelector('.m-tab:not([hidden]) >> text=내일 설계 검토')
+  await phone.addStyleTag({ content: '*::-webkit-scrollbar{display:none}' }).catch(() => undefined)
+  await phone.evaluate(`(() => { const s = new CSSStyleSheet(); s.replaceSync('*::-webkit-scrollbar{display:none}'); document.adoptedStyleSheets = [s] })()`)
+  const tab = '.m-app > .m-tab:not([hidden])'
+  const back = () => phone.locator(`${tab} .m-back >> visible=true`).last().click()
+  await phone.selectOption(`${tab} select.m-project`, work)
+  await phone.waitForSelector(`${tab} >> text=내일 설계 검토`)
   await phone.locator('button:has-text("내일 설계 검토"), li:has-text("내일 설계 검토")').first().click()
   await phone.waitForSelector('.m-turn .m-md')
-  await shot(phone, 'phone-work')
+  await phone.evaluate(`document.querySelectorAll('.m-turn').forEach((x) => x.parentElement.scrollTo(0, 0))`)
+  await shot(phone, 'phone-work', { radius: R })
   // 답 속의 노트 링크를 누르면 폰의 노트 탭에서 열린다
   await phone.click('.m-applink:has-text("설계 검토 회의록")')
   await phone.waitForSelector('[data-testid=m-note]:has-text("정한 것")')
+  // 폰에서 맡기고 폰에서 승인한다
+  await phone.click('[data-testid=m-tab-work]')
+  await back()
+  await phone.click('.m-new')
+  await phone.fill(`${tab} .m-input textarea`, '서비스데스크에 시험 계정 권한 접수해 줘')
+  await phone.click(`${tab} .m-send`)
+  await phone.click('[data-testid=m-approval-allow]')
+  await phone.waitForSelector('[data-testid=m-approval]:has-text("접수")')
+  await phone.waitForSelector('[data-testid=m-approval]:has-text("결제 시험 계정")')
+  await shot(phone, 'phone-approval', { radius: R })
+  await phone.click('[data-testid=m-approval-deny]')
+  await phone.waitForSelector(`${tab} .m-turn.done .m-md`)
+  await app.evaluate(({ BaseWindow }) => void setTimeout(() => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close()))
+  await back()
+  await phone.click('[data-testid=m-schedules-open]')
+  await phone.waitForSelector('[data-testid=m-sched]:has-text("아침 브리핑")')
+  await shot(phone, 'phone-schedules', { radius: R })
+  await back()
+  await phone.click('[data-testid=m-artifacts-open]')
+  await phone.click('[data-testid=m-artifacts] button:has-text("배포 준비 현황")')
+  await phone.frameLocator('[data-testid=m-artifact] [data-testid=artifact-frame]').locator('#n:has-text("2 / 4")').waitFor()
+  await pause(800)
+  await shot(phone, 'phone-artifact', { radius: R })
+  await phone.click('[data-testid=m-artifact] .m-back')
   await phone.click('[data-testid=m-tab-chat]')
   await phone.locator('[data-testid=m-channels] li button:has-text("예약-개발")').first().click()
-  await phone.waitForSelector('[data-testid=m-messages]')
-  await shot(phone, 'phone-chat')
+  await phone.waitForSelector('[data-testid=m-flow-button]')
+  await shot(phone, 'phone-chat', { radius: R })
+  await phone.click('[data-testid=m-act-form]')
+  await phone.click('[data-testid=m-form-item]:has-text("배포 승인서")')
+  await phone.fill('[data-testid=m-field-0] input', '예약 서비스 2.4.1')
+  await phone.fill('[data-testid=m-field-1] input', day(4))
+  await phone.click('[data-testid=m-field-2] button:has-text("박도윤")')
+  await shot(phone, 'phone-form', { radius: R })
+  await back()
+  await phone.mouse.click(20, 60)
   await phone.click('[data-testid=m-tab-calendar]')
   await phone.waitForSelector('[data-testid=m-calendar]')
-  await shot(phone, 'phone-calendar')
+  await shot(phone, 'phone-calendar', { radius: R })
+  await phone.click('[data-testid=m-tab-files]')
+  await phone.waitForSelector(`${tab} button:has-text("견적서_v2")`, { timeout: 30_000 })
+  // 임시 폴더의 긴 경로는 ~로 줄여 보인다
+  await phone.evaluate(`(() => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/\\/[^ ]*krillspace-shots-[^/]+/, '~')
+  })()`)
+  await shot(phone, 'phone-files', { radius: R })
+
+  // 맨 위 그림: PC 화면 오른쪽 아래에 폰 화면을 겹친다
+  const raw = (n: string) => readFileSync(join(out, `${n}.png`))
+  for (const [name, base] of [['hero', 'work'], ['hero-dark', 'work-dark']] as const) await save(name, [{ png: raw(base), x: 0, y: 0, w: 0 }, { png: raw('phone-work'), x: 2120, y: 410, w: 560, radius: 32 }], 20, false, true)
+  for (const n of ['work', 'work-dark']) rmSync(join(out, `${n}.png`))
 }
 
 main()
