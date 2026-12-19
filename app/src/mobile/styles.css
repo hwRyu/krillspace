@@ -189,7 +189,7 @@ button { font: inherit; color: inherit; }
 .m-agents button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .m-agent-of { text-align: center; font-size: 12px; margin: 4px 0 8px; }
 
-/* 결과물 */
+/* 아티팩트 */
 .m-icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--muted); }
 .m-icon-btn.on { color: var(--accent); }
 .m-artifact { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; background: var(--bg); }

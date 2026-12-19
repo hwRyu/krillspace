@@ -223,11 +223,11 @@ export type ApprovalResult = 'allowed' | 'denied' | 'timeout' | 'canceled'
 export type AgentMode = 'default' | 'plan' | 'bypass'
 export const AGENT_MODES: readonly AgentMode[] = ['default', 'plan', 'bypass']
 
-/** 결과물의 종류: 웹 페이지(격리된 칸에서 돎), 문서(마크다운), 순서도(mermaid), 그림(SVG), 코드 */
+/** 아티팩트의 종류: 웹 페이지(격리된 칸에서 돎), 문서(마크다운), 순서도(mermaid), 그림(SVG), 코드 */
 export type ArtifactKind = 'html' | 'markdown' | 'mermaid' | 'svg' | 'code'
 export const ARTIFACT_KINDS: readonly ArtifactKind[] = ['html', 'markdown', 'mermaid', 'svg', 'code']
 
-/** AI가 만든 결과물 하나(내용은 빼고). versions는 오래된 것이 앞 */
+/** AI가 만든 아티팩트 하나(내용은 빼고). versions는 오래된 것이 앞 */
 export interface ArtifactInfo {
   id: string
   kind: ArtifactKind
@@ -242,7 +242,7 @@ export interface ArtifactInfo {
   versions: { n: number; at: number; chars: number; by: 'ai' | 'user'; run?: string; from?: number }[]
 }
 
-/** 결과물의 한 판 */
+/** 아티팩트의 한 판 */
 export interface ArtifactDoc extends ArtifactInfo {
   version: number
   content: string
@@ -1298,7 +1298,7 @@ export type AppEvent =
   /** AI 에이전트(MCP 클라이언트)가 터미널의 토큰으로 앱에 연결함. client는 에이전트가 스스로 밝힌 이름 */
   | { name: 'ai.connected'; term: string; client: string }
   | { name: 'connector.changed'; id: string }
-  /** 결과물을 만들거나 고치거나 지움 */
+  /** 아티팩트를 만들거나 고치거나 지움 */
   | { name: 'artifact.changed'; id: string; project: string; deleted?: true }
   | { name: 'connector.draft'; draft: ConnectorDraft }
   | { name: 'plugin.changed'; id: string }

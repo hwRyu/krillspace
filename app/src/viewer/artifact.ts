@@ -1,4 +1,4 @@
-// 결과물 칸: AI가 만든 웹 페이지·그림(SVG)·순서도(mermaid)를 이 프레임 안에서 띄운다. PC 앱과 폰 웹 앱이 함께 쓴다.
+// 아티팩트 칸: AI가 만든 웹 페이지·그림(SVG)·순서도(mermaid)를 이 프레임 안에서 띄운다. PC 앱과 폰 웹 앱이 함께 쓴다.
 //
 // 이 프레임은 출처가 없고(sandbox) CSP가 바깥 요청을 모두 막는다(main/files/viewer-assets.ts의 ARTIFACT_CSP):
 // 여기서 도는 스크립트는 앱의 명령·저장 공간·인터넷에 닿지 못한다. 다른 주소로 옮겨 가는 것은 품은 화면의 frame-src가 막는다.
@@ -12,7 +12,7 @@ interface Given {
   content: string
 }
 
-/** 결과물의 스크립트보다 먼저 도는 것: 저장 공간 흉내(이 프레임에는 없어 부르면 오류가 난다), 바깥 링크와 Esc, 다 그렸다는 알림 */
+/** 아티팩트의 스크립트보다 먼저 도는 것: 저장 공간 흉내(이 프레임에는 없어 부르면 오류가 난다), 바깥 링크와 Esc, 다 그렸다는 알림 */
 const PRELUDE = `<script>(()=>{
 const post=(m)=>parent.postMessage(Object.assign({krillspaceViewer:1},m),'*');
 for(const name of ['localStorage','sessionStorage']){const m=new Map();

@@ -1451,12 +1451,12 @@ async function main() {
   await page.waitForSelector('[data-testid=show-markdown]')
   await until('칸의 마크다운', async () => ((await page.textContent('[data-testid=show-markdown]')) ?? '').includes('항목'))
   await page.screenshot({ path: join(shots, '05c-ui-show.png') })
-  // 터미널의 AI가 만든 결과물은 일하던 자리를 옮기지 않고 이 칸에 그려진다(순서도)
+  // 터미널의 AI가 만든 아티팩트는 일하던 자리를 옮기지 않고 이 칸에 그려진다(순서도)
   const diagram = toolText(await agent.callTool({ name: 'artifact_create', arguments: { title: 'e2e 흐름', kind: 'mermaid', content: 'graph LR\n  A[e2e-start] --> B[e2e-end]' } })) as { id: string }
   await page.waitForSelector('[data-testid=show-panel] [data-testid=artifact][data-kind=mermaid]')
   await page.frameLocator('[data-testid=show-panel] [data-testid=artifact-frame]').locator('svg').first().waitFor({ timeout: 30_000 })
   await page.waitForSelector('[data-testid=show-panel] [data-testid=artifact-frame][data-state=ready]')
-  assert.equal(await page.locator('[data-testid=approval]').count(), 0, '결과물 만들기는 묻지 않는다')
+  assert.equal(await page.locator('[data-testid=approval]').count(), 0, '아티팩트 만들기는 묻지 않는다')
   await page.screenshot({ path: join(shots, '05d-artifact-diagram.png') })
   await value(page, 'artifact.remove', { id: diagram.id })
   // 작업 폴더·노트 폴더 밖의 파일은 보여 주지 않는다
@@ -2717,7 +2717,7 @@ async function main() {
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ui_show\",\"arguments\":{\"link\":\"krillspace://note/$sid\"}}}" > /dev/null`,
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e \uc815\ub9ac\n\n| \ud56d\ubaa9 | \uac12 |\n|---|---|\n| uishow | 7 |\n","title":"e2e \uc815\ub9ac"}}}' > /dev/null`,
       String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown [e2e-link](krillspace://note/%s)"}\n' "$sid"; exit 0; fi`,
-      // 결과물: 만들고(e2e-artifact), 고친다(e2e-artupdate <ID>). 돌려받은 링크를 답에 적는다
+      // 아티팩트: 만들고(e2e-artifact), 고친다(e2e-artupdate <ID>). 돌려받은 링크를 답에 적는다
       String.raw`if printf "%s" "$q" | grep -q "e2e-artifact"; then r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"artifact_create","arguments":{"title":"e2e page","kind":"html","content":"<!doctype html><html><head><meta charset=utf-8><style>body{font:16px system-ui;margin:24px}button{padding:8px 16px}</style></head><body><h1>e2e-page-one</h1><button id=b>count 0</button> <a href=\"https://example.com/e2e\">site</a><script>let n=0;b.onclick=()=>{b.textContent=\"count \"+(++n);localStorage.setItem(\"n\",n);document.body.dataset.kept=localStorage.getItem(\"n\")};document.addEventListener(\"securitypolicyviolation\",(e)=>{document.body.dataset.blocked=e.effectiveDirective});document.body.dataset.rtc=typeof RTCPeerConnection;fetch(\"https://e2e.invalid/leak\").catch(()=>{})</script></body></html>"}}}')`,
       String.raw`  aid=$(printf "%s" "$r" | sed -n 's/.*krillspace:\/\/artifact\/\([0-9a-f]*\).*/\1/p' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-made [e2e page](krillspace://artifact/%s)"}\n' "$aid"; exit 0; fi`,
       String.raw`if printf "%s" "$q" | grep -q "e2e-artupdate"; then aid=$(printf "%s" "$q" | sed -n 's/.*e2e-artupdate \([0-9a-f]*\).*/\1/p' | head -n 1)`,
@@ -3690,7 +3690,7 @@ async function main() {
   await page.click('[data-testid=work-show-tab-close]')
   await page.waitForSelector('[data-testid=work-side-shows]', { state: 'detached' })
 
-  // 결과물: 대화의 AI가 만들면 오른쪽 칸에서 돌고, 고치면 새 판이 된다. 차례 아래 칩과 모아 보기에서 다시 연다
+  // 아티팩트: 대화의 AI가 만들면 오른쪽 칸에서 돌고, 고치면 새 판이 된다. 차례 아래 칩과 모아 보기에서 다시 연다
   await page.fill('[data-testid=agent-ask-input]', 'e2e-artifact 페이지 만들어 줘')
   await page.click('[data-testid=agent-ask-send]')
   await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-answer]:has-text("e2e-made")')
@@ -4688,7 +4688,7 @@ async function main() {
     assert.ok((await asked).isError, '폰에서 거부')
     await page.waitForSelector('[data-testid=approval]', { state: 'detached' })
   }
-  // 결과물: 폰에서도 모아 보고 전체 화면으로 쓴다(같은 격리 프레임)
+  // 아티팩트: 폰에서도 모아 보고 전체 화면으로 쓴다(같은 격리 프레임)
   await phone.click('.m-tab:not([hidden]) .m-back')
   await phone.click('[data-testid=m-artifacts-open]')
   await phone.click('[data-testid=m-artifacts] button:has-text("e2e 새 이름")')

@@ -1457,7 +1457,7 @@ async function main() {
     show: (req) => bus.emit({ name: 'ui.show', show: req }),
     log: logger.module('ui'),
   })
-  // 결과물: AI가 만든 웹 페이지·문서·순서도 등을 모아 두고 판을 쌓는다
+  // 아티팩트: AI가 만든 웹 페이지·문서·순서도 등을 모아 두고 판을 쌓는다
   const artifacts = new ArtifactStore({ dir: join(dataDir, 'artifacts'), secrets: aiSecrets, log: logger.module('artifact'), changed: (e) => bus.emit({ name: 'artifact.changed', ...e }) })
   registerArtifacts(commands, links, artifacts, {
     from: (who) => {

@@ -48,6 +48,8 @@ export async function makeStore(opts: { vault?: string; state?: string; trash?: 
   })
   await store.open()
   closers.push(() => store.close())
+  // 맥은 폴더를 지켜보기 시작한 직후(0.1초 안쪽)의 변경을 가끔 알리지 않는다(320번에 3번). 시험은 열자마자 파일을 바꾸므로 잠깐 기다린다
+  if (process.platform === 'darwin') await new Promise((r) => setTimeout(r, 100))
   return { store, vault, state, logger, bus, events, trashed }
 }
 

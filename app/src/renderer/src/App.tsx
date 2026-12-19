@@ -652,7 +652,7 @@ export function App() {
       const sn = /^krillspace:\/\/wsnote\/([0-9a-f]{32})~([0-9a-f]{32})$/.exec(link)
       const tm = /^krillspace:\/\/term\/(t[0-9a-f]{12})$/.exec(link)
       const ev = parseEventLink(link)
-      // 결과물은 작업 탭 옆 칸에서 본다
+      // 아티팩트는 작업 탭 옆 칸에서 본다
       if (ARTIFACT_LINK.test(link)) {
         setWorkShows((s) => ({ list: addWorkShow(s.list, { kind: 'link', title: '', link, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
         return setMode('work')
@@ -1194,7 +1194,7 @@ export function App() {
             setWorkShows((s) => ({ list: addWorkShow(s.list, { ...v, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
             if (cur.mode !== 'work') flash(t('New preview in the Work tab'))
           }
-          // 결과물은 터미널에서 일하던 자리를 옮기지 않고 오른쪽 칸에
+          // 아티팩트는 터미널에서 일하던 자리를 옮기지 않고 오른쪽 칸에
           else if (v.kind === 'link' && ARTIFACT_LINK.test(v.link)) setShown({ kind: 'artifact', title: v.title, id: ARTIFACT_LINK.exec(v.link)![1] })
           // 앱 링크(노트·채널)는 그 화면을 열고, 파일과 마크다운은 오른쪽 칸에 띄운다
           else if (v.kind === 'link') cur.openLink(v.link)

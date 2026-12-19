@@ -174,7 +174,7 @@ describe('파일 탭', () => {
     expect(t.calls.at(-1)).toEqual({ id: 'agent.attachFile', args: { file: 'f2' }, source: 'mobile' })
   })
 
-  it('결과물은 목록과 내용만 읽고(고치거나 지우지 못함), 바뀌면 폰에 알린다', async () => {
+  it('아티팩트는 목록과 내용만 읽고(고치거나 지우지 못함), 바뀌면 폰에 알린다', async () => {
     const { a, t } = await join1()
     expect((await a.call({ m: 'artifacts', project: 'default' })).value).toEqual([{ id: 'abcabcabcabc', title: '표' }])
     expect(t.calls.at(-1)).toEqual({ id: 'artifact.list', args: { project: 'default' }, source: 'mobile' })
@@ -192,7 +192,7 @@ describe('파일 탭', () => {
     expect(page.headers.get('access-control-allow-origin')).toBe('*')
     expect((await fetch(`${base}/viewer/assets/w.mjs`)).headers.get('content-type')).toContain('javascript')
     expect((await fetch(`${base}/viewer/pdfjs/cmaps/H.bcmap`)).status).toBe(200)
-    // 결과물 칸은 자기 안의 스크립트를 돌리지만 출처가 없고 바깥에 닿지 못한다
+    // 아티팩트 칸은 자기 안의 스크립트를 돌리지만 출처가 없고 바깥에 닿지 못한다
     const art = (await fetch(`${base}/viewer/artifact.html`)).headers.get('content-security-policy')!
     expect(art).toContain("script-src 'self' 'unsafe-inline'")
     expect(art).toContain('sandbox allow-scripts')

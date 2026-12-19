@@ -125,7 +125,7 @@ export type MobileCall =
   | { m: 'projects' }
   | { m: 'threads'; project: string }
   | { m: 'thread'; project: string; id: string }
-  /** 결과물(→ ArtifactInfo[], ArtifactDoc) */
+  /** 아티팩트(→ ArtifactInfo[], ArtifactDoc) */
   | { m: 'artifacts'; project?: string; thread?: string }
   | { m: 'artifact'; id: string; version?: number }
   /** 새 대화를 맡을 AI(→ NewThreadAgent) */

@@ -1,4 +1,4 @@
-// 결과물의 웹 페이지·그림·순서도를 격리된 프레임(src/viewer/artifact.ts)에 띄운다. PC 앱과 폰 웹 앱이 함께 쓴다.
+// 아티팩트의 웹 페이지·그림·순서도를 격리된 프레임(src/viewer/artifact.ts)에 띄운다. PC 앱과 폰 웹 앱이 함께 쓴다.
 // 프레임은 앱의 명령도 인터넷도 쓰지 못한다. 바깥 링크는 여기로 알려 오고, 사용자가 고르면 브라우저에서 연다.
 import { useEffect, useRef, useState } from 'react'
 import type { ArtifactKind } from './api'
@@ -31,7 +31,7 @@ export function ArtifactFrame({ src, kind, content, title, onEsc }: { src: strin
       else if (m.type === 'error') (setError(typeof m.text === 'string' ? m.text : ''), setState('error'))
       else if (m.type === 'key' && m.key === 'Escape') esc.current?.()
       else if (m.type === 'link' && typeof m.href === 'string' && /^https?:\/\//.test(m.href) && m.href.length <= 4000) {
-        // 결과물의 스크립트가 주소에 무엇을 담아 내보내려 할 수 있다: 주소를 보여 주고 사용자가 고를 때만 연다
+        // 아티팩트의 스크립트가 주소에 무엇을 담아 내보내려 할 수 있다: 주소를 보여 주고 사용자가 고를 때만 연다
         if (window.confirm(`${t('Open this link in the browser?')}\n\n${m.href}`)) window.open(m.href, '_blank', 'noopener')
       }
     }

@@ -1,4 +1,4 @@
-// 결과물: AI가 만든 웹 페이지·문서·순서도·그림·코드를 앱에 모아 둔다. 말로 고치면 새 판이 쌓이고 앞의 판으로 되돌릴 수 있다.
+// 아티팩트: AI가 만든 웹 페이지·문서·순서도·그림·코드를 앱에 모아 둔다. 말로 고치면 새 판이 쌓이고 앞의 판으로 되돌릴 수 있다.
 // - 앱 데이터 폴더의 artifacts/index.json(이름·종류·판 목록)과 artifacts/<ID>-<판>.json(내용)에 OS 키 저장소로 잠가 둔다(AI 대화와 같다).
 //   판마다 파일을 나누어, 고칠 때 앞의 판을 다시 쓰지 않는다. 전체 백업에도 들어간다(core/backup.ts의 DATA_DIRS).
 // - 잠글 수 없는 기기에서는 이번 실행 동안 메모리에만 둔다.
@@ -14,7 +14,7 @@ import { describeCause, type ModuleLogger } from '../core/log'
 import { JsonFile } from '../core/store'
 import type { Secrets } from '../mcp/allow'
 
-/** 결과물 하나의 글자 수 */
+/** 아티팩트 하나의 글자 수 */
 export const ARTIFACT_MAX_CHARS = 1_000_000
 /** 남기는 판의 수. 넘으면 오래된 것부터 지운다 */
 export const ARTIFACT_MAX_VERSIONS = 50

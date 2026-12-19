@@ -51,7 +51,7 @@ export function App({ client }: { client: MobileClient }) {
   const [noteTarget, setNoteTarget] = useState<NoteTarget>()
   const [fileTarget, setFileTarget] = useState<FileTarget>()
   const [workTarget, setWorkTarget] = useState<WorkTarget>()
-  /** 전체 화면으로 보는 결과물 */
+  /** 전체 화면으로 보는 아티팩트 */
   const [artifact, setArtifact] = useState('')
   // 알림을 누르면 그 대화·채널로(main/index.ts의 phoneNotify가 적은 모양). 승인 요청은 어느 탭에서나 위에 보인다
   const open = useCallback((go: string) => {
@@ -74,7 +74,7 @@ export function App({ client }: { client: MobileClient }) {
     const m = LINK.exec(link)
     if (!m) return false
     if (m[1] === 'artifact') return (setArtifact(m[2]), true)
-    // 결과물 안의 링크로 옮겨 가면 결과물은 닫는다
+    // 아티팩트 안의 링크로 옮겨 가면 아티팩트는 닫는다
     setArtifact('')
     const n = Date.now()
     if (m[1] === 'note' && !m[3]) return (setNoteTarget({ from: 'mine', id: m[2], n }), setTab('notes'), true)

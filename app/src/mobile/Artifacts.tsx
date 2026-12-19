@@ -1,4 +1,4 @@
-// 폰의 결과물: 모아 보기(이 업무/모두, 찾기)와 전체 화면 보기(판 넘기기, 원문, 저장). 고치는 것은 대화에서 말로 한다.
+// 폰의 아티팩트: 모아 보기(이 업무/모두, 찾기)와 전체 화면 보기(판 넘기기, 원문, 저장). 고치는 것은 대화에서 말로 한다.
 // 웹 페이지·그림·순서도는 PC 앱과 같은 격리 프레임(viewer/artifact.html)에서 돈다.
 import { useCallback, useEffect, useState } from 'react'
 import type { ArtifactDoc, ArtifactInfo } from '../shared/api'
@@ -7,7 +7,7 @@ import { t } from '../shared/i18n'
 import { Md } from './md'
 import { ago, Head, Icon, saveToPhone, useApp } from './ui'
 
-/** 결과물 목록. 바뀌면 다시 읽는다 */
+/** 아티팩트 목록. 바뀌면 다시 읽는다 */
 export function useArtifacts(project?: string, thread?: string): ArtifactInfo[] {
   const { client, state, fail } = useApp()
   const [list, setList] = useState<ArtifactInfo[]>([])
@@ -60,7 +60,7 @@ export function ArtifactList({ project, onBack }: { project: string; onBack(): v
   )
 }
 
-/** 대화의 차례 아래: 그 차례에 만들거나 고친 결과물 */
+/** 대화의 차례 아래: 그 차례에 만들거나 고친 아티팩트 */
 export function TurnArtifacts({ run, items }: { run: string; items: ArtifactInfo[] }) {
   const { go } = useApp()
   const mine = items.filter((x) => x.versions.some((v) => v.run === run))
@@ -78,7 +78,7 @@ export function TurnArtifacts({ run, items }: { run: string; items: ArtifactInfo
   )
 }
 
-/** 결과물 하나를 전체 화면으로 */
+/** 아티팩트 하나를 전체 화면으로 */
 export function ArtifactPage({ id, onClose }: { id: string; onClose(): void }) {
   const { client, state } = useApp()
   const [doc, setDoc] = useState<ArtifactDoc | null>(null)

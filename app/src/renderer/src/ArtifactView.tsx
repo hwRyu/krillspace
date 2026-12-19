@@ -1,4 +1,4 @@
-// 결과물 보기(작업 탭 옆 칸, 오른쪽 미리보기 칸)와 모아 보기(작업 탭의 결과물 화면).
+// 아티팩트 보기(작업 탭 옆 칸, 오른쪽 미리보기 칸)와 모아 보기(작업 탭의 아티팩트 화면).
 // 판을 앞뒤로 넘겨 보고, 앞의 판으로 되돌리고, 파일·노트로 저장한다. 고치는 것은 대화에서 말로 한다.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { AiConfigView, ArtifactDoc, ArtifactInfo, ArtifactKind } from '../../shared/api'
@@ -135,7 +135,7 @@ export function ArtifactView({ id, onOpenLink, onSaveNote, onError, onEsc, onRem
   )
 }
 
-/** 모든 결과물(최근에 고친 것이 앞). 바뀌면 다시 읽는다 */
+/** 모든 아티팩트(최근에 고친 것이 앞). 바뀌면 다시 읽는다 */
 export function useArtifacts(onError: (e: unknown) => void): ArtifactInfo[] {
   const [list, setList] = useState<ArtifactInfo[]>([])
   useEffect(() => {
@@ -148,7 +148,7 @@ export function useArtifacts(onError: (e: unknown) => void): ArtifactInfo[] {
   return list
 }
 
-/** 대화의 차례 아래: 그 차례에 만들거나 고친 결과물 */
+/** 대화의 차례 아래: 그 차례에 만들거나 고친 아티팩트 */
 export function TurnArtifacts({ run, items, onOpenLink }: { run: string; items: ArtifactInfo[]; onOpenLink(link: string): void }) {
   const mine = items.flatMap((x) => {
     const v = x.versions.filter((i) => i.run === run).at(-1)

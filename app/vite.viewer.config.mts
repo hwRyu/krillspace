@@ -23,7 +23,7 @@ export default defineConfig({
     modulePreload: false,
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 8192,
-    // index는 미리보기 프레임, extract는 메인이 숨은 창에서 띄우는 글 뽑기(AI의 file.text), artifact는 AI가 만든 결과물 칸
+    // index는 미리보기 프레임, extract는 메인이 숨은 창에서 띄우는 글 뽑기(AI의 file.text), artifact는 AI가 만든 아티팩트 칸
     rollupOptions: { input: { index: 'src/viewer/index.html', extract: 'src/viewer/extract.html', artifact: 'src/viewer/artifact.html' } },
   },
 })

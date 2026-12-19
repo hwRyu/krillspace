@@ -1,4 +1,4 @@
-// 결과물(artifacts): 만들고 고치면 판이 쌓이고, 앞의 판으로 되돌리며, 앱을 다시 켜도 남는다. 화면은 격리된 프레임에서 돈다
+// 아티팩트(artifacts): 만들고 고치면 판이 쌓이고, 앞의 판으로 되돌리며, 앱을 다시 켜도 남는다. 화면은 격리된 프레임에서 돈다
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -32,7 +32,7 @@ function store(dir = join(tmp(), 'artifacts'), s = secrets()) {
 
 const ai = { by: 'ai' as const, project: 'default', thread: 'aaaaaaaaaaaa', run: 'bbbbbbbbbbbb' }
 
-describe('결과물 저장소', () => {
+describe('아티팩트 저장소', () => {
   it('고치면 새 판이 쌓이고, 앞의 판을 읽고, 되돌리면 그 내용으로 새 판이 생긴다. 다시 켜도 남고 파일에는 내용이 그대로 보이지 않는다', () => {
     const { st, dir, events } = store()
     const x = st.create({ title: ' 월간\n보고 ', kind: 'html', content: '<h1>하나</h1>' }, ai)
@@ -101,7 +101,7 @@ describe('결과물 저장소', () => {
   })
 })
 
-describe('결과물 명령', () => {
+describe('아티팩트 명령', () => {
   function setup() {
     const { st, logger } = store()
     const commands = new CommandRegistry(logger)
@@ -145,8 +145,8 @@ describe('결과물 명령', () => {
   })
 })
 
-describe('결과물 칸의 CSP', () => {
-  it('결과물 페이지만 자기 안의 스크립트를 돌리고, 바깥으로는 아무것도 보내지 못한다. 문서 뷰어는 그대로다', () => {
+describe('아티팩트 칸의 CSP', () => {
+  it('아티팩트 페이지만 자기 안의 스크립트를 돌리고, 바깥으로는 아무것도 보내지 못한다. 문서 뷰어는 그대로다', () => {
     const dir = join(tmp(), 'viewer')
     const csp = artifactCsp('krillspace-viewer:')
     expect(csp).toContain("default-src 'none'")

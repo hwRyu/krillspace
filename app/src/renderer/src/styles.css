@@ -2504,7 +2504,7 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .mobile-relay-form input:first-child { flex: 2 1 260px; min-width: 0; }
 .mobile-relay-form input[type='password'] { flex: 1 1 140px; min-width: 0; }
 
-/* 결과물 */
+/* 아티팩트 */
 .artifact { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
 .artifact-bar { display: flex; align-items: center; gap: 4px; padding-bottom: 6px; flex-wrap: wrap; }
 .artifact-kind { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }

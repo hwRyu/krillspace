@@ -22,7 +22,7 @@ export const VIEWER_CSP = [
   "form-action 'none'",
 ].join('; ')
 
-/** 결과물 칸(artifact.html): AI가 쓴 페이지라 그 안의 스크립트를 돌리지만, 출처가 없고 바깥으로 아무 요청도 보내지 못한다. self는 자기 스크립트의 출처 */
+/** 아티팩트 칸(artifact.html): AI가 쓴 페이지라 그 안의 스크립트를 돌리지만, 출처가 없고 바깥으로 아무 요청도 보내지 못한다. self는 자기 스크립트의 출처 */
 export const artifactCsp = (self: string): string =>
   [
     'sandbox allow-scripts allow-forms',
@@ -32,7 +32,7 @@ export const artifactCsp = (self: string): string =>
     'img-src data: blob:',
     'font-src data: blob:',
     'media-src data: blob:',
-    // WebRTC는 connect-src에 걸리지 않으므로 따로 막는다(결과물 쪽 준비 스크립트도 지운다)
+    // WebRTC는 connect-src에 걸리지 않으므로 따로 막는다(아티팩트 쪽 준비 스크립트도 지운다)
     "webrtc 'block'",
     "base-uri 'none'",
     "form-action 'none'",
