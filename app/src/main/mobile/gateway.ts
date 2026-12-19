@@ -17,11 +17,12 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, FileHit, LinkTarget, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
+import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, ChatGroup, ChatMessage, ChatPage, FileHit, LinkTarget, MemberInfo, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
+import type { ChannelForm } from '../../shared/forms'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import { AppError } from '../../shared/codes'
-import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MOBILE_FILE_MAX, MOBILE_FILE_PART, MOBILE_SLOW, MobileChannel, pairingUrl, toHex, type MobileCall, type MobileEvent, type MobileFileInfo, type MobileFileRow, type MobileFiles, type MobileProof, type MobilePushSub, type MobileRequest } from '../../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MOBILE_FILE_MAX, MOBILE_FILE_PART, MOBILE_SLOW, MobileChannel, pairingUrl, toHex, type MobileAiPlace, type MobileCall, type MobileEvent, type MobileFileInfo, type MobileFileRow, type MobileFiles, type MobilePerson, type MobileProof, type MobilePushSub, type MobileRequest, type MobileTags } from '../../shared/mobileWire'
 import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
@@ -234,6 +235,7 @@ export class MobileGateway {
       if (e.name === 'agent.changed') this.broadcast({ ev: 'agent.changed', data: e.run })
       else if (e.name === 'artifact.changed') this.broadcast({ ev: 'artifact.changed', data: { id: e.id, project: e.project, ...(e.deleted ? { deleted: true } : {}) } })
       else if (e.name === 'agent.threads') this.broadcast({ ev: 'agent.threads', data: { project: e.project } })
+      else if (e.name === 'agent.schedules') this.broadcast({ ev: 'agent.schedules', data: {} })
       else if (e.name === 'ai.approval') {
         this.broadcast({ ev: 'ai.approval', data: e.request })
         this.notify({ title: t('The AI asks for approval'), body: [e.request.title, e.request.project?.name].filter(Boolean).join(' · ') })
@@ -879,6 +881,67 @@ export class MobileGateway {
       }
       case 'chatImage':
         return exec('chat.fileData', { ws: call.ws, message: call.message, index: call.index })
+      case 'tags': {
+        const [members, groups, notes] = await Promise.all([exec('ws.members', { ws: call.ws }) as Promise<MemberInfo[]>, exec('chat.groups', { ws: call.ws }) as Promise<ChatGroup[]>, exec('wsnote.list', { ws: call.ws }) as Promise<WsNoteInfo[]>])
+        return { members: members.map((m) => ({ user: m.user, name: m.name, me: m.me, role: m.role })), groups, notes: notes.map((n) => ({ title: n.title })) } satisfies MobileTags
+      }
+      case 'channelPeople': {
+        const [members, channels] = await Promise.all([exec('ws.members', { ws: call.ws }) as Promise<MemberInfo[]>, exec('chat.channels', { ws: call.ws }) as Promise<ChannelInfo[]>])
+        const inside = channels.find((x) => x.id === call.channel)?.members
+        const me = members.find((m) => m.me)?.user
+        return (inside?.length ? inside : members).map((m) => ({ user: m.user, name: m.name, me: m.user === me })) satisfies MobilePerson[]
+      }
+      case 'forms':
+        return ((await exec('chat.forms', { ws: call.ws, channel: call.channel })) as { forms: ChannelForm[] }).forms
+      case 'postForm':
+        return exec('chat.postForm', { ws: call.ws, channel: call.channel, form: call.form, values: call.values, ...(call.thread ? { thread: call.thread } : {}), ...(call.from ? { from: call.from } : {}) })
+      case 'pressButton':
+        return exec('chat.pressButton', { ws: call.ws, message: call.message, button: call.button })
+      // ── 예약한 AI 작업 ──
+      case 'schedules':
+        return exec('agent.schedules', {})
+      case 'scheduleSave':
+        return exec('agent.saveSchedule', call.input)
+      case 'scheduleRemove':
+        return exec('agent.removeSchedule', { id: call.id })
+      case 'scheduleRun':
+        return exec('agent.runSchedule', { id: call.id })
+      case 'aiPlaces': {
+        const list = ((await exec('ws.list', {})) as WorkspaceInfo[]).filter((w) => w.aiAccess && (w.phase === 'active' || w.phase === 'readonly'))
+        return Promise.all(
+          list.map(async (w): Promise<MobileAiPlace> => {
+            const [channels, members, groups] = await Promise.all([
+              (exec('chat.channels', { ws: w.id }) as Promise<ChannelInfo[]>).catch(() => []),
+              (exec('ws.members', { ws: w.id }) as Promise<MemberInfo[]>).catch(() => []),
+              (exec('chat.groups', { ws: w.id }) as Promise<ChatGroup[]>).catch(() => []),
+            ])
+            return {
+              id: w.id,
+              name: w.name,
+              channels: channels
+                .filter((ch) => !ch.left && !ch.forgotten && !ch.aiHidden)
+                .sort((a, b) => b.lastAt - a.lastAt)
+                .map((ch) => ({ id: ch.id, kind: ch.kind, name: ch.name, link: ch.link })),
+              members: members.filter((m) => !m.me).map((m) => ({ user: m.user, name: m.name })),
+              groups,
+            }
+          }),
+        )
+      }
+      case 'refSearch': {
+        const query = s(call.query, 200)?.trim()
+        return query ? exec('search.all', { query, limit: 30 }) : []
+      }
+      case 'refMessages': {
+        // 글을 치면 그 기간 안에서 찾고, 아니면 새것부터
+        const since = Date.parse(String(call.since))
+        if (Number.isNaN(since)) throw new AppError('CORE-0002', { command: 'mobile.refMessages' })
+        const query = s(call.query, 200)?.trim()
+        const found = query
+          ? ((await exec('chat.search', { query, ws: call.ws, limit: 100 })) as ChatMessage[]).filter((m) => m.channel === call.channel && m.at >= since)
+          : [...((await exec('chat.messages', { ws: call.ws, channel: call.channel, since: new Date(since).toISOString(), limit: 100 })) as ChatPage).messages].reverse()
+        return found.filter((m) => !m.deleted).map((m) => ({ id: m.id, link: m.link, at: m.at, authorName: m.authorName, text: m.text.slice(0, 200) }))
+      }
       // ── 일정 ──
       case 'events':
         return (await exec('calendar.events', { from: call.from, to: call.to })) as CalendarEventsView

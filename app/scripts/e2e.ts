@@ -18,7 +18,7 @@ import { fingerprint, keyText, makeSig, SIG_FILE } from '../src/main/plugins/sig
 import { sampleBigXlsx, sampleDocx, sampleHwp, samplePptx, sampleXlsx } from './samples'
 import { applyRef, builtinTools, DOC_PATH, renderRef } from './plugin-ref'
 import type { CommandRef } from '../src/main/plugins/reference'
-import type { AgentRun, MobileStatus, WorkspaceInfo } from '../src/shared/api'
+import type { AgentRun, AgentSchedule, MobileStatus, WorkspaceInfo } from '../src/shared/api'
 import { startRelay } from '../src/relay/node'
 import { PLUGIN_SPEC } from '../src/shared/plugins'
 
@@ -128,7 +128,7 @@ if (process.platform === 'darwin') {
 }
 
 // KRILLSPACE_SHELL: 사용자의 셸 설정에 기대지 않게 sh를 띄운다
-// KRILLSPACE_SYNC_*: 피어 연결은 이 컴퓨터 안에서만 하고 LAN 탐색은 끈다(이 시험은 워크스페이스를 만들지 않으므로 포트도 열리지 않는다)
+// KRILLSPACE_SYNC_*: 피어 연결은 이 컴퓨터 안에서만 하고 LAN 탐색은 끈다(포트는 폰의 채팅 시험이 워크스페이스를 만들 때 처음 열린다)
 const env = {
   ...process.env,
   KRILLSPACE_DATA_DIR: data,
@@ -4784,19 +4784,136 @@ async function main() {
   // 일정 탭
   await phone.click('[data-testid=m-tab-calendar]')
   await phone.waitForSelector('[data-testid=m-calendar]')
-  // 채팅 탭: 워크스페이스가 열려 있으면 첫 채널에 글을 올린다
+  // 채팅 탭: PC에서 워크스페이스를 만들면 바로 보이고, 글·태그·양식을 보낸다(끝나면 워크스페이스를 지운다)
   await phone.click('[data-testid=m-tab-chat]')
-  const phoneWs = (await value<WorkspaceInfo[]>(page, 'ws.list')).find((w) => w.phase === 'active')
-  if (phoneWs) {
-    await phone.click('[data-testid=m-channels] li button >> nth=0')
-    await phone.waitForSelector('[data-testid=m-messages]')
-    await phone.fill('.m-tab:not([hidden]) .m-input textarea', 'e2e-phone-chat 폰에서 올림')
-    await phone.click('.m-tab:not([hidden]) .m-send')
-    await phone.waitForSelector('[data-testid=m-message]:has-text("e2e-phone-chat")')
-    const found = await value<{ text: string }[]>(page, 'chat.search', { query: 'e2e-phone-chat', ws: phoneWs.id })
-    assert.ok(found.some((m) => m.text.includes('e2e-phone-chat')), '폰에서 올린 글이 PC의 채팅에 있다')
-    await phone.screenshot({ path: join(shots, '17p-phone-chat.png') })
-  } else await phone.waitForSelector('[data-testid=m-channels]:has-text("워크스페이스가 아직 없습니다")')
+  await phone.waitForSelector('[data-testid=m-channels]:has-text("워크스페이스가 아직 없습니다")')
+  assert.equal((await value<Settings>(page, 'settings.get')).sync.listening, null, '워크스페이스가 없으면 포트를 열지 않는다')
+  const phoneWs = (await value<WorkspaceInfo>(page, 'ws.create', { name: 'e2e 폰 팀', userName: '폰주인', password: 'e2e-pass' })).id
+  await value(page, 'ws.setAi', { ws: phoneWs, on: true })
+  const phoneCh = (await value<{ id: string }>(page, 'chat.createChannel', { ws: phoneWs, name: '배포' })).id
+  await value(page, 'chat.saveGroup', { ws: phoneWs, name: '개발팀', users: (await value<{ user: string }[]>(page, 'ws.members', { ws: phoneWs })).map((m) => m.user) })
+  await value(page, 'wsnote.create', { ws: phoneWs, title: '배포 안내', content: '안내 글' })
+  await value(page, 'chat.saveForm', {
+    ws: phoneWs,
+    channel: phoneCh,
+    shared: true,
+    name: '배포 승인서',
+    description: '올리기 전에 보냅니다',
+    fields: [
+      { id: 'what', label: '내용', type: 'text', required: true },
+      { id: 'day', label: '날짜', type: 'date' },
+      { id: 'kind', label: '종류', type: 'radio', options: ['정기', '긴급'] },
+      { id: 'who', label: '승인할 사람', type: 'person', required: true },
+      { id: 'ready', label: '점검을 마쳤음', type: 'check' },
+    ],
+    flow: { who: ['who'], buttons: [{ id: 'ok', label: '승인', style: 'primary', actions: [{ type: 'reply', text: '승인했습니다.' }, { type: 'link', url: 'https://example.com/e2e-flow' }] }, { id: 'no', label: '반려', style: 'danger' }] },
+  })
+  const phoneTab = phone.locator('.m-app > .m-tab:not([hidden])')
+  const phoneBox = phoneTab.locator('.m-input textarea')
+  await phone.click('[data-testid=m-channels] li button:has-text("배포")')
+  await phone.waitForSelector('[data-testid=m-messages]')
+  // @를 치면 사람과 그룹, #을 치면 채널과 공유 노트가 뜨고, 누르면 이름이 들어간다
+  await phoneBox.click()
+  await phoneBox.pressSequentially('e2e-phone-chat @개발')
+  await phone.click('[data-testid=m-tags] li:has-text("@개발팀")')
+  await phoneBox.pressSequentially('#배포')
+  await phone.waitForSelector('[data-testid=m-tags] li:has-text("#배포 안내")')
+  await phone.screenshot({ path: join(shots, '17y-phone-tags.png') })
+  await phone.click('[data-testid=m-tags] li:has-text("#배포 안내")')
+  assert.equal(await phoneBox.inputValue(), 'e2e-phone-chat @개발팀 #배포 안내 ', '고른 이름이 들어간다')
+  assert.ok(await phoneBox.evaluate((el) => el === document.activeElement), '고른 뒤에도 입력 칸에 커서가 있다')
+  await phone.waitForSelector('[data-testid=m-tags]', { state: 'detached' })
+  await phone.click('.m-tab:not([hidden]) .m-send')
+  const tagMsg = phone.locator('[data-testid=m-message]:has-text("e2e-phone-chat")')
+  await tagMsg.locator('.m-mention:has-text("@개발팀")').waitFor()
+  const sent = (await value<{ text: string; mentionNames: string[]; refs: { kind: string }[] }[]>(page, 'chat.search', { query: 'e2e-phone-chat', ws: phoneWs }))[0]
+  assert.deepEqual([sent.mentionNames.includes('개발팀'), sent.refs.map((r) => r.kind)], [true, ['note']], '폰에서 쓴 태그가 PC의 채팅에서도 멘션과 링크다')
+  await tagMsg.locator('.m-ref:has-text("#배포 안내")').click()
+  await phone.waitForSelector('[data-testid=m-note]:has-text("안내 글")')
+  await phone.click('[data-testid=m-tab-chat]')
+  // 양식: /로도 단추로도 연다. 빠진 항목은 알려 주고, 채워 보내면 카드와 응답 단추가 보인다
+  await phoneBox.fill('/양식')
+  await phone.click('[data-testid=m-tags] li:has-text("양식 보내기")')
+  await phone.waitForSelector('[data-testid=m-forms]')
+  await phone.screenshot({ path: join(shots, '17y1-phone-forms.png') })
+  await phone.click('[data-testid=m-form-item]:has-text("배포 승인서")')
+  await phone.click('[data-testid=m-form-send]')
+  await phone.waitForSelector('[data-testid=m-field-0].bad .m-err')
+  await phone.fill('[data-testid=m-field-0] input', 'e2e-form 1.2 배포')
+  await phone.fill('[data-testid=m-field-1] input', '2027-01-05')
+  await phone.check('[data-testid=m-field-2] label:has-text("긴급") input')
+  await phone.click('[data-testid=m-field-3] button:has-text("폰주인")')
+  await phone.check('[data-testid=m-field-4] input')
+  await phone.screenshot({ path: join(shots, '17y2-phone-form-fill.png') })
+  const tooWide = () => phone.evaluate(() => [...document.querySelectorAll('.m-tab:not([hidden]) *')].filter((x) => x.getBoundingClientRect().right > innerWidth + 1 && !x.closest('.m-ranges')).map((x) => x.className).slice(0, 5))
+  assert.deepEqual(await tooWide(), [], '양식이 화면 폭을 넘지 않는다')
+  await phone.click('[data-testid=m-form-send]')
+  await phone.waitForSelector('[data-testid=m-form-fill]', { state: 'detached' })
+  const card = phone.locator('[data-testid=m-message]:has([data-testid=m-form-card])')
+  for (const text of ['배포 승인서', 'e2e-form 1.2 배포', '긴급', '@폰주인']) await card.locator(`[data-testid=m-form-card]:has-text("${text}")`).waitFor()
+  await phone.screenshot({ path: join(shots, '17y3-phone-form-card.png') })
+  phone.once('dialog', (d) => void d.accept())
+  await card.locator('[data-testid=m-flow-button]:has-text("승인")').click()
+  await card.locator('[data-testid=m-flow-done]:has-text("승인")').waitFor()
+  await card.locator('a[href="https://example.com/e2e-flow"]').waitFor()
+  // 스레드에서도 태그와 양식 단추가 있다
+  await card.locator('.m-replies').click()
+  await phone.waitForSelector('[data-testid=m-message]:has-text("승인했습니다.")')
+  await phoneBox.pressSequentially('@폰')
+  await phone.waitForSelector('[data-testid=m-tags] li:has-text("@폰주인")')
+  await phone.click('[data-testid=m-act-form]')
+  await phone.waitForSelector('[data-testid=m-form-item]')
+  await phone.mouse.click(20, 60)
+  await phone.waitForSelector('[data-testid=m-forms]', { state: 'detached' })
+  await phone.screenshot({ path: join(shots, '17p-phone-chat.png') })
+  // 예약: 작업 탭의 시계에서 걸고(#으로 자료를 붙이고), 지금 돌리고, 끄고, 지운다
+  await phone.click('[data-testid=m-tab-work]')
+  if (!(await phone.locator('[data-testid=m-schedules-open] >> visible=true').count())) await phoneTab.locator('.m-back >> visible=true').click()
+  await phone.click('[data-testid=m-schedules-open]')
+  await phone.click('[data-testid=m-sched-new]')
+  await phone.fill('[data-testid=m-sched-name]', 'e2e 폰 예약')
+  await phone.locator('[data-testid=m-sched-prompt]').pressSequentially('e2e-phone-sched 정리해 줘 #')
+  await phone.waitForSelector('[data-testid=m-ref]:has-text("배포")')
+  await phone.click('.m-ranges button >> nth=2')
+  await phone.screenshot({ path: join(shots, '17z-phone-ref-picker.png') })
+  // › 로 채널 안으로: 양식과 메시지가 있다
+  await phone.click('.m-pick-row:has-text("배포") [data-testid=m-ref-into]')
+  await phone.waitForSelector('[data-testid=m-ref]:has-text("배포 승인서")')
+  await phone.waitForSelector('[data-testid=m-ref]:has-text("e2e-phone-chat")')
+  await phone.locator('[data-testid=m-refs] .m-back').click()
+  await phone.click('[data-testid=m-ref]:has-text("배포")')
+  await phone.waitForSelector('[data-testid=m-sched-ref]:has-text("배포")')
+  assert.equal(await phone.inputValue('[data-testid=m-sched-prompt]'), 'e2e-phone-sched 정리해 줘 ', '고르면 친 #은 빠진다')
+  // 사람: @ 단추. 나뿐이라 그룹만 있다
+  await phone.click('[data-testid=m-sched-at-sign]')
+  await phone.click('[data-testid=m-ref]:has-text("@개발팀")')
+  assert.equal(await phone.locator('[data-testid=m-sched-ref]').count(), 2)
+  await phone.fill('[data-testid=m-sched-time]', '08:30')
+  await phone.click('.m-days button >> nth=1')
+  assert.deepEqual(await tooWide(), [], '예약 화면이 폭을 넘지 않는다')
+  await phone.screenshot({ path: join(shots, '17z1-phone-schedule-edit.png') })
+  await phone.click('[data-testid=m-sched-save]')
+  const mySched = phone.locator('[data-testid=m-sched]:has-text("e2e 폰 예약")')
+  await mySched.waitFor()
+  await phone.screenshot({ path: join(shots, '17z2-phone-schedules.png') })
+  const schedOf = async () => (await value<AgentSchedule[]>(page, 'agent.schedules')).find((x) => x.name === 'e2e 폰 예약')
+  const phoneSched = (await schedOf())!
+  assert.deepEqual([phoneSched.when, phoneSched.refs?.map((r) => r.kind), phoneSched.refs?.[0].range, phoneSched.enabled], [{ kind: 'time', at: '08:30', days: [1] }, ['channel', 'group'], '7d', true], '폰에서 건 예약이 PC에 그대로 있다')
+  await mySched.locator('[data-testid=m-sched-toggle]').click()
+  await until('폰에서 예약을 끈다', async () => (await schedOf())?.enabled === false)
+  assert.equal((await schedOf())?.refs?.length, 2, '끄고 켜도 붙인 것은 그대로')
+  await mySched.locator('[data-testid=m-sched-run]').click()
+  await phone.waitForSelector('.m-tab:not([hidden]) .m-turn.done:has(.m-ask:has-text("e2e 폰 예약"))', { timeout: 20_000 })
+  await phoneTab.locator('.m-back').click()
+  await phone.click('[data-testid=m-schedules-open]')
+  await mySched.locator('[data-testid=m-sched-edit]').click()
+  phone.once('dialog', (d) => void d.accept())
+  await phone.click('[data-testid=m-sched-remove]')
+  await mySched.waitFor({ state: 'detached' })
+  assert.equal(await schedOf(), undefined)
+  await phoneTab.locator('.m-back').click()
+  await phone.click('[data-testid=m-tab-chat]')
+  assert.equal((await value<{ result: string }>(page, 'ws.leave', { ws: phoneWs })).result, 'left')
   // 연결을 끊으면 폰은 새 QR을 기다린다
   await page.click('[data-testid=mobile-device-remove]')
   await page.waitForSelector('[data-testid=mobile-devices-empty]')
@@ -4991,7 +5108,7 @@ async function main() {
   await page.keyboard.press('Escape')
   await page.waitForSelector('[data-testid=settings]', { state: 'detached' })
   const set = await value<Settings>(page, 'settings.get')
-  assert.deepEqual([set.theme, set.notify, set.term.fontSize, set.sync.listening], ['dark', false, 16, null])
+  assert.deepEqual([set.theme, set.notify, set.term.fontSize], ['dark', false, 16])
   assert.deepEqual(set.locked, ['vault', 'scanRoots', 'shell', 'syncPort', 'lan', 'quickKey'])
   // 고정된 설정은 명령으로도 바꾸지 못하고, 설정 명령은 AI의 도구가 아니다
   const fixed = await invokeOn(page, 'settings.set', { syncPort: 50001 })

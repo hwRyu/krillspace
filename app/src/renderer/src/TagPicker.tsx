@@ -8,23 +8,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AgentThreadInfo, AiProject, ChannelInfo, ChatGroup, ChatMessage, MemberInfo, SearchHit, WorkspaceInfo } from '../../shared/api'
 import type { ChannelForm } from '../../shared/forms'
 import { t } from '../../shared/i18n'
+import { hitKind } from '../../shared/tags'
 import { ASK_RANGES, rangeLabel, rangeSince, type AskRange } from './agentAsk'
 import type { AskRef } from './AskAttach'
 import { cmd } from './api'
 import { channelTitle } from './ChatExtras'
 import { IconButton } from './Icon'
 import { keepSeen } from './keynav'
-
-const KIND = (): Record<string, string> => ({
-  note: t('Note'),
-  wsnote: t('Shared note'),
-  file: t('File'),
-  filetext: t('In file'),
-  attachment: t('Attachment'),
-  chat: t('Message'),
-  cloud: t('Cloud file'),
-  plugin: t('Plugin'),
-})
 
 const refOf = (h: SearchHit): AskRef => ({ title: h.title, link: h.link, ...(h.read ? { read: h.read } : {}) })
 
@@ -288,7 +278,6 @@ export function TagPicker({ onPick, onClose, what = { channels: true, search: tr
   }
   const low = word.toLowerCase()
   const has = (...s: (string | undefined)[]) => !low || s.some((x) => x?.toLowerCase().includes(low))
-  const kinds = KIND()
   const items: Item[] = useMemo(() => {
     const chanItem = (r: ChannelRow): Item => ({
       key: r.c.link,
@@ -305,7 +294,7 @@ export function TagPicker({ onPick, onClose, what = { channels: true, search: tr
         const out: Item[] = []
         if (what.threads && has(t('Work conversations'))) out.push({ key: 'cat:threads', kind: t('Work'), title: t('Work conversations'), sub: t('Pick a project, then one of its conversations'), enter: { kind: 'projects' } })
         out.push(...(rows ?? []).filter((r) => has(channelTitle(r.c), r.ws.name)).map(chanItem))
-        if (word) out.push(...hits.filter((h) => !out.some((x) => x.key === h.link)).map((h) => ({ key: h.link, kind: kinds[h.provider] ?? h.provider, title: h.title, sub: h.snippet || h.subtitle, pick: () => refOf(h) })))
+        if (word) out.push(...hits.filter((h) => !out.some((x) => x.key === h.link)).map((h) => ({ key: h.link, kind: hitKind(h.provider), title: h.title, sub: h.snippet || h.subtitle, pick: () => refOf(h) })))
         return out
       }
       case 'channel': {

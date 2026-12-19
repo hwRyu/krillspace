@@ -9,7 +9,9 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import type { AgentKind, DocKind, PreviewKind } from './api'
+import type { AgentKind, ChannelInfo, ChatGroup, DocKind, MemberInfo, PreviewKind } from './api'
+import type { FormValue } from './forms'
+import type { ScheduleInput } from './schedule'
 
 export const MOBILE_PROTO = 'krillspace-mobile-1'
 /** 한 메시지의 최대 크기(바이트) */
@@ -145,6 +147,24 @@ export type MobileCall =
   | { m: 'post'; ws: string; channel: string; text: string; thread?: string; files?: string[] }
   | { m: 'markRead'; ws: string; channel: string }
   | { m: 'chatImage'; ws: string; message: string; index: number }
+  /** @·#으로 고를 것(→ MobileTags. 채널은 channels에 있다) */
+  | { m: 'tags'; ws: string }
+  /** 채널에서 고를 수 있는 사람: 비공개 채널이면 그 채널에 든 사람만(→ MobilePerson[]) */
+  | { m: 'channelPeople'; ws: string; channel: string }
+  /** 채널의 양식(→ ChannelForm[]). 만들고 고치는 것은 PC에서만 */
+  | { m: 'forms'; ws: string; channel: string }
+  | { m: 'postForm'; ws: string; channel: string; form: string; values: Record<string, FormValue>; thread?: string; from?: { message: string; button: string } }
+  /** 양식 메시지의 응답 단추(→ 열 링크와 이어 채울 양식) */
+  | { m: 'pressButton'; ws: string; message: string; button: string }
+  // 예약한 AI 작업
+  | { m: 'schedules' }
+  | { m: 'scheduleSave'; input: ScheduleInput }
+  | { m: 'scheduleRemove'; id: string }
+  | { m: 'scheduleRun'; id: string }
+  /** 예약의 요청에 #·@로 붙일 것: AI가 읽을 수 있는 워크스페이스의 채널과 사람(→ MobileAiPlace[]), 앱 전체에서 찾은 것, 채널의 메시지 */
+  | { m: 'aiPlaces' }
+  | { m: 'refSearch'; query: string }
+  | { m: 'refMessages'; ws: string; channel: string; since: string; query?: string }
   // 일정
   | { m: 'events'; from: string; to: string }
   // 노트(읽기만)
@@ -166,6 +186,26 @@ export type MobileCall =
   // 파일 올리기: 조각을 차례로 보내고(upload), 다 보내면 붙일 곳에 맡긴다(stage → 첨부 ID)
   | { m: 'upload'; up: string; part: number; data: string }
   | ({ m: 'stage'; up: string; name: string; type?: string } & ({ to: 'agent' } | { to: 'chat'; ws: string }))
+
+export interface MobilePerson {
+  user: string
+  name: string
+  me: boolean
+}
+export interface MobileTags {
+  members: (MobilePerson & { role: MemberInfo['role'] })[]
+  groups: ChatGroup[]
+  /** 공유 노트의 제목 */
+  notes: { title: string }[]
+}
+/** AI에게 채팅을 열어 둔 워크스페이스 */
+export interface MobileAiPlace {
+  id: string
+  name: string
+  channels: { id: string; kind: ChannelInfo['kind']; name: string; link: string }[]
+  members: { user: string; name: string }[]
+  groups: ChatGroup[]
+}
 
 /** 브라우저가 준 푸시 주소와 키(base64url) */
 export interface MobilePushSub {
@@ -205,7 +245,7 @@ export interface MobileFileInfo extends MobileFileRow {
 export type MobileRequest = { id: number; call: MobileCall }
 export type MobileReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: { code: string; user: string } }
 export type MobileEvent = {
-  ev: 'agent.changed' | 'agent.threads' | 'artifact.changed' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed'
+  ev: 'agent.changed' | 'agent.threads' | 'agent.schedules' | 'artifact.changed' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed'
   data: unknown
 }
 

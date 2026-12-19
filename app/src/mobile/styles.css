@@ -107,7 +107,7 @@ button { font: inherit; color: inherit; }
 .m-approval ~ .m-tab .m-head { padding-top: 8px; }
 
 /* 아래 탭 */
-.m-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.m-tab { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .m-tab[hidden] { display: none; }
 .m-nav { display: flex; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .m-nav button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; border: 0; background: transparent; color: var(--muted); font-size: 11px; }
@@ -210,3 +210,85 @@ button { font: inherit; color: inherit; }
 .m-artifacts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .m-artifacts button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; text-align: left; }
 .m-artifacts svg, .m-list li svg { flex: none; color: var(--accent); }
+
+/* 탭 화면을 덮는 화면(양식 채우기, 자료 고르기). 위의 승인 칸과 아래 탭은 그대로 보인다 */
+.m-page { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg); }
+.m-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 32px; }
+.m-wide { display: block; width: 100%; margin: 12px 0 0; min-height: 48px; }
+.m-del { color: var(--danger); }
+/* 항목 채우기 */
+.m-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0 0 16px; }
+.m-field.bad input, .m-field.bad textarea { border-color: var(--danger); }
+.m-fields { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.m-fields .m-field { flex: 1 1 120px; }
+.m-label { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.m-label-row { display: flex; align-items: center; gap: 8px; }
+.m-label-row button { min-width: 40px; min-height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--accent); font-size: 17px; font-weight: 600; }
+.m-label-row button:first-of-type { margin-left: auto; }
+.m-req { color: var(--danger); }
+.m-field :is(input:not([type=checkbox], [type=radio]), textarea, select) { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 16px; }
+.m-field textarea { resize: none; field-sizing: content; min-height: 110px; max-height: 50vh; }
+.m-check { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
+.m-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.m-check span { min-width: 0; }
+.m-toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+.m-toggles button, .m-ranges button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); color: var(--text); font-size: 15px; }
+.m-toggles button.on, .m-ranges button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent); font-weight: 600; }
+.m-toggles button:disabled { opacity: 0.4; }
+.m-days { gap: 6px; flex-wrap: nowrap; }
+.m-days button { flex: 1; min-width: 0; padding: 0; }
+.m-ranges { flex: none; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 8px 16px; }
+.m-ranges button { flex: none; }
+.m-refs { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 고르는 목록 */
+.m-pick { max-height: 60vh; overflow-y: auto; }
+.m-body .m-pick { max-height: none; }
+.m-pick button { display: flex; align-items: center; gap: 12px; flex: 1; width: 100%; min-width: 0; min-height: 52px; padding: 8px 2px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; }
+.m-pick button > svg { flex: none; color: var(--accent); }
+.m-pick button > span { min-width: 0; overflow-wrap: anywhere; }
+.m-pick button:disabled { opacity: 0.5; }
+.m-pick small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 13px; }
+.m-pick-row { display: flex; }
+.m-pick .m-into { flex: none; justify-content: center; width: 48px; font-size: 24px; color: var(--muted); }
+/* 입력 칸의 @·#·/ 후보 */
+.m-tags { max-height: 34vh; margin: 0; padding: 4px 8px; overflow-y: auto; list-style: none; border-bottom: 1px solid var(--line); }
+.m-tags li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; overflow-wrap: anywhere; cursor: pointer; }
+.m-tags li + li { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.m-tags small { margin-left: auto; flex: none; color: var(--muted); }
+.m-tags svg { flex: none; color: var(--accent); }
+.m-mention { color: var(--accent); font-weight: 600; }
+.m-ref { text-decoration: none; font-weight: 600; }
+/* 양식 카드와 응답 단추 */
+.m-form-card { margin: 4px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.m-form-card strong { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.m-form-card strong svg { flex: none; color: var(--accent); }
+.m-form-card dl { margin: 8px 0 0; font-size: 14px; }
+.m-form-card dl > div { display: grid; grid-template-columns: minmax(72px, 32%) 1fr; gap: 10px; padding: 3px 0; }
+.m-form-card dt { color: var(--muted); overflow-wrap: anywhere; }
+.m-form-card dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.m-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.m-flow button { min-height: 42px; padding: 0 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-weight: 600; }
+.m-flow button.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+.m-flow button.danger { border-color: var(--danger); color: var(--danger); }
+.m-flow button:disabled { opacity: 0.5; }
+.m-flow .m-faint { flex-basis: 100%; }
+.m-flow-done { margin: 6px 0; font-size: 14px; }
+.m-flow-done svg { vertical-align: -3px; }
+.m-flow-done.primary strong, .m-flow-done.primary svg { color: var(--accent); }
+.m-flow-done.danger strong, .m-flow-done.danger svg { color: var(--danger); }
+.m-flow-link { display: block; padding: 8px 0; color: var(--accent); overflow-wrap: anywhere; }
+/* 예약 */
+.m-new.m-wide { width: 100%; margin: 0 0 12px; }
+.m-sched { margin: 0 0 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.m-sched.off :is(.m-sched-what, .m-sched-top > svg) { opacity: 0.55; }
+.m-sched-top { display: flex; align-items: center; gap: 12px; }
+.m-sched-top > svg { flex: none; color: var(--accent); }
+.m-sched-what { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; overflow-wrap: anywhere; }
+.m-sched-what small { display: block; color: var(--muted); font-size: 13px; }
+.m-sched-what small.m-err { color: var(--danger); }
+.m-switch { flex: none; appearance: none; position: relative; width: 46px; height: 28px; margin: 0; border-radius: 14px; background: var(--line); transition: background 0.15s; }
+.m-switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.m-switch:checked { background: var(--accent); }
+.m-switch:checked::before { transform: translateX(18px); }
+.m-sched-do { display: flex; gap: 8px; margin-top: 8px; }
+.m-sched-do button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-size: 14px; }

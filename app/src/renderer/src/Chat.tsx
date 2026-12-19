@@ -7,7 +7,7 @@ import { AiMenu } from './AiMenu'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { getDragLink, hasDragLink } from './dragLink'
 import type { ChannelInfo, ChannelTabInfo, ChatActivity, ChatGroup, ChatMessage, ChatNotifyMode, ChatPage, ChatPin, ChatRef, ChatSection, MemberInfo, StagedFile, WorkspaceInfo, WorkspacePhase, WsNoteFolder, WsNoteInfo } from '../../shared/api'
-import { findMentions } from '../../shared/mentions'
+import { splitTags } from '../../shared/tags'
 import { getLang, t } from '../../shared/i18n'
 import { bridge, cmd } from './api'
 import { Help, Icon, IconButton } from './Icon'
@@ -1446,39 +1446,23 @@ function linkName(chat: Chat, link: string): { kind: 'channel' | 'note'; name: s
 
 export function Body({ text, names, refs, onOpenLink, nameOf }: { text: string; names: string[]; refs: ChatRef[]; onOpenLink(link: string): void; nameOf?(link: string): { kind: 'channel' | 'note'; name: string } | undefined }) {
   const parts: ReactNode[] = []
-  // 이름 하나에 대상 하나(먼저 나온 것)
-  const refNames: string[] = []
-  const refOf: ChatRef[] = []
-  for (const r of refs)
-    for (const n of r.names)
-      if (!refNames.some((x) => x.toLowerCase() === n.toLowerCase())) {
-        refNames.push(n)
-        refOf.push(r)
-      }
   const plain = (s: string, base: number) => {
-    const spans = [
-      ...(names.length ? findMentions(s, names) : []).map((sp) => ({ ...sp, ref: undefined as ChatRef | undefined })),
-      ...(refNames.length ? findMentions(s, refNames, '#') : []).map((sp) => ({ ...sp, ref: refOf[sp.index] as ChatRef | undefined })),
-    ].sort((a, b) => a.from - b.from)
-    let at = 0
-    for (const sp of spans) {
-      if (sp.from < at) continue
-      if (sp.from > at) parts.push(s.slice(at, sp.from))
-      const ref = sp.ref
+    for (const p of splitTags(s, names, refs)) {
+      const { ref } = p
       parts.push(
         ref ? (
-          <button key={`r${base + sp.from}`} className="link inline ref" data-testid="ref-link" title={ref.kind === 'note' ? t('Open shared note') : t('Open channel')} onClick={() => onOpenLink(ref.link)}>
-            {s.slice(sp.from, sp.to)}
+          <button key={`r${base + p.at}`} className="link inline ref" data-testid="ref-link" title={ref.kind === 'note' ? t('Open shared note') : t('Open channel')} onClick={() => onOpenLink(ref.link)}>
+            {p.text}
           </button>
-        ) : (
-          <span key={`m${base + sp.from}`} className="mention">
-            {s.slice(sp.from, sp.to)}
+        ) : p.mention ? (
+          <span key={`m${base + p.at}`} className="mention">
+            {p.text}
           </span>
+        ) : (
+          p.text
         ),
       )
-      at = sp.to
     }
-    if (at < s.length) parts.push(s.slice(at))
   }
   let at = 0
   for (const m of text.matchAll(LINK)) {

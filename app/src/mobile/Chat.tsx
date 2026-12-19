@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChatMessage, ChatPage } from '../shared/api'
 import { t } from '../shared/i18n'
+import type { MobileTags } from '../shared/mobileWire'
+import { channelTitle, mentionCands, refCands } from '../shared/tags'
+import { FlowView, FormCard, FormSheet } from './Forms'
 import { Md } from './md'
 import { clock, Composer, Head, Icon, size, useApp, useAttach } from './ui'
 
@@ -26,6 +29,18 @@ export function useWorkspaces(): Ws[] {
     [client, load],
   )
   return list
+}
+
+/** 입력 칸의 @·# 후보(사람·그룹, 채널·공유 노트). 채팅을 열 때와 바뀌었을 때 읽는다 */
+function useTags(ws: string, channels: Ch[]) {
+  const { client, state, fail } = useApp()
+  const [got, setGot] = useState<MobileTags>()
+  const load = useCallback(() => void client.call<MobileTags>({ m: 'tags', ws }).then(setGot, fail), [client, ws, fail])
+  useEffect(() => {
+    if (state === 'ready') load()
+  }, [state, load])
+  useEffect(() => client.onEvent((e) => e.ev === 'ws.changed' && (e.data as { ws?: string }).ws === ws && load()), [client, ws, load])
+  return useMemo(() => ({ people: mentionCands(got?.members ?? [], got?.groups ?? []), refs: refCands(channels, got?.notes ?? []) }), [got, channels])
 }
 
 export function ChatTab({ target, workspaces }: { target?: ChatTarget; workspaces: Ws[] }) {
@@ -60,9 +75,9 @@ export function ChatTab({ target, workspaces }: { target?: ChatTarget; workspace
   const ch = open && channels.find((c) => c.id === open.channel)
   if (open && ws)
     return open.thread ? (
-      <ThreadView key={open.thread} ws={ws} root={open.thread} canPost={!ch?.archived} title={ch ? chName(ch) : ''} onBack={() => setOpen({ channel: open.channel })} />
+      <ThreadView key={open.thread} channels={channels} ws={ws} root={open.thread} canPost={!ch?.archived} title={ch ? chName(ch) : ''} onBack={() => setOpen({ channel: open.channel })} />
     ) : (
-      <ChannelView key={open.channel} ws={ws} ch={ch ?? undefined} channel={open.channel} onBack={() => (setOpen(null), load())} onThread={(id) => setOpen({ channel: open.channel, thread: id })} />
+      <ChannelView key={open.channel} channels={channels} ws={ws} ch={ch ?? undefined} channel={open.channel} onBack={() => (setOpen(null), load())} onThread={(id) => setOpen({ channel: open.channel, thread: id })} />
     )
   const sorted = [...channels.filter((c) => c.kind !== 'dm'), ...channels.filter((c) => c.kind === 'dm').sort((a, b) => b.lastAt - a.lastAt)]
   return (
@@ -109,7 +124,7 @@ function merge(prev: ChatMessage[], fresh: ChatMessage[]): ChatMessage[] {
   return at > 0 ? [...prev.slice(0, at), ...fresh] : fresh
 }
 
-function ChannelView({ ws, ch, channel, onBack, onThread }: { ws: string; ch?: Ch; channel: string; onBack(): void; onThread(id: string): void }) {
+function ChannelView({ channels, ws, ch, channel, onBack, onThread }: { channels: Ch[]; ws: string; ch?: Ch; channel: string; onBack(): void; onThread(id: string): void }) {
   const { client, state, fail } = useApp()
   const [msgs, setMsgs] = useState<ChatMessage[]>([])
   const [more, setMore] = useState(false)
@@ -151,6 +166,9 @@ function ChannelView({ ws, ch, channel, onBack, onThread }: { ws: string; ch?: C
   }, [msgs])
   const attach = useAttach(useMemo(() => ({ to: 'chat' as const, ws }), [ws]))
   const canPost = !!ch && ch.ready && !ch.archived && ch.canPost
+  const tags = useTags(ws, channels)
+  const [forms, setForms] = useState(false)
+  const nameOf = useNameOf(channels)
   const send = (text: string, files: string[]) => {
     stick.current = true
     return client.call<ChatMessage>({ m: 'post', ws, channel, text, ...(files.length ? { files } : {}) }).then(load, (e) => {
@@ -177,19 +195,31 @@ function ChannelView({ ws, ch, channel, onBack, onThread }: { ws: string; ch?: C
         )}
         {ch && !ch.ready && <p className="m-faint m-pad">{t("This channel isn't ready on the PC yet (waiting for its key).")}</p>}
         {msgs.map((m) => (
-          <Message key={m.id} ws={ws} m={m} onThread={onThread} />
+          <Message key={m.id} ws={ws} m={m} nameOf={nameOf} onThread={onThread} />
         ))}
       </main>
       {ch?.archived ? (
         <p className="m-faint m-pad m-center">{t('This channel is archived.')}</p>
       ) : (
-        <Composer placeholder={canPost ? t('Message {name}', { name: ch ? chName(ch) : '' }) : t('Only channel managers can post here. Reply in threads.')} disabled={!canPost} attach={attach} onSend={send} />
+        <Composer placeholder={canPost ? t('Message {name}', { name: ch ? chName(ch) : '' }) : t('Only channel managers can post here. Reply in threads.')} disabled={!canPost} attach={attach} tags={tags} actions={[formAction(() => setForms(true))]} onSend={send} />
       )}
+      {forms && <FormSheet place={{ ws, channel, nameOf }} onClose={() => setForms(false)} onSent={() => ((stick.current = true), setForms(false), load())} />}
     </>
   )
 }
 
-function ThreadView({ ws, root, title, canPost, onBack }: { ws: string; root: string; title: string; canPost: boolean; onBack(): void }) {
+const formAction = (run: () => void) => ({ key: 'form', label: t('Send a form'), keys: 'form approval request 양식 승인 신청 보고', icon: 'form', run }) // i18n-ok
+
+const useNameOf = (channels: Ch[]) =>
+  useCallback(
+    (id: string) => {
+      const c = channels.find((x) => x.id === id)
+      return c && channelTitle(c)
+    },
+    [channels],
+  )
+
+function ThreadView({ channels, ws, root, title, canPost, onBack }: { channels: Ch[]; ws: string; root: string; title: string; canPost: boolean; onBack(): void }) {
   const { client, state, fail } = useApp()
   const [msgs, setMsgs] = useState<ChatMessage[]>([])
   const box = useRef<HTMLElement>(null)
@@ -210,6 +240,9 @@ function ThreadView({ ws, root, title, canPost, onBack }: { ws: string; root: st
     if (box.current) box.current.scrollTop = box.current.scrollHeight
   }, [msgs.length])
   const channel = msgs[0]?.channel
+  const tags = useTags(ws, channels)
+  const [forms, setForms] = useState(false)
+  const nameOf = useNameOf(channels)
   const attach = useAttach(useMemo(() => ({ to: 'chat' as const, ws }), [ws]))
   const send = (text: string, files: string[]) =>
     client.call({ m: 'post', ws, channel: channel!, thread: root, text, ...(files.length ? { files } : {}) }).then(load, (e) => {
@@ -222,20 +255,22 @@ function ThreadView({ ws, root, title, canPost, onBack }: { ws: string; root: st
       <main className="m-conv m-chat" ref={box}>
         {msgs.map((m, i) => (
           <div key={m.id} className={i === 0 ? 'm-thread-root' : ''}>
-            <Message ws={ws} m={m} />
+            <Message ws={ws} m={m} nameOf={nameOf} />
           </div>
         ))}
       </main>
-      <Composer placeholder={t('Reply')} disabled={!canPost || !channel} attach={attach} onSend={send} />
+      <Composer placeholder={t('Reply')} disabled={!canPost || !channel} attach={attach} tags={tags} actions={[formAction(() => setForms(true))]} onSend={send} />
+      {forms && channel && <FormSheet place={{ ws, channel, thread: root, nameOf }} onClose={() => setForms(false)} onSent={() => (setForms(false), load())} />}
     </>
   )
 }
 
-function Message({ ws, m, onThread }: { ws: string; m: ChatMessage; onThread?(id: string): void }) {
+function Message({ ws, m, nameOf, onThread }: { ws: string; m: ChatMessage; nameOf(channel: string): string | undefined; onThread?(id: string): void }) {
   const { client, fail } = useApp()
   const [big, setBig] = useState<string | null>(null)
   const show = (index: number) =>
     void client.call<{ type: string; data: string } | null>({ m: 'chatImage', ws, message: m.id, index }).then((r) => (r ? setBig(`data:${r.type};base64,${r.data}`) : fail(new Error(t('This picture is too large to show on the phone.')))), fail)
+  const tags = useMemo(() => ({ names: m.mentionNames, refs: m.refs }), [m])
   return (
     <article className={`m-msg${m.mentionsMe ? ' me' : ''}`} data-testid="m-message">
       <div className="m-msg-head">
@@ -244,7 +279,17 @@ function Message({ ws, m, onThread }: { ws: string; m: ChatMessage; onThread?(id
         {m.edited && <span className="m-faint">{t('(edited)')}</span>}
         {m.pinned && <span className="m-faint">📌</span>}
       </div>
-      {m.deleted ? <p className="m-faint">{t('This message was deleted.')}</p> : m.text ? <Md text={m.text} /> : null}
+      {m.deleted ? (
+        <p className="m-faint">{t('This message was deleted.')}</p>
+      ) : m.form ? (
+        <>
+          {m.flow?.note && <p className="m-pre">{m.flow.note}</p>}
+          <FormCard form={m.form} />
+        </>
+      ) : m.text ? (
+        <Md text={m.text} tags={tags} />
+      ) : null}
+      {!m.deleted && m.flow && <FlowView ws={ws} message={m.id} flow={m.flow} form={m.form} nameOf={nameOf} />}
       {m.files.length > 0 && (
         <div className="m-files">
           {m.files.map((f, i) =>

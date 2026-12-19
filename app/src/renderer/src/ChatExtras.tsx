@@ -1,10 +1,13 @@
 // 채팅 화면의 곁가지: 이모지 고르기, 입력 후보(@멘션, #채널·공유 노트, :이모지:), 첨부 파일, 사용자 그룹 창, 멘션·스레드 모아보기.
 import { useEffect, useRef, useState } from 'react'
-import type { ChannelInfo, ChatActivity, ChatFile, ChatGroup, ChatMessage, MemberInfo, StagedFile, WsNoteInfo } from '../../shared/api'
+import type { ChannelInfo, ChatActivity, ChatFile, ChatGroup, ChatMessage, MemberInfo, StagedFile } from '../../shared/api'
 import { cmd } from './api'
 import { getLang, t } from '../../shared/i18n'
 import { IconButton } from './Icon'
 import { PeoplePicker } from './PeoplePicker'
+
+export { channelTitle, filterCands, mentionCands, refCands, triggerQuery, type MentionCand, type Sigil } from '../../shared/tags'
+import { channelTitle, type MentionCand } from '../../shared/tags'
 
 export const EMOJI: [label: string, list: string[]][] = [
   [t('Frequently used'), ['👍', '✅', '👀', '🎉', '🙏', '❤️', '😂', '🔥', '👏', '💯', '🤔', '😢']],
@@ -42,34 +45,6 @@ export function EmojiPicker({ onPick, onClose }: { onPick(emoji: string): void; 
       ))}
     </div>
   )
-}
-
-export interface MentionCand {
-  name: string
-  hint: string
-  /** 고르면 넣을 글자. 없으면 기호와 이름 */
-  insert?: string
-}
-
-/** 화면에 적는 채널 이름: 공개 채널은 # 이름, 비공개 채널은 🔒 이름, DM은 상대의 이름 */
-export function channelTitle(c: ChannelInfo): string {
-  return c.kind === 'dm' ? c.name || t('(former member)') : `${c.kind === 'private' ? '🔒' : '#'} ${c.name || t('(loading name)')}`
-}
-
-/** #으로 고르는 것: 채널이 먼저, 공유 노트가 뒤 */
-export function refCands(channels: ChannelInfo[], notes: WsNoteInfo[]): MentionCand[] {
-  const seen = new Set<string>()
-  const out: MentionCand[] = []
-  const add = (name: string, hint: string) => {
-    const key = name.toLowerCase()
-    if (!name || seen.has(key)) return
-    seen.add(key)
-    out.push({ name, hint })
-  }
-  // 비공개 채널과 DM은 #으로 가리키지 않는다(가리키면 그 대화가 있다는 것이 글을 읽는 모두에게 드러난다)
-  for (const c of channels) if (c.kind === 'public') add(c.name, t('Channel'))
-  for (const n of notes) add(n.title, t('Shared note'))
-  return out
 }
 
 /** :이름:으로 넣는 이모지. 이름은 영어와 우리말(우리말 이름은 찾을 때 쓰는 별칭이라 언어와 상관없이 둔다. 줄 끝의 i18n-ok) */
@@ -152,59 +127,6 @@ export function emojiCands(query: string): MentionCand[] {
   }
   // 이름의 앞이 맞는 것을 먼저
   return out.sort((a, b) => Number(b.name.startsWith(q)) - Number(a.name.startsWith(q))).slice(0, 8)
-}
-
-export function mentionCands(members: MemberInfo[], groups: ChatGroup[]): MentionCand[] {
-  const seen = new Set<string>()
-  const out: MentionCand[] = []
-  const add = (name: string, hint: string) => {
-    const key = name.toLowerCase()
-    if (!name || seen.has(key)) return
-    seen.add(key)
-    out.push({ name, hint })
-  }
-  for (const m of members) add(m.name, m.me ? t('Me') : m.role === 'readonly' ? t('Read-only') : t('Member'))
-  for (const g of groups) add(g.name, t('Group · {count} people', { count: g.members.length }))
-  add('channel', t('Everyone in this channel'))
-  add('here', t('People with the app open now'))
-  return out
-}
-
-const WORD_BEFORE = /[\p{L}\p{N}_.]/u
-
-export type Sigil = '@' | '#' | ':'
-
-/**
- * 커서 바로 앞이 쓰는 중인 @이름, #이름, :이모지이름이면 그 기호와 자리와 글자.
- * 기호 앞이 글자이면(메일 주소, 10:30, 주소의 #) 후보를 내지 않는다. 이모지는 두 글자부터 찾는다
- */
-export function triggerQuery(text: string, caret: number): { sigil: Sigil; from: number; query: string } | null {
-  const before = text.slice(0, caret)
-  const found = (['@', '#', ':'] as Sigil[]).map((sigil) => ({ sigil, from: before.lastIndexOf(sigil) })).sort((a, b) => b.from - a.from)
-  for (const { sigil, from } of found) {
-    if (from < 0) return null
-    if (from > 0 && WORD_BEFORE.test(before[from - 1])) continue
-    const query = before.slice(from + 1)
-    if (query.length > 40 || query.includes('\n')) continue
-    if (sigil === ':' ? !/^[\p{L}\p{N}_+-]{2,}$/u.test(query) : query.includes(sigil)) continue
-    return { sigil, from, query }
-  }
-  return null
-}
-
-/** 커서 바로 앞이 쓰는 중인 @이름이면 그 자리와 글자 */
-export function mentionQuery(text: string, caret: number): { from: number; query: string } | null {
-  const q = triggerQuery(text, caret)
-  return q?.sigil === '@' ? { from: q.from, query: q.query } : null
-}
-
-export function filterCands(cands: MentionCand[], query: string): MentionCand[] {
-  const q = query.toLowerCase()
-  const starts = cands.filter((c) => c.name.toLowerCase().startsWith(q))
-  // 이름을 다 쓰고 글을 이어 쓰는 중이면 후보를 내지 않는다
-  if (q.includes(' ') && starts.length === 0) return []
-  const rest = q ? cands.filter((c) => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q)) : []
-  return [...starts, ...rest].slice(0, 8)
 }
 
 interface GroupDialogProps {

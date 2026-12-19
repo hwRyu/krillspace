@@ -3,10 +3,15 @@
 import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react'
 import { findAppLinks, splitAppLinks } from '../shared/applink'
 import { t } from '../shared/i18n'
+import type { ChatRef } from '../shared/api'
+import { splitTags } from '../shared/tags'
 import { parseInline, parseMd, type MdBlock, type MdInline } from '../shared/mdlite'
 import { useApp } from './ui'
 
-const LinkCtx = createContext<{ open(href: string): void; titles: Map<string, string> }>({ open: () => undefined, titles: new Map() })
+/** 채팅 글의 태그: 멘션된 이름과 #이름이 가리키는 곳 */
+export type MdTags = { names: string[]; refs: ChatRef[] }
+
+const LinkCtx = createContext<{ open(href: string): void; titles: Map<string, string>; tags?: MdTags }>({ open: () => undefined, titles: new Map() })
 
 /** 글 속 앱 링크의 이름. 아직 못 받았거나 모르는 것은 없다(주소 그대로 보인다) */
 function useTitles(text: string): Map<string, string> {
@@ -27,7 +32,30 @@ function useTitles(text: string): Map<string, string> {
   return titles
 }
 
-const Text = ({ v }: { v: string }) => <span>{splitAppLinks(v).map((p, i) => (i % 2 === 1 ? <AppLink key={i} href={p} nodes={[]} /> : p))}</span>
+const Text = ({ v }: { v: string }) => <span>{splitAppLinks(v).map((p, i) => (i % 2 === 1 ? <AppLink key={i} href={p} nodes={[]} /> : <Plain key={i} v={p} />))}</span>
+
+/** 그냥 글. 채팅이면 @이름을 강조하고 #이름은 눌러서 연다 */
+function Plain({ v }: { v: string }) {
+  const { open, tags } = useContext(LinkCtx)
+  if (!tags || !(tags.names.length || tags.refs.length)) return <>{v}</>
+  return (
+    <>
+      {splitTags(v, tags.names, tags.refs).map((p) =>
+        p.ref ? (
+          <button key={p.at} className="m-applink m-ref" onClick={() => open(p.ref!.link)}>
+            {p.text}
+          </button>
+        ) : p.mention ? (
+          <span key={p.at} className="m-mention">
+            {p.text}
+          </span>
+        ) : (
+          p.text
+        ),
+      )}
+    </>
+  )
+}
 
 function Inline({ nodes }: { nodes: MdInline[] }) {
   return (
@@ -146,12 +174,12 @@ function Blocks({ blocks }: { blocks: MdBlock[] }) {
   )
 }
 
-export const Md = memo(function Md({ text, onLink }: { text: string; onLink?(href: string): void }) {
+export const Md = memo(function Md({ text, onLink, tags }: { text: string; onLink?(href: string): void; tags?: MdTags }) {
   const { go, fail } = useApp()
   const titles = useTitles(text)
   const open = onLink ?? ((href: string) => void (go(href) || fail(new Error(t('This link opens only on the PC.')))))
   return (
-    <LinkCtx.Provider value={{ open, titles }}>
+    <LinkCtx.Provider value={{ open, titles, tags }}>
       <div className="m-md">
         <Blocks blocks={parseMd(text)} />
       </div>

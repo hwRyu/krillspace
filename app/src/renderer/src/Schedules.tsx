@@ -4,8 +4,8 @@
 // 요청 내용 칸에서는 작업 탭처럼 #(채널·메시지·양식·노트 등)과 @(사람)로 붙인다. 붙인 것은 예약에 저장되고 돌 때마다 그때 기준으로 글이 된다(메인).
 // 저장과 실행은 메인이 한다(agent/schedules.ts).
 import { useCallback, useEffect, useState } from 'react'
-import { SCHEDULE_EVERY, type AgentMode, type AgentSchedule, type ChannelInfo, type ScheduleMonth, type ScheduleWhen, type WorkspaceInfo } from '../../shared/api'
-import type { RefLine } from '../../shared/askRefs'
+import { SCHEDULE_EVERY, type AgentMode, type AgentSchedule, type ChannelInfo, type ScheduleWhen, type WorkspaceInfo } from '../../shared/api'
+import { checkDraft, DAYS, dayText, draftOf, everyText, firstDate, NTH, stamp, toggled, WEEKDAYS, whenText, type ScheduleDraft } from '../../shared/schedule'
 import { t } from '../../shared/i18n'
 import { bridge, cmd } from './api'
 import { channelTitle } from './ChatExtras'
@@ -14,179 +14,7 @@ import { MODE_INFO } from './AgentMode'
 import { Help, Icon, IconButton } from './Icon'
 import { PeoplePicker, sigilAt, TagPicker, TagRulesButton } from './TagPicker'
 
-const DAYS = [() => t('Sun'), () => t('Mon'), () => t('Tue'), () => t('Wed'), () => t('Thu'), () => t('Fri'), () => t('Sat')]
-const WEEKDAYS = [() => t('Sunday'), () => t('Monday'), () => t('Tuesday'), () => t('Wednesday'), () => t('Thursday'), () => t('Friday'), () => t('Saturday')]
-/** 몇째 주: 1~4, -1은 마지막 */
-const NTH: Record<string, () => string> = { '1': () => t('First'), '2': () => t('Second'), '3': () => t('Third'), '4': () => t('Fourth'), '-1': () => t('Last') }
-
-/** 매달 도는 날을 짧게: "15일", "마지막 날", "첫째 월요일" */
-export function monthText(m: ScheduleMonth): string {
-  if ('day' in m) {
-    const day = m.day === -1 ? t('the last day') : t('day {n}', { n: m.day })
-    return m.workday ? t('{day} (the weekday before, if it falls on a weekend)', { day }) : day
-  }
-  return t('the {nth} {weekday}', { nth: NTH[String(m.week)](), weekday: WEEKDAYS[m.weekday]() })
-}
 const KIND_ICON: Record<ScheduleWhen['kind'], string> = { time: 'clock', every: 'reset', event: 'calendar', chat: 'chat' }
-
-/** 간격을 짧게: "30분", "2시간" */
-export function everyText(minutes: number): string {
-  return minutes < 60 ? t('{n} min', { n: minutes }) : minutes === 60 ? t('1 hour') : t('{n} hours', { n: minutes / 60 })
-}
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** 지난 때·다음 때를 짧게: 오늘이면 시각만 */
-function stamp(at: number): string {
-  const d = new Date(at)
-  const now = new Date()
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  return d.toDateString() === now.toDateString() ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`
-}
-
-/** 예약이 시작하는 때를 한 줄로 */
-export function whenText(w: ScheduleWhen, channelName?: string, once = false): string {
-  // 날짜를 정한 것은 그 자체가 한 번이다. 그 밖의 한 번짜리는 끝에 밝힌다
-  if (w.kind === 'time' && w.date) {
-    const [, mo, d] = w.date.split('-').map(Number)
-    return t('Once on {date} at {time}', { date: `${mo}/${d}`, time: w.at })
-  }
-  const base = (() => {
-    if (w.kind === 'time') {
-      if (w.month) return t('Every month on {day} at {time}', { day: monthText(w.month), time: w.at })
-      if (!w.days.length || w.days.length === 7) return t('Every day at {time}', { time: w.at })
-      return t('{days} at {time}', { days: w.days.map((d) => DAYS[d]()).join('·'), time: w.at })
-    }
-    if (w.kind === 'every') {
-      const every = t('Every {interval}', { interval: everyText(w.minutes) })
-      const days = w.days.length && w.days.length < 7 ? ` · ${w.days.map((d) => DAYS[d]()).join('·')}` : ''
-      return `${every}${w.from && w.to ? ` · ${w.from}–${w.to}` : ''}${days}`
-    }
-    if (w.kind === 'event') return w.match ? t('When a reminder goes off for an event with “{text}” in its title', { text: w.match }) : t('When an event reminder goes off')
-    const name = channelName || t('a channel')
-    return w.on === 'mention' ? t('When someone mentions me in {channel}', { channel: name }) : t('When a new message arrives in {channel}', { channel: name })
-  })()
-  return once ? `${base} · ${t('once')}` : base
-}
-
-const dayText = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
-/** 한 번만 도는 시간 예약의 처음 날짜: 그 시각이 오늘 아직 안 지났으면 오늘, 지났으면 내일 */
-function firstDate(at: string, now = new Date()): string {
-  const [h, m] = at.split(':').map(Number)
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h || 0, m || 0)
-  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1)
-  return dayText(d)
-}
-
-/** 날짜와 시각이 가리키는 때(없는 날짜면 NaN) */
-function momentOf(date: string, at: string): number {
-  const [y, mo, d] = date.split('-').map(Number)
-  const [h, m] = at.split(':').map(Number)
-  const x = new Date(y, mo - 1, d, h, m)
-  return x.getMonth() === mo - 1 && x.getDate() === d ? x.getTime() : NaN
-}
-
-interface Draft {
-  id?: string
-  name: string
-  project: string
-  prompt: string
-  /** #·@로 붙인 것 */
-  refs: AskRef[]
-  kind: ScheduleWhen['kind']
-  at: string
-  days: number[]
-  /** 시간 예약의 반복: 매주(요일, 안 고르면 매일) 또는 매달 */
-  repeat: 'week' | 'month'
-  /** 매달: 며칠로(day) 또는 몇째 주 무슨 요일로(nth) */
-  monthBy: 'day' | 'nth'
-  mday: number
-  workday: boolean
-  mweek: number
-  mweekday: number
-  match: string
-  ws: string
-  channel: string
-  on: 'mention' | 'message'
-  enabled: boolean
-  once: boolean
-  /** 한 번만 도는 시간 예약의 날짜(YYYY-MM-DD) */
-  date: string
-  /** 간격 예약: 간격(분), 시간대를 정했는가와 그 시작·끝 */
-  minutes: number
-  window: boolean
-  from: string
-  to: string
-  /** 실행의 모드(사용자가 만든 시간·간격 예약만) */
-  mode: AgentMode
-  /** 만든 플러그인(있으면 모드를 고르지 않는다) */
-  by?: string
-}
-
-const draftOf = (s: AgentSchedule | undefined, project: string): Draft => ({
-  id: s?.id,
-  name: s?.name ?? '',
-  project: s?.project ?? project,
-  prompt: s?.prompt ?? '',
-  refs: (s?.refs ?? []).map((r) => ({ ...r })),
-  kind: s?.when.kind ?? 'time',
-  at: s?.when.kind === 'time' ? s.when.at : '09:00',
-  days: s?.when.kind === 'time' || s?.when.kind === 'every' ? s.when.days : [],
-  ...monthDraft(s?.when.kind === 'time' ? s.when.month : undefined),
-  match: s?.when.kind === 'event' ? (s.when.match ?? '') : '',
-  ws: s?.when.kind === 'chat' ? s.when.ws : '',
-  channel: s?.when.kind === 'chat' ? s.when.channel : '',
-  on: s?.when.kind === 'chat' ? s.when.on : 'mention',
-  enabled: s?.enabled ?? true,
-  once: !!s?.once,
-  date: s?.when.kind === 'time' ? (s.when.date ?? '') : '',
-  minutes: s?.when.kind === 'every' ? s.when.minutes : 30,
-  window: s?.when.kind === 'every' && !!s.when.from,
-  from: s?.when.kind === 'every' && s.when.from ? s.when.from : '09:00',
-  to: s?.when.kind === 'every' && s.when.to ? s.when.to : '18:00',
-  mode: s?.mode ?? 'default',
-  by: s?.by,
-})
-
-function monthDraft(m: ScheduleMonth | undefined): Pick<Draft, 'repeat' | 'monthBy' | 'mday' | 'workday' | 'mweek' | 'mweekday'> {
-  const base = { repeat: 'week' as const, monthBy: 'day' as const, mday: 1, workday: false, mweek: 1, mweekday: 1 }
-  if (!m) return base
-  return 'day' in m ? { ...base, repeat: 'month', mday: m.day, workday: !!m.workday } : { ...base, repeat: 'month', monthBy: 'nth', mweek: m.week, mweekday: m.weekday }
-}
-
-/** 붙인 것 중 예약에 저장할 것(글로 바꿀 때 쓰는 것만. 업무 대화는 붙이지 않는다) */
-const refLines = (refs: AskRef[]): RefLine[] =>
-  refs
-    .filter((r) => r.kind !== 'thread')
-    .map((r) => ({
-      title: r.title,
-      link: r.link,
-      ...(r.kind ? { kind: r.kind as RefLine['kind'] } : {}),
-      ...(r.range ? { range: r.range } : {}),
-      ...(r.read ? { read: r.read } : {}),
-      ...(r.ws ? { ws: r.ws } : {}),
-      ...(r.channel ? { channel: r.channel } : {}),
-      ...(r.form ? { form: r.form } : {}),
-      ...(r.user ? { user: r.user } : {}),
-      ...(r.people ? { people: r.people } : {}),
-    }))
-
-const whenOf = (d: Draft): ScheduleWhen | undefined => {
-  if (d.kind === 'time') {
-    if (!/^\d\d:\d\d$/.test(d.at)) return undefined
-    // 한 번만: 날짜를 정한다(요일은 쓰지 않는다)
-    if (d.once) return /^\d{4}-\d\d-\d\d$/.test(d.date) ? { kind: 'time', at: d.at, days: [], date: d.date } : undefined
-    if (d.repeat === 'month') return { kind: 'time', at: d.at, days: [], month: d.monthBy === 'day' ? { day: d.mday, ...(d.workday ? { workday: true } : {}) } : { week: d.mweek, weekday: d.mweekday } }
-    return { kind: 'time', at: d.at, days: d.days }
-  }
-  if (d.kind === 'every') {
-    if (!d.window) return { kind: 'every', minutes: d.minutes, days: d.days }
-    // 시간대는 시작이 끝보다 앞이어야 한다(밤을 넘기지 않는다)
-    return /^\d\d:\d\d$/.test(d.from) && /^\d\d:\d\d$/.test(d.to) && d.from < d.to ? { kind: 'every', minutes: d.minutes, from: d.from, to: d.to, days: d.days } : undefined
-  }
-  if (d.kind === 'event') return { kind: 'event', ...(d.match.trim() ? { match: d.match.trim() } : {}) }
-  return d.ws && d.channel ? { kind: 'chat', ws: d.ws, channel: d.channel, on: d.on } : undefined
-}
 
 /** AI에게 채팅을 열어 둔 워크스페이스와 그 채널들(채널 예약을 고를 때와 이름을 보일 때) */
 function useChannels(onError: (e: unknown) => void): { spaces: WorkspaceInfo[]; channels: Map<string, ChannelInfo[]> } {
@@ -210,12 +38,12 @@ function useChannels(onError: (e: unknown) => void): { spaces: WorkspaceInfo[]; 
   return { spaces, channels }
 }
 
-function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { draft: Draft; projects: { id: string; name: string }[]; spaces: WorkspaceInfo[]; channels: Map<string, ChannelInfo[]>; onDone(): void; onError(e: unknown): void }) {
+function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { draft: ScheduleDraft; projects: { id: string; name: string }[]; spaces: WorkspaceInfo[]; channels: Map<string, ChannelInfo[]>; onDone(): void; onError(e: unknown): void }) {
   const [d, setD] = useState(draft)
   const [busy, setBusy] = useState(false)
   // #·@ 고르기: key면 글자를 쳐서 연 것(Esc로 닫으면 그 글자를 넣는다)
   const [tag, setTag] = useState<{ sigil: '#' | '@'; key: boolean } | null>(null)
-  const set = (p: Partial<Draft>) => setD((v) => ({ ...v, ...p }))
+  const set = (p: Partial<ScheduleDraft>) => setD((v) => ({ ...v, ...p }))
   const addRef = (r: AskRef) =>
     setD((v) => {
       const next = { ...r, title: r.title || r.link }
@@ -227,17 +55,11 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
     if (literal && tag?.key) setD((v) => ({ ...v, prompt: v.prompt + tag.sigil }))
     setTag(null)
   }
-  const when = whenOf(d)
-  // 켜 두는 한 번짜리의 때가 이미 지났으면 저장하지 않는다(돌 일이 없다)
-  const past = d.enabled && when?.kind === 'time' && !!when.date && !(momentOf(when.date, when.at) > Date.now())
-  const ok = !!d.name.trim() && !!d.prompt.trim() && !!when && !past
-  // 모드: 사용자가 만든 시간·간격 예약만 고른다
-  const moded = !d.by && (d.kind === 'time' || d.kind === 'every')
-  const badWindow = d.kind === 'every' && d.window && !when
+  const { past, moded, badWindow, input } = checkDraft(d)
   const save = () => {
-    if (!ok || busy) return
+    if (!input || busy) return
     setBusy(true)
-    void cmd('agent.saveSchedule', { ...(d.id ? { id: d.id } : {}), name: d.name.trim(), project: d.project, prompt: d.prompt.trim(), refs: refLines(d.refs), when: when!, enabled: d.enabled, ...(d.once && d.kind !== 'every' ? { once: true } : {}), ...(moded && d.mode !== 'default' ? { mode: d.mode } : {}) })
+    void cmd('agent.saveSchedule', input)
       .then(onDone, onError)
       .finally(() => setBusy(false))
   }
@@ -314,7 +136,7 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
         </label>
         <label>
           <span>{t('Starts')}</span>
-          <select data-testid="sched-kind" value={d.kind} onChange={(e) => set({ kind: e.target.value as Draft['kind'] })}>
+          <select data-testid="sched-kind" value={d.kind} onChange={(e) => set({ kind: e.target.value as ScheduleDraft['kind'] })}>
             <option value="time">{t('At a set time')}</option>
             <option value="every">{t('At a set interval')}</option>
             <option value="event">{t('When an event reminder goes off')}</option>
@@ -339,7 +161,7 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
           {!d.once && (
             <label>
               <span>{t('Repeat')}</span>
-              <select data-testid="sched-repeat" value={d.repeat} onChange={(e) => set({ repeat: e.target.value as Draft['repeat'] })}>
+              <select data-testid="sched-repeat" value={d.repeat} onChange={(e) => set({ repeat: e.target.value as ScheduleDraft['repeat'] })}>
                 <option value="week">{t('Every week')}</option>
                 <option value="month">{t('Every month')}</option>
               </select>
@@ -355,7 +177,7 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
               {t('Which day')}
               <Help text={t('For example, the 1st, the last day, or the first Monday. A day the month doesn’t have (like the 31st) means its last day. If the app was closed at that time, it runs once when you open it within 12 hours.')} />
             </span>
-            <select data-testid="sched-month-by" value={d.monthBy} onChange={(e) => set({ monthBy: e.target.value as Draft['monthBy'] })}>
+            <select data-testid="sched-month-by" value={d.monthBy} onChange={(e) => set({ monthBy: e.target.value as ScheduleDraft['monthBy'] })}>
               <option value="day">{t('A date')}</option>
               <option value="nth">{t('A weekday')}</option>
             </select>
@@ -488,7 +310,7 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
               {t('Which messages')}
               <Help text={t('Only messages from other people count, at most once every 5 minutes. Because it reads what others wrote, every change asks you first and it can only read files.')} />
             </span>
-            <select data-testid="sched-on" value={d.on} onChange={(e) => set({ on: e.target.value as Draft['on'] })}>
+            <select data-testid="sched-on" value={d.on} onChange={(e) => set({ on: e.target.value as ScheduleDraft['on'] })}>
               <option value="mention">{t('Only ones that mention me')}</option>
               <option value="message">{t('Every new message')}</option>
             </select>
@@ -521,7 +343,7 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
         <button type="button" data-testid="sched-cancel" onClick={onDone}>
           {t('Cancel')}
         </button>
-        <button type="button" className="primary" data-testid="sched-save" disabled={!ok || busy} onClick={save}>
+        <button type="button" className="primary" data-testid="sched-save" disabled={!input || busy} onClick={save}>
           {t('Save')}
         </button>
       </div>
@@ -531,7 +353,7 @@ function ScheduleForm({ draft, projects, spaces, channels, onDone, onError }: { 
 
 export function SchedulesView({ projects, project, onOpenThread, onError }: { projects: { id: string; name: string }[]; project: string; onOpenThread(project: string, thread: string): void; onError(e: unknown): void }) {
   const [list, setList] = useState<AgentSchedule[] | null>(null)
-  const [edit, setEdit] = useState<Draft | null>(null)
+  const [edit, setEdit] = useState<ScheduleDraft | null>(null)
   const { spaces, channels } = useChannels(onError)
   const load = useCallback(() => void cmd('agent.schedules', {}).then(setList, onError), [onError])
   useEffect(() => {
@@ -545,8 +367,7 @@ export function SchedulesView({ projects, project, onOpenThread, onError }: { pr
     const c = channels.get(w.ws)?.find((x) => x.id === w.channel)
     return c ? channelTitle(c) : undefined
   }
-  // 켜고 끌 때도 붙인 것은 그대로(빼면 지워진다)
-  const toggle = (s: AgentSchedule) => void cmd('agent.saveSchedule', { id: s.id, name: s.name, project: s.project, prompt: s.prompt, ...(s.refs ? { refs: s.refs } : {}), when: s.when, enabled: !s.enabled, ...(s.once ? { once: true } : {}), ...(s.mode ? { mode: s.mode } : {}) }).catch(onError)
+  const toggle = (s: AgentSchedule) => void cmd('agent.saveSchedule', toggled(s)).catch(onError)
   const remove = (s: AgentSchedule) => {
     if (window.confirm(t('Delete the schedule “{name}”? Its past results stay in the conversation.', { name: s.name }))) void cmd('agent.removeSchedule', { id: s.id }).catch(onError)
   }

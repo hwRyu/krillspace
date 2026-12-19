@@ -5,6 +5,7 @@ import { t } from '../shared/i18n'
 import { ArtifactList, TurnArtifacts, useArtifacts } from './Artifacts'
 import { Md } from './md'
 import { PushBell } from './Push'
+import { SchedulesPage } from './Schedules'
 import { ago, Composer, Head, Icon, useApp, useAttach } from './ui'
 
 type Project = { id: string; name: string }
@@ -24,11 +25,13 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   const [threads, setThreads] = useState<AgentThreadInfo[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [artifacts, setArtifacts] = useState(false)
+  const [schedules, setSchedules] = useState(false)
   // 맡긴 파일은 새 대화의 첨부로. 그 대화를 떠나면 잊는다
   const [give, setGive] = useState<Given>()
   useEffect(() => {
     if (!given) return
     setArtifacts(false)
+    setSchedules(false)
     setGive(given)
     setOpen('new')
   }, [given])
@@ -36,6 +39,7 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
     if (!target) return
     setGive(undefined)
     setArtifacts(false)
+    setSchedules(false)
     setProject(target.project)
     setOpen(target.thread)
   }, [target])
@@ -62,6 +66,7 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   )
 
   if (artifacts) return <ArtifactList project={project} onBack={() => setArtifacts(false)} />
+  if (schedules) return <SchedulesPage projects={projects} project={project} onBack={() => setSchedules(false)} onOpen={(p, id) => (setSchedules(false), setProject(p), show(id))} />
   if (open !== null)
     return (
       <>
@@ -74,6 +79,9 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
       <Head
         end={
           <>
+            <button className="m-icon-btn" aria-label={t('Schedules')} data-testid="m-schedules-open" onClick={() => setSchedules(true)}>
+              <Icon name="clock" />
+            </button>
             <button className="m-icon-btn" aria-label={t('Artifacts')} data-testid="m-artifacts-open" onClick={() => setArtifacts(true)}>
               <Icon name="artifact" />
             </button>

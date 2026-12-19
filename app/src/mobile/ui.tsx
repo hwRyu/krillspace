@@ -1,8 +1,9 @@
 // 폰 웹 앱의 공용 부품: 연결과 이동(문맥), 머리 줄, 아이콘, 시각 글, 파일 올리기
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../shared/i18n'
 import type { AgentAttachment } from '../shared/api'
 import { MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, toHex } from '../shared/mobileWire'
+import { filterCands, triggerQuery, type MentionCand } from '../shared/tags'
 import type { ConnState, MobileClient } from './client'
 
 export interface AppCtx {
@@ -84,6 +85,16 @@ const PATHS: Record<string, ReactNode> = {
   artifact: <path d="M12 3 3 8l9 5 9-5zM3 13l9 5 9-5" />,
   source: <path d="M8.5 7l-5 5 5 5M15.5 7l5 5-5 5" />,
   file: <path d="M7 3h7l4 4v14H7zM14 3v4h4" />,
+  form: <path d="M6 4h12v17H6zM9 4V2.5h6V4M9 10h6M9 14h6M9 18h3" />,
+  check: <path d="M4.5 12.5l5 5 10-11" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7v5l3.5 2" />
+    </>
+  ),
+  repeat: <path d="M4 11a8 8 0 0 1 14-4.5L20 8M20 3.5V8h-4.5M20 13a8 8 0 0 1-14 4.5L4 16M4 20.5V16h4.5" />,
+  play: <path d="M7 4.5v15l12-7.5z" />,
   leave: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H10" />,
   bell: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />,
   bellOff: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M3 3l18 18" />,
@@ -250,20 +261,59 @@ export function useAttach(target: UploadTarget | undefined, given?: AgentAttachm
   return { items, ids, busy, clear, chips, picker, pick: () => input.current?.click() }
 }
 
-/** 입력 칸: 글, 파일 붙이기 단추(있으면), 보내기 */
+/** 입력 칸에서 /로 고르는 할 일 */
+export interface ComposerAction {
+  key: string
+  label: string
+  /** 찾을 때 쓰는 다른 말 */
+  keys: string
+  icon: string
+  run(): void
+}
+
+/**
+ * 입력 칸: 글, 파일 붙이기 단추(있으면), 보내기.
+ * tags를 주면 @로 사람, #으로 채널·공유 노트를 고르고(PC의 채팅 입력과 같은 규칙), 글 맨 앞의 /로 actions의 할 일을 고른다
+ */
 export function Composer({
   placeholder,
   disabled,
   attach,
+  tags,
+  actions = [],
   onSend,
 }: {
   placeholder: string
   disabled?: boolean
   attach?: ReturnType<typeof useAttach> | null
+  tags?: { people: MentionCand[]; refs: MentionCand[] }
+  /** 단추로도 보인다 */
+  actions?: ComposerAction[]
   onSend(text: string, files: string[]): Promise<unknown>
 }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [caret, setCaret] = useState(0)
+  const area = useRef<HTMLTextAreaElement>(null)
+  /** 다음에 그린 뒤 커서를 둘 자리 */
+  const moveTo = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const pos = moveTo.current
+    if (pos === null) return
+    moveTo.current = null
+    area.current?.focus()
+    area.current?.setSelectionRange(pos, pos)
+  })
+  const q = disabled || !tags ? null : triggerQuery(text, caret)
+  const hits = !q || q.sigil === ':' ? [] : filterCands(q.sigil === '@' ? tags!.people : tags!.refs, q.query)
+  const choose = (c: MentionCand) => {
+    const s = `${q!.sigil}${c.name} `
+    setText(text.slice(0, q!.from) + s + text.slice(caret))
+    moveTo.current = q!.from + s.length
+    setCaret(moveTo.current)
+  }
+  const slash = disabled || !tags || caret !== text.length ? null : (/^\/([^\s/]*)$/.exec(text)?.[1].toLowerCase() ?? null)
+  const todo = slash === null ? [] : [...actions, ...(attach ? [{ key: 'attach', label: t('Attach files or photos'), keys: 'file attach upload 파일 사진 첨부 올리기', icon: 'clip', run: attach.pick }] : [])].filter((a) => a.label.toLowerCase().includes(slash) || a.keys.includes(slash)) // i18n-ok
   const ready = !disabled && !busy && !attach?.busy && (text.trim().length > 0 || (attach?.ids.length ?? 0) > 0)
   const send = () => {
     if (!ready) return
@@ -275,6 +325,22 @@ export function Composer({
   }
   return (
     <footer className="m-input-wrap">
+      {(hits.length > 0 || todo.length > 0) && (
+        // 누를 때 입력 칸이 초점을 잃지 않게(자판이 내려갔다 올라오지 않는다)
+        <ul className="m-tags" role="listbox" data-testid="m-tags" onMouseDown={(e) => e.preventDefault()}>
+          {hits.map((c) => (
+            <li key={c.name} role="option" aria-selected={false} onClick={() => choose(c)}>
+              {q!.sigil}
+              {c.name} <small>{c.hint}</small>
+            </li>
+          ))}
+          {todo.map((a) => (
+            <li key={a.key} role="option" aria-selected={false} onClick={() => (setText(''), setCaret(0), a.run())}>
+              <Icon name={a.icon} size={18} /> {a.label}
+            </li>
+          ))}
+        </ul>
+      )}
       {attach?.chips}
       <div className="m-input">
         {attach && (
@@ -283,12 +349,19 @@ export function Composer({
           </button>
         )}
         {attach?.picker}
+        {actions.map((a) => (
+          <button key={a.key} className="m-clip" aria-label={a.label} disabled={disabled} onClick={a.run} data-testid={`m-act-${a.key}`}>
+            <Icon name={a.icon} />
+          </button>
+        ))}
         <textarea
+          ref={area}
           value={text}
           rows={1}
           disabled={disabled}
           placeholder={placeholder}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send()
           }}

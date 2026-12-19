@@ -12,7 +12,7 @@ import { AppError } from '../src/shared/codes'
 import { MobileGateway, tailnetAddress, type MobileFile } from '../src/main/mobile/gateway'
 import { startRelay } from '../src/relay/node'
 import type { AgentRun } from '../src/shared/api'
-import { deriveKeys, deviceKeyOf, fromHex, Joiner, MobileChannel, MOBILE_FILE_PART, MOBILE_MAX_DOWN, MOBILE_PROTO, MOBILE_REFUSED, normalizeCode, pieces, pairCode, pairingFromCode, parsePairing, toHex, type MobileCall, type MobileFiles, type MobileWelcome } from '../src/shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, Joiner, MobileChannel, MOBILE_FILE_PART, MOBILE_MAX_DOWN, MOBILE_PROTO, MOBILE_REFUSED, normalizeCode, pieces, pairCode, pairingFromCode, parsePairing, toHex, type MobileAiPlace, type MobileCall, type MobileFiles, type MobileWelcome } from '../src/shared/mobileWire'
 import { makeLogger, sleep, tmp, waitFor } from './helpers'
 
 const secrets = { available: () => true, encrypt: (s: string) => Buffer.from(s).toString('base64').split('').reverse().join(''), decrypt: (s: string) => Buffer.from(s.split('').reverse().join(''), 'base64').toString() }
@@ -29,6 +29,7 @@ function setup(dir = tmp()) {
   const bus = new EventBus()
   const calls: { id: string; args: unknown; source: string }[] = []
   let running: AgentRun | undefined
+  let aiOff = false
   const reg = (id: string, value: (a: Record<string, unknown>) => unknown, uiOnly = true) =>
     commands.register({ id, title: id, module: 'agent', readOnly: true, uiOnly, args: z.record(z.string(), z.unknown()), run: (a, ctx) => (calls.push({ id, args: a, source: ctx.source }), value(a)) })
   reg('ai.config', () => ({ projects: [{ id: 'default', name: '기본 업무', instructions: '비밀 지침' }] }))
@@ -42,13 +43,26 @@ function setup(dir = tmp()) {
   reg('note.delete', () => null)
   reg('agent.attach', (a) => ({ id: 'att-' + String(Buffer.from(String(a.data), 'base64').length), name: a.name, size: 1, image: false }))
   reg('chat.stageFile', (a) => ({ id: 'f'.repeat(64), name: a.name, size: Buffer.from(String(a.data), 'base64').length, type: a.type ?? '', image: false }))
-  reg('ws.list', () => [{ id: 'w1', name: '팀', phase: 'active' }, { id: 'w2', name: '옛 팀', phase: 'locked' }])
+  reg('ws.list', () => [{ id: 'w1', name: '팀', phase: 'active', aiAccess: true }, { id: 'w2', name: '옛 팀', phase: 'locked', aiAccess: true }, { id: 'w3', name: 'AI 꺼짐', phase: 'active' }].slice(0, aiOff ? 3 : 2))
   reg('chat.unread', () => [{ ws: 'w1', unread: 3, mentions: 1 }])
   reg('chat.channels', () => [
     { id: 'c1', kind: 'public', name: '일반', unread: 2, mentions: 0, lastAt: 1, canPost: true, ready: true, description: '', tabs: [{ id: 'x' }] },
+    { id: 'c3', kind: 'private', name: '비밀', unread: 0, mentions: 0, lastAt: 5, canPost: true, description: '', left: !aiOff, aiHidden: true, members: [{ user: 'u1', name: '나' }] },
     { id: 'c2', kind: 'public', name: '나간 채널', unread: 0, mentions: 0, lastAt: 1, canPost: true, left: true, description: '' },
   ])
-  reg('chat.messages', () => ({ messages: [], more: false }))
+  reg('chat.messages', () => ({ messages: [{ id: 'm1', channel: 'c1', at: 1, text: '앞', link: 'l1', authorName: '가', deleted: false }, { id: 'm2', channel: 'c1', at: 2, text: '뒤', link: 'l2', authorName: '나', deleted: false }, { id: 'm3', channel: 'c1', at: 3, text: '', link: 'l3', authorName: '나', deleted: true }], more: false }))
+  reg('chat.search', () => [{ id: 'm2', channel: 'c1', at: 9, text: '뒤', link: 'l2', authorName: '나' }, { id: 'm9', channel: 'c9', at: 9, text: '다른 채널', link: 'l9', authorName: '나' }, { id: 'm1', channel: 'c1', at: 1, text: '옛 글', link: 'l1', authorName: '나' }])
+  reg('ws.members', () => [{ user: 'u1', name: '나', role: 'member', me: true, devices: 2 }, { user: 'u2', name: '홍길동', role: 'member', me: false, devices: 1 }])
+  reg('chat.groups', () => [{ id: 'g1', name: '개발팀', mine: true, members: [{ user: 'u2', name: '홍길동' }] }])
+  reg('wsnote.list', () => [{ id: 'wn', title: '배포 안내', edited: 1, channel: 'c1' }])
+  reg('chat.forms', () => ({ forms: [{ id: 'f', name: '휴가 신청' }], canShare: true }))
+  reg('chat.postForm', () => ({ id: 'm5' }))
+  reg('chat.pressButton', () => ({ links: ['https://example.com/'], forms: [] }))
+  reg('agent.schedules', () => [{ id: 's', name: '아침 요약' }])
+  reg('agent.saveSchedule', (a) => a)
+  reg('agent.removeSchedule', () => null)
+  reg('agent.runSchedule', () => ({ id: 'r', thread: 't' }))
+  reg('search.all', (a) => [{ provider: 'note', link: 'krillspace://note/n2', title: String(a.query), score: 1 }])
   reg('chat.post', (a) => ({ id: 'm1', text: a.text }))
   reg('chat.markRead', () => null)
   reg('calendar.events', (a) => ({ from: a.from, to: a.to, events: [], sources: [] }))
@@ -99,7 +113,7 @@ function setup(dir = tmp()) {
   const gw = new MobileGateway({ file, secrets, log: logger.module('mobile'), commands, bus, staticDir, viewerDir, address: () => '127.0.0.1', pcName: () => 'my-pc', lang: () => 'ko' })
   open.push(gw)
   const logText = () => readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join('')
-  return { gw, bus, calls, dir, file, logText, setRunning: (r?: AgentRun) => (running = r) }
+  return { gw, bus, calls, dir, file, logText, setRunning: (r?: AgentRun) => (running = r), addAiOff: () => (aiOff = true) }
 }
 
 /** 폰 웹 앱처럼 잇는다 */
@@ -292,6 +306,60 @@ describe('폰에서 채팅·일정·노트·파일', () => {
     t.bus.emit({ name: 'note.deleted', id: 'n1' })
     await waitFor(() => a.frames.find((x) => (x as { ev?: string }).ev === 'note.changed'))
     expect(a.frames.filter((x) => (x as { ev?: string }).ev).map((x) => (x as { ev: string }).ev)).toEqual(expect.arrayContaining(['chat.changed', 'calendar.changed', 'note.changed']))
+    a.ws.close()
+  })
+})
+
+describe('폰의 태그·양식·예약', () => {
+  it('@·# 후보와 양식을 주고, 채운 양식과 응답을 명령으로 넘긴다', async () => {
+    const t = setup()
+    const st = await t.gw.pair('op')
+    const a = await connect(st.pairing!.url.split('/#')[0], parsePairing(new URL(st.pairing!.url).hash)!)
+    await a.welcome()
+    expect((await a.call({ m: 'tags', ws: 'w1' })).value).toEqual({
+      members: [{ user: 'u1', name: '나', me: true, role: 'member' }, { user: 'u2', name: '홍길동', me: false, role: 'member' }],
+      groups: [{ id: 'g1', name: '개발팀', mine: true, members: [{ user: 'u2', name: '홍길동' }] }],
+      notes: [{ title: '배포 안내' }],
+    })
+    // 비공개 채널에서는 그 채널에 든 사람만 고른다
+    expect((await a.call({ m: 'channelPeople', ws: 'w1', channel: 'c1' })).value).toHaveLength(2)
+    expect((await a.call({ m: 'channelPeople', ws: 'w1', channel: 'c3' })).value).toEqual([{ user: 'u1', name: '나', me: true }])
+    expect((await a.call({ m: 'forms', ws: 'w1', channel: 'c1' })).value).toEqual([{ id: 'f', name: '휴가 신청' }])
+    await a.call({ m: 'postForm', ws: 'w1', channel: 'c1', form: 'f', values: { a: '내일', b: true }, thread: 'm1' })
+    expect(t.calls.at(-1)).toEqual({ id: 'chat.postForm', source: 'mobile', args: { ws: 'w1', channel: 'c1', form: 'f', values: { a: '내일', b: true }, thread: 'm1' } })
+    expect((await a.call({ m: 'pressButton', ws: 'w1', message: 'm5', button: 'ok' })).value).toEqual({ links: ['https://example.com/'], forms: [] })
+    // 양식을 만들고 고치는 것은 폰에서 부를 수 없다
+    expect((await a.call({ m: 'saveForm', ws: 'w1', channel: 'c1' } as never)).error?.code).toBe('MOBILE-0007')
+    a.ws.close()
+  })
+
+  it('예약을 보고 걸고 지우고 돌리며, 바뀌면 폰에 알린다. 붙일 자료는 AI가 읽을 수 있는 것만', async () => {
+    const t = setup()
+    t.addAiOff()
+    const st = await t.gw.pair('op')
+    const a = await connect(st.pairing!.url.split('/#')[0], parsePairing(new URL(st.pairing!.url).hash)!)
+    await a.welcome()
+    expect((await a.call({ m: 'schedules' })).value).toEqual([{ id: 's', name: '아침 요약' }])
+    const input = { name: '아침', project: 'default', prompt: '요약해 줘', when: { kind: 'time' as const, at: '09:00', days: [] }, enabled: true }
+    await a.call({ m: 'scheduleSave', input })
+    expect(t.calls.at(-1)).toEqual({ id: 'agent.saveSchedule', source: 'mobile', args: input })
+    await a.call({ m: 'scheduleRemove', id: 's' })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'agent.removeSchedule', args: { id: 's' } })
+    expect((await a.call({ m: 'scheduleRun', id: 's' })).value).toEqual({ id: 'r', thread: 't' })
+    t.bus.emit({ name: 'agent.schedules' })
+    await waitFor(() => a.frames.find((x) => (x as { ev?: string }).ev === 'agent.schedules'))
+    // 잠긴 워크스페이스, AI 접근이 꺼진 워크스페이스, AI에게 숨긴 채널은 없다. 나는 사람 목록에서 뺀다
+    const places = (await a.call({ m: 'aiPlaces' })).value as MobileAiPlace[]
+    expect(places.map((p) => p.id)).toEqual(['w1'])
+    expect(places[0].channels.map((c) => c.id)).toEqual(['c1'])
+    expect(places[0].members).toEqual([{ user: 'u2', name: '홍길동' }])
+    expect((await a.call({ m: 'refSearch', query: ' 회의 ' })).value).toMatchObject([{ title: '회의' }])
+    expect((await a.call({ m: 'refSearch', query: ' ' })).value).toEqual([])
+    // 메시지: 새것부터, 지운 글은 빼고. 찾으면 그 채널의 그 기간 것만
+    const since = new Date(5).toISOString()
+    expect(((await a.call({ m: 'refMessages', ws: 'w1', channel: 'c1', since })).value as { id: string }[]).map((m) => m.id)).toEqual(['m2', 'm1'])
+    expect(((await a.call({ m: 'refMessages', ws: 'w1', channel: 'c1', since, query: '뒤' })).value as { id: string }[]).map((m) => m.id)).toEqual(['m2'])
+    expect((await a.call({ m: 'refMessages', ws: 'w1', channel: 'c1', since: '어제' })).error?.code).toBe('CORE-0002')
     a.ws.close()
   })
 })
