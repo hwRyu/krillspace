@@ -42,8 +42,10 @@ It uses the **Claude Code** or **Codex** installed on your PC. The interface is 
 ## Highlights
 
 - The AI searches your notes, chat, calendar, to-dos and the files on your PC. You don't paste material into each conversation.
+- Krillspace keeps its own index of file names and searches as you type. Finding a name in an index of one million files takes less than 0.01 seconds. On Windows it searches the whole PC without a separate search program such as Everything.
+- Notes are `.md` files in your folder. Tables and flowcharts are drawn as you edit, files, events and chat messages can be linked, and the AI can summarize or continue the note you have open.
 - There is no phone app to install. Scan a QR code to open Krillspace in the browser, and add it to the home screen to use it like an app (PWA). It connects through Tailscale or a relay server in your own account.
-- Krillspace runs no servers. Notes are `.md` files in your folder, and team chat is encrypted and sent between your teammates' PCs. There is no per-seat fee.
+- Krillspace runs no servers. Team chat is encrypted and sent between your teammates' PCs. There is no per-seat fee.
 - The AI asks for approval before it edits a note, posts a message or clicks a button on a website. You can undo its note edits and the events it creates.
 - It runs on the Claude Code or Codex subscription you already have, without an API key. If you hit a usage limit, it can continue automatically once the limit resets.
 - Schedules start the AI at a set time, on a meeting reminder or when someone mentions you in a channel.
@@ -245,10 +247,34 @@ Notes, chat, files, the calendar and the terminal also work without an AI.
 
 <img src="docs/images/files.png" width="880" alt="Files: the Quotes folder with a preview of an Excel quote">
 
-- Find files across your PC from a few letters of the name, and narrow by kind, date and size. Search inside documents as well.
+**Its own index**
+
+- The app indexes file names ahead of time, so a search doesn't have to walk your folders. In a test with one million files, finding a name took less than 0.01 seconds (Apple M1). An index that size uses about 50 MB of memory.
+- When you create, delete or rename a file, the index changes right away.
+- On Windows it covers all local drives. The first run takes a few minutes; after that the app loads the saved, encrypted index when it starts. If you already use Everything, you can search with that or switch to the app's index.
+- On a Mac the app indexes the folders you pick, and searches the whole computer with Spotlight.
+- For the folders to scan (Documents, Desktop and Downloads by default), the text of Word, Excel, PowerPoint, PDF and Hangul documents is indexed too. If you can't remember a file's name, search for a word written in it.
+
+**Quick search**
+
+- Press ⌘/Ctrl+Shift+F in any program to open the search window. Results appear as you type. Press Enter to open one, or drag it into a note or chat.
+- Pick the kind, date and size with buttons, or type them into the search.
+
+| Search | Finds |
+| --- | --- |
+| `quote ext:xlsx;pdf` | Excel and PDF files with "quote" in the name |
+| `meeting type:doc dm:7days` | Documents with "meeting" in the name, changed in the last 7 days |
+| `type:media size:>100mb` | Video and audio files over 100 MB |
+| `contract path:2026` | "contract" files whose path contains "2026" |
+
+- Each pane has its own search box for searching only the folder you have open. Every tab keeps its own results.
+- The AI finds and reads files with the same search. Ask it something like "find last month's quotes and compare them".
+
+**Viewing and organizing**
+
 - Preview images, PDF, video, audio, Word, Excel, PowerPoint and Hangul documents (hwp, hwpx) in the app.
 - Split the screen into two or four panes and drag files between them. Deleted files go to the trash.
-- Press ⌘/Ctrl+Shift+F to open search even when the app is in the background.
+- File links in your notes keep working when you move or rename the file in the app.
 
 ### Team chat
 
@@ -288,9 +314,24 @@ Krillspace opens the `.md` files in your folder as they are. Changes made by ano
 
 <img src="docs/images/notes.png" width="880" alt="Notes: meeting notes with a table and a mermaid flowchart">
 
-- Tables, checkboxes, code and mermaid diagrams are drawn in the editor itself.
-- Insert tables, dates and today's events with `/`, and link other notes, files and messages with `#`. Links survive renaming.
-- Find and replace inside a note, and export to PDF.
+**Writing**
+
+- Tables, checkboxes, code and mermaid diagrams are drawn in the editor itself. There is no save button; the note is saved when you stop typing.
+- Type `/` to insert tables, to-dos, code, dates and today's events.
+- Press ⌘/Ctrl+Shift+Space in any program to write a quick note.
+- Put the cursor in a code block and press ⌘/Ctrl+Enter to run it in the app's terminal.
+- Find and replace with match case, regular expressions and whole words, and export to PDF.
+
+**Linking**
+
+- Type `#` to find another note, a file, an event or a chat message and insert a link to it. Links keep working when a note is renamed or moved to another folder.
+- Create a meeting note from a calendar event, or turn a chat thread into a note.
+- Each channel can have shared notes that the team edits together.
+
+**Working with the AI**
+
+- The AI button above a note summarizes, polishes the writing, pulls out action items, continues writing or translates. Select a few lines to have it work on just those.
+- When the AI edits a note, you can compare the changed lines and undo the edit.
 
 ### Calendar and to-dos
 
