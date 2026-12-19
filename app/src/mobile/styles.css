@@ -227,6 +227,10 @@ button { font: inherit; color: inherit; }
 .m-label-row button:first-of-type { margin-left: auto; }
 .m-req { color: var(--danger); }
 .m-field :is(input:not([type=checkbox], [type=radio]), textarea, select) { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 16px; }
+/* 아이폰 Safari는 날짜·시간 칸의 기본 모양에서 폭에 안쪽 여백을 더해 옆 칸과 겹치고, 고르기 칸의 높이는 따로 잡는다. 기본 모양을 꺼 크기를 맞춘다 */
+.m-field :is(select, input[type=date], input[type=time], input[type=datetime-local]) { -webkit-appearance: none; appearance: none; box-sizing: border-box; max-width: 100%; height: 44px; margin: 0; }
+.m-field input::-webkit-date-and-time-value { margin: 0; text-align: left; }
+.m-field.m-field select { padding-right: 34px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238591a5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
 .m-field textarea { resize: none; field-sizing: content; min-height: 110px; max-height: 50vh; }
 .m-check { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
 .m-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
