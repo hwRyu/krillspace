@@ -86,12 +86,21 @@ button { font: inherit; color: inherit; }
 .m-input textarea { flex: 1; resize: none; max-height: 40vh; field-sizing: content; min-height: 40px; font: inherit; font-size: 16px; padding: 8px 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .m-send { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 20px; font-weight: 700; }
 .m-send:disabled { opacity: 0.4; }
-.m-approval { margin: 8px 12px 0; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.m-approval { margin: calc(env(safe-area-inset-top) + 14px) 12px 8px; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .m-approval-title { font-weight: 600; margin: 4px 0; }
-.m-approval dl { margin: 6px 0; font-size: 13px; max-height: 30vh; overflow-y: auto; }
+.m-approval dl { margin: 6px 0; font-size: 13px; max-height: 34vh; overflow-y: auto;
+  /* 더 있으면 위아래 끝에 그림자가 보인다(끝까지 내리면 사라짐) */
+  background: linear-gradient(var(--panel) 30%, transparent) top / 100% 28px local, linear-gradient(transparent, var(--panel) 70%) bottom / 100% 28px local, linear-gradient(color-mix(in srgb, var(--text) 28%, transparent), transparent) top / 100% 9px scroll, linear-gradient(transparent, color-mix(in srgb, var(--text) 28%, transparent)) bottom / 100% 9px scroll; background-repeat: no-repeat; }
+.m-approval p { margin: 6px 0 10px; font-size: 12px; }
+.m-approval-origin { margin: 4px 0; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
 .m-approval dt { color: var(--muted); }
 .m-approval dd { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.m-approval-btns { display: flex; gap: 8px; justify-content: flex-end; }
+/* 긴 글이 든 단추(항상·이 작업 동안)는 한 줄을 다 쓰고, 거부와 이번만은 그 아래에 나란히 */
+.m-approval-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.m-approval-btns .m-btn { flex: 1 1 0; min-height: 44px; padding: 8px 12px; white-space: nowrap; }
+.m-approval-btns .m-btn.wide { flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; }
+/* 승인 칸이 이미 화면 위쪽을 비웠다 */
+.m-approval ~ .m-tab .m-head { padding-top: 8px; }
 
 /* 아래 탭 */
 .m-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }

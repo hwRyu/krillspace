@@ -2008,7 +2008,7 @@ async function main() {
     return w ? (w.contentView.children[1] as unknown as { webContents: Electron.WebContents }).webContents.getURL() : null
   })
   assert.equal(openedForLogin, `${siteUrl}/login`, '로그인이 필요한 주소를 앱 브라우저로 열었다')
-  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
+  await app.evaluate(({ BaseWindow }) => void setTimeout(() => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close()))
   assert.equal(await value(page, 'plugin.webread.code', { url: 'https://example.com/' }), 'PLUGIN-0016', '권한에 없는 주소는 열지 않는다')
   // 설정에서 로그아웃하면 그 사이트의 세션이 지워진다
   page.once('dialog', (d) => void d.accept())
@@ -2017,12 +2017,13 @@ async function main() {
   // 앱 브라우저(주소 줄이 있는 작은 창): 지구본으로 그 사이트를 열고, 주소 줄로 다른 주소에 가서 로그인하면 플러그인도 로그인된 채로 읽는다
   await page.click('[data-testid=plugin-item]:has-text("Web read") [data-testid=plugin-web-signin]')
   type Box = { title: string; url: string; bar: string }
+  // 닫히는 중인 창의 화면은 답하지 않는다: 1초만 기다린다
   const appBrowser = () =>
     app.evaluate(async ({ BaseWindow }) => {
       const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))
       if (!w) return null
       const [bar, pg] = w.contentView.children as unknown as { webContents: Electron.WebContents }[]
-      return { title: w.getTitle(), url: pg!.webContents.getURL(), bar: String(await bar!.webContents.executeJavaScript('document.getElementById("url").value')) } as Box
+      return { title: w.getTitle(), url: pg!.webContents.getURL(), bar: String(await Promise.race([bar!.webContents.executeJavaScript('document.getElementById("url").value'), new Promise((r) => setTimeout(() => r(''), 1000))])) } as Box
     })
   await until('앱 브라우저 창', async () => (await appBrowser())?.url === `${siteUrl}/`)
   assert.match((await appBrowser())!.title, new RegExp(`^127\\.0\\.0\\.1:${sitePort} — 앱 브라우저`), '제목에 지금 주소의 호스트')
@@ -2040,7 +2041,7 @@ async function main() {
   })
   writeFileSync(join(shots, '27f-app-browser-bar.png'), Buffer.from(shot[0]!, 'base64'))
   writeFileSync(join(shots, '27g-app-browser-page.png'), Buffer.from(shot[1]!, 'base64'))
-  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
+  await app.evaluate(({ BaseWindow }) => void setTimeout(() => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close()))
   await until('앱 브라우저 닫힘', async () => (await appBrowser()) === null)
   assert.equal((await value<{ text: string }>(page, 'plugin.webread.read', { url: `${siteUrl}/me` })).text, '로그인됨', '앱 브라우저에서 한 로그인으로 플러그인이 읽는다')
 
@@ -2111,7 +2112,7 @@ async function main() {
     assert.ok(filed.done === 2 && filed.text.includes('e2e-saved e2e-plugin 요청'), JSON.stringify(filed))
     assert.equal(await value(page, 'plugin.webact.code', { url: 'https://example.com/' }), 'WEB-0003', '밝히지 않은 사이트는 열지 않는다')
     await value(page, 'plugin.remove', { id: 'webact' })
-    await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close())
+    await app.evaluate(({ BaseWindow }) => void setTimeout(() => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close()))
     await until('앱 브라우저 닫힘', async () => (await appBrowser()) === null)
   }
   site.close()
@@ -4659,6 +4660,21 @@ async function main() {
   await phone.waitForSelector('.m-turn .m-ask:has-text("e2e-phone-ask")')
   await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-answer")', { timeout: 20_000 })
   await phone.screenshot({ path: join(shots, '17n-phone-conversation.png') })
+  // 승인: PC의 창과 같은 것을 고를 수 있고, 단추의 글이 쪼개지지 않는다. 폰에서 거부하면 PC의 창도 닫힌다
+  for (const [name, args, wide] of [
+    ['web_view', { url: `${siteUrl}/form` }, 'm-approval-session'],
+    ['note_create', { title: 'e2e 폰 승인', body: Array.from({ length: 40 }, (_, i) => `줄 ${i}`).join('\n') }, 'm-approval-always'],
+  ] as const) {
+    const asked = agent.callTool({ name, arguments: args })
+    await phone.waitForSelector(`[data-testid=${wide}]`)
+    await page.waitForSelector('[data-testid=approval]')
+    assert.equal(await phone.locator('.m-approval dt').count(), await page.locator('[data-testid=approval] dt').count(), 'PC와 같은 항목이 보인다')
+    for (const id of ['m-approval-deny', 'm-approval-allow']) assert.ok((await phone.locator(`[data-testid=${id}]`).boundingBox())!.height < 50, `단추의 글은 한 줄: ${id}`)
+    await phone.screenshot({ path: join(shots, `17n3-phone-approval-${name}.png`) })
+    await phone.click('[data-testid=m-approval-deny]')
+    assert.ok((await asked).isError, '폰에서 거부')
+    await page.waitForSelector('[data-testid=approval]', { state: 'detached' })
+  }
   // 결과물: 폰에서도 모아 보고 전체 화면으로 쓴다(같은 격리 프레임)
   await phone.click('.m-tab:not([hidden]) .m-back')
   await phone.click('[data-testid=m-artifacts-open]')
@@ -5282,10 +5298,12 @@ async function main() {
       ['agent.Write', 'allowed'],
       // 묻지 않고 모드에서도 앱 기능의 쓰기(노트 만들기)는 묻는다
       ['note.create', 'allowed'],
+      // 폰에서 거부
+      ['note.create', 'denied'],
     ],
   )
-  // 앱 브라우저 조작: 이번만 허용, 이 작업 동안 허용, 멈춘 뒤 다시 물어 거부. 그 사이 여섯 번은 묻지 않았다. 주소와 넣은 글은 남지 않는다
-  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.closed' && String(l['command']).startsWith('web.')).map((l) => [l['command'], l['result']]), [['web.view', 'allowed'], ['web.act', 'allowed'], ['web.view', 'denied']])
+  // 앱 브라우저 조작: 이번만 허용, 이 작업 동안 허용, 멈춘 뒤 다시 물어 거부, 폰에서 거부. 그 사이 여섯 번은 묻지 않았다. 주소와 넣은 글은 남지 않는다
+  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.closed' && String(l['command']).startsWith('web.')).map((l) => [l['command'], l['result']]), [['web.view', 'allowed'], ['web.act', 'allowed'], ['web.view', 'denied'], ['web.view', 'denied']])
   assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.auto' && l['scope'] === 'session').map((l) => l['command']), ['web.act', 'web.view', 'web.act', 'web.act', 'web.view', 'web.act'])
   assert.ok(lines.some((l) => l['event'] === 'web.used' && l['by'] === 'webact') && lines.some((l) => l['event'] === 'web.stopped' && l['why'] === 'stop'), '조작 기록')
   for (const secret of ['e2e 프린터', '/form', 'e2e-plugin']) assert.ok(!raw.includes(secret), `로그에 남으면 안 되는 내용: ${secret}`)

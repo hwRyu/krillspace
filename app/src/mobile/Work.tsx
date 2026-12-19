@@ -178,7 +178,7 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
         <div ref={bottom} />
       </main>
       <Composer
-        placeholder={running ? t('Tell the AI while it works (it reads this at its next step)') : t('Message the AI')}
+        placeholder={running ? t('Tell the AI while it works') : t('Message the AI')}
         // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다
         attach={running ? null : attach}
         onSend={send}

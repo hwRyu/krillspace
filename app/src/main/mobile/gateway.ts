@@ -840,7 +840,7 @@ export class MobileGateway {
       case 'approvals':
         return exec('ai.pending', {})
       case 'answer':
-        return exec('ai.answer', { id: call.id, allow: call.allow === true, ...(call.session === true ? { session: true } : {}) })
+        return exec('ai.answer', { id: call.id, allow: call.allow === true, ...(call.always === true ? { always: true } : {}), ...(call.session === true ? { session: true } : {}) })
       // ── 채팅 ──
       case 'workspaces': {
         const [list, unread] = await Promise.all([exec('ws.list', {}) as Promise<WorkspaceInfo[]>, exec('chat.unread', {}) as Promise<{ ws: string; unread: number; mentions: number }[]>])

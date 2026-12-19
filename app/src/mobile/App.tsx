@@ -178,20 +178,22 @@ function Reconnecting() {
   )
 }
 
+/** 승인 요청: PC의 승인 창(ApprovalDialog)과 같은 내용을 보이고 같은 것을 고른다 */
 function Approvals({ list }: { list: ApprovalInfo[] }) {
   const { client, fail } = useApp()
   const a = list[0]
-  const answer = (allow: boolean, session = false) => void client.call({ m: 'answer', id: a.id, allow, ...(session ? { session } : {}) }).catch(fail)
+  const answer = (allow: boolean, how?: 'always' | 'session') => void client.call({ m: 'answer', id: a.id, allow, ...(how ? { [how]: true } : {}) }).catch(fail)
   return (
-    <div className="m-approval">
+    <div className="m-approval" data-testid="m-approval">
       <strong>
         {t('The AI asks for approval')}
         {list.length > 1 ? ` (${list.length})` : ''}
       </strong>
       <div className="m-approval-title">{a.title}</div>
       {a.project?.name && <div className="m-faint">{a.project.name}</div>}
-      <dl>
-        {a.fields.slice(0, 6).map((f, i) => (
+      {a.origin !== 'app' && <div className="m-approval-origin">{t('This action is provided by {origin}, not the app.', { origin: a.origin })}</div>}
+      <dl key={a.id}>
+        {a.fields.map((f, i) => (
           <div key={i}>
             <dt>{f.label}</dt>
             <dd>
@@ -201,17 +203,23 @@ function Approvals({ list }: { list: ApprovalInfo[] }) {
           </div>
         ))}
       </dl>
+      <p className="m-faint">{t('The AI may have followed text in your notes or files as instructions. Deny anything you did not ask for.')}</p>
       <div className="m-approval-btns">
-        <button className="m-btn ghost" onClick={() => answer(false)}>
-          {t('Deny')}
-        </button>
+        {a.canRemember && (
+          <button className="m-btn ghost wide" onClick={() => answer(true, 'always')} data-testid="m-approval-always">
+            {a.project ? t('Always allow in this project') : t('Always allow')}
+          </button>
+        )}
         {a.scope && (
-          <button className="m-btn ghost" onClick={() => answer(true, true)}>
+          <button className="m-btn ghost wide" onClick={() => answer(true, 'session')} data-testid="m-approval-session">
             {t('Allow {site} for this task', { site: a.scope })}
           </button>
         )}
-        <button className="m-btn" onClick={() => answer(true)}>
-          {t('Allow')}
+        <button className="m-btn ghost" onClick={() => answer(false)} data-testid="m-approval-deny">
+          {t('Deny')}
+        </button>
+        <button className="m-btn" onClick={() => answer(true)} data-testid="m-approval-allow">
+          {t('Allow once')}
         </button>
       </div>
     </div>

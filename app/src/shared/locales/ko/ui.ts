@@ -1234,6 +1234,7 @@ export const ui: Record<string, string> = {
   'Failed': '실패',
   'The AI asks for approval': 'AI가 승인을 요청합니다',
   'Sent while working': '일하는 중에 보냄',
+  'Tell the AI while it works': '일하는 AI에게 더할 말',
   'Tell the AI while it works (it reads this at its next step)': 'AI가 일하는 중에 더할 말(다음 단계에서 읽습니다)',
   'Files can be sent after the answer finishes': '파일은 답이 끝난 뒤에 보낼 수 있습니다',
   'Tell the AI while it works: it reads this at its next step and keeps going': '일하는 중인 AI에게 전하기: 다음 단계에서 읽고 반영해 이어 갑니다',
