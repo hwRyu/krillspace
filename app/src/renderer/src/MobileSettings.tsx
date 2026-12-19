@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { renderSVG } from 'uqr'
 import type { MobileStatus, MobileVia } from '../../shared/api'
-import { t } from '../../shared/i18n'
+import { getLang, t } from '../../shared/i18n'
 import { bridge, cmd, CommandError } from './api'
 import { Help, Icon, IconButton } from './Icon'
 
@@ -11,7 +11,7 @@ const MAX_PHONES = 5
 const TAILSCALE = 'https://tailscale.com/download'
 /** Tailscale 관리 화면: MagicDNS와 HTTPS Certificates를 켜는 곳 */
 const TAILSCALE_DNS = 'https://login.tailscale.com/admin/dns'
-const RELAY_GUIDE = 'https://github.com/hwRyu/krillspace/blob/main/app/relay-cloudflare/README.md'
+const relayGuide = () => `https://github.com/hwRyu/krillspace/blob/main/app/relay-cloudflare/README${getLang() === 'ko' ? '.ko' : ''}.md`
 
 export function MobileSettings({ onError }: { onError(e: unknown): void }) {
   const [s, setS] = useState<MobileStatus | null>(null)
@@ -235,7 +235,7 @@ function Relay({ s, setS, onError }: { s: MobileStatus; setS(v: MobileStatus): v
         </form>
       )}
       {!s.relay && <p className="faint">{t('When you save, phones connect through this server instead of Tailscale.')}</p>}
-      <button className="with-icon" data-testid="mobile-relay-guide" onClick={() => window.open(RELAY_GUIDE)}>
+      <button className="with-icon" data-testid="mobile-relay-guide" onClick={() => window.open(relayGuide())}>
         <Icon name="external" /> {t('How to set up a relay server')}
       </button>
       <Help testid="settings-relay-help" text={t('The relay only passes encrypted messages; it cannot read your conversations.')} />

@@ -85,7 +85,7 @@ Editing notes and files, changing settings and designing forms are still PC only
 | --- | --- | --- |
 | On the phone | Tailscale app | Nothing |
 | On the PC | Tailscale | Node.js, to deploy the server |
-| Setup | Sign in with the same account | Deploy once to your own Cloudflare account ([how to, in Korean](app/relay-cloudflare/README.md)) |
+| Setup | Sign in with the same account | Deploy once to your own Cloudflare account ([how to](app/relay-cloudflare/README.md)) |
 | Connection | A private network between your devices | Through the server you deployed |
 | Address | http, https | https |
 
@@ -319,7 +319,7 @@ Krillspace opens the `.md` files in your folder as they are. Changes made by ano
 | Request Board | A board of requests from a channel |
 | Schedule & Deadlines | Schedules and deadlines |
 
-You can write your own. One plugin can add app tabs, channel tabs, project screens, tools the AI can call, and guidelines for the AI. The permissions it uses are shown before you install it. The [plugin guide](app/resources/guide/Krillspace%20Plugin%20Guide.md) (in Korean) explains how, and you can also hand it to an AI and have it write the plugin.
+You can write your own. One plugin can add app tabs, channel tabs, project screens, tools the AI can call, and guidelines for the AI. The permissions it uses are shown before you install it. The [plugin guide](app/resources/guide/Krillspace%20Plugin%20Guide.md) explains how, and you can also hand it to an AI and have it write the plugin.
 
 ### Also
 
@@ -373,15 +373,13 @@ If you can install the Tailscale app on your phone, Tailscale is simpler. If you
 
 ## Documentation
 
-The guides are in Korean for now.
-
 | Document | Contents |
 | --- | --- |
 | [User guide](app/resources/guide/Krillspace%20Guide.md) | Screens, shortcuts, how to use each feature, backup and troubleshooting |
 | [Plugin guide](app/resources/guide/Krillspace%20Plugin%20Guide.md) | How to write plugins |
 | [Phone relay server](app/relay-cloudflare/README.md) | Connecting a phone without Tailscale |
 | [Development](app/README.md) | Running, testing and releasing, the structure and data formats |
-| [Maintenance notes for AI](app/AGENTS.md) | Tracing problems by error code and log, and where the code is |
+| [Maintenance notes for AI](app/AGENTS.md) | Tracing problems by error code and log, and where the code is (in Korean) |
 | [Release notes](app/release-notes/) | Changes in each version |
 
 ## Building from source

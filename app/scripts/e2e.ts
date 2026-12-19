@@ -16,7 +16,7 @@ import { signerFromSeed } from '../src/main/format/crypto'
 import { hashFiles, readManifest, walk } from '../src/main/plugins/bundle'
 import { fingerprint, keyText, makeSig, SIG_FILE } from '../src/main/plugins/signature'
 import { sampleBigXlsx, sampleDocx, sampleHwp, samplePptx, sampleXlsx } from './samples'
-import { applyRef, builtinTools, DOC_PATH, renderRef } from './plugin-ref'
+import { applyRef, builtinTools, DOC_PATHS, renderRef } from './plugin-ref'
 import type { CommandRef } from '../src/main/plugins/reference'
 import type { AgentRun, AgentSchedule, MobileStatus, WorkspaceInfo } from '../src/shared/api'
 import { startRelay } from '../src/relay/node'
@@ -336,11 +336,13 @@ async function main() {
 
   step('플러그인 개발 문서의 명령 부록이 실제로 등록된 명령과 같다')
   {
-    const doc = readFileSync(DOC_PATH, 'utf8')
     await until('명령 목록 파일', () => existsSync(env['KRILLSPACE_DUMP_COMMANDS']!) || undefined)
     const cmds = JSON.parse(readFileSync(env['KRILLSPACE_DUMP_COMMANDS']!, 'utf8')) as CommandRef[]
     assert.ok(cmds.some((c) => c.id === 'db.query' && c.permission === 'tools:db'), 'DB 도구가 목록에 있어야 한다')
-    assert.equal(applyRef(doc, renderRef(cmds, builtinTools())), doc, '플러그인 개발 문서의 명령 부록이 코드와 다릅니다. npx tsx scripts/plugin-ref.ts로 다시 만드세요')
+    for (const lang of ['ko', 'en'] as const) {
+      const doc = readFileSync(DOC_PATHS[lang], 'utf8')
+      assert.equal(applyRef(doc, renderRef(cmds, builtinTools(), lang), lang), doc, `플러그인 개발 문서(${lang})의 명령 부록이 코드와 다릅니다. npx tsx scripts/plugin-ref.ts로 다시 만드세요`)
+    }
   }
 
   step('처음 실행하면 복구 키 만들기를 권한다. 보관을 확인하면 이 기기가 사용자에 묶인다')
@@ -5595,7 +5597,12 @@ async function main() {
   running = app
   await page.waitForSelector('[data-testid=note-tabs] .doc-tab.on:has-text("Krillspace Guide")')
   await until('안내 노트 내용', async () => (await editorText(page)).includes('화면 구성'))
-  assert.ok(existsSync(join(fresh, 'vault', 'Krillspace Guide.md')))
+  assert.match(readFileSync(join(fresh, 'vault', 'Krillspace Guide.md'), 'utf8'), /# Krillspace 사용 안내\n\n(?!\[English\])/, '한국어 화면이면 한국어 안내이고, 영어 글로 가는 줄은 뺀다')
+  await value(page, 'settings.set', { language: 'en' })
+  assert.match(readFileSync(join(fresh, 'vault', 'Krillspace Guide.md'), 'utf8'), /# Krillspace User Guide/, '화면 언어를 바꾸면 고치지 않은 안내 노트도 바뀐다')
+  await until('열려 있는 안내 노트도 바뀜', async () => (await editorText(page)).includes('Krillspace User Guide'))
+  await value(page, 'settings.set', { language: 'ko' })
+  await until('다시 한국어 안내', async () => (await editorText(page)).includes('Krillspace 사용 안내'))
   await page.screenshot({ path: join(shots, '34-guide.png') })
 
   step('전체 백업: 옛 PC에서 복구 키로 잠근 백업을 만들고, 새 PC(빈 앱)에서 그 파일과 복구 키로 그대로 되살린다')

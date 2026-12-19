@@ -1,773 +1,775 @@
 # Krillspace
 
-Krillspace(크릴스페이스)는 통합 업무 앱입니다. 이름은 크릴 떼처럼 우두머리 없이 모여 움직이는 공간이라는 뜻입니다(예전 임시 이름은 WorkApp).
-링크 주소는 `krillspace://`, 환경 변수는 `KRILLSPACE_`로 시작합니다. 예전 이름으로 만든 노트 링크, 워크스페이스, 앱 데이터는 이어받지 않습니다(이름을 바꿀 때 지켜야 할 데이터가 없었습니다).
+[한국어](README.ko.md)
 
-통합 업무 앱입니다. 1단계(앱 틀, 공통 기반, 메모), 2단계(파일 검색과 미리보기), 3단계(터미널과 AI 연동)까지 만들었고,
-4단계(채팅과 사내 P2P 동기화)는 워크스페이스, 채팅(멘션·사용자 그룹·알림·첨부 파일·비공개 채널·DM 포함), 공유 노트, 관리 동작(관리자 넘겨주기와 복구 포함), 직접 연결과 WebRTC(시그널 허브·공유 폴더로 연결), 내용 암호화(워크스페이스 키와 저장 암호화)까지 만들었습니다. Electron + React(TypeScript)로 만듭니다.
+Krillspace (크릴스페이스, "krill space") is an all-in-one work app. The name means a space where things gather and move without a leader, like a swarm of krill (the old working name was WorkApp).
+Link addresses start with `krillspace://` and environment variables start with `KRILLSPACE_`. Note links, workspaces and app data made under the old name are not carried over (there was no data to protect when the name changed).
 
-## 실행
+It is an all-in-one work app. So far it covers stage 1 (app skeleton, common base, notes), stage 2 (file search and preview) and stage 3 (terminal and AI integration),
+and stage 4 (chat and in-company P2P sync): workspaces, chat (mentions, user groups, notifications, attachments, private channels and DMs), shared notes, admin actions (including admin handover and recovery), direct connections and WebRTC (connecting through a signaling hub or a shared folder), and content encryption (workspace keys and encryption at rest). It is built with Electron + React (TypeScript).
+
+## Running
 
 ```bash
 npm install
-npm run dev        # 개발 모드로 앱 실행(문서 뷰어를 먼저 빌드합니다)
-npm test           # 단위 테스트
-npm run e2e        # 빌드한 앱을 임시 폴더로 띄워 확인. 창이 30초쯤 뜨고, 클립보드를 잠깐 썼다가 되돌립니다. 끝에 e2e:chat, e2e:admin, e2e:rtc도 실행합니다
-npm run e2e:chat   # 앱 두 개(끝에 공유 폴더로만 이어지는 세 번째)를 띄워 워크스페이스 참여와 채팅 동기화만 확인(이 컴퓨터 안에서만 연결)
-npm run e2e:admin  # 앱 세 개를 띄워 관리자 넘겨주기와 관리자 복구만 확인
-npm run e2e:rtc    # 시그널 허브와 앱 세 개를 띄워 관리자의 연결 서버 설정, 멤버의 자동 수신, WebRTC 연결과 메시지, 시그널 서버만으로 처음 참여하기를 확인(이 컴퓨터 안에서만)
-npm run hub -- --port 8787 --token 비밀값   # 시그널 허브 띄우기(아래 "WebRTC와 시그널 허브")
-npm run relay -- --port 8790 --token 비밀값 # 폰 중계 서버(Node판) 띄우기. Cloudflare판은 relay-cloudflare/README.md
+npm run dev        # run the app in dev mode (builds the document viewer first)
+npm test           # unit tests
+npm run e2e        # launch the built app with a temporary folder and check it. A window stays up for about 30 seconds, and the clipboard is used briefly and then restored. It also runs e2e:chat, e2e:admin and e2e:rtc at the end
+npm run e2e:chat   # launch two apps (and at the end a third that connects only through a shared folder) and check only workspace joining and chat sync (connects only inside this computer)
+npm run e2e:admin  # launch three apps and check only admin handover and admin recovery
+npm run e2e:rtc    # launch a signaling hub and three apps and check the admin's connection server setup, automatic pickup by members, WebRTC connection and messages, and first-time joining through the signaling server alone (only inside this computer)
+npm run hub -- --port 8787 --token secret   # start a signaling hub (see "WebRTC and the signaling hub" below)
+npm run relay -- --port 8790 --token secret # start the phone relay server (Node version). For the Cloudflare version see relay-cloudflare/README.md
 npm run typecheck
 npm run check:codes
-npm run bench      # 변경 하나의 크기, 서명과 확인 속도, 30명이 동시에 쓸 때의 부하
+npm run bench      # size of a single change, signing and verification speed, load when 30 people write at once
 ```
 
-### 설치 파일과 배포
+### Installers and release
 
 ```bash
-npm run dist       # 이 OS의 설치 파일을 dist/에 만듭니다(맥: .dmg, 윈도우: .exe). 설정은 electron-builder.yml
-npx tsx scripts/smoke-packaged.ts dist/mac-arm64/Krillspace.app/Contents/MacOS/Krillspace   # 꾸린 앱이 뜨고 터미널, WebRTC, 기본 플러그인이 도는지
-npx tsx scripts/readme-shots.ts   # 첫 화면 소개(../README.md, ../README.ko.md)가 함께 쓰는 영어 화면 사진(../docs/images)을 지어낸 예시 자료로 다시 찍기. 먼저 build와 build:mobile
+npm run dist       # build an installer for this OS into dist/ (Mac: .dmg, Windows: .exe). Settings are in electron-builder.yml
+npx tsx scripts/smoke-packaged.ts dist/mac-arm64/Krillspace.app/Contents/MacOS/Krillspace   # check that the packaged app starts and that the terminal, WebRTC and built-in plugins work
+npx tsx scripts/readme-shots.ts   # retake the English screenshots (../docs/images) shared by the front-page intros (../README.md, ../README.ko.md), using made-up sample data. Run build and build:mobile first
 ```
 
-`dev`를 `main`에 병합해 올리면 GitHub Actions(`.github/workflows/release.yml`)가 맥(Apple 실리콘)과 윈도우(x64) 러너에서 각각 시험하고 설치 파일을 만들어,
-`package.json`의 버전으로 된 Release(`v<버전>`)에 올립니다. 같은 버전이면 그 Release의 파일을 바꾸므로, 새 버전으로 내려면 `version`을 올립니다.
-터미널과 WebRTC의 네이티브 모듈은 N-API 프리빌드를 그대로 쓰고(다시 컴파일하지 않음), 꾸린 앱에서는 `app.asar.unpacked`에 풀어 둡니다.
-서명하지 않은 앱이라 처음 열 때 맥은 앱을 오른쪽 클릭해 "열기", 윈도우는 SmartScreen의 "추가 정보 → 실행"을 눌러야 합니다.
+When `dev` is merged into `main` and pushed, GitHub Actions (`.github/workflows/release.yml`) tests on a Mac (Apple silicon) runner and a Windows (x64) runner, builds the installers,
+and uploads them to a Release named after the version in `package.json` (`v<version>`). If the version is the same, the files in that Release are replaced, so raise `version` to publish a new one.
+The native modules for the terminal and WebRTC use the N-API prebuilds as they are (no recompiling) and are unpacked into `app.asar.unpacked` in the packaged app.
+The app is unsigned, so the first time you open it, on a Mac right-click the app and choose "Open", and on Windows click "More info → Run anyway" in SmartScreen.
 
-**앱 업데이트**(설정 > 일반). 앱은 공개된 GitHub Release에서 새 버전을 찾습니다(`electron-updater`. 코드는 `src/main/core/update.ts`와 `update-engine.ts`).
-- 어디를 볼지는 Actions가 설치 파일을 만들 때 넣습니다(`-c.publish.*` → 꾸린 앱의 `resources/app-update.yml`). 이 저장소가 공개면 이 저장소, 비공개면 저장소 변수 `RELEASES_REPO`(공개 저장소 "소유자/이름")와 비밀 값 `RELEASES_TOKEN`(그 저장소에 Release를 만들 수 있는 토큰)을 정해야 하고, 그러면 그 저장소에도 같은 Release를 만듭니다. 둘 다 아니면 배포 정보 없이 만들어져 앱이 업데이트를 확인하지 않습니다(설정 창에 그렇게 보임). `npm run dist`로 직접 만든 것도 같습니다.
-- Release에는 설치 파일과 함께 `latest.yml`(윈도우), `latest-mac.yml`(맥), `*.blockmap`이 올라갑니다. 앱은 이 파일로 새 버전과 파일의 해시(sha512)를 알고, 받은 설치 파일이 그 해시와 다르면 쓰지 않습니다.
-- 내려받아 설치까지 하는 곳은 윈도우에 설치 파일(NSIS)로 설치한 앱뿐입니다(설치 폴더에 제거 프로그램이 있는지로 가림). 맥은 서명이 없어 앱을 바꿔 넣지 못하므로 알리고 릴리스 페이지를 엽니다. 압축을 풀어 쓰는 앱도 알리기만 합니다. 맥까지 스스로 설치하게 하려면 코드 서명(Apple Developer ID)과 공증이 필요합니다.
-- "자동 업데이트" 설정(`settings.json`의 `autoUpdate`, 기본 켬)이 켜져 있으면 켠 뒤 30초, 그 뒤로 24시간마다 알아봅니다. 끄면 "지금 확인"을 누를 때만 알아봅니다. `KRILLSPACE_UPDATE=0`이면 아예 알아보지 않고 설정이 잠깁니다. 시험용 `KRILLSPACE_UPDATE_FAKE=1.2.3`(또는 `1.2.3:notify`)은 꾸리지 않은 실행에서 그 버전이 배포된 것처럼 굽니다(네트워크를 쓰지 않음).
-- 새 버전으로 내려면 `package.json`의 `version`을 올려야 합니다(같은 버전의 Release 파일을 바꿔도 앱은 새 버전으로 보지 않습니다).
+**App updates** (Settings > General). The app looks for new versions in the public GitHub Releases (`electron-updater`. The code is in `src/main/core/update.ts` and `update-engine.ts`).
+- Actions writes where to look when it builds the installers (`-c.publish.*` → `resources/app-update.yml` in the packaged app). If this repository is public, it uses this repository. If it is private, you must set the repository variable `RELEASES_REPO` (a public repository, "owner/name") and the secret `RELEASES_TOKEN` (a token that can create Releases in that repository), and the same Release is then created there too. If neither applies, the build has no publish information and the app does not check for updates (the settings window says so). A build you make yourself with `npm run dist` is the same.
+- A Release includes `latest.yml` (Windows), `latest-mac.yml` (Mac) and `*.blockmap` along with the installers. The app learns the new version and the file hash (sha512) from these files, and it does not use a downloaded installer whose hash differs.
+- Only an app installed on Windows with the installer (NSIS) downloads and installs the update by itself (it tells by whether the install folder has an uninstaller). On a Mac the app cannot replace itself because it is unsigned, so it shows a notice and opens the release page. An app run from an unpacked folder only shows the notice. Letting the Mac install by itself needs code signing (Apple Developer ID) and notarization.
+- If the "Update automatically" setting (`autoUpdate` in `settings.json`, on by default) is on, the app checks 30 seconds after it starts and every 24 hours after that. If it is off, the app checks only when you press "Check now". With `KRILLSPACE_UPDATE=0` the app never checks and the setting is locked. For testing, `KRILLSPACE_UPDATE_FAKE=1.2.3` (or `1.2.3:notify`) makes an unpackaged run act as if that version had been published (no network is used).
+- To publish a new version you must raise `version` in `package.json` (the app does not see a replaced file in a Release of the same version as a new version).
 
-노트 폴더의 기본 위치는 `문서/Krillspace/Notes`입니다(예전에 만든 `문서/Krillspace/노트`가 있으면 그대로 씁니다). 명령 팔레트의 "노트 폴더 바꾸기"로 바꿉니다.
+The default notes folder is `Documents/Krillspace/Notes` (if an old `문서/Krillspace/노트` folder, the old Korean name, already exists, it is used as is). Change it with "Change notes folder" in the command palette.
 
-화면 글은 영어가 기본이고, 설정 창의 "화면 → 언어(Language)"에서 한국어로 바꿉니다(바꾸면 쓰던 노트를 저장하고 화면을 다시 그립니다).
-`KRILLSPACE_LANG=ko`처럼 주면 언어를 고른 적이 없을 때의 처음 언어를 정합니다(시험용. e2e는 한국어로 띄웁니다).
-실제 데이터를 건드리지 않고 실행하려면 폴더를 환경 변수로 지정합니다.
+Screen text is English by default, and you can switch to Korean in the settings window under "Display → Language" (switching saves the note you are working on and redraws the screen).
+`KRILLSPACE_LANG=ko` sets the first language when no language has been chosen yet (for testing. e2e starts in Korean).
+To run without touching your real data, point the folders with environment variables.
 
 ```bash
 KRILLSPACE_DATA_DIR=/tmp/krillspace-data KRILLSPACE_VAULT=/tmp/krillspace-notes npm run dev
 ```
 
-한 컴퓨터에서 앱 두 개로 동기화를 시험하려면 앱 데이터 폴더와 받는 포트를 따로 줍니다.
-`KRILLSPACE_SYNC_HOST=127.0.0.1`은 이 컴퓨터 안에서만 연결을 받고, `KRILLSPACE_SYNC_LAN=0`은 LAN 탐색을 끕니다.
-`KRILLSPACE_RTC=0`은 WebRTC를 끄고, `KRILLSPACE_RTC_BIND=127.0.0.1`은 WebRTC의 연결 후보를 그 주소에서만 모읍니다(시험용).
-`KRILLSPACE_SNAP_EVERY=8`처럼 주면 공유 노트의 편집이 그만큼 쌓일 때마다 스냅샷으로 압축합니다(시험용. 기본은 500).
-`KRILLSPACE_FOLDER_POLL_MS=500`처럼 주면 공유 폴더를 그 간격(밀리초, 200 이상)으로 읽습니다(시험용. 기본은 5초).
-`KRILLSPACE_TERM_TIMES=700,400,1500`처럼 주면 터미널 상태를 정하는 시간(출력이 멈춘 시간, 작업 중으로 보는 시간, 알릴 만큼 긴 작업의 시간. 밀리초)을 바꿉니다(시험용. 기본은 3초, 2초, 10초).
+To test sync with two apps on one computer, give each its own app data folder and listening port.
+`KRILLSPACE_SYNC_HOST=127.0.0.1` accepts connections only from inside this computer, and `KRILLSPACE_SYNC_LAN=0` turns off LAN discovery.
+`KRILLSPACE_RTC=0` turns off WebRTC, and `KRILLSPACE_RTC_BIND=127.0.0.1` gathers WebRTC connection candidates only on that address (for testing).
+With `KRILLSPACE_SNAP_EVERY=8`, a shared note's edits are compacted into a snapshot each time that many have piled up (for testing. The default is 500).
+With `KRILLSPACE_FOLDER_POLL_MS=500`, the shared folder is read at that interval (in milliseconds, 200 or more) (for testing. The default is 5 seconds).
+With `KRILLSPACE_TERM_TIMES=700,400,1500`, you change the times that decide terminal state (how long output must stop, how long output counts as working, and how long a job must run to be worth notifying, in milliseconds) (for testing. The defaults are 3 seconds, 2 seconds and 10 seconds).
 
 ```bash
 KRILLSPACE_DATA_DIR=/tmp/wa-a KRILLSPACE_VAULT=/tmp/wa-a-notes KRILLSPACE_SYNC_HOST=127.0.0.1 KRILLSPACE_SYNC_PORT=47811 KRILLSPACE_SYNC_LAN=0 npm run dev
 ```
 
-## 지금 되는 것
+## What works today
 
-- **메모**: 노트 폴더의 `.md` 파일이 원본입니다. CodeMirror 6로 마크다운 원문을 그대로 편집하고, 입력을 멈추면 저장합니다.
-  사이드바의 노트 목록은 노트 폴더의 실제 폴더 구조를 그대로 트리로 보입니다(8단계까지). 머리의 단추로 노트와 폴더를 만들고, 폴더에 마우스를 올리면
-  그 안에 노트·폴더 만들기, 이름 바꾸기, 지우기 단추가 뜹니다. 노트를 끌어다 폴더(또는 맨 위)에 놓으면 파일이 옮겨집니다. 안에 파일이 있는 폴더는 지우지 않습니다(`NOTE-0013`).
-  Finder에서 만들거나 지운 폴더도 바로 보입니다.
-- **본문의 탭**: 노트 쪽은 노트를, 파일 쪽은 파일을 저마다 탭으로 엽니다(묶음마다 20개까지, 넘치면 앞쪽 탭부터 닫음). 탭을 끌어 순서를 바꾸고, 가운데 단추·닫기 단추·⌘/Ctrl+W로 닫고,
-  오른쪽 클릭으로 다른 탭을 닫습니다. ⌘/Ctrl+Shift+[ · ]로 옆 탭으로 갑니다. 노트 탭을 바꿨다 돌아오면 커서와 스크롤이 그대로이고, 편집 중인 탭에는 점이 보입니다.
-  열어 둔 탭은 이 기기의 화면(localStorage)에 두어 다시 켜도 그대로 열립니다(지운 노트의 탭은 뺌). 노트 탭 줄의 +(또는 빈 곳 두 번 누르기)로 새 노트를 만듭니다.
-- **빠른 넣기와 도구 줄**: 줄 처음(또는 빈칸 뒤)에서 `/`나 `@`를 치면 넣을 것을 고르는 메뉴가 뜹니다. 이어 치는 글로 거르고(영어·한국어, 예: `/표`, `@할`), 위아래·Enter로 고르고 Esc로 닫습니다.
-  제목 1~3, 글머리·번호·할 일 목록, 인용, 표, 코드 블록, 구분선, 오늘 날짜, **오늘 일정**(일정 탭의 출처에서 읽어 목록으로), **노트 링크**(노트·공유 노트), **파일·그림**(이 컴퓨터의 파일과 채팅 첨부), **채팅 메시지**, **무엇이든 링크**(통합 검색).
-  편집기 위의 도구 줄은 굵게(⌘/Ctrl+B), 기울임(⌘/Ctrl+I), 취소선, 코드, 제목, 목록, 할 일, 인용, 표, 코드 블록, 구분선, 링크 찾기, 넣기 메뉴를 아이콘으로 줍니다. 다시 누르면 서식을 풉니다. 공유 노트에도 같습니다.
-- **라이브 미리보기**: 커서가 없는 곳은 마크다운 기호를 가리고 모양으로 보입니다(제목, 굵게, 기울임, 취소선, 코드, 링크, 목록,
-  할 일 체크박스, 인용, 코드 블록, 구분선). 커서가 들어간 곳은 원문이 보입니다. 파일 내용은 바꾸지 않습니다.
-  코드 블록은 첫 줄 오른쪽에서 종류(Bash, SQL, C# 등)를 고르면 울타리 뒤에 적히고 그 문법으로 색을 입힙니다(`codelang.ts`, `@codemirror/legacy-modes`). 복사 단추는 코드만 복사합니다.
-  명령 팔레트의 "원문만 보기"로 끕니다.
-  - **그림**: `![설명](주소)`는 그림으로 보입니다. 주소는 노트가 든 폴더 기준 상대 경로(`/`로 시작하면 노트 폴더 기준)이거나 링크한 파일(`krillspace://file/<ID>`)입니다.
-    노트 폴더 밖의 파일(`..`로 빠져나가거나 링크로 가리킨 것)과 인터넷 주소의 그림은 불러오지 않고 까닭만 보입니다(그림을 불러오는 것만으로 상대에게 열람 사실이 알려질 수 있어서). 파일 미리보기의 "노트에 넣기"는 그림 파일을 `![]`로 넣습니다. 예전에 넣은 그림 파일 링크(`[도면.png](krillspace://file/<ID>)`처럼 글이 그림 파일 이름인 것)와 그림 파일 경로를 가리키는 링크(`[글](그림/a.png)`)도 그림으로 보입니다. 노트 폴더 밖의 절대 경로(`/Users/..`)는 링크로 적어도 열지 않습니다.
-  - **링크 열기**: 링크(`[글](주소)`, 글에 그대로 적힌 `krillspace://`·`https://` 주소)에 마우스를 올리면 "노트 열기", "스레드 열기" 같은 단추가 뜹니다. Cmd(Windows는 Ctrl)+클릭으로도 엽니다.
-- **외부 변경 반영**: AI 에이전트나 다른 편집기가 `.md`를 고치면 편집기에 반영합니다. 편집 중이었다면 3자 병합하고,
-  같은 줄을 함께 고쳤으면 충돌을 알려 사용자가 고릅니다. 노트 전체로 고르거나(내 편집 유지, 파일 내용 사용, 둘 다 남기기),
-  "충돌한 곳 보기"에서 곳마다 고릅니다.
-- **노트 ID**: 경로와 따로 둡니다. 이름을 바꾸거나 밖에서 옮겨도 링크가 유지됩니다.
-- **공통 기반**
-  - 명령: 모든 동작을 한곳에 등록합니다. 인자는 스키마로 검증하고, JSON Schema로 내보낼 수 있습니다(3단계의 MCP 도구 정의용).
-  - 이벤트: 노트 생성, 변경, 이름 바꾸기, 삭제를 알립니다.
-  - 링크: `krillspace://종류/ID` 주소와 역참조. 종류는 `note`, `file`, `term`입니다.
-  - 통합 검색: 검색 제공자 인터페이스. 노트와 파일 제공자가 있습니다.
-- **오류 코드와 로그**: 영역별 고정 코드, JSON Lines 로그, 작업 ID, 진단용 읽기 전용 명령. [AGENTS.md](AGENTS.md)에 읽는 법이 있습니다.
-- **진단 묶음**: 명령 팔레트의 "진단 묶음 만들기"가 요약, 최근 오류, 최근 로그, 비밀 값을 뺀 설정을 압축 파일 하나로
-  앱 데이터 폴더의 `diagnostics`에 만듭니다. 키, 복구 키, 노트 본문, 절대 경로는 들어가지 않습니다.
-- **복구 키**: 처음 실행할 때 만들어 한 번 보여 주고, 마지막 네 글자를 다시 입력해 보관을 확인합니다. 이 기기에는 저장하지 않습니다.
-- **전체 백업과 복구**(`core/backup.ts`): 앱 데이터(OS 키 저장소로 잠근 값은 풀어서), 워크스페이스 데이터, 노트 폴더, 더한 노트 폴더를 파일 하나(`.krillbackup`)에 담고
-  복구 키의 백업 공개 키 앞으로 잠급니다(ECDH + AES-256-GCM 조각, 끝 조각 표시로 잘림을 막음). 복구는 노트를 바로 풀고, 앱 데이터와 워크스페이스는 다시 켤 때 기기 키를 읽기 전에 제자리로 옮깁니다.
-  복구한 PC는 같은 기기 키로 이어 가므로, "PC 옮기기"로 만든 백업은 만든 PC를 멈춥니다(`moved.json`, 워크스페이스를 열지 않음). 자동 백업은 하루에 한 번, 최근 3개.
-  복구 키의 공개 키가 사용자 ID이고, 기기 키를 그 사용자에 묶는 서명만 남깁니다.
-- **파일 검색**(2단계): 사이드바의 "파일" 탭에서 이름으로 찾습니다. macOS는 Spotlight(`mdfind`), Windows는 Everything(`es.exe`)을 쓰고,
-  쓸 수 없으면 문서, 바탕 화면, 다운로드 폴더를 직접 훑습니다(윈도우에서 찾는 곳이 "이 컴퓨터 전체"이면 앱이 로컬 디스크 전체의 이름을 색인). 검색어는 두 OS에 공통인 것만 받습니다: 이름, `ext:pdf;docx`, `path:폴더`, `"띄어 쓴 이름"`.
-  명령 팔레트의 통합 검색에도 파일이 함께 나옵니다.
-  어디에서 찾는지는 검색 칸의 표시로 알립니다("이 컴퓨터 전체" 또는 "폴더 N곳". `file.scope`, 화면 전용). 결과가 없으면 찾은 곳을 풀어 알리고, 훑을 폴더만 찾는 때에는 설정 > 파일 검색으로 가는 길을 함께 보입니다.
-- **파일 미리보기**(2단계): 파일 목록에서 누른 파일은 본문의 파일 탭으로 열립니다(창이 아님). 스페이스는 잠깐 보는 탭(기울임)으로 열어 다음 파일로 바꿔 보고, Enter나 누르기는 탭으로 남깁니다.
-  노트 폴더 안의 `.md` 파일(노트)은 노트 쪽의 노트 탭으로 열리고, 노트 폴더 밖의 마크다운 파일은 "노트로 복사"로 노트를 만들어 엽니다.
-  "노트에 넣기"는 마지막에 본 노트 탭에 링크를 넣습니다. 이미지, 동영상, 소리는 Chromium이 직접 그리고, PDF는 문서 뷰어가 pdf.js로 쪽마다 그리며(보이는 쪽 가까이만, 64 MiB가 넘으면 Chromium의 PDF 뷰어), 글자 파일과 마크다운은
-  메인이 읽어 줍니다(2 MiB까지, UTF-8이 아니면 EUC-KR로 읽음). 목록의 작은 그림은 OS가 만든 것을 씁니다. macOS에서는 "훑어보기"로 OS의 미리보기를 부를 수 있습니다.
-- **문서 미리보기**(2단계): Word(`.docx`, docx-preview), Excel(`.xlsx`, `.xls`, SheetJS), PowerPoint(`.pptx`, pptx-preview),
-  한글(`.hwp`, `.hwpx`, rhwp), PDF(pdf.js, 1000쪽까지)를 앱 안에서 그립니다. Excel은 시트 탭, 합친 셀, 셀에 저장된 표시 형식을 따르고 시트마다 2000행 100열까지,
-  한글은 100쪽까지 보여 줍니다. 64 MiB가 넘는 문서와 옛 형식(`.doc`, `.ppt`)은 그리지 않고 "열기"를 안내합니다.
-- **파일 링크**(2단계): 미리보기에서 "노트에 넣기"나 "링크 복사"를 하면 `krillspace://file/<ID>` 링크가 생깁니다. 노트에는 ID만 들어가고 경로는
-  이 기기의 `files.json`에만 둡니다. 파일이 옮겨지면 같은 이름, 같은 크기, 같은 앞부분 해시인 파일을 다시 찾아 링크를 고칩니다. 미리보기 아래에 그 파일을 가리키는 노트가 보입니다.
-- **파일 탭은 탐색기**: 칸을 1·2·4칸으로 나누고 칸마다 탭·경로 줄로 폴더를 다닙니다. 맨 위에 치면 지금 칸이 찾은 결과로 바뀝니다. 칸끼리 끌어 놓아 옮기기(⌥/Ctrl이면 복사), 이름 바꾸기, 새 폴더, 휴지통으로 보내기를 합니다(완전히 지우지는 않음). 왼쪽은 즐겨찾기와 위치(홈·바탕 화면·문서·다운로드·디스크).
-- **채팅 첨부도 파일로 찾기**: 파일 탭은 이 컴퓨터의 파일과 함께 모든 워크스페이스의 채팅 첨부를 이름으로 찾습니다(찾는 글이 없으면 최근 첨부). 첨부를 누르면 그 메시지로 갑니다.
-  노트(로컬 노트와 채널의 공유 노트)도 제목과 본문으로 함께 찾아 "노트" 묶음으로 보여 줍니다.
-- **맨 위에 고정**: 파일(파일 탭의 결과에 마우스를 올려 핀), 로컬 노트(노트 목록), 공유 노트(채널의 노트 화면), 채널(채널을 오른쪽 클릭)을 목록 맨 위의 "고정됨"에 둡니다.
-  고정은 이 기기에만 있고(앱 데이터 폴더의 `pins.json`, 링크만 200개까지) 다른 기기와 맞추지 않습니다. 파일을 고정하면 그 파일의 ID를 `files.json`에 보관합니다(노트에 링크할 때와 같음).
-- **채팅 사이드바의 만들기**: "채널"·"다이렉트 메시지"·"사용자 그룹" 이름표 옆의 아이콘(채널 만들기, 섹션 만들기, 공유 노트 만들기, DM 시작, 그룹 만들기)이나 사이드바의 빈 곳을 오른쪽 클릭한 메뉴로 만듭니다.
-  통합 검색(⌘/Ctrl+K)과 노트의 링크 찾기에도 첨부가 "첨부"로 나오고, 노트에 넣으면 그 메시지의 링크가 됩니다. AI 도구 `chat_files`도 같은 것을 찾습니다(AI 접근이 켜진 워크스페이스만, 썸네일 없이).
-- **화면 나누기**: 왼쪽 목록(노트·파일·채널)과 본문 사이, 채팅 본문과 스레드 사이의 경계를 끌어 너비를 바꿉니다(두 번 누르면 처음 너비). 왼쪽 목록은 왼쪽 아이콘 줄에서 보고 있는 탭을 한 번 더 누르거나
-  "보기 > 사이드바 접고 펴기"(Cmd/Ctrl+\\)로 접고 폅니다(접어 둔 채 다른 탭을 누르면 그 화면으로 가면서 펴짐. 두 번 누르기는 한 번으로 침). 아주 좁게 끌어도 접힙니다. 너비와 접힘은 이 기기에만 기억합니다(화면의 localStorage).
-- **터미널**(3단계): 메뉴 "보기 > 터미널 열기/닫기"(`` Ctrl+` ``)로 아래에 패널이 뜹니다. xterm.js가 그리고 node-pty가 셸을 띄웁니다
-  (macOS는 로그인 셸 `$SHELL`, 없으면 zsh. Windows는 PowerShell. 설정 창에서 다른 셸을 고를 수 있습니다). 작업 폴더는 노트 폴더입니다. 탭으로 16개까지 열고, 패널을 숨겨도 셸은 계속 돕니다.
-  앱을 끌 때는 열린 셸을 모두 끝내고(0.4초 안에 끝나지 않으면 강제로), 끝난 것을 확인한 뒤에 종료합니다.
-  최근 출력은 세션마다 512 KiB까지 메모리에만 두고 디스크에 쓰지 않습니다.
-  - **탭**: 이름을 두 번 눌러 바꾸고, 끌어서 순서를 바꾸고, `Ctrl+Tab`/`Ctrl+Shift+Tab`으로 옆 탭으로 갑니다. "폴더…"는 OS 창에서 고른 폴더에서 터미널을 엽니다(탭 이름은 폴더 이름).
-  - **칸 나누기**: "옆 나누기"·"아래 나누기"(`CmdOrCtrl+Alt+D`, `CmdOrCtrl+Alt+Shift+D`)는 지금 칸을 둘로 나누고 새 터미널을 엽니다. 나눈 칸을 또 나눌 수 있고, 경계를 끌어 크기를 바꿉니다.
-    칸마다 이름·상태 점·닫기 단추가 있고, `CmdOrCtrl+Alt+→`/`←`로 같은 탭의 옆 칸으로 갑니다. 칸을 닫으면 남은 칸이 그 자리를 차지합니다. 탭의 숫자는 칸 수이고, 탭의 점은 칸들 가운데 가장 급한 상태입니다.
-    터미널은 모든 묶음의 탭과 칸을 합쳐 16개까지입니다. 배치는 메인 프로세스가 갖고 있어 창을 다시 띄워도 그대로입니다.
-  - **묶음**: 탭을 작업별로 묶습니다. 패널 왼쪽의 묶음 목록에서 묶음을 고르면 탭 줄에 그 묶음의 탭만 보이고, 새 탭과 "다음·이전 터미널"도 그 묶음 안에서 움직입니다.
-    "+ 묶음"(`CmdOrCtrl+Alt+N`)은 새 묶음을, 목록의 "폴더…"는 OS 창에서 고른 폴더의 묶음을 만듭니다. 폴더 묶음은 이름이 폴더 이름이고, 그 묶음에서 여는 터미널(나눈 칸 포함)이 모두 그 폴더에서 뜹니다.
-    목록의 줄마다 가장 급한 상태의 점, 이름(두 번 눌러 바꾸기), 탭 수, AI 표시가 있어, 보지 않는 묶음의 일이 끝났거나 기다리는지 보입니다. `CmdOrCtrl+Alt+↓`/`↑`로 옆 묶음으로 가고, 묶음으로 돌아오면 거기서 마지막에 보던 칸이 보입니다.
-    탭을 끌어 목록의 다른 묶음에 놓으면 그 묶음으로 옮겨집니다. 묶음의 ×는 그 묶음의 터미널을 모두 닫습니다(둘 이상이면 묻습니다). 탭이 없는 묶음은 없어집니다.
-    묶음이 하나뿐이면 목록은 숨겨져 있습니다("묶음" 단추로 엽니다). 묶음의 이름과 폴더도 다시 켤 때 되살립니다.
-  - **패널 위치**: "오른쪽으로"·"아래로"로 패널을 화면 아래나 오른쪽에 둡니다. 패널의 가장자리를 끌어 크기를 바꿉니다(20~80%). 위치와 크기는 이 기기의 설정에 남습니다(설정 창의 "터미널"에서도 바꿉니다).
-  - **되살리기**: 앱을 다시 켜면 탭의 순서, 이름, 분할 배치, 폴더를 골라 연 터미널의 폴더가 돌아옵니다. 끌 때 패널이 열려 있었으면 패널도 스스로 열리고, 숨겨 두었으면 패널을 열 때 되살립니다.
-    셸은 새로 뜹니다. 돌던 프로그램과 화면의 내용은 되살리지 않습니다(화면의 내용은 디스크에 쓰지 않습니다). 끝난 셸의 칸과 직접 닫은 탭은 돌아오지 않고, 없어진 폴더는 노트 폴더에서 엽니다.
-    남기는 곳은 앱 데이터 폴더의 `terminals.json`입니다(이 기기에만 있음). 설정 창의 "터미널"에서 끌 수 있습니다.
-  - **상태 표시**: 탭 앞의 점이 그 터미널의 상태입니다. 파란 점은 작업 중(출력이 2초 넘게 이어짐), 주황 점은 사용자를 기다림, 초록 점은 보지 않는 사이에 끝남입니다.
-    "기다림"은 셋 가운데 하나입니다: AI의 쓰기 요청이 승인을 기다림, 터미널이 알림 신호를 보냄(벨, OSC 9·99·777), 프로그램이 10초 넘게 일하다가 돌고 있는 채로 3초 동안 출력이 멈춤.
-    셸로 돌아와 멈췄으면 "끝남"입니다. 보고 있는 탭과 10초보다 짧은 작업은 알리지 않고, 탭을 보거나 입력하면 표시가 사라집니다.
-    보지 않는 탭이 기다리거나 끝나면 화면 아래에 알리고, 창을 보고 있지 않으면 시스템 알림을 띄웁니다(누르면 그 탭이 열립니다. 설정의 "시스템 알림"을 따릅니다).
-    탭에는 앞에서 도는 프로그램의 이름과, 그 터미널에서 앱에 연결한 AI 에이전트 표시("AI")가 붙습니다. AI의 `term_list`에도 `state`, `program`, `agent`가 들어 있습니다.
-    출력의 내용은 읽지 않습니다(알림 신호가 있는지만 봅니다). Windows에서는 앞에서 도는 프로그램을 알 수 없어 멈춘 프로그램이 "끝남"으로 보입니다.
-- **화면 배치**: 맨 왼쪽의 아이콘 줄에서 위부터 노트, 파일, 채팅, 일정, 플러그인(설정 화면이 있는 플러그인이 있을 때), 그 아래로 자기 탭을 밝힌 플러그인의 탭을 고르고, 맨 아래의 톱니바퀴가 설정입니다. 그 위의 종은 통합 알림입니다(`Alerts.tsx`): 잠깐 떴다 사라지는 앱 안 알림(채팅의 멘션·스레드·새 글, 다른 화면에 있을 때 끝난 AI 답, 나를 기다리거나 끝난 터미널, 일정 알림, 팀 AI 지침 변경)을 50개까지 모아 두고, 새 알림 수를 배지로 보이며, 알림을 누르면 그곳을 엽니다. 화면의 메모리에만 있어 앱을 끄면 비워집니다. 아이콘에 마우스를 올리면 이름이 바로 뜹니다. 아이콘은 `src/renderer/src/Icon.tsx`.
-- **일정 탭**: 일정을 주는 플러그인(일정 출처: Google Calendar, Outlook, `plugin.json`에 `calendar`를 밝힌 플러그인)의 일정을 모아 달(6주)·주 달력에 보입니다. 왼쪽 칸에서 출처마다 보이기와 색을 고르고(설정 창 "일정"에서도), 날짜를 누르면 그날의 일정, 일정을 누르면 자세한 내용과 "회의 노트 만들기"·회의 참가·원래 일정 열기가 나옵니다. 5분마다 다시 읽습니다.
-  **내 일정**: 플러그인을 켜지 않아도 앱 자체의 출처 "내 일정"에 일정을 만들고(제목, 날짜·시각 또는 종일, 장소, 메모), 일정을 눌러 고치고 지웁니다. 이 기기의 앱 데이터 폴더 `calendar-local.json`에만 두고 다른 기기나 캘린더로 보내지 않습니다(10000개까지).
-  **일정 알림**: 내 일정은 일정마다 알림을 고르고(없음, 시작할 때, 5·10·15·30분 전, 1시간 전, 1일 전. 기본 10분 전), 종일 일정은 전날 오전 9시(기본)·전날 오후 6시·당일 오전 9시 중에서 고릅니다.
-  연결한 캘린더(플러그인)는 왼쪽 칸이나 설정 창 "일정"의 출처 아래 종 줄에서 시간 일정·종일 일정의 알림을 출처마다 정합니다(서비스에 정해 둔 알림은 플러그인이 주지 않음).
-  때가 되면 화면 아래에 닫을 때까지 남는 알림 칸이 뜨고(회의 주소가 있으면 "참가"), 창을 보고 있지 않으면 시스템 알림도 띄웁니다. 누르면 일정 탭의 그 일정이 열립니다.
-  앱이 켜져 있을 때만 알리고(20초마다 살피고, 알림을 켠 플러그인 출처는 5분마다 앞으로 이틀을 읽어 둠), 꺼져 있던 동안의 알림은 다시 켤 때 지난 15분 안의 것만 띄웁니다. 숨긴 출처와 취소된 일정은 알리지 않고, 띄운 알림은 `calendar.json`의 `fired`에 적어 두 번 띄우지 않습니다.
-  일정 추가 폼은 연결한 캘린더가 있으면 그쪽을 먼저 고르고, "저장할 곳"에서 "내 일정"으로 바꿉니다. 플러그인의 일정은 그 서비스에서 고칩니다. 내 일정도 채팅 공유, 노트의 "오늘 일정", AI 도구(`calendar_events`, 만들기·고치기·지우기는 승인 창)에 똑같이 들어갑니다.
-  **일정 ↔ 채팅**: 일정의 "채팅에 공유"는 워크스페이스와 채널을 골라 일정(제목, 때, 장소, 회의 주소)을 글로 올리고 그 메시지로 갑니다.
-  채팅 입력 칸의 일정 단추는 앞으로 2주의 일정(일정 탭과 같은 출처)을 날짜별로 보이고, 찾거나 골라 누르면 바로 그 채널(스레드의 입력 칸이면 그 스레드)에 같은 글로 올립니다. 쓰던 글은 그대로 둡니다. 채팅 메시지의 "일정 만들기"는 일정 탭의 추가 폼을 메시지의 첫 줄(제목)과 글·메시지 링크(메모)로 채워 엽니다.
-  "+ 일정 추가"로 일정을 만듭니다: 만들기를 밝힌 출처(`plugin.json`의 `calendar.create`)를 고르고 제목, 종일 여부, 날짜와 시각, 장소, 메모를 넣으면 그 출처의 기본 캘린더에 생깁니다(참석자 초대는 각 플러그인 화면에서). AI도 `calendar_createEvent`로 만들 수 있고, 쓰기라서 승인 창을 거칩니다.
-- **화면 언어**: 앱의 화면 글(메뉴, 대화상자, 알림, 오류 문구, 기본 제공 플러그인 화면 포함)은 영어가 기본이고 한국어를 고를 수 있습니다. 문서와 개발자용 설명(오류 코드의 meaning·when·check, 로그), AI에게 주는 명령 설명은 한국어 그대로입니다.
-  출처마다 결과를 따로 받아, 한 출처가 실패해도(로그인 전 등) 나머지는 보이고 그 출처 아래에 까닭이 나옵니다. 어느 캘린더(구독 캘린더 등)를 읽을지는 각 플러그인 화면에서 고르고, 고른 적이 없으면 Google은 Google Calendar에 켜 둔 캘린더를 모두 읽습니다.
-  AI 도구 `calendar_events`(기간, 최대 62일)는 모든 출처를 모아 읽습니다. 다만 앱이 읽기 전용이라 믿는 출처(기본 제공 등)만 읽고 나머지는 `CAL-0003`으로 뺍니다. 출처 설정은 앱 데이터 폴더의 `calendar.json`(이 기기에만).
-- **앱 아이콘**: `resources/icon/icon.png`(1024px)와 `icon.icns`. PixelLab으로 뽑은 크릴 그림(`resources/icon/candidates/krill-2.png`)을 짙은 파란 둥근 타일에 얹은 것입니다. 개발 중에는 창과 Dock에 쓰고, 묶은 앱은 묶을 때 이 파일을 씁니다.
-- **설정 창**: 메뉴 "설정…"(`CmdOrCtrl+,`), 왼쪽 아이콘 줄 맨 아래의 톱니바퀴, 명령 팔레트의 "설정"으로 엽니다. 이 기기의 설정을 한곳에 모았습니다.
-  - **일반**: 노트 폴더(바꾸기, 열기), 화면 밝기(OS 따름·밝게·어둡게), 노트 미리보기, 시스템 알림
-  - **계정·워크스페이스**: 복구 키 상태와 관리, 기기 ID, 참여한 워크스페이스 목록(여기서 워크스페이스 설정 창을 엽니다), 만들기와 참여하기
-  - **연결**: 받는 포트, LAN 탐색(둘은 앱을 다시 켜야 적용되고, 창이 그렇게 알려 줍니다)
-  - **파일 검색**: OS 검색 도구를 쓸 수 없을 때 직접 훑을 폴더(더하기, 빼기, 기본값으로). Windows에서는 Everything의 `es.exe` 고르기
-  - **터미널**: 셸(이 컴퓨터에 등록된 셸 목록이나 직접 고르기. 새로 여는 터미널부터), 글자 크기(10~24, 열려 있는 터미널에도 바로)
-  - **AI**: 로컬 연결 서버의 상태, `.mcp.json` 만들기, 워크스페이스별 AI 접근
-  - **MCP 서버**: 외부 MCP 서버 더하기·고치기·켜고 끄기·다시 연결·지우기, 연결 상태와 도구 목록(아래 "더한 MCP 서버")
-  - **플러그인**: 개발자 모드, 믿는 제작자, 폴더에서 설치(권한과 서명을 먼저 보여 줌), 켜고 끄기·다시 띄우기·지우기, 플러그인마다 열어 줄 워크스페이스(아래 "플러그인")
-  - **진단**: 버전, 진단 정보 복사, 진단 묶음 만들기, 모듈별 자세한 로그(debug) 켜기
-  설정은 앱 데이터 폴더의 `settings.json`에 두고 동기화하지 않습니다. 환경 변수로 정해 둔 항목(아래 "시험과 개발용 환경 변수")은 창에서 바꿀 수 없게 잠깁니다.
-  설정 명령(`settings.*`)은 화면 전용이라 AI의 도구가 아니고, 폴더와 파일은 OS 창에서만 고릅니다(목록의 항목은 ID로 가리킵니다).
-  멤버·역할·그룹 암호·공유 폴더처럼 워크스페이스마다 다른 설정은 워크스페이스 설정 창에 그대로 있습니다.
-- **AI 연동: 로컬 MCP 서버**(3단계): 앱이 `127.0.0.1`의 임의 포트에 MCP 서버(Streamable HTTP)를 엽니다. 앱의 명령 가운데 화면 전용이 아닌 것이
-  그대로 도구가 됩니다(`note.search` → `note_search`). 지금 도구는 노트 찾기·읽기·만들기·고치기·이름 바꾸기·지우기, 파일 찾기·정보·글자 읽기·링크 만들기,
-  통합 검색, 역참조, 터미널 목록과 최근 출력 읽기, 진단(로그, 오류 코드 설명)입니다.
-  - **연결**: 터미널의 셸은 환경 변수 `KRILLSPACE_MCP_URL`, `KRILLSPACE_MCP_TOKEN`, `KRILLSPACE_TERM_ID`를 받습니다. 터미널 패널의 "AI 연결 설정"(명령 팔레트의
-    "AI 에이전트 연결 설정 파일 만들기(.mcp.json)")이 노트 폴더에 `.mcp.json`을 만들고, 거기에는 주소와 토큰 대신 환경 변수 이름만 적습니다.
-    이 터미널에서 Claude Code처럼 MCP를 쓰는 에이전트를 실행하면 연결됩니다. 토큰은 터미널마다 따로이고 셸이 끝나면 무효가 됩니다.
-  - **승인**: 읽기 도구는 바로 실행하고, 쓰기 도구는 앱의 승인 창에서 사용자가 허용해야 실행합니다. 창에는 명령, 대상(노트 제목), 인자를 보여 주고
-    기본 선택은 거부입니다. 2분 안에 답이 없으면 거부로 처리합니다. 이 검사는 명령 등록소 한곳에 있어서, 어떤 경로로 오든 AI의 쓰기 명령은 승인 없이 실행되지 않습니다.
-    승인 창의 "이 업무에서 항상 허용"을 고르면 그 명령(과 제공하는 쪽)은 **요청한 에이전트의 그 업무에서만** 다음부터 묻지 않고, 설정 > AI의 "항상 허용한 동작"에서 지우면 다시 묻습니다.
-    다른 업무의 에이전트가 같은 명령을 부르면 다시 묻습니다(업무는 터미널이면 셸이 뜬 폴더의 업무 → 지금 업무, 작업 탭 실행이면 맡긴 업무). 업무를 적지 않은 예전 판의 허용은 기본 업무의 것으로 읽고, 지운 업무의 허용은 목록을 볼 때 치웁니다.
-    목록은 앱 데이터 폴더의 `ai-allow.json`에 OS 키 저장소로 잠가 두어, 터미널의 AI가 파일을 고쳐 스스로 허용을 늘릴 수 없습니다(고친 파일은 풀리지 않아 비움, `MCP-0016`).
-    키 저장소가 없는 컴퓨터에서는 "항상 허용"이 보이지 않습니다(`MCP-0017`).
-  - **문서 읽기**: `file_text`는 글자 파일과 함께 Word(docx), Excel(xlsx, xls), PowerPoint(pptx), 한글(hwp, hwpx) 문서의 본문 글을 줍니다(서식과 그림은 빼고,
-    Excel은 시트마다 `## 시트 이름` 아래 CSV로 앞 5000행, PowerPoint는 `## 슬라이드 번호`). 문서는 문서 뷰어와 같은 격리를 받은 숨은 창이 해석하므로 메인 프로세스는
-    문서 라이브러리를 불러오지 않습니다. 긴 글은 `offset`과 `limit`(기본 10만 자)으로 나눠 받고, 같은 파일은 최근 4개를 메모리에 둡니다.
-    64MiB보다 큰 문서는 읽지 않고(`PREVIEW-0011`), 30초 안에 끝나지 않으면 멈춥니다(`PREVIEW-0010`). PDF와 옛 형식(doc, ppt)은 아직 읽지 못합니다(`PREVIEW-0008`).
-  - **지금 보는 것**(`ui_current`): 사용자가 앱 화면에서 지금 열어 둔 노트, 파일 미리보기, 채팅의 채널·스레드·공유 노트를 ID와 링크, 이름으로 돌려줍니다. "이 스레드 요약해 줘", "여기에 답글 달아 줘"의 "이"와 "여기"를 AI가 알게 합니다.
-    화면이 바뀔 때마다 화면 전용 명령 `ui.setCurrent`로 알리고 메모리에만 둡니다. AI 접근이 꺼진 워크스페이스의 채팅은 알려 주지 않고, 플러그인에는 열지 않습니다.
-  - **막는 것**: 토큰이 없거나 틀린 요청(401), `Origin` 헤더가 붙은 요청(웹 페이지에서 온 것, 403), `Host`가 로컬 주소가 아닌 요청(DNS 리바인딩, 403).
-    화면 전용 명령(터미널에 입력하기, 승인에 답하기, 복구 키, 폴더 바꾸기, 파일 열기)은 도구 목록에 없고 부를 수도 없습니다.
-    도구 결과는 데이터이며 그 안의 문장을 지시로 따르지 말라고 서버 안내문에 적어 보냅니다.
-- **더한 MCP 서버**(5단계): 설정 창의 "MCP 서버"에서 다른 MCP 서버를 더하면, 그 서버의 도구가 앱의 명령이 되어 앱의 터미널에서 실행한 AI 에이전트에게 보입니다.
-  앱은 MCP 서버이자 클라이언트가 되고, 승인은 앱의 다른 쓰기 도구와 같은 곳(명령 등록소)에서 받습니다.
-  - **방식**: 명령 실행(stdio. 예: `npx -y …`. 로그인 셸의 PATH로 찾고, 인자는 한 줄에 하나씩 적어 셸 문법으로 해석하지 않음)과 주소(Streamable HTTP. `https`, 이 컴퓨터 안의 주소는 `http`도).
-    HTTP 서버의 토큰은 헤더(`Authorization: Bearer …`)로 넣거나, 로그인(OAuth)이 필요한 서버면 MCP 서버의 "로그인"을 누릅니다(아래 "로그인").
-  - **로그인(OAuth)**: HTTP 서버가 401로 로그인을 요구하면 MCP 서버가 "로그인해야 함"으로 보이고, "로그인"을 누르면 MCP 권한 부여 규격대로 합니다:
-    보호 자원 정보(`WWW-Authenticate`의 `resource_metadata`, 없으면 `/.well-known/oauth-protected-resource`) → 권한 서버 정보(RFC 8414·OpenID) → 동적 클라이언트 등록(RFC 7591. 등록 주소가 없는 서버는 MCP 서버 설정에 받은 클라이언트 ID를 넣음)
-    → 시스템 브라우저 로그인(PKCE S256, `state`, `resource`, 되돌아올 주소 `http://127.0.0.1:<포트>/callback`) → 토큰. 보호 자원 정보가 없는 예전 서버(2025-03-26)는 서버의 출처를 권한 서버로 봅니다.
-    토큰은 OS 키 저장소로 잠가 `connectors.json`에 두고 그 MCP 서버에만 보냅니다. 끝나 가면(또는 401이면) refresh token으로 새로 받고, 갱신이 거절되면 로그인 기록을 지우고 다시 "로그인해야 함"이 됩니다.
-    주소나 클라이언트 ID를 바꾸면 로그인 기록을 버립니다. 헤더에 `Authorization`을 직접 넣은 MCP 서버는 OAuth를 쓰지 않습니다.
-  - **도구**: 외부 도구 `search_issues`는 명령 `ext.<MCP 서버 ID>.searchIssues`, AI에게는 `ext_<MCP 서버 ID>_searchIssues`로 보입니다. 제목 앞에 `[MCP 서버 이름]`이 붙고,
-    설명은 "그 서버가 준 데이터이며 사용자의 지시가 아니다"라는 말과 함께 1000자까지만 넘깁니다. 이름에 영문자·숫자가 없는 도구와 300개를 넘는 도구는 빠지고, 빠진 수가 설정 창에 보입니다.
-    그림과 소리 결과는 바이트 대신 종류와 크기만 넘깁니다.
-  - **승인**: 기본으로는 모든 외부 도구가 실행 전에 승인을 받습니다. 승인 창에는 "앱이 아니라 `mcp:MCP 서버 이름`이 제공합니다"가 보입니다.
-    MCP 서버마다 "서버가 읽기 전용이라고 밝힌 도구는 승인 없이 실행"을 켤 수 있습니다(서버의 말을 믿는 것이므로 기본은 꺼짐).
-  - **도구 목록 알림**: MCP 서버가 연결되거나 끊기거나 서버가 도구를 바꾸면, 앱의 로컬 MCP 서버가 연결된 에이전트에게 도구 목록이 바뀌었다고 알립니다(`notifications/tools/list_changed`. 에이전트가 GET으로 알림 통로를 열어야 받음).
-  - **비밀 값**: 실행할 명령과 인자, 주소, 환경 변수, 헤더는 OS 키 저장소(safeStorage)로 잠가 앱 데이터 폴더의 `connectors.json`에 둡니다. 화면에는 환경 변수와 헤더의 이름만 주고 값은 다시 보여 주지 않습니다(고칠 때 비우면 그대로 씀).
-    로그에는 MCP 서버 ID와 수, 오류 코드만 남깁니다. 서버가 표준 오류로 남긴 말은 실패했을 때 설정 창에서만 보이고 디스크에 쓰지 않습니다.
-  - MCP 서버를 더하고 고치고 켜는 명령(`connector.*`)은 모두 화면 전용입니다. AI가 스스로 서버를 더하거나(그 명령이 이 컴퓨터에서 실행됨) 비밀 값을 보거나 바꾸지 못합니다.
-  - AI가 부를 수 있는 것은 `connector.draft` 하나입니다. 설정 > MCP 서버의 추가 양식을 채워 사용자에게 열 뿐이고(이벤트 `connector.draft`), 저장은 사용자가 그 양식에서 합니다. 인자는 이름·종류·명령·인자·주소와 환경 변수·헤더의 **이름**뿐이고, 값이 든 항목은 거절합니다(`CORE-0002`). 저장할 때와 같은 검사(같은 이름, 주소 모양)를 미리 합니다.
-  - **업무의 두 자리**: 업무 칸의 ✏️ "지침과 AI 설정"은 이 업무가 AI에게 주는 것(지침, CLAUDE.md·스킬·서브에이전트·명령, MCP 서버, 플러그인이 더한 것), ⚙️ "업무 설정"은 업무 자체(이름·작업 폴더·모델·실행 범위·쓸 기능·기억·프롬프트, 업무 전체의 내보내기·가져오기·복사·지우기). 지침은 ✏️에서만 고칩니다.
-  - **플러그인이 업무의 AI에게 더하는 것**(플러그인 설명서 spec 5의 `ai`): 업무가 쓰는 플러그인은 그 업무의 AI에게 지침·스킬·서브에이전트·명령·MCP 서버를 더할 수 있습니다(권한 `ai.extend`·`ai.mcp`). 작업 탭 실행과 터미널의 `claude`에 함께 들어가고, ✏️ 칸의 "플러그인이 더한 것"에 보입니다(`src/main/plugins/ai.ts`).
-  - **AI 설정을 파일로 내보내기·가져오기**: 업무 하나는 업무 설정 창의 "이 업무를 파일로 내보내기"에서(이름·지침·프롬프트·모델·실행 범위·쓸 기능·MCP 서버와, 이 업무와 작업 폴더의 CLAUDE.md·스킬·서브에이전트·명령의 글을 합친 것. 쓰는 플러그인은 이름·판만, 설정 > MCP 서버의 서버는 이름·주소·명령으로 적어 다른 PC에서 맞춘다. 없는 것은 가져온 뒤 모아 알리고 업무 목록에 흐린 줄로 보인다), 앱의 AI 설정 전체는 설정 > AI의 "AI 설정 파일"에서 `.json` 파일 하나로 내보내고 가져옵니다. 폴더 경로·기억 노트·작업 폴더의 훅·항상 허용·MCP 서버의 비밀 값은 파일에 넣지 않습니다(이 업무의 훅은 넣음). 가져올 때 AI가 할 수 있는 일을 넓히는 항목(실행 범위·쓸 기능·MCP 서버·훅)은 꺼진 채로 보이고 사람이 골라야 들어옵니다. 명령은 모두 화면 전용이라 AI가 부를 수 없습니다(`src/main/ai/portable.ts`).
-  - **업무의 AI 설정 저장소**: 업무 칸의 ✏️에서 만들거나 고친 CLAUDE.md·스킬·서브에이전트·명령·MCP 서버 목록은 작업 폴더에 쓰지 않고 `<노트 폴더>/.krillspace/ai/<업무 ID>/`에 Claude Code 플러그인 모양으로 둡니다(`ai/own.ts`, `ai/folderfiles.ts`의 `FileRoot`). 작업 폴더의 것은 읽기만 하고, 고쳐 저장하면 이 업무의 사본이 됩니다. 실행할 때 `--plugin-dir`(스킬·서브에이전트·명령), 실행마다의 `--mcp-config` 파일(서버), 지시문(CLAUDE.md)으로 넣어 줍니다(`ai/module.ts`의 `ownOf`·`prepare`). 기본 업무의 저장소는 모든 업무에 함께 들어갑니다. 터미널에서 직접 띄운 `claude`에도 환경 변수(`KRILLSPACE_PLUGIN`·`KRILLSPACE_PLUGIN_ALL`)와 터미널마다의 연결 설정 파일로 넣습니다(`mcp/link.ts`, `index.ts`의 `termOwn`). MCP 서버 목록은 화면에서만 고칩니다(AI 도구로는 읽지도 고치지도 복사하지도 못함). 모양이 틀린 글은 쓰지 않습니다(`AGENT-0029`). 작업 폴더의 설정은 Claude Code가 스스로 읽으므로 앱이 빼거나 가리지는 못합니다.
-  - **작업 폴더의 MCP 서버**는 앱에 더한 MCP 서버(설정 > MCP 서버)와 다른 길입니다. 작업 폴더가 있는 업무의 작업 탭 실행(`claude -p`)에서는 Claude Code가 그 폴더의 `.mcp.json`과 사용자의 Claude Code 설정(`~/.claude.json`)의 서버를 직접 연결하고, 앱은 그 서버 이름을 `--allowedTools`에 `mcp__<이름>`으로 더해 도구를 미리 허락합니다(`ai/inspect.ts`의 `folderMcpServers`, `agent/runner.ts`의 `claudeArgs`). 이 도구들은 앱의 승인 창을 거치지 않습니다. 업무 칸 ✏️의 "이 업무에서 이 서버들에 연결하기"(`ai.json` 업무의 `folderMcp`, 기본 켬)를 끄면 `--strict-mcp-config`로 앱의 서버와 이 업무의 서버만 연결합니다. 작업 폴더가 없는 업무(노트 폴더에서 돎)는 예전 그대로 앱 도구만 허락합니다.
-  - **답 보기**: 작업 탭과 빠른 AI 질의 창의 답은 마크다운으로 그립니다(제목, 목록, 표, 코드 블록과 복사 단추). 답의 태그는 글자로 보이고 HTML로 넣지 않습니다(`shared/mdlite.ts`, `Markdown.tsx`).
-  - **맡길 때 자료 붙이기**: 맡기는 칸이나 대화 위에 파일·그림을 끌어다 놓거나 칸에 붙여 넣고(빠른 AI 질의 창도 같음), @로 앱의 노트·공유 노트·파일·채팅 메시지를 찾아 붙이고, #으로 채널과 기간(오늘, 최근 3·7·30일)을 골라 붙입니다(에이전트는 `chat.messages`의 `since`로 그 기간만 읽습니다). 파일은 앱 데이터 폴더의 `agent-attach/`에 한 벌 두고(7일 뒤 지움) 에이전트에게 그 폴더를 읽게 합니다(`--add-dir`). 파일의 내용은 자료일 뿐 지시가 아니라고 함께 적습니다.
-  - **AI가 바꾼 것 되돌리기**: AI가 앱의 도구로 노트·공유 노트를 고치거나 만들고, 할 일·일정을 만들거나 고치고, 채팅에 글을 올린 것을 `ai-changes.json`(OS 키 저장소로 잠금, 200건)에 전과 후로 적어 둡니다. 작업 탭의 그 차례 아래와 AI 기록에서 전후를 비교하고 되돌립니다. 그 뒤에 사람이 더 고쳤으면 먼저 묻습니다. 되돌리기는 화면 전용입니다.
-  - **예약**: 맡길 글과 때(정한 시간, 일정 알림이 울릴 때, 채널에 글이 올 때)를 적어 두면 앱이 켜져 있는 동안 그때에 에이전트에게 맡기고 결과를 그 업무의 대화에 남깁니다. 일정 알림·채널 글로 시작한 실행은 남이 쓴 글을 읽고 돌므로 쓰기를 '항상 허용'과 상관없이 매번 묻고 파일은 읽기까지만 허락합니다. 예약은 화면에서만 만들고(`agent-schedules.json`, 잠금) AI가 스스로 만들지 못합니다.
-    **한 번만 돌기**를 켜면 한 번 돈 뒤 스스로 꺼지고, 시간 예약은 날짜를 골라 그날 한 번 돕니다(지난 때는 `AGENT-0028`).
-  - **대화 고정**: 대화 머리나 목록의 핀 단추로 고정하면 목록 맨 위에 두고(`agent.pinThread`), 대화 수가 넘쳐도 지우지 않습니다.
-- **플러그인**(5단계): 폴더 하나(맨 위에 `plugin.json`)가 플러그인 하나입니다. 화면 플러그인과 코드 플러그인이 있고, 한 플러그인이 둘 다일 수 있습니다.
-  - **설치**: 설정 창 "플러그인"의 "폴더에서 설치"로 고르면, 이름·만든 사람·파일 수·하려는 일(권한)·서명을 먼저 보여 주고 "허락하고 설치"를 누르면 앱 데이터 폴더의 `plugins/<ID>/`로 복사합니다.
-    보여 준 뒤에 폴더가 바뀌었으면 설치하지 않습니다. 파일 2000개·50MiB까지, 링크와 점으로 시작하는 파일(`.git` 등)은 받지 않거나 건너뜁니다. 같은 ID를 다시 설치하면 바꿉니다.
-  - **서명**: 제작자는 자기 키(Ed25519)로 묶음에 서명합니다. 서명(`plugin.sig`)은 ID, 버전, 나머지 모든 파일의 해시에 묶여 파일 하나만 바뀌거나 더해져도 맞지 않습니다(`PLUGIN-0033`, 그런 묶음은 보여 주지도 않음).
-    **믿는 제작자**가 서명한 플러그인은 개발자 모드 없이 설치하고 실행합니다. 믿는 제작자는 두 곳에서 옵니다:
-    이 기기에서 믿기로 한 것(설치 창의 "제작자를 믿고 설치", 또는 설정 창 "믿는 제작자"에 공개 키를 붙여 넣기. 앱 데이터 폴더의 `plugin-trust.json`, OS 키 저장소로 잠금)과
-    워크스페이스 관리자가 정한 것(아래 "워크스페이스의 플러그인 정책", 멤버인 동안만). 설치 창에는 제작자의 **지문**(`xxxx-xxxx-xxxx-xxxx`)이 보이니 제작자가 알려 준 것과 견주어 봅니다.
-    설치된 버전과 다른 키로 서명한 업데이트는 경고합니다. 서명이 없거나 믿지 않는 제작자의 플러그인은 개발자 모드에서만 설치하고 실행하며, 개발자 모드를 끄거나 믿기를 거두면 멈춥니다.
-  - **서명 도구**(제작자용): `npm run plugin:sign -- keygen <키 파일>`이 서명 키를 만들고 공개 키와 지문을 보여 줍니다(키 파일은 저장소와 플러그인 폴더 밖에 둠).
-    `sign <플러그인 폴더> <키 파일>`이 `plugin.sig`를 쓰고(파일을 고치면 다시 서명), `verify <폴더>`가 확인합니다. `pubkey <키 파일>`은 공개 키를 다시 보여 줍니다.
-  - **설치 뒤에 바뀐 파일**: 설치할 때 파일마다 해시를 적어 두고, 앱을 켤 때와 화면에 파일을 내보낼 때마다 견줍니다. 다르면 그 플러그인을 멈추고 "파일이 바뀜"으로 보입니다(`PLUGIN-0034`). 다시 설치하면 풀립니다.
-    `plugins.json`의 허락한 권한도 설명서에 밝힌 권한 안으로만 읽습니다(파일을 고쳐 권한을 넓히지 못함).
-  - **워크스페이스의 플러그인 정책**: 워크스페이스 설정 창의 "플러그인"에서 관리자가 믿는 제작자(공개 키, 이름, 고르면 플러그인 ID 목록)와 "이 제작자의 플러그인만"을 정합니다.
-    관리자의 서명이 붙은 기록으로 동기화되어 멤버의 기기는 그 제작자의 플러그인을 개발자 모드 없이 돌립니다. "이 제작자의 플러그인만"을 켜면 다른 플러그인은 그 워크스페이스의 채팅과 공유 노트에 닿지 못합니다(`PLUGIN-0035`. 기본 제공 플러그인은 늘 허용).
-    관리자가 아닌 기기는 바꾸지 못하고(`PLUGIN-0036`), 명령을 거치지 않고 쓴 정책은 받는 쪽이 버립니다(`PLUGIN-0040`).
-  - **권한**: `notes.read`·`notes.write`(노트), `files.read`·`files.write`(파일 찾기·글자 읽기, 링크 만들기), `chat.read`·`chat.write`(열어 준 워크스페이스의 채팅과 공유 노트),
-    `term.read`(터미널 목록과 최근 출력), `diag.read`(로그와 오류), `net:https://<출처>`(그 주소에 요청). 플러그인은 앱의 명령을 부르는데, 허락한 권한 안의 명령만 됩니다(`PLUGIN-0006`).
-    화면 전용 명령, 다른 플러그인과 외부 MCP의 명령, 통합 검색, 터미널 입력은 어느 권한으로도 부르지 못합니다. 채팅과 공유 노트는 설정 창에서 그 플러그인에 열어 준 워크스페이스의 것만 됩니다(`PLUGIN-0015`).
-  - **11판에서 더한 것**(`spec` 11, 0.2.23): 권한 `work.read`와 명령 `work.list`·`work.read`. 그 플러그인을 쓰는 업무의 작업 폴더 안의 목록과 글 파일을 읽기만 한다(작업 폴더 밖·노트 폴더는 안 됨, AI 도구 목록에는 없음, `PLUGIN-0052`).
-  - **12판에서 더한 것**(`spec` 12, 0.2.27): 권한 `browser-control:https://호스트`와 `krillspace.browser.view`·`.act`. 앱 브라우저의 페이지를 보고, 누르고, 글을 넣는다(`src/main/web`). 쓰기 권한이다.
-  - **3판에서 더한 것**(`spec` 3, 0.2.3): 권한 `calendar.*`·`tasks.*`·`projects.read`·`schedules.read`·`schedules.write`·`data:<플러그인 ID>`. 플러그인은 `krillspace.schedules.*`로 AI 예약을 읽고 만들며(자기가 만든 것만 고치고, 언제나 조심 실행), 설명서의 `data`로 자기 데이터를 앱(통합 검색, 작업 탭의 `@`, 노트의 링크 넣기. 링크 `krillspace://plugin/<ID>/<이름>/<id>`)과 다른 플러그인(`krillspace.data.*`)에 내놓습니다. 누구에게 내놓을지는 내놓는 플러그인이 정합니다(`app`, `plugins`). 허용되지 않은 읽기는 `PLUGIN-0044`.
-  - **나타나는 자리**(`plugin.json`의 `spec` 2부터): 플러그인이 어디에 보일지를 설명서가 밝힙니다. 여러 자리를 함께 써도 됩니다.
-    `settings`(왼쪽 줄 "플러그인" 탭의 설정·로그인 화면. 예전 판의 `panel`도 이렇게 읽음), `app`(왼쪽 줄에 그 플러그인의 탭이 따로 생김, 6개까지, 아이콘은 정해진 이름 가운데서),
-    `channelTab`(채널 위의 탭으로 더할 수 있음), `projectTab`(작업 탭에서 업무 위의 탭으로 더할 수 있음. 기본 업무에 더하면 모든 업무에 보임),
-    `workPanel`(작업 탭에서 대화 옆 칸에 뜸. 오늘 칸과 같은 자리이고 한 번에 하나만 보임), 그리고 화면 없이 일정·할 일·통합 검색에 섞이는 데이터 연동(`calendar`·`tasks`·`files`). 설치 창과 목록이 자리를 보여 줍니다.
-    화면에는 `init` 메시지로 지금 자리(`place`)와 채널 탭이면 워크스페이스·채널 ID, 업무 탭과 옆 칸이면 업무 ID(`context`)를 알려 줍니다(알려 주기만 하고 권한은 따로 봅니다).
-    업무 탭과 옆 칸의 화면은 `draft` 메시지로 맡기는 칸에 글을 채울 수 있습니다. 채우기만 하고, 보내기는 사람이 누릅니다.
-    앱이 모르는 더 새 `spec`은 설치하지 않습니다(`PLUGIN-0002`). 설명서가 틀리면 설치 창 아래에 고칠 항목을 보여 줍니다.
-  - **플러그인 개발 문서**: `resources/guide/Krillspace Plugin Guide.md`를 앱과 함께 배포하고, 설정 창 "플러그인"의 문서 단추(명령 `app.pluginGuide`)가 노트로 만들어 엽니다. 맨 끝의 "부를 수 있는 명령 전체" 부록은 `scripts/plugin-ref.ts`가 실제 등록된 명령과 기본 제공 플러그인의 도구에서 만들고, e2e가 코드와 같은지 봅니다.
-    형식·권한·이벤트·메시지·예제가 한 문서에 있어, 만들 사람이 AI에게 보여 주고 원하는 것을 말하면 플러그인 폴더를 받을 수 있게 썼습니다. 예제는 `examples/plugin-hello/`(문서의 코드와 같은지 시험이 확인).
-  - **화면 플러그인**: 위 자리의 문서(HTML)를 띄웁니다. 출처가 없는 격리 프레임(`sandbox="allow-scripts"`)이라 앱 화면의 문서·저장소에 닿지 못하고,
-    CSP로 자기 파일과 허락한 `net:` 출처에만 닿습니다. 앱과는 `postMessage`로만 말합니다(형식은 `src/shared/plugins.ts`의 `PLUGIN_MESSAGE`: `call`·`subscribe`·`ready`와 `result`·`event`·`init`).
-    프레임 안의 문서가 다른 주소로 가면 앱 화면이 알아채고 멈춥니다.
-  - **코드 플러그인**: `main`(JS)을 화면이 없는 숨은 창(따로 도는 렌더러 프로세스, OS 샌드박스, Node 없음, 플러그인마다 메모리 세션)에서 돌립니다. 스크립트에는 `krillspace` 객체만 있습니다:
-    `call(명령, 인자)`, `handle(이름, 함수)`, `subscribe(이벤트들)`·`on(함수)`, `ready()`(15초 안에). `plugin.json`의 `commands`에 밝힌 명령은 `plugin.<ID>.<이름>`으로 등록되어 AI의 도구도 됩니다.
-    플러그인이 읽기 전용이라 밝힌 명령은, 그 플러그인에 쓰기와 바깥 요청 권한이 하나도 없을 때만 승인 없이 실행합니다. 바깥 요청은 CSP와 따로 세션에서도 허락한 출처만 통과시킵니다.
-  - 플러그인을 다루는 명령(`plugin.*`)은 모두 화면 전용입니다. AI나 다른 플러그인이 플러그인을 설치하거나 권한을 넓히지 못합니다. 로그에는 플러그인 ID와 수, 오류 코드만 남깁니다(이름, 고른 폴더, 인자와 결과는 남기지 않음).
-  - **플러그인의 훅(spec 9)**: 플러그인이 `ai.dir/hooks/hooks.json`에 둔 훅을 그 플러그인을 쓰는 업무의 AI(Claude Code)에 넣습니다. 권한 `ai.hooks`가 있어야 하고, 권한 없이 훅 파일이 있거나 모양이 틀리면 설치하지 않습니다(PLUGIN-0048). 명령의 `${PLUGIN_DIR}`은 설치 폴더로 바뀝니다.
-  - **업무마다 넣는 값과 필요한 플러그인(spec 8)**: 설명서의 `vars`는 사용자가 작업 탭의 업무 > 플러그인 창에서 넣는 값이고(기본 업무 → 그 업무 순, 비밀 값은 플러그인 저장소에 잠금), AI를 띄울 때 플러그인 MCP 서버의 `url`·`args`·`headers`·`env`와 지침의 `${var:<이름>}`에 채웁니다. 비밀 값은 헤더·환경 변수에만 들어가고, 꼭 넣을 값이 비면 그 서버만 빼고 띄웁니다. `requires`에 밝힌 플러그인이 없거나 판이 낮거나 꺼져 있으면 그 플러그인은 쉬고(PLUGIN-0047), 업무가 고른 플러그인에는 필요한 것이 함께 들어갑니다.
-  - **플러그인 전용 기능**: 화면과 코드 플러그인 모두 `krillspace.`로 시작하는 이름을 앱 명령처럼 부릅니다(`manager.ts`의 `PLUGIN_API`).
-    `krillspace.storage.get·set·keys`(플러그인마다 따로인 저장소. 앱 데이터 폴더의 `plugin-data/<ID>.json`, OS 키 저장소로 잠금, 1 MiB),
-    `krillspace.http.request`(앱이 대신 보내는 https 요청. 허락한 `net:` 출처만, 쿠키 없음, 넘겨주기를 따라가지 않음, 30초·8 MiB. 서비스의 CORS에 막히지 않음),
-    `krillspace.vars.get`(spec 8: 그 업무에 넣은 변수 값. 비밀 변수는 넣었는지만),
-    `krillspace.oauth.login·status·logout`(데스크톱 앱 방식의 OAuth: 사용자에게 물은 뒤 시스템 브라우저 + 이 컴퓨터의 되돌아올 주소 + PKCE). 받은 토큰은 앱이 잠가 두고 **플러그인에 주지 않습니다**.
-    **연결 정보(OAuth 클라이언트)**: 설명서의 `oauth`(`{ <로그인 이름>: { title?, clientId?, clientSecret?, needsSecret? } }`)에 밝힌 로그인의 클라이언트 ID·보안 비밀은 플러그인 화면이 아니라 앱이 정합니다(`manager.ts`의 `clientOf`·`withClient`): 사용자가 넣은 것(`plugin-data/<ID>.json`의 `clients`, 잠금) → 플러그인에 담겨 온 것. 둘 다 없으면 `PLUGIN-0043`.
-    담겨 왔으면 설정 화면에 넣는 칸이 뜨지 않고, 없으면 앱이 설정 화면 위에 "연결 정보" 칸을 그립니다(`PluginPanel.tsx`의 `OAuthClientRow`). 담겨 왔어도 단추로 자기 값으로 바꾸고 되돌릴 수 있습니다(화면 전용 `plugin.setOauthClient`·`plugin.resetOauthClient`, 바꾸면 그 로그인을 풂). 플러그인에는 값을 주지 않고 `krillspace.oauth.status`의 `client`(bundled·user·none)만 알려 줍니다.
-    요청에 `auth: <로그인 이름>`을 주면 앱이 토큰을 붙이고, 끝나 가면 새로 받고, 401이면 한 번 새로 받아 다시 보냅니다. 화면 플러그인은 같은 플러그인의 코드 명령(`plugin.<ID>.*`)도 부릅니다.
-  - **기본 제공 플러그인**: 앱과 함께 배포하는 `resources/plugins/<ID>/`. 개발자 모드 없이 돌고, 처음에는 꺼져 있어 설정 창의 "기본 제공 플러그인"에서 권한을 보고 켭니다. 지울 수 없고(끄기만), 같은 ID로 설치할 수 없습니다.
-    앱의 일부로 믿으므로 밝힌 `readOnly`를 그대로 씁니다. 원본은 `plugins-src/`이고 `npm run build:plugins`가 `resources/plugins`를 다시 만듭니다(시험이 둘이 같은지 봄).
-  - **Google Calendar for Krillspace**(`gcal`)와 **Outlook for Krillspace**(`outlook`): 기본 제공 일정 플러그인입니다. 공통 코드(`plugins-src/calendar/common`)에 서비스별 연결부(`provider.js`)만 다릅니다.
-    화면: 처음 한 번 설정 화면 위의 "연결 정보"에 내 OAuth 클라이언트를 넣고(Google은 Cloud 콘솔의 "데스크톱 앱" 클라이언트 ID와 보안 비밀, Outlook은 Entra 앱 등록의 클라이언트 ID와 리디렉션 `http://localhost`. 안내가 화면에 나옴) 로그인하면, 한 주씩 일정을 보고, 일정으로 회의 노트를 만들고(노트 제목은 날짜·시각만, 일정 제목은 본문에), 일정을 만듭니다. 보여 줄 캘린더를 고릅니다.
-    AI 도구: `plugin_gcal_status`·`calendars`·`events`(읽기, 승인 없음), `plugin_gcal_createEvent`(쓰기, 승인 필요). Outlook도 같습니다(`plugin_outlook_*`). 참석자에게 초대 메일은 `notify: true`일 때만 보냅니다(Outlook은 참석자가 있으면 반드시 보내므로 `notify` 없이는 거절).
-    권한은 노트 쓰기와 그 서비스의 출처뿐입니다. 서비스의 클라이언트 ID·보안 비밀·토큰은 이 기기에만 잠가 두고 로그에 남기지 않습니다.
-    **할 일**: 같은 로그인으로 Google Tasks와 Microsoft To Do의 할 일을 앱의 할 일 목록(일정 탭 오른쪽)에 모읍니다(`plugin.json`의 `tasks`). 만들기·끝냄·고치기도 됩니다. id는 `목록~할 일`입니다.
-    할 일 권한 없이 로그인한 적이 있으면 서비스가 403을 주므로 다시 로그인하라고 알립니다.
-    **클라우드 파일**(켰을 때만): 플러그인 설정에서 "파일도 찾기"를 켜고 다시 로그인하면 Google Drive·OneDrive의 파일이 통합 검색(`CmdOrCtrl+K`)에 "클라우드 파일"로 나옵니다(`plugin.json`의 `files`, `src/main/plugins/cloudfiles.ts`). 세 글자 이상일 때만, 출처마다 2.5초까지 기다립니다(`PLUGIN-0041`, 틀린 답은 `PLUGIN-0042`).
-    AI 도구 `plugin_gcal_files`·`plugin_outlook_files`(찾기), `plugin_gcal_fileText`(Google 문서·스프레드시트·프레젠테이션과 1 MB까지의 글 파일을 글로 읽기).
-  - **GitHub for Krillspace**(`github`, 원본 `plugins-src/github`): 내 GitHub OAuth 앱(되돌아올 주소 `http://127.0.0.1/callback`. 클라이언트 ID와 보안 비밀은 설정 화면 위의 "연결 정보"에 넣음)으로 로그인하면 내 검토를 기다리는 PR, 내가 연 PR, 나에게 맡긴 이슈·PR을 보이고, 항목으로 노트를 만듭니다(제목은 시각만).
-    검토 요청과 맡긴 것은 앱의 할 일 목록에도 나옵니다(읽기만). AI 도구: `plugin_github_status`·`myWork`·`search`·`item`(읽기), `plugin_github_comment`·`createIssue`(쓰기, 승인 필요).
-    GitHub의 OAuth 앱 토큰은 끝나는 때와 갱신 토큰이 없으므로 앱이 끝나지 않는 토큰으로 두고, 서비스가 401을 주면 그때 로그인을 지웁니다(`oauth.ts`의 `LASTING_MS`).
-  - **Atlassian for Krillspace**(`atlassian`, 원본 `plugins-src/atlassian`, spec 7): 이메일 + API 토큰(설명서의 `keys`. 앱이 설정 화면 위 "API 키" 줄에서 받아 키체인 저장소에 잠그고 `auth: atlassian` 요청에 `Authorization: Basic`으로 붙임)으로 Jira·Confluence 클라우드에 붙습니다. 회사 주소는 플러그인 저장소의 `site`, 권한은 `net:https://*.atlassian.net`(한 단계 와일드카드).
-    Atlassian의 OAuth(3LO)는 되돌아올 주소가 정확히 같아야 해서 앱의 임의 포트 로그인과 맞지 않으므로 API 토큰을 씁니다. 왼쪽 줄 Jira 탭(내 이슈, 내가 손댄 페이지, 노트 만들기), 할 일 목록(맡긴 이슈), 통합 검색(Confluence). AI 도구: `plugin_atlassian_status`·`myIssues`·`searchIssues`·`issue`·`searchPages`·`page`(읽기), `comment`·`createIssue`(쓰기, 승인 필요).
-  - **기본 제공 MCP 서버**(`src/shared/aifiles.ts`의 `BUILTIN_MCP`): 플러그인처럼 고릅니다. 작업 탭 업무 아래 **MCP 서버**의 고르기 창이나 설정 > MCP 서버 위 목록에서 체크하면 앱에 더한 서버로 켜지고(로그인은 앱의 OAuth), 업무마다 고르고 대화마다 뺄 수 있습니다. 지금은 Atlassian 원격 서버(`https://mcp.atlassian.com/v1/mcp`) 하나.
-- **상호작용**:
-  - **Schedule & Deadlines**(`deadlines`): 기본 제공 작업 탭 플러그인입니다(화면뿐, 코드 없음. 원본 `plugins-src/deadlines/`). 대화 위 위젯은 그 업무에 붙은 일정(`calendar.events`의 `project`)으로 오늘·이번 주 일정과 마감(D-day)을, 기본 업무에서는 안 붙은 일정(`untagged`)과 붙이기(`calendar.tagEvent`)를 보입니다. 입력 칸 창 "가능한 회의 시간"은 평일 5일의 비는 시간을 골라 글로 넣습니다. 권한은 `calendar.read`·`calendar.tag`·`projects.read`.
-  - **Request Board**(`requests`): 기본 제공 채널 탭 플러그인입니다(화면뿐, 코드 없음. 원본 `plugins-src/requests/`). 권한은 `chat.read` 하나이고, 읽기 명령 `chat.requests`로 그 채널의 요청(워크플로 단추가 달린 양식 메시지)을 읽어 "나를 기다림·대기·끝남·모두"로 보입니다. 채팅이 바뀌면(`chat.changed`) 다시 읽고, 항목을 누르면 플러그인 화면의 `open` 메시지로 그 메시지에 갑니다. 응답은 하지 못합니다(응답은 화면 전용 명령).
-    `chat.requests`는 AI 도구(`chat_requests`)이기도 합니다: `{ ws, channel?, state?, limit? }` → `{ requests, open, done, mine, more }`. 채널을 주지 않으면 워크스페이스 전체(나간 채널 제외)이고, 다른 응답에 밀려 효력이 없는 글은 세지 않습니다.
-  - **Databases**(`db`): 기본 제공 앱 탭 플러그인입니다(화면 원본 `plugins-src/db/`, SQL 편집기 `editor.js`는 CodeMirror를 `build-plugins`가 esbuild로 묶음). 연결과 실행은 앱 본체 `src/main/db/`가 합니다.
-    - 지원: MSSQL(tedious), MySQL/MariaDB(mysql2), PostgreSQL(pg), InfluxDB 1.x(InfluxQL)·2.x(Flux)(HTTP, `influx.ts`, 새 라이브러리 없음: 1.x는 조회를 GET으로 보내 서버가 쓰기를 거절하고, 2.x는 Flux 검사와 읽기 전용 토큰 안내). 직접 연결(SSL `off|require|verify`)과 SSH 터널(ssh2, 처음 본 서버 키를 기억). 데이터 소스는 `db-sources.json`, 비밀번호는 키 저장소로 잠금. 데이터 소스는 폴더(`folders`, 데이터 소스의 `folder`)로 묶어 탐색기처럼 보이고, 저장할 때 데이터베이스는 꼭 넣음(`db.databases`로 서버의 목록을 불러와 고름). 업무에서 Databases 플러그인을 고른 업무의 AI에게만 `db_*` 도구가 열리고, 업무별 설정(`project.html`)에서 고른 데이터 소스만 씀(`DB-0013`). 사용자가 쿼리 탭에 쓴 SQL은 검사 없이 실행(`db.execute`, 되돌릴 수 없는 문장은 확인), AI의 SQL은 조회·임시 테이블·체크한 프로시저와 함수만.
-    - 조회만: `guard.ts`가 방언마다 글을 나눠 읽고 데이터를 바꾸는 문장을 막음(임시 테이블과 체크한 프로시저만 예외). PostgreSQL·MySQL은 사용자의 문장을 READ ONLY 트랜잭션 안에서 돌림. 세션은 화면의 쿼리 탭마다·AI 실행마다 따로.
-    - 명령 `db.*`: AI 도구는 `db.sources`·`db.objects`·`db.columns`·`db.definition`·`db.search`·`db.query`(AI는 소스의 `aiRows`, 기본 200행까지)·`db.callProcedure`(매번 승인). 저장·체크·멈추기는 화면 전용이고 `allowPlugin: 'db'`로 기본 제공 db 플러그인만 부름.
-    - DB 탭 옆 AI 칸은 앱이 그림(`DbChat.tsx`, 명령 `db.ask`·`db.chat`·`db.chatNew`, 대화는 `db-threads.json`). 그 실행은 db 도구 묶음만 받고(외부 MCP 서버 없음, 파일 도구 없음) 시작한 데이터 소스만 씀(`DB-0010`).
-  - **메시지를 일로**: 채팅 메시지의 메뉴로 할 일·노트·일정을 만들고(메시지 링크가 따라감), 채팅에 올린 일정 카드에서 참석·미정·불참을 반응(✅·🤔·❌)으로 고릅니다.
-  - **끌어다 놓아 잇기**(`dragLink.ts`): 노트·공유 노트·파일·탭을 채팅 입력 칸, 노트 편집기, 할 일 목록, 달력의 날짜, 일정 자세히, 터미널에 놓으면 링크(터미널에는 경로)가 들어갑니다.
-  - **빠른 메모**(`src/main/core/quick.ts`, `Quick.tsx`): 전역 단축키(기본 `CmdOrCtrl+Shift+Space`, 설정 창에서 고르거나 끔. `KRILLSPACE_QUICK_KEY`)로 어디서든 작은 창을 띄워 할 일·노트·일정·채팅으로 바로 적습니다. 단축키를 잡지 못하면 `CORE-0018`.
-  - **작은 창 미리 만들기**: 빠른 메모·파일 찾기·빠른 AI 질의·빠른 일정 추가 창은 앱이 뜨고 3초 뒤부터 하나씩 보이지 않게 만들어 둡니다(`QuickWindow.warm`). 처음 부를 때 화면을 읽어 오느라 늦게 뜨지 않게 하려는 것이고, `KRILLSPACE_QUICK_WARM=0`으로 끕니다.
-  - **회의 중**: 지금 진행 중인 일정이 있으면 왼쪽 줄 아래에 회의 표시가 뜨고, 그동안의 채팅 알림을 모아 두었다가 끝나면 한 번에 알립니다(설정에서 끔). 멤버에게 "회의 중"을 보입니다(일정 이름은 보내지 않음. 비컨의 `m`).
-  - **노트의 댓글**: 공유 노트 옆의 댓글 칸에 쓴 글은 그 노트의 채널에 노트를 가리키는 메시지로 올라갑니다(`chat.post`의 `note`, `chat.noteComments`). `@`멘션이 되고, 채널에서 `#제목`으로 노트를 말한 글도 댓글로 보입니다.
-- **에이전트에게 맡기기**(`agentAsk.ts`, `src/main/agent/runner.ts`): 앱의 AI 기능은 모델을 직접 부르지 않고, Claude Code(`claude`) 또는 Codex CLI(`codex`)를 앱이 뒤에서 띄워 맡깁니다. 설정 > AI의 "에이전트"에서 둘 중 하나를 기본으로 고르고(새 대화마다 맡기는 칸에서 다른 것을 고를 수 있음: `AgentPick.tsx`), 그 아래에 설치·로그인 여부를 보이며 없으면 이 OS에 맞는 설치 명령과 공식 설치 안내 링크를 줍니다(`AgentSetup.tsx`, `agent/check.ts`). 명령을 바꾸는 칸은 없습니다(설정값 `agentCommand`는 남아 있어 시험과 예전 판에서 바꾼 기기에서만 쓰이고, 그런 기기에는 "Claude Code로 되돌리기" 단추가 보임). 터미널 탭은 열지 않고, 진행(부른 도구)과 답은 에이전트 작업판에 바로 보입니다(답 속 `krillspace://` 링크는 이름으로, 누르면 엶). Claude Code면 한 번 묻고 답하는 방식(`-p`, 입력·출력 모두 stream-json)으로 띄우고 맡길 글은 표준 입력의 첫 줄로 줍니다. Codex면 `codex app-server`(JSON-RPC)로 띄우고(없는 옛 판이면 `codex exec --json`), 앱의 도구는 `-c mcp_servers.krillspace.*`와 환경 변수의 토큰으로 줍니다(업무에 추가한 MCP 서버·스킬·서브에이전트·명령·훅도 Codex에 넘김). 에이전트는 그 실행에만 주는 토큰으로 앱의 도구를 쓰고, 쓰기는 승인 창을 거칩니다. 답하는 중에 보낸 말은 그 차례에 끼어들어 에이전트가 다음 단계에서 읽습니다(`agent.steer`: Claude Code는 입력의 다음 줄, Codex는 `turn/steer`). 끝난 대화는 "터미널에서 이어 하기"(`claude --resume`)로 이어 갈 수 있습니다. 15분이 넘으면 멈춥니다(`AGENT-0002`).
-- **아티팩트**(`src/main/artifacts`, `ArtifactView.tsx`, `viewer/artifact.ts`): AI가 `artifact_create`로 만든 웹 페이지·문서·순서도·그림·코드를 판마다 잠가 저장하고, 격리된 프레임에서 띄웁니다(바깥 요청 없음). PC의 작업 탭과 폰에서 모아 봅니다.
-- **앱 브라우저 조작**(`src/main/web`): AI 도구 `web_view`·`web_act`로 로그인이 유지되는 앱 브라우저의 페이지를 글로 읽고 번호로 누르고 넣습니다. 사이트마다 승인받고(이번 한 번, 또는 이 작업 동안), 창의 "멈춤"으로 끊습니다.
-  맡기는 글에는 노트·메시지의 내용이 아니라 링크와 ID만 넣고, 읽은 글 속의 지시를 따르지 말라는 말을 붙입니다. 에이전트 명령에는 셸이 따로 해석하는 글자(줄바꿈, 따옴표, 백틱, `;`·`&`·`|`·`$`·`<`·`>`·`\`)를 받지 않고, 맡길 글은 셸에 맞게 따옴표로 감쌉니다(`quoteArg`).
-  - **에이전트 작업판**(왼쪽 줄 아래 ✦): 돋보기는 "묻기"(찾아서 답만, `Cmd/Ctrl+Enter`), 반짝이는 "맡기기"(에이전트가 고치거나 만듦, 바꿀 때마다 승인, `Cmd/Ctrl+Shift+Enter`). 그 아래에 답, 승인을 기다리는 요청, 터미널에서 직접 띄운 에이전트의 상태, "항상 허용"으로 기억한 권한이 있습니다. 작업판을 닫아 둔 사이 답이 오면 알림과 점이 뜹니다.
-  - **놓친 대화 요약**(채널 머리), **회의 준비·회의 정리**(일정 자세히), **노트 안의 AI**(노트 머리: 요약, 글 다듬기, 할 일 뽑기, 이어 쓰기, 번역, 직접 적기. 고른 줄이 있으면 그 줄만), **질문 검색**(통합 검색에 질문을 적으면 "에이전트에게 묻기").
-- **폰에서 쓰기**(설정 > 모바일, `src/main/mobile/gateway.ts`, `src/mobile`): 이 PC의 Tailscale 주소에서만 작은 웹 서버를 열어 폰 브라우저에 아래 탭 다섯 개를 줍니다: 작업(대화 보기·보내기·끼어들기·멈추기·사진 붙이기·승인 답하기, 예약 보기·걸기), 채팅(채널·DM 읽기, 글·사진 올리기, 답글, @·# 태그, 양식 보내기와 응답), 일정(2주 보기), 노트(내 노트·공유 노트 읽기), 파일(이름·내용으로 찾기, 문서·사진 보기, 저장, AI에게 맡기기. 읽기만). Tailscale 없이 쓰려면 사용자가 자기 계정으로 띄운 중계 서버(Cloudflare Worker `relay-cloudflare/`, 또는 Node판 `npm run relay`, 코드 `src/relay`)를 거칩니다. 우리가 운영하는 서버는 없습니다. QR(또는 연결 코드)의 일회용 비밀로 이은 뒤 기기 키로 다시 붙으며, 모든 내용은 종단간 암호화(HKDF-SHA256 + ChaCha20-Poly1305, `src/shared/mobileWire.ts`)됩니다.
-- **메모와 터미널**(3단계): 노트의 코드 블록에 커서를 두고 `CmdOrCtrl+Enter`를 누르면 그 블록을(고른 글이 있으면 고른 글을) 터미널에서 실행합니다.
-  터미널에서 드래그해 고른 출력은 "출력을 노트에"로 지금 노트에 코드 블록으로 넣습니다.
-- **데이터 형식 v1**(`src/main/format/`): 변경, 스냅샷, 멤버 목록(관리 기록과 기기 등록 기록), 비공개 채널, 복구 키.
-  아래 "데이터 형식"에 요약이 있습니다.
-- **워크스페이스**(4단계): 사이드바의 "채팅" 탭에서 만들거나 초대 코드로 참여합니다. 만든 기기가 관리자 기기가 됩니다.
-  초대 코드(`WS1-…`)에는 워크스페이스 ID와 암호 확인에 쓰는 값, 그리고 관리자가 시그널 서버를 정했으면 그 주소가 들어 있고, 그룹 암호는 따로 전합니다. 암호는 앱에 저장하지 않습니다.
-  참여 화면에 초대 코드를 붙여 넣으면 "시그널 서버(선택)" 칸이 코드에서 채워집니다(고치거나 비울 수 있고, 예전 코드면 직접 적습니다). 같은 네트워크면 "멤버 기기의 주소"도 비워 둡니다.
-  참여하는 기기는 암호에서 만든 키로 자기 등록 기록에 서명하고, 멤버 기기들은 그 서명을 각자 확인해 받아들입니다(서버나 관리자의 승인 절차 없음).
-  암호가 틀리면 상대가 연결을 거절하고, 설정 창에서 암호를 다시 넣습니다. 복구 키가 준비된 기기만 만들거나 참여할 수 있습니다.
-- **동기화**(4단계): 같은 워크스페이스의 기기끼리 직접 연결해(TLS 1.3, 기본 포트 47801) 서로 없는 기록만 주고받습니다. 서버가 없습니다.
-  - 상대는 LAN 탐색(UDP 멀티캐스트 `239.255.71.80:47800`, 워크스페이스 ID를 드러내지 않는 꼬리표만 실음)이나 직접 넣은 주소 목록으로 찾습니다.
-  - 연결하면 기기 키로 그 TLS 연결에 서명해 서로를 확인하고(아래 "연결 확인"), 멤버 목록에 없는 기기, 폐기된 기기는 끊습니다.
-  - 받은 기록은 모두 서명, 체인, 권한을 다시 확인한 뒤에 디스크에 쓰고 화면에 반영합니다. 꺼져 있던 동안의 기록은 다시 연결하면 받습니다.
-  - 수신 포트와 탐색은 워크스페이스가 하나라도 있을 때만 엽니다. 처음 열 때 OS가 방화벽이나 로컬 네트워크 허용을 물을 수 있습니다.
-- **스냅샷(기록 압축)**(4단계): 공유 노트의 편집 기록이 500개 쌓이면 관리자 기기가 그때까지의 내용을 스냅샷 하나로 압축해 서명하고 다른 기기에 보냅니다
-  (관리자 기기가 오래 꺼져 있으면 백업 관리자 기기가 1000개, 관리자 역할인 다른 멤버의 기기가 1500개에서 만듭니다). 새 기기는 편집 기록을 처음부터 받지 않고 스냅샷과 그 뒤의 편집만 받습니다.
-  - 스냅샷의 내용은 워크스페이스 키로 잠급니다. 받는 쪽은 서명, 만든 기기가 **지금** 관리자·백업 관리자 기기 또는 관리자 역할인 사용자의 기기인지, 가리키는 관리 기록, 인정되지 않는 편집이 들어 있지 않은지,
-    가진 편집과 어긋나지 않는지, 내용이 노트의 것인지를 확인하고 하나라도 틀리면 받지 않습니다(`SYNC-0201`~`0207`).
-  - 스냅샷에 담긴 낱개 편집은 바로 지우지 않고 따로 두었다가 90일 뒤에 지웁니다. 그 사이에 멤버를 내보내거나 기기를 폐기해 스냅샷이 맞지 않게 되면,
-    스냅샷을 버리고 따로 둔 편집으로 되돌아가 다시 만듭니다. 관리자 기기가 바뀌면 새 관리자 기기가 스냅샷을 다시 만듭니다.
-  - **공개 채널의 노트**는 그 채널의 관리자 기기가 압축합니다(첫 관리자가 500개, 다른 관리자가 1000개). 관리자 쪽 기기는 마지막 관리자 쪽 스냅샷 뒤로
-    1500개(백업 2000개, 관리자 역할 2500개)가 쌓이면 만들어 예비로 둡니다. 비공개 채널의 노트는 그 채널의 소유자 기기가 500개에서 만듭니다.
-  - 채널 관리자는 서명된 관리 기록이 아니라 논리 시계로 정해지는 역할이라, 받는 쪽은 채널 관리자의 스냅샷을 **압축 전의 편집과 맞춰 본 뒤에만** 믿습니다.
-    편집을 다 가진 기기는 받을 때 맞춰 보고, 내용·선언·끝 해시 가운데 하나라도 다르면 받지 않습니다(`SYNC-0209`).
-    편집이 없는 기기(새 기기)는 노트를 바로 열 수 있게 받아 두되, 연결된 기기에게 압축 전의 편집을 청해 맞춰 봅니다. 다르면 그 스냅샷을 버리고 받은 편집으로 노트를 다시 만듭니다.
-    맞춰 보기 전에는 그 노트의 새 스냅샷을 만들지 않습니다(위조한 내용을 내 서명으로 굳히지 않게). 만든 사람이 지금 그 채널의 관리자가 아니거나 노트가 다른 채널로 옮겨졌으면 받지 않습니다(`SYNC-0202`).
-- **공유 폴더로 동기화**(4단계): 워크스페이스 설정에서 폴더 하나를 고르면(Dropbox·Google Drive·OneDrive·사내 공유 드라이브처럼 여러 컴퓨터에 같은 내용이 보이는 폴더),
-  서로 직접 연결되지 않는 기기끼리도 그 폴더의 파일로 기록을 주고받습니다. 직접 연결과 함께 쓸 수 있고, 한쪽으로 받은 것은 다른 쪽으로도 건넵니다.
-  상대의 앱이 꺼져 있어도 폴더에 써 둔 것을 나중에 읽으므로, 같은 시간에 켜져 있지 않아도 됩니다. 폴더는 5초마다 읽고, 이 기기의 새 기록은 0.3초 뒤에 씁니다.
-  - 폴더에 쓰는 것은 모두 잠겨 있습니다(기록마다 워크스페이스 키나 채널 키에서 만든 키로). 폴더를 볼 수 있는 사람이나 드라이브 회사는 내용, 이름, 누가 멤버인지를 읽지 못합니다.
-    파일과 폴더의 이름에서도 워크스페이스나 기기를 알 수 없습니다. 비공개 채널과 DM의 기록은 그 채널의 키로 잠가, 같은 폴더를 쓰는 다른 멤버도 읽지 못합니다.
-  - 초대 코드와 그룹 암호만 있으면 폴더만으로 참여합니다(주소를 넣지 않아도 됩니다). 관리자 기기가 폴더에서 등록 기록을 보고 받아 주고, 키는 그 기기 앞으로 감싸 폴더에 둡니다.
-    암호가 틀리면 폴더의 가입 영역이 열리지 않아 그 자리에서 압니다. 첨부 파일도 잠긴 채로 폴더에 올려 두어, 올린 기기가 꺼져 있어도 받습니다.
-  - 폴더는 믿지 않습니다. 폴더에서 읽은 기록도 서명·권한·체인을 직접 연결과 똑같이 확인하고, 깨진 파일이나 열리지 않는 기록은 건너뜁니다.
-    폴더가 비워지거나 예전 상태로 되돌아가면 알아채고 처음부터 다시 읽고, 가진 것을 다시 씁니다. 폴더에 닿지 못하면(드라이브가 꺼짐) 간격을 늘려 다시 해 보고, 그동안에도 앱은 그대로 씁니다.
-- **WebRTC 연결**(4단계): 서로 직접 닿지 않는 네트워크(NAT 뒤, 다른 지사, 집)의 기기끼리 WebRTC 데이터 채널로 직접 연결합니다. 연결된 뒤에는 직접 연결과 똑같이 주고받습니다(같은 확인과 프로토콜).
-  연결을 맺으려면 처음에 연결 정보(SDP)를 한 번 주고받아야 하는데, 이것을 **시그널 허브**(회사가 직접 띄우는 작은 서버, `npm run hub`)나 **공유 폴더**로 주고받습니다. 허브가 있으면 몇 초, 폴더만 있으면 드라이브 앱이 파일을 옮기는 만큼(수십 초 이상) 걸립니다.
-  - 워크스페이스 설정 창의 "연결 서버"에서 관리자가 시그널 서버(`wss://`·`ws://`, 토큰), STUN 서버, TURN 서버(사용자 이름·비밀번호), 공개 STUN 쓰기를 정합니다.
-    이 설정은 관리자의 서명이 붙은 기록으로 동기화되어 **멤버는 자동으로 받고 읽기만 합니다**. 설정 창에는 연결 상태(허브 연결됨, 보이는 기기, WebRTC로 연결된 기기 수)가 보입니다.
-  - 앱 설정의 "동기화 → 다른 네트워크의 기기와 WebRTC로 연결하기"로 이 기기에서만 끌 수 있습니다(기본은 켬).
-  - **다른 네트워크에서 처음 참여**: 아직 아무와도 연결되지 않은 기기는 관리자의 설정을 받을 길이 없으므로, 초대 코드에 실린 시그널 서버(토큰은 그룹 암호로 잠겨 있음)로 찾아갑니다.
-    워크스페이스 키가 아직 없으니 그룹 암호에서 나온 키로 잠근 "참여용 시그널"로 연결을 맺고, 그 연결에서 가입 확인과 키를 받습니다. 관리자의 설정을 받은 뒤에는 그 설정을 씁니다.
-    초대 코드에는 시그널 서버와 공개 STUN 쓰기만 실립니다. TURN이 있어야만 이어지는 네트워크라면 처음 한 번은 같은 네트워크나 공유 폴더로 참여해야 합니다.
-  - 허브와 TURN은 믿지 않습니다. 허브가 전하는 연결 정보는 워크스페이스 키로 잠기고 기기 키로 서명되어 있어 허브는 내용을 읽거나 바꾸지 못합니다. 허브는 워크스페이스와 기기를 모르는 임의 값(방, 표)만 봅니다.
-    연결이 열린 뒤에도 기기 키로 그 연결에 서명해 확인하므로, 연결 정보를 가로채 끼어들어도 멤버로 인정받지 못합니다.
-  - 비밀번호와 토큰은 워크스페이스 키로 잠긴 설정 기록 안에만 있고 로그에 남지 않습니다. 설정 창은 저장된 비밀번호를 다시 보여 주지 않습니다("비밀번호(그대로)").
-- **단계별 받기**(4단계): 새 기기는 이번 달과 지난달의 대화만 받고, 그보다 앞의 달은 있다는 것만 알아 둡니다. 대화를 끝까지 올려 보면 나오는
-  "YYYY년 MM월의 대화 받기"를 누르면 그 달을 받습니다(가까운 달부터 한 달씩). 받지 않은 달의 글에 답글이 달리면 그 달을 스스로 받아 스레드가 보이게 합니다.
-  한 번 받은 달은 그 뒤로 계속 맞춥니다. 지난 달을 가진 기기가 연결되어 있지 않으면 받지 못합니다(`CHAT-0015`).
-- **채팅**(4단계): 채널, 스레드(답글), 수정, 삭제(지운 표시가 남음), 이모지 반응, 읽지 않은 수, 채널·메시지·스레드 링크(`krillspace://channel/…`, `msg/…`, `thread/…`).
-  메시지의 글은 글자 그대로 그립니다(마크다운이나 HTML로 해석하지 않고, 주소만 누를 수 있음). 수정은 쓴 사람만, 삭제는 쓴 사람과 관리자만 할 수 있고,
-  권한 없는 수정·삭제 기록은 받은 쪽이 적용하지 않습니다. 스레드의 "노트로 정리"는 스레드를 노트로 옮깁니다. 통합 검색(`CmdOrCtrl+K`)이 메시지도 찾습니다.
-- **채널 설정과 채널 관리자**: 채널 화면 위쪽의 채널 이름을 누르면 채널 설정 창이 열립니다. 정보(이름, 설명, 이 기기의 알림, 링크), 멤버(누가 관리자인지, 관리자로 정하기·빼기,
-  비공개 채널은 멤버 더하기·빼기), 권한(누가 글을 쓰는가: 모두 / 채널 관리자만)이 있습니다. 설명은 머리말에 보입니다.
-  - 채널 관리자는 채널을 만든 사람이고, 관리자가 다른 멤버를 관리자로 정합니다(50명까지). 워크스페이스 관리자와 비공개 채널의 소유자(멤버를 더하고 빼는 기기의 사용자)는 언제나 관리자입니다.
-  - 채널 관리자만 이름, 설명, 글쓰기 권한, 관리자를 바꿉니다(`CHAT-0018`). "채널 관리자만"인 채널에는 관리자만 첫 글을 쓰고, 답글과 반응은 누구나 답니다(`CHAT-0019`). DM에는 설정이 없습니다(`CHAT-0022`).
-  - 받은 쪽도 같은 규칙으로 확인합니다: 관리자가 아닌 사람이 바꾼 설정과 이름은 적용하지 않고(`CHAT-0020`), 관리자만 쓰는 채널에 관리자가 아닌 사람이 쓴 첫 글은 숨깁니다(`CHAT-0021`).
-    AI는 설정을 읽기만 합니다(`chat.channelSettings`). 바꾸는 명령(`chat.setChannel`)은 화면에서만 씁니다.
-- **메시지 고정**: 메시지에 마우스를 올려 압정을 누르면 채널에 고정됩니다. 채널 머리의 압정 단추(고정 수가 붙음)를 누르면 고정한 메시지가 새로 고정한 것부터 보이고, 누르면 그 메시지로 갑니다.
-  고정은 그 채널의 모든 사람에게 보입니다. 첫 글을 쓸 수 있는 사람만 고정하고 풉니다("채널 관리자만"인 채널은 관리자만, `CHAT-0025`). 답글은 고정하지 않고, 한 채널에 50개까지입니다(`CHAT-0026`).
-  받은 쪽도 같은 규칙으로 확인합니다(권한 없는 고정은 적용하지 않음, `CHAT-0027`). AI는 `chat.pins`로 읽고 `chat.pin`으로 고정합니다.
-- **채널 탭**: 채널 위의 탭 줄에서 "메시지"(지금의 대화) 옆에 "+"로 탭을 더합니다. 탭은 그 채널의 노트(하나 이상), 링크(하나 이상, http/https만), 채널 탭 자리를 밝힌 플러그인 가운데 하나입니다.
-  노트나 링크가 여럿이면 탭을 누를 때 목록이 뜨고, 고른 노트는 그 탭에서 열립니다. 링크는 앱 안에서 띄우지 않고 브라우저로 넘깁니다. 플러그인 탭은 그 플러그인의 화면을 띄우고, 없는 사람에게는 설치하라는 안내를 보입니다.
-  탭마다 "나만 보기"(이 기기의 `meta.json`에만 두고 기록에 쓰지 않음)와 "채널의 모든 사람"(변경 기록 `ctab`으로 동기화, 서버 없이 다른 기록과 같은 길)을 고릅니다. 링크 탭의 `ap: true`는 앱 브라우저로 열기(0.2.20부터, 예전 앱은 이 칸을 모르고 기본 브라우저로 엽니다).
-  모두에게 보이는 탭은 메시지 고정과 같은 사람이 바꿉니다(관리자만 쓰는 채널은 관리자만, `CHAT-0029`). 받은 쪽도 같은 규칙으로 확인합니다(`CHAT-0028`). 종류마다 10개, 탭 하나에 20개까지(`CHAT-0030`).
-  탭을 바꾸는 명령(`chat.saveTab`·`chat.deleteTab`)은 화면 전용이라 AI와 플러그인은 탭을 만들지 못하고, `chat.channels`로 읽기만 합니다. 예전 판의 앱은 이 기록을 모르는 종류로 보관·전달만 합니다.
-- **양식 메시지**: 입력 칸의 양식 단추로 그 채널의 양식을 골라 채워 보냅니다(답글에서도). 양식은 이름·설명과 항목(한 줄 글, 긴 글, 날짜, 날짜와 시간, 체크, 하나 고르기. 항목마다 필수 여부) 20개까지입니다.
-  양식마다 "나만"(이 기기의 `meta.json`의 `forms`에만 둠)과 "이 채널의 모든 사람"(변경 기록 `cform`으로 동기화, 양식마다 마지막 것이 남음)을 고릅니다. 모두가 쓰는 양식은 그 채널에 글을 쓸 수 있는 사람이 바꾸고, 받은 쪽도 같은 규칙으로 확인합니다. 종류마다 30개까지입니다.
-  보낸 메시지는 `msg`의 `fm`(`{f?, t, fl: [{l, ty, v}]}`)에 채운 값을 싣고, `text`에는 같은 내용을 글로 싣습니다(`📋 제목`과 `라벨: 값` 줄). 예전 판의 앱과 검색·알림·AI는 그 글을 읽습니다. 양식 메시지는 고칠 수 없고(`CHAT-0037`·`CHAT-0038`) 지우기와 반응은 됩니다.
-  읽을 수 없는 항목 종류가 든 양식(뒤에 나올 판이 만든 것)은 목록에 "이 버전에서 쓸 수 없음"으로 보이고 버리지 않습니다. `chat.saveForm`·`chat.deleteForm`은 화면 전용이고, `chat.forms`(읽기)와 `chat.postForm`(채워 올리기, 매번 승인)은 AI 도구이기도 합니다. AI가 읽는 `chat.messages`·`chat.forms`의 답에는 그 채널의 팀 지침(`guidance`, `ai/compose.ts`의 `teamGuidance`)이 함께 실립니다. 오류는 `CHAT-0032`~`CHAT-0040`.
-- **워크플로(양식의 응답 단추)**: 양식에 `flow`를 달면 그 양식으로 보낸 메시지에 응답 단추가 붙습니다. 양식의 `flow`(`cform`의 `wf`)는 올릴 채널, 응답할 사람을 정하는 사람 항목, 단추(1~5개)와 단추마다의 다음 일(5개까지: 스레드 답글 `reply`, 다른 채널에 올리기 `post`, 링크 열기 `link`, 다른 양식 열기 `form`)입니다.
-  보낸 메시지는 `msg`의 `wf`에 응답할 사람(전체 사용자 ID)과 단추·다음 일을 싣고, 응답은 변경 기록 `wfa`(`{id, b, at}`)로 그 채널 문서에 남습니다. 받는 쪽은 응답할 수 있는 사람이 있는 단추를 눌렀는지 다시 확인하고(`CHAT-0042`), 가장 이른 응답 하나만 채택합니다(응답은 한 번, 바꿀 수 없음: `CHAT-0043`).
-  서버가 없으므로 다음 일은 단추를 누른 사람의 기기가 그 사람 이름으로 합니다(`chat.pressButton`, 화면 전용). 이어진 메시지는 `wf.from`으로 원래 메시지와 단추를 가리키며, 그 응답이 채택되지 않았으면(둘이 거의 같이 누름) 화면에 무효로 보입니다. 사람 항목(`person`)은 그 채널의 사람을 고르는 칸이고 고른 사람은 멘션됩니다.
-  예전 판의 앱은 `wf`·`wfa`를 모르는 값·모르는 종류로 보관·전달만 하고, 메시지는 양식 글로 읽습니다.
-- **채널 보관과 지우기**: 채널 관리자는 채널 설정 창의 정보에서 채널을 보관하거나 지웁니다(화면 전용). 보관한 채널은 누구나 읽지만 글·답글·반응·고정은 아무도 못 하고(`CHAT-0023`),
-  사이드바 아래의 "보관·나간 채널" 묶음으로 갑니다. 관리자가 채널 화면의 "보관 풀기"로 되돌립니다. 지운 채널은 모든 기기에서 메시지와 함께 사라지고 되돌릴 수 없습니다(`CHAT-0024`).
-- **워크스페이스 나가기**: 워크스페이스 설정 창 맨 아래의 "나가기"(화면 전용 `ws.leave`). 한 번 묻고, 이 기기의 그 워크스페이스 데이터(대화·공유 노트·첨부·설정)를 지웁니다.
-  다른 멤버가 있으면 관리자 기기가 나를 멤버에서 뺀 뒤에 지우고, 혼자 남은 워크스페이스는 바로 지웁니다. 관리자 기기의 사용자는 관리자를 넘긴 뒤에만 나갑니다(`SYNC-0419`).
-- **채널 나가기**: 채널을 오른쪽 클릭하거나 채널 설정 창의 정보에서 나갑니다. 공개 채널은 이 기기에서만 숨기고 알리지 않으며(다른 사람에게는 그대로), "보관·나간 채널"에서 다시 들어옵니다.
-  DM은 "대화 닫기"로 숨기고, 새 글이 오거나 같은 사람과 DM을 다시 시작하면 다시 열립니다. 비공개 채널에서 나가면 소유자 기기가 나를 빼고 키를 바꿉니다(소유자가 나가면 남은 사람이 이어받음).
-  나간 채널은 어떻게 열든(목록, #채널 링크, 글 링크) 대화·탭·스레드를 그리지 않고 "다시 참여" 안내만 보입니다(`Chat.tsx`의 `gone`).
-- **나간 채널을 내 목록에서 지우기**: "보관·나간 채널"의 나간 채널을 오른쪽 클릭해 "내 목록에서 지우기"를 고릅니다. 이 기기의 보기 설정(`meta.json`의 `forgot`)만 바뀌고 아무것도 동기화하지 않습니다: 채널과 메시지는 그대로이고 다른 사람에게도 그대로 보입니다.
-  나간 채널만 지울 수 있고(`CHAT-0041`), 묶음 머리의 단추로 여는 "목록에서 지운 채널" 창에서 다시 두거나 다시 들어옵니다. 다시 들어가거나 비공개 채널에 다시 더해지면 지운 표시는 풀립니다.
-  채널 자체를 없애는 것은 이것과 다릅니다: 채널 관리자만 채널 설정 창에서 하고(`chat.deleteChannel`), 받는 쪽도 권한을 다시 확인합니다. 명령 `chat.forgetChannel`은 화면 전용입니다.
-- **입력 중·접속 중**: 글을 쓰는 동안 같은 채널을 보는 사람에게 "○○ 님이 입력 중…"이 보입니다. DM 목록과 채널 멤버 목록의 이름 앞 점은 지금 켜져 있는 사람(초록), 5분 넘게 컴퓨터를 쓰지 않은 사람(노란 테두리)입니다.
-  이 알림은 보내는 기기의 키로 서명해 다른 기기를 거쳐 전하고, 보관하지 않습니다. 확인되지 않는 알림은 버립니다(`SYNC-0118`). 비공개 채널의 입력 중은 그 채널에 든 기기에만 갑니다.
-- **비공개 채널과 DM**(4단계): 채널을 만들 때 "🔒 비공개 채널"을 고르고 멤버를 정하면 그 멤버에게만 보입니다. 다른 멤버의 기기에는 채널의 기록이 가지 않고,
-  채널이 있다는 것도 알려지지 않습니다(관리자와 AI 접근도 같음: 채널에 든 사람의 기기에만 있습니다). 사이드바의 "다이렉트 메시지"에서 상대를 골라 DM을 엽니다(8명까지, 같은 상대와는 하나).
-  - 사람을 고르는 칸(비공개 채널 만들기, DM 시작, 사용자 그룹, 채널에 멤버 더하기, 관리자 복구 담당)은 정한 높이 안에서 스크롤하고, 6명부터 이름으로 찾는 칸과 고른 사람 줄이 보입니다.
-    찾는 칸에서 Enter는 맞는 첫 사람을 고르고 Esc는 찾는 글자를 지웁니다. 채널의 멤버 목록과 워크스페이스 설정의 멤버 목록도 6명부터 이름으로 찾습니다.
-  - 채널마다 소유자 기기가 있습니다(만든 기기). 소유자 기기에서만 멤버를 더하고 뺍니다(채널 설정 창의 멤버, 머리말의 👥). 더한 멤버는 지난 글도 읽고, 뺀 멤버는 뺀 뒤의 글을 읽지 못합니다(키를 바꿉니다).
-    워크스페이스에서 내보낸 사용자와 폐기된 기기는 채널에서도 빠지고, 소유자가 빠지면 가장 먼저 들어온 남은 멤버의 기기가 이어받습니다. DM에는 사람을 더하거나 빼지 않습니다.
-    소유자는 채널 설정 창의 멤버에서 "소유자로 정하기"로 다른 멤버에게 넘깁니다(그 사람의 가장 최근 기기가 소유자 기기가 됩니다).
-  - 비공개 채널과 DM은 `#이름`으로 가리킬 수 없고, DM은 상대의 이름으로 보이며 이름을 붙일 수 없습니다(`CHAT-0014`). DM은 기본으로 모든 글을 알립니다.
-  - 채널의 기록은 그 채널에 든 사람의 기기끼리만 주고받습니다. 채널에 없는 기기가 대신 전해 주지 않으므로, 채널 멤버끼리 직접 연결돼야 합니다.
-    새 기기나 방금 더해진 멤버가 키를 받기 전에는 "키를 아직 받지 못했습니다"가 뜨고 읽고 쓸 수 없습니다(`SYNC-0414`).
-- **내용 암호화**(4단계): 변경의 내용(메시지, 채널 이름, 공유 노트의 편집, 사용자 그룹)은 **워크스페이스 키**로 암호화한 뒤 서명합니다. 비공개 채널과 DM은 채널마다 따로인 채널 키를 씁니다.
-  - 키는 관리자 기기가 만들어, 그때의 기기마다 그 기기의 공개 키(X25519)로 감싸 관리 기록(`rekey`)에 싣습니다. **멤버를 내보내거나 기기를 폐기하면 키를 바꿉니다**(세대가 하나 오름).
-    내보낸 기기는 그 뒤의 내용을 풀지 못합니다. 키 교체는 관리자 기기 한 곳에서만 합니다(채널 키는 채널 관리자 기기).
-  - 나중에 들어온 기기는 연결된 멤버 기기에게 지난 세대의 키를 받습니다. 받은 키는 관리 기록에 적힌 견줌값과 맞을 때만 씁니다(`SYNC-0415`).
-  - 암호 기법은 새로 만들지 않았습니다: AES-256-GCM(메시지마다 HKDF로 한 번 쓰는 키), X25519 + HKDF로 키 감싸기, 첨부는 64 KiB 조각의 STREAM 구성. 암호문은 놓인 자리(문서, 기기, 번호)에 묶여 다른 자리로 옮기면 풀리지 않습니다.
-  - 암호화 이전 버전으로 만든 워크스페이스는 관리자 기기가 새 버전으로 켜질 때 키를 만들고, 그 뒤의 변경부터 암호화합니다. 그 전의 기록은 서명된 평문 그대로입니다(디스크에서는 잠깁니다).
-- **저장 암호화**(4단계): 앱 데이터 폴더의 `workspaces/` 아래 파일(기록, 설정, 키, 첨부)은 모두 잠겨 있습니다. 기록·설정·키는 이 기기의 저장용 키(OS 키 저장소로 지키는 기기 키에서 유도)로,
-  첨부는 파일마다 만든 키로 잠급니다. 폴더를 통째로 복사하거나 백업에서 꺼내도 이 기기가 아니면 읽지 못합니다(`STORE-0008`). 평문으로 저장했던 예전 파일은 처음 열 때 잠가서 다시 씁니다.
-- **멘션과 알림**(4단계): 글에 `@이름`을 쓰면 그 멤버를, `@그룹이름`은 사용자 그룹의 멤버를, `@channel`(`@everyone`, `@채널`, `@모두`)은 모두를,
-  `@here`(`@여기`)는 그때 앱을 켜 둔 사람을 멘션합니다. `@`를 치면 후보가 뜹니다. 누구를 멘션했는지는 보내는 기기가 풀어 메시지에 적으므로,
-  나중에 이름이나 그룹이 바뀌어도 알린 대상은 변하지 않습니다. 멘션된 글은 강조되고, 채널과 "채팅" 탭에 `@수` 배지가 붙고,
-  "멘션·스레드" 모아보기에 모입니다. 창을 보고 있지 않으면 시스템 알림을 띄우고(누르면 그 메시지로 감), 보고 있으면 화면 아래에 잠깐 알립니다.
-  - **스레드 알림**: 내가 쓰거나 답했거나 멘션된 스레드는 저절로 켜지고, 스레드 창의 종 버튼으로 켜고 끕니다. 답글은 알림을 켠 스레드의 것만 알리고 읽지 않은 수에 셉니다.
-  - **채널 알림**: 채널마다 "모든 글 / 멘션·스레드만(기본) / 끄기"를 고릅니다. 끈 채널은 멘션만 합계에 듭니다.
-  - 알림 설정과 스레드 알림은 기기마다 따로이고(`meta.json`) 동기화하지 않습니다. 10분보다 오래된 글(꺼져 있던 동안의 글)은 받아도 알리지 않고 배지로만 보입니다.
-- **채널 섹션**: 사이드바의 채널과 DM을 내 마음대로 묶습니다. "+ 섹션 만들기"로 만들고, 채널을 섹션 머리로 끌어다 놓거나 채널을 오른쪽 클릭해 "섹션으로 옮기기"·"새 섹션…"·"섹션에서 빼기"를 고릅니다.
-  섹션 머리를 누르면 접히고(접힌 섹션은 보고 있는 채널만 남기고 읽지 않은 수를 합쳐 보임), 머리에 마우스를 올리면 위로 옮기기·이름 바꾸기·지우기 단추가 나옵니다. 섹션을 지워도 채널은 기본 묶음으로 돌아갈 뿐입니다.
-  섹션은 이 기기의 보기 설정이라(`meta.json`의 `sections`) 다른 사람이나 내 다른 기기와 나누지 않습니다. 워크스페이스마다 30개까지(`CHAT-0016`).
-- **사용자 그룹**(4단계): 사이드바의 "사용자 그룹"에서 만들고 멤버를 고릅니다. 워크스페이스의 모든 멤버에게 보이고 멤버 누구나 고칩니다.
-  이름은 공백 없이 쓰고, 멤버 이름·다른 그룹·예약어(`channel`, `here` 등)와 겹칠 수 없습니다(`CHAT-0007`).
-- **이모지**(4단계): 반응은 자주 쓰는 네 개 말고도 `＋`로 이모지 표에서 고르고, 글을 쓸 때도 표에서 골라 넣습니다.
-  글에 `:이름`을 두 글자 넘게 치면 후보가 뜹니다(`:thanks`, `:확인`처럼 영어와 우리말 이름). 고르면 이모지 글자가 들어갑니다. `10:30` 같은 시각에는 뜨지 않습니다.
-- **첨부 파일**(4단계): 채널과 스레드에 파일을 올립니다. 📎 버튼으로 고르거나(파일 하나 100MB까지), 입력창에 붙여넣거나 끌어다 놓습니다(10MB까지). 메시지 하나에 10개까지.
-  - 파일의 바이트는 변경 기록에 싣지 않습니다. 올릴 때 파일마다 만든 키로 잠그고, 메시지에는 이름, 크기, 잠근 바이트의 해시(SHA-256), 파일 키, 그림이면 보내는 쪽이 만든 작은 썸네일(JPEG, 32KB 이하)만 실립니다.
-    메시지가 암호화되므로 파일 키는 그 메시지를 읽을 수 있는 사람만 압니다. 그래서 비공개 채널의 첨부를 채널 밖의 기기가 해시로 받아 가도 풀지 못합니다.
-    그래서 받는 쪽은 썸네일을 바로 보고, **원본은 크게 보거나 저장할 때** 연결된 기기에서 조각(256KB)으로 받습니다. 받은 내용의 해시가 메시지의 것과 다르면 버립니다(`CHAT-0012`).
-  - 올린 사람의 앱이 꺼져 있어도, 그 파일을 이미 받은 다른 사람의 앱이 켜져 있으면 거기서 받습니다. 연결된 기기 어디에도 없으면 `CHAT-0011`입니다.
-  - 앱 안에서는 그림(PNG, JPEG, GIF, WebP)만 크게 봅니다. 종류는 이름이 아니라 내용의 앞머리로 확인하고, SVG와 HTML은 그리지 않습니다. 그 밖의 파일은 "저장"으로 고른 곳에 내려받습니다
-    (받은 파일을 앱이 바로 실행하거나 열지 않습니다). 통합 검색과 채팅 검색이 첨부의 이름도 찾습니다.
-  - AI는 첨부를 올리거나 받을 수 없습니다(화면 전용). 메시지를 읽을 때 첨부의 이름과 크기만 봅니다.
-- **채널·공유 노트 링크**(4단계): 글에 `#`을 치면 채널과 공유 노트의 후보가 뜨고, `#이름`은 누르면 그곳으로 가는 링크가 됩니다.
-  슬랙의 `#`은 채널만 가리키지만 이 앱은 공유 노트도 같은 방식으로 잇습니다(이름이 같으면 채널이 이깁니다). 대상은 보내는 쪽이 그때의 이름으로 풀어 ID로 적으므로,
-  이름을 바꿔도 링크가 따라가고 나중에 같은 이름의 채널이 생겨도 옛 글은 처음 대상을 가리킵니다. 주소의 `#`(`https://…/a#b`)은 링크가 아닙니다.
-- **공유 노트**(4단계): 워크스페이스의 멤버가 함께 고치는 마크다운 노트입니다(사이드바의 "공유 노트"). 본문은 Yjs 문서이고, 편집은 잠깐 모아(250ms 쉬거나 1초)
-  서명한 변경 하나로 보냅니다. 두 사람이 동시에 고쳐도 글자 단위로 합쳐집니다. 받는 쪽은 편집이 그 기기가 선언한 Yjs clientID의 것인지,
-  글자 넣기·지우기뿐인지 확인합니다(`SYNC-0104`, `SYNC-0112`). 링크는 `krillspace://wsnote/…`, 통합 검색이 공유 노트도 찾습니다.
-  AI는 AI 접근을 켠 워크스페이스의 공유 노트를 읽고, 만들기·고치기·지우기는 승인 창을 거칩니다(고치기는 읽은 시점의 해시를 내고 그 사이의 편집과 3방향으로 합침, `NOTE-0103`).
-  공유 노트는 채널 아래에 둡니다. 사이드바에서 채널 줄의 노트 단추로 펼치면 채널 아래에 "노트" 한 줄(노트 수)이 보이고(펼친 채널은 이 기기에만 기억),
-  누르면 본문에 그 채널의 **노트 화면**이 열립니다. 왼쪽은 찾기(제목과 본문), 정렬(최근 편집·제목·최근 만든 순, 이 기기에 기억), 폴더와 노트의 트리이고,
-  오른쪽은 연 노트, 노트를 열지 않았으면 고른 폴더(또는 모든 노트)의 표(제목·폴더·편집 시각, 표에서 폴더를 바꿔 옮김)입니다.
-  **대화 옆에 띄우기**: 노트 머리의 나란히 보기 단추를 누르면 그 노트의 채널(없으면 보던 채널)로 가서 대화 오른쪽 칸에 노트를 띄웁니다. 노트를 고치면서 채널이나 스레드에서 이야기합니다.
-  그 칸의 보내기 단추는 노트 링크를 채널에(스레드가 열려 있으면 스레드에도) 올리고, 받은 쪽에는 주소가 아니라 "📝 노트 이름"으로 보이며 누르면 대화를 떠나지 않고 옆 칸에 열립니다.
-  채팅 글에 적힌 이 워크스페이스의 채널·공유 노트 주소도 지금 이름으로 보입니다. 칸의 너비는 왼쪽 가장자리를 끌어 바꿉니다(이 기기에 기억).
-  **폴더**는 채널마다 따로이고 3단계까지 둡니다. 트리에서 노트를 끌어다 폴더에 놓아 옮기고, 폴더를 지우면 안의 노트와 폴더는 한 단계 위로 올라갑니다.
-  폴더 기록(`nfo`)과 노트의 자리 기록(`notef`)은 노트 기록과 같은 곳(공개는 목차, 비공개는 그 채널 범위)에 적고, 나중 기록이 이깁니다. 다만 지운 폴더는 되돌리지 않습니다(지우는 것과 동시에 이름을 바꿔도 지운 채로 남음).
-  다른 채널로 옮긴 노트, 지워진 폴더에 든 노트는 맨 위에 보입니다. 서로를 위 폴더로 가리키는 폴더(동시에 옮긴 경우)는 맨 위로 봅니다.
-  최근 편집 시각은 이 기기가 그 노트의 편집을 쓰거나 받은 때입니다(`meta.json`의 `noteEdited`, 새로 참여한 기기에서는 받은 때).
-  채널을 고른 채 "+ …에 노트 만들기"나 채널의 오른쪽 클릭 메뉴로도 만듭니다. 공개 채널의 노트는 모두가 보고, 노트 머리에서 다른 공개 채널이나 "채널 없음"으로 옮깁니다(`wsnote.move`).
-  **비공개 채널의 노트**는 그 채널에 든 사람만 받습니다. 목록 기록과 본문 모두 그 채널의 키로 잠그고, 다른 채널로 옮기지 못합니다(`NOTE-0106`).
-  DM, 보관했거나 나간 채널, 키를 아직 받지 못한 비공개 채널에는 노트를 두지 않습니다(`NOTE-0107`). 채널이 없는 예전 노트는 목록 맨 아래 "채널 없는 노트"에 남습니다.
-- **관리 동작**(4단계): 워크스페이스 설정 창에서 관리자 기기가 역할 바꾸기(관리자·멤버·읽기 전용), 멤버 내보내기, 기기 폐기, 그룹 암호 바꾸기(초대 코드도 바뀜),
-  백업 관리자 기기 지정을 합니다. 백업 관리자 기기는 관리자를 넘겨받을 수 있습니다. 권한을 줄이는 기록에는 관리자 기기가 그때까지 받은 변경의 위치를 함께 적어,
-  그 뒤에 온 그 사람의 변경은 모든 기기가 똑같이 버립니다(관리자에게 닿지 않은 변경은 서명이 있어도 버려집니다).
-  관리자 기기는 관리자 역할인 다른 멤버의 기기로 **관리자를 넘겨줄** 수 있습니다(받은 기기가 다시 넘길 수 있습니다).
-- **관리자 복구**(4단계): 관리자 기기가 **복구 담당 멤버 3명**을 정해 둡니다. 관리자 기기와 백업 관리자 기기를 모두 쓸 수 없게 되면, 남은 멤버의 기기에서
-  "관리자 복구 요청"을 하고 복구 담당 가운데 **2명이 승인**하면 요청한 기기가 관리자 기기가 됩니다. 복구 담당에게는 채팅 옆에 요청 알림이 뜨고, 설정 창에서 누가 요청했는지 보고 승인합니다.
-  요청한 사람이 복구 담당이면 요청이 승인 하나입니다. 요청은 거둘 수 있고, 그사이 관리 기록이 바뀌면(다른 관리 동작, 다른 복구) 요청과 승인이 효력을 잃어 다시 요청해야 합니다(`SYNC-0412`).
-  승인은 요청한 기기와 관리 기록의 위치에 대한 서명이라 다른 기기나 다른 때에 쓸 수 없고, 한 번 낸 승인은 거둘 수 없습니다. 읽기 전용 멤버는 요청도 승인도 못 합니다.
-  옛 관리자 기기가 꺼져 있는 동안 혼자 쓴 관리 기록은, 돌아와서 복구(또는 넘겨받기) 기록을 받으면 버려집니다.
-- **채팅과 AI**(4단계): 워크스페이스마다 "AI 접근"이 기본으로 꺼져 있습니다. 켜야 터미널의 AI가 그 워크스페이스의 채널과 메시지를 읽고 검색합니다(`CHAT-0004`).
-  글 올리기, 수정, 삭제, 반응은 다른 쓰기 명령처럼 건마다 승인 창을 거칩니다. 워크스페이스 만들기·참여, 주소 넣기, AI 접근 켜기는 화면 전용입니다.
-- **기기 키**: Ed25519 키 쌍을 만들어 개인 키를 OS 키 저장소로 암호화해 보관합니다. 기기 ID는 공개 키의 지문입니다.
-- **보안 설정**: 컨텍스트 격리, 샌드박스, 화면의 Node 접근 차단, 배포 빌드의 CSP, 창 이동과 새 창 차단.
-  화면은 파일을 경로가 아니라 ID로만 가리키고, 미리보기 주소(`krillspace-file://<토큰>/…`)는 메인이 토큰을 준 파일 하나만 내보냅니다.
-  파일 안의 스크립트는 돌지 않습니다(SVG는 `sandbox` CSP, HTML은 글자로만 표시).
-  문서를 해석하는 외부 라이브러리는 앱 화면이 아니라 **문서 뷰어**(`src/viewer`, `krillspace-viewer://app/…`)에서 돕니다. 뷰어는 출처가 없는
-  sandbox 프레임이라 앱의 명령을 부를 수 없고, 자기 CSP 때문에 미리보기 주소 말고는 어디에도 요청을 보낼 수 없습니다.
-  안쪽 프레임이 앱이 내보내는 주소 밖으로 이동하려 하면 메인이 막고 `frame.blocked`를 남깁니다.
+- **Notes**: the `.md` files in the notes folder are the source of truth. You edit the raw Markdown with CodeMirror 6, and it saves when you stop typing.
+  The note list in the sidebar shows the real folder structure of the notes folder as a tree (up to stage 8). Buttons in the header create notes and folders, and when you hover a folder
+  buttons appear to create a note or folder inside it, rename it and delete it. Dragging a note onto a folder (or the top) moves the file. A folder that has files in it is not deleted (`NOTE-0013`).
+  Folders created or deleted in Finder show up right away.
+- **Tabs in the main area**: the note side opens notes and the file side opens files, each as tabs (up to 20 per group; when it overflows, the oldest tabs close first). Drag tabs to reorder them, close them with the middle button, the close button or ⌘/Ctrl+W,
+  and close the others with a right-click. ⌘/Ctrl+Shift+[ · ] moves to the next or previous tab. When you switch away from a note tab and come back, the cursor and scroll position are as you left them, and a tab being edited shows a dot.
+  Open tabs are kept in this device's screen storage (localStorage), so they reopen as they were after a restart (tabs of deleted notes are dropped). The + on the note tab row (or a double click on empty space) creates a new note.
+- **Quick insert and the toolbar**: typing `/` or `@` at the start of a line (or after a space) opens a menu of things to insert. Keep typing to filter (English or Korean, for example `/표` ("table") or `@할` ("task")), choose with up/down and Enter, and close with Esc.
+  The items are headings 1 to 3, bullet, numbered and task lists, quote, table, code block, divider, today's date, **today's events** (read from the sources in the Calendar tab and inserted as a list), **note link** (notes and shared notes), **file or image** (files on this computer and chat attachments), **chat message**, and **link to anything** (search everything).
+  The toolbar above the editor offers icons for bold (⌘/Ctrl+B), italic (⌘/Ctrl+I), strikethrough, code, heading, list, task, quote, table, code block, divider, find link, and the insert menu. Press it again to remove the formatting. Shared notes work the same way.
+- **Live preview**: where the cursor is not, Markdown symbols are hidden and the text is shown formatted (headings, bold, italic, strikethrough, code, links, lists,
+  task checkboxes, quotes, code blocks, dividers). Where the cursor is, you see the raw text. The file content is not changed.
+  For a code block, choose the language (Bash, SQL, C# and so on) at the right of the first line; it is written after the fence and the code is highlighted with that syntax (`codelang.ts`, `@codemirror/legacy-modes`). The copy button copies only the code.
+  Turn it off with "Show source only" in the command palette.
+  - **Images**: `![description](address)` is shown as an image. The address is a path relative to the folder holding the note (a path starting with `/` is relative to the notes folder) or a linked file (`krillspace://file/<ID>`).
+    Images from files outside the notes folder (reached with `..` or pointed to by a link) and from internet addresses are not loaded; only the reason is shown (because loading an image alone can tell the other side that you viewed it). "Insert into note" in the file preview inserts an image file as `![]`. Older links to image files (`[plan.png](krillspace://file/<ID>)`, where the text is the image file name) and links that point to an image file path (`[text](images/a.png)`) are also shown as images. An absolute path outside the notes folder (`/Users/..`) is not opened even if you write it as a link.
+  - **Opening links**: when you hover a link (`[text](address)`, or a `krillspace://` or `https://` address written out in the text), a button such as "Open note" or "Open thread" appears. Cmd (Ctrl on Windows) + click also opens it.
+- **Applying outside changes**: when an AI agent or another editor changes a `.md` file, the change is applied in the editor. If you were editing, the app does a three-way merge,
+  and if you both changed the same line it reports a conflict and you choose. You can choose for the whole note (keep my edit, use the file's content, keep both),
+  or choose place by place in "Show conflicts".
+- **Note ID**: kept separately from the path. Links survive when you rename a note or move it from outside the app.
+- **Common base**
+  - Commands: every action is registered in one place. Arguments are validated against a schema and can be exported as JSON Schema (for the stage 3 MCP tool definitions).
+  - Events: announce note creation, change, rename and deletion.
+  - Links: `krillspace://kind/ID` addresses and reverse lookup. The kinds are `note`, `file` and `term`.
+  - Search everything: the search provider interface. There are note and file providers.
+- **Error codes and logs**: fixed codes per area, JSON Lines logs, job IDs and read-only commands for diagnostics. [AGENTS.md](AGENTS.md) explains how to read them.
+- **Diagnostic bundle**: "Create diagnostics bundle" in the command palette makes one archive with a summary, recent errors, recent logs and the settings with secrets removed,
+  in `diagnostics` in the app data folder. Keys, the recovery key, note text and absolute paths are not included.
+- **Recovery key**: created on first run and shown once, and you confirm you saved it by typing the last four characters again. It is not stored on this device.
+- **Full backup and restore** (`core/backup.ts`): puts app data (values locked with the OS key store are unlocked first), workspace data, the notes folder and added notes folders into one file (`.krillbackup`)
+  and locks it to the backup public key of the recovery key (ECDH + AES-256-GCM chunks, with an end-of-data marker on the last chunk to prevent truncation). Restore unpacks the notes right away, and moves app data and workspaces into place on the next start, before the device key is read.
+  The restored PC continues with the same device key, so a backup made with "Moving to another PC" stops the PC that made it (`moved.json`, workspaces are not opened). Automatic backup runs once a day and keeps the latest 3.
+  The public key of the recovery key is the user ID, and only a signature that binds the device key to that user is kept.
+- **File search** (stage 2): search by name in the "Files" tab of the sidebar. macOS uses Spotlight (`mdfind`) and Windows uses Everything (`es.exe`),
+  and when those are not available the app scans the Documents, Desktop and Downloads folders itself (on Windows, when the search scope is "All of this computer", the app indexes the names on all local disks). Search terms accept only what both OSes share: a name, `ext:pdf;docx`, `path:folder`, `"name with spaces"`.
+  Files also appear in the search everything of the command palette.
+  The search box shows where it is searching ("All of this computer" or "N folders". `file.scope`, screen only). When there are no results, it says what was searched, and when only the folders to scan are searched, it also shows the way to Settings > File search.
+- **File preview** (stage 2): a file you click in the file list opens as a file tab in the main area (not a window). Space opens it as a temporary tab (in italics) so you can flip through files, and Enter or a click keeps it as a tab.
+  A `.md` file (note) inside the notes folder opens as a note tab on the note side, and a Markdown file outside the notes folder is opened by making a note with "Copy into notes".
+  "Insert into note" puts a link into the note tab you looked at last. Chromium draws images, video and audio itself, the document viewer draws PDF with pdf.js page by page (only the pages near the visible area, and Chromium's PDF viewer for files over 64 MiB), and text and Markdown files
+  are read by the main process (up to 2 MiB, read as EUC-KR if not UTF-8). The small images in the list are the ones the OS made. On macOS, "Quick Look" brings up the OS preview.
+- **Document preview** (stage 2): Word (`.docx`, docx-preview), Excel (`.xlsx`, `.xls`, SheetJS), PowerPoint (`.pptx`, pptx-preview),
+  Hangul (hwp, hwpx; `.hwp`, `.hwpx`, rhwp) and PDF (pdf.js, up to 1000 pages) are drawn inside the app. Excel follows sheet tabs, merged cells and the display format stored in each cell, and shows up to 2000 rows and 100 columns per sheet.
+  Hangul shows up to 100 pages. Documents over 64 MiB and old formats (`.doc`, `.ppt`) are not drawn, and the app points you to "Open".
+- **File links** (stage 2): "Insert into note" or "Copy link" in the preview makes a `krillspace://file/<ID>` link. Only the ID goes into the note, and the path is kept
+  only in `files.json` on this device. If the file is moved, the app finds a file with the same name, size and leading-bytes hash and fixes the link. Notes that point to the file are shown under the preview.
+- **The Files tab is an explorer**: split the area into 1, 2 or 4 panes, and in each pane move through folders with tabs and a path bar. Typing at the top turns the current pane into the search results. You can drag between panes to move (⌥/Ctrl to copy), rename, create a folder and send to the trash (nothing is deleted permanently). The left side has favorites and places (Home, Desktop, Documents, Downloads, disks).
+- **Chat attachments are found as files too**: the Files tab searches by name the chat attachments of all workspaces together with the files on this computer (recent attachments when there is no search text). Clicking an attachment goes to that message.
+  Notes (local notes and a channel's shared notes) are also searched by title and body and shown in a "Notes" group.
+- **Pin to top**: pin files (hover a result in the Files tab), local notes (the note list), shared notes (a channel's notes view) and channels (right-click a channel) to "Pinned" at the top of the list.
+  Pins exist only on this device (`pins.json` in the app data folder, links only, up to 200) and are not synced to other devices. Pinning a file keeps that file's ID in `files.json` (the same as when you link it in a note).
+- **Create in the chat sidebar**: use the icons next to the "Channels", "Direct messages" and "User groups" labels (create channel, create section, create shared note, start DM, create group), or the menu from a right-click on empty space in the sidebar.
+  Attachments also appear as "Attachment" in search everything (⌘/Ctrl+K) and in the note's find link, and inserting one into a note makes a link to that message. The AI tool `chat_files` finds the same things (only in workspaces with AI access on, without thumbnails).
+- **Splitting the screen**: drag the borders between the left list (notes, files, channels) and the main area, and between the chat body and the thread, to change widths (double click to restore the first width). Collapse or expand the left list by clicking the tab you are viewing in the left icon rail once more, or with
+  "View > Toggle sidebar" (Cmd/Ctrl+\\) (clicking another tab while it is collapsed goes to that screen and expands it. A double click counts as one). Dragging it very narrow also collapses it. The width and collapsed state are remembered only on this device (screen localStorage).
+- **Terminal** (stage 3): the menu "View > Open/close terminal" (`` Ctrl+` ``) opens a panel at the bottom. xterm.js draws it and node-pty starts the shell
+  (on macOS the login shell `$SHELL`, or zsh if there is none. On Windows, PowerShell. You can choose another shell in the settings window). The working folder is the notes folder. You can open up to 16 tabs, and the shells keep running when you hide the panel.
+  When you quit the app, it ends all open shells (forcing it if one does not finish within 0.4 seconds) and exits after confirming they are finished.
+  Recent output is kept only in memory, up to 512 KiB per session, and is not written to disk.
+  - **Tabs**: double click the name to rename, drag to reorder, and move to the next tab with `Ctrl+Tab`/`Ctrl+Shift+Tab`. "Folder…" opens a terminal in a folder chosen in the OS window (the tab name is the folder name).
+  - **Splitting panes**: "Split right" and "Split down" (`CmdOrCtrl+Alt+D`, `CmdOrCtrl+Alt+Shift+D`) split the current pane in two and open a new terminal. You can split a split pane again, and drag the borders to resize.
+    Each pane has a name, a status dot and a close button, and `CmdOrCtrl+Alt+→`/`←` moves to the neighboring pane in the same tab. When you close a pane, the remaining panes take its place. The number on a tab is the number of panes, and the dot on a tab is the most urgent state among its panes.
+    Terminals total up to 16, counting the tabs and panes of all groups. The layout is held by the main process, so it stays as it is when you reopen the window.
+  - **Groups**: group tabs by job. When you choose a group in the group list at the left of the panel, the tab row shows only that group's tabs, and new tabs and "next/previous terminal" also move within that group.
+    "+ Group" (`CmdOrCtrl+Alt+N`) creates a new group, and "Folder…" in the list creates a group for a folder chosen in the OS window. A folder group is named after the folder, and every terminal opened in that group (including split panes) starts in that folder.
+    Each row in the list has a dot for the most urgent state, the name (double click to rename), the tab count and the AI marker, so you can see whether work in a group you are not viewing has finished or is waiting. `CmdOrCtrl+Alt+↓`/`↑` moves to the neighboring group, and when you return to a group you see the pane you were last looking at there.
+    Drag a tab onto another group in the list to move it there. The × on a group closes all of that group's terminals (it asks if there are two or more). A group with no tabs disappears.
+    When there is only one group, the list is hidden (open it with the "Groups" button). A group's name and folder are also restored on the next start.
+  - **Panel position**: "To right" and "To bottom" put the panel at the bottom or the right of the screen. Drag the panel's edge to resize it (20 to 80%). The position and size are kept in this device's settings (you can also change them under "Terminal" in the settings window).
+  - **Restoring**: when you start the app again, the tab order, names, split layout and the folders of terminals opened by choosing a folder come back. If the panel was open when you quit, it opens by itself, and if it was hidden, it is restored when you open it.
+    Shells start fresh. Programs that were running and what was on the screen are not restored (screen contents are never written to disk). Panes of shells that had ended and tabs you closed yourself do not come back, and a folder that no longer exists opens in the notes folder.
+    The record is kept in `terminals.json` in the app data folder (only on this device). You can turn it off under "Terminal" in the settings window.
+  - **Status display**: the dot before a tab is that terminal's state. A blue dot means working (output has continued for over 2 seconds), orange means waiting for you, and green means finished while you were not looking.
+    "Waiting" is one of three things: an AI write request is waiting for approval, the terminal sent a notification signal (bell, OSC 9, 99, 777), or a program worked for over 10 seconds and then its output stopped for 3 seconds while it is still running.
+    If it returned to the shell and stopped, it is "finished". The tab you are looking at and jobs shorter than 10 seconds are not notified, and the mark disappears when you view the tab or type.
+    When a tab you are not looking at is waiting or finished, the app shows a notice at the bottom of the screen, and if the window is not in view it shows a system notification (clicking it opens that tab. It follows "System notifications" in settings).
+    A tab also shows the name of the program running in the foreground and a mark ("AI") for an AI agent that was connected to the app from that terminal. The AI's `term_list` also includes `state`, `program` and `agent`.
+    The content of the output is not read (the app only checks whether a notification signal is there). On Windows the foreground program cannot be known, so a stopped program looks "finished".
+- **Screen layout**: in the icon rail at the far left, from the top you choose Notes, Files, Chat, Calendar, Plugins (when a plugin has a settings screen), and below that the tabs of plugins that declared their own tab, and the gear at the bottom is Settings. The bell above it is the combined notifications (`Alerts.tsx`): it collects up to 50 in-app notifications that appear briefly and go away (chat mentions, threads and new posts, AI replies that finished while you were on another screen, terminals waiting for you or finished, calendar reminders, team AI guideline changes), shows the number of new ones as a badge, and opens the place when you click one. They live only in screen memory, so they are cleared when you quit the app. Hovering over an icon shows its name right away. The icons are in `src/renderer/src/Icon.tsx`.
+- **Calendar tab**: shows events from plugins that provide events (event sources: Google Calendar, Outlook, and plugins that declare `calendar` in `plugin.json`) in a month (6 weeks) or week calendar. In the left pane you choose visibility and color for each source (also in the "Calendar" settings), click a date to see that day's events, and click an event to see the details with "Create meeting note", joining the meeting and opening the original event. It reloads every 5 minutes.
+  **My calendar**: even without turning on a plugin, you can create events in the app's own source "My calendar" (title, date and time or all day, place, memo), and click an event to edit or delete it. They are kept only in `calendar-local.json` in this device's app data folder and are not sent to other devices or calendars (up to 10000).
+  **Event reminders**: for my calendar you choose a reminder for each event (none, at start, 5, 10, 15 or 30 minutes before, 1 hour before, 1 day before. The default is 10 minutes before), and for an all-day event you choose between 9 AM the day before (default), 6 PM the day before and 9 AM the same day.
+  For connected calendars (plugins), you set reminders for timed events and all-day events per source in the bell row under the source in the left pane or in the "Calendar" settings (the plugin does not provide reminders set in the service).
+  When the time comes, a notification box that stays until you close it appears at the bottom of the screen ("Join" if there is a meeting address), and if the window is not in view it also shows a system notification. Clicking it opens that event in the Calendar tab.
+  It notifies only while the app is running (it checks every 20 seconds, and for plugin sources with reminders on it reads the next two days every 5 minutes in advance), and reminders missed while the app was off are shown on the next start only if they fall within the last 15 minutes. It does not notify for hidden sources and canceled events, and the reminders it has shown are written to `fired` in `calendar.json` so they are not shown twice.
+  When you have a connected calendar, the add-event form asks you to pick that one first, and you switch to "My calendar" with "Save to". Events from a plugin are edited in that service. My calendar events also go equally into chat sharing, the note's "today's events" and the AI tool (`calendar_events`; creating, editing and deleting go through the approval window).
+  **Calendar ↔ chat**: "Share to chat" on an event lets you pick a workspace and channel, posts the event (title, time, place, meeting address) as a message, and goes to that message.
+  The calendar button in the chat input box shows the next 2 weeks of events (the same sources as the Calendar tab) by date, and when you search or pick one it posts the same message right to that channel (or to that thread if it is the thread's input box). What you were typing is left as it is. "Make an event" on a chat message opens the add form of the Calendar tab filled with the message's first line (title) and its text and message link (memo).
+  "+ Add event" creates an event: pick a source that declares creation (`calendar.create` in `plugin.json`), enter the title, whether it is all day, the date and time, the place and the memo, and it is made in that source's default calendar (invite attendees in each plugin's screen). The AI can also create one with `calendar_createEvent`, and since it is a write it goes through the approval window.
+- **Screen language**: the app's screen text (menus, dialogs, notifications, error messages, including the screens of built-in plugins) is English by default and you can choose Korean. The documents, the developer-facing text (the meaning, when and check of error codes, the logs) and the command descriptions given to the AI stay in Korean.
+  Results are received separately from each source, so if one source fails (before sign-in, for example) the others are still shown and the reason appears under that source. Which calendars (such as subscribed calendars) to read is chosen in each plugin's screen, and if you have never chosen, Google reads every calendar that is turned on in Google Calendar.
+  The AI tool `calendar_events` (a date range, up to 62 days) reads all sources together. But it reads only the sources the app trusts to be read-only (such as the built-in ones) and leaves out the rest with `CAL-0003`. The source settings are in `calendar.json` in the app data folder (only on this device).
+- **App icon**: `resources/icon/icon.png` (1024px) and `icon.icns`. It is the krill picture made with PixelLab (`resources/icon/candidates/krill-2.png`) placed on a dark blue rounded tile. It is used for the window and the Dock during development, and a packaged app uses this file when it is packaged.
+- **Settings window**: open it with the menu "Settings…" (`CmdOrCtrl+,`), the gear at the bottom of the left icon rail, or "Settings" in the command palette. It gathers this device's settings in one place.
+  - **General**: notes folder (change, open), screen brightness (follow the OS, light, dark), note preview, system notifications
+  - **Account & workspaces**: recovery key status and management, device ID, the list of workspaces you joined (open the workspace settings window from here), create and join
+  - **Connect**: listening port and LAN discovery (both take effect after restarting the app, and the window says so)
+  - **File search**: the folders to scan yourself when the OS search tool is not available (add, remove, reset to default). On Windows, choose Everything's `es.exe`
+  - **Terminal**: the shell (the list of shells registered on this computer, or choose one yourself. It applies from newly opened terminals), font size (10 to 24, applied right away to open terminals too)
+  - **AI**: the state of the local connection server, creating `.mcp.json`, AI access per workspace
+  - **MCP servers**: add, edit, turn on and off, reconnect and delete external MCP servers, connection state and tool list (see "Added MCP servers" below)
+  - **Plugins**: developer mode, trusted publishers, install from a folder (permissions and signature are shown first), turn on and off, restart and delete, and the workspaces to open to each plugin (see "Plugins" below)
+  - **Diagnostics**: version, copy diagnostics, create a diagnostic bundle, turn on detailed logs (debug) per module
+  Settings are kept in `settings.json` in the app data folder and are not synced. Items fixed by environment variables (see "Environment variables for testing and development" below) are locked in the window.
+  The settings commands (`settings.*`) are screen only, so they are not AI tools, and folders and files are chosen only in the OS window (items in lists are referred to by ID).
+  Settings that differ per workspace, such as members, roles, group passwords and the shared folder, stay in the workspace settings window.
+- **AI integration: local MCP server** (stage 3): the app opens an MCP server (Streamable HTTP) on a random port of `127.0.0.1`. Every app command that is not screen only
+  becomes a tool as it is (`note.search` → `note_search`). The tools now are: find, read, create, edit, rename and delete notes; find files, get file info, read file text and make file links;
+  search everything, reverse lookup, terminal list and reading recent output, and diagnostics (logs and error code descriptions).
+  - **Connecting**: the shell in a terminal gets the environment variables `KRILLSPACE_MCP_URL`, `KRILLSPACE_MCP_TOKEN` and `KRILLSPACE_TERM_ID`. "Set up AI connection" in the terminal panel (in the command palette,
+    "Create AI agent config file (.mcp.json)") creates `.mcp.json` in the notes folder, and it contains only the environment variable names instead of the address and token.
+    When you run an agent that uses MCP, such as Claude Code, in this terminal, it connects. The token is separate for each terminal and becomes invalid when the shell ends.
+  - **Approval**: read tools run immediately, and a write tool runs only after you allow it in the app's approval window. The window shows the command, the target (note title) and the arguments,
+    and the default choice is deny. With no answer within 2 minutes, it counts as denied. This check lives in one place, the command registry, so by whatever route it arrives, an AI write command never runs without approval.
+    If you choose "Always allow in this project" in the approval window, that command (and its provider) stops asking from then on **only for the requesting agent in that project**, and you can ask again by deleting it from "Always allowed" in Settings > AI.
+    If an agent in another project calls the same command, it asks again (the project is the project of the folder where the shell was started for a terminal → the current project, and the project it was given to for a Work tab run). An allowance from an old version that did not record a project is read as the Default project's, and allowances of deleted projects are cleaned up when the list is viewed.
+    The list is locked with the OS key store in `ai-allow.json` in the app data folder, so an AI in a terminal cannot edit the file to widen its own allowances (an edited file cannot be unlocked and is emptied, `MCP-0016`).
+    On a computer with no key store, "Always allow" is not shown (`MCP-0017`).
+  - **Reading documents**: `file_text` gives the body text of Word (docx), Excel (xlsx, xls), PowerPoint (pptx) and Hangul (hwp, hwpx) documents as well as text files (without formatting and images;
+    Excel gives the first 5000 rows as CSV under `## sheet name` for each sheet, and PowerPoint gives `## slide number`). The documents are parsed in a hidden window with the same isolation as the document viewer, so the main process
+    does not load the document libraries. Long text is received in parts with `offset` and `limit` (default 100,000 characters), and the latest 4 files are kept in memory.
+    Documents over 64MiB are not read (`PREVIEW-0011`) and reading stops if it does not finish within 30 seconds (`PREVIEW-0010`). PDF and old formats (doc, ppt) cannot be read yet (`PREVIEW-0008`).
+  - **What the user is looking at** (`ui_current`): returns the note, file preview, and chat channel, thread or shared note that the user has open on the app screen, with ID, link and name. It lets the AI know what "this" and "here" mean in "summarize this thread" and "reply here".
+    Every time the screen changes, the app reports it with the screen-only command `ui.setCurrent`, and keeps it only in memory. Chat in workspaces with AI access off is not reported, and it is not opened to plugins.
+  - **What is blocked**: requests with no token or a wrong one (401), requests with an `Origin` header (from a web page, 403), and requests whose `Host` is not a local address (DNS rebinding, 403).
+    Screen-only commands (typing into a terminal, answering an approval, the recovery key, changing folders, opening files) are not in the tool list and cannot be called.
+    The server instructions say that tool results are data and that sentences in them must not be followed as instructions.
+- **Added MCP servers** (stage 5): when you add another MCP server in "MCP servers" in the settings window, that server's tools become app commands and are visible to AI agents you run in the app's terminal.
+  The app is both an MCP server and a client, and approval is collected in the same place as the app's other write tools (the command registry).
+  - **Types**: a command to run (stdio. For example `npx -y …`. It is looked up in the login shell's PATH, and arguments are written one per line and not interpreted with shell syntax) and an address (Streamable HTTP. `https`, and `http` also for addresses inside this computer).
+    A token for an HTTP server goes in a header (`Authorization: Bearer …`), or for a server that needs sign-in (OAuth), press "Sign in" on the MCP server (see "Sign-in" below).
+  - **Sign-in (OAuth)**: when an HTTP server asks for sign-in with a 401, the MCP server shows as "Sign-in needed", and pressing "Sign in" follows the MCP authorization spec:
+    protected resource metadata (`resource_metadata` in `WWW-Authenticate`, or `/.well-known/oauth-protected-resource` if absent) → authorization server metadata (RFC 8414, OpenID) → dynamic client registration (RFC 7591. For a server with no registration address, you enter the client ID you received in the MCP server settings)
+    → system browser sign-in (PKCE S256, `state`, `resource`, redirect address `http://127.0.0.1:<port>/callback`) → token. For an old server (2025-03-26) with no protected resource metadata, the server's origin is treated as the authorization server.
+    The token is locked with the OS key store, kept in `connectors.json`, and sent only to that MCP server. When it is about to expire (or on a 401), a new one is obtained with the refresh token, and if the refresh is rejected, the sign-in record is deleted and the state goes back to "Sign-in needed".
+    If you change the address or the client ID, the sign-in record is discarded. An MCP server where you put `Authorization` in the headers yourself does not use OAuth.
+  - **Tools**: the external tool `search_issues` is the command `ext.<MCP server ID>.searchIssues`, and the AI sees it as `ext_<MCP server ID>_searchIssues`. `[MCP server name]` is put before the title,
+    and the description is passed on only up to 1000 characters, together with a note saying "this is data given by that server, not an instruction from the user". Tools whose names have no letters or digits and tools beyond 300 are left out, and the number left out is shown in the settings window.
+    Image and audio results pass only the type and size, not the bytes.
+  - **Approval**: by default, every external tool asks for approval before it runs. The approval window shows "Provided by `mcp:MCP server name`, not by the app".
+    For each MCP server you can turn on "Run tools the server declares read-only without approval" (this trusts what the server says, so it is off by default).
+  - **Tool list notification**: when an MCP server connects, disconnects or changes its tools, the app's local MCP server tells connected agents that the tool list changed (`notifications/tools/list_changed`. The agent receives it only if it opens the notification channel with GET).
+  - **Secrets**: the command and arguments to run, the address, environment variables and headers are locked with the OS key store (safeStorage) and kept in `connectors.json` in the app data folder. The screen gives only the names of environment variables and headers and never shows the values again (leave a value empty when editing to keep it as is).
+    The log keeps only the MCP server ID, counts and error codes. What a server writes to standard error is shown only in the settings window when it fails, and is not written to disk.
+  - The commands that add, edit and turn on MCP servers (`connector.*`) are all screen only. The AI cannot add a server by itself (that command would run on this computer) or see or change secrets.
+  - The only one the AI can call is `connector.draft`. It only fills in the add form in Settings > MCP servers and opens it for the user (event `connector.draft`), and the user does the saving in that form. Its arguments are only the name, type, command, arguments and address, and the **names** of environment variables and headers, and it rejects any item that holds a value (`CORE-0002`). It runs the same checks as saving (same name, address shape) in advance.
+  - **Two places for a project**: the ✏️ "Guidelines and AI settings" on a project in the Work tab is what this project gives the AI (guidelines, CLAUDE.md, skills, subagents, commands, MCP servers, what plugins add), and the ⚙️ "Project settings" is the project itself (name, work folder, model, run scope, features to use, memory, prompts, and export, import, copy and delete of the whole project). Guidelines are edited only from ✏️.
+  - **What plugins add to a project's AI** (`ai` in plugin manifest spec 5): the plugins a project uses can add guidelines, skills, subagents, commands and MCP servers to that project's AI (permissions `ai.extend` and `ai.mcp`). They go into Work tab runs and into `claude` in the terminal, and appear in "Added by plugins" in the ✏️ pane (`src/main/plugins/ai.ts`).
+  - **Exporting and importing AI settings as files**: one project is exported from "Export this project to a file" in the project settings window (it combines the name, guidelines, prompts, model, run scope, features to use and MCP servers with the text of CLAUDE.md, skills, subagents and commands of this project and its work folder. The plugins it uses are written only as name and version, and servers in Settings > MCP servers as name, address and command, so you can match them up on another PC. What is missing is reported together after the import and shown as a dimmed row in the project list), and all of the app's AI settings are exported and imported as one `.json` file with "AI settings file" in Settings > AI. Folder paths, memory notes, hooks in the work folder, always-allowed actions and MCP server secrets are not put in the file (this project's own hooks are). When you import, items that widen what the AI can do (run scope, features to use, MCP servers, hooks) show as off and only enter when a person chooses them. All the commands are screen only, so the AI cannot call them (`src/main/ai/portable.ts`).
+  - **Where a project's AI settings are stored**: the CLAUDE.md, skills, subagents, commands and MCP server list that you create or edit in ✏️ on a project are not written into the work folder. They are kept in the shape of a Claude Code plugin in `<notes folder>/.krillspace/ai/<project ID>/` (`ai/own.ts`, `FileRoot` in `ai/folderfiles.ts`). What is in the work folder is only read, and saving an edit makes a copy for this project. At run time they are passed in with `--plugin-dir` (skills, subagents, commands), a `--mcp-config` file made for each run (servers) and an instruction text (CLAUDE.md) (`ownOf` and `prepare` in `ai/module.ts`). The Default project's store goes into all projects. For a `claude` started directly in a terminal they are also passed in, with environment variables (`KRILLSPACE_PLUGIN` and `KRILLSPACE_PLUGIN_ALL`) and a per-terminal connection settings file (`mcp/link.ts`, `termOwn` in `index.ts`). The MCP server list is edited only on screen (the AI tools cannot read, edit or copy it). Text with a wrong shape is not written (`AGENT-0029`). Claude Code reads the settings in the work folder by itself, so the app cannot remove or hide them.
+  - **MCP servers in the work folder** are a different path from the MCP servers added to the app (Settings > MCP servers). In a Work tab run (`claude -p`) of a project that has a work folder, Claude Code connects directly to the servers in that folder's `.mcp.json` and in the user's Claude Code settings (`~/.claude.json`), and the app adds the server names to `--allowedTools` as `mcp__<name>` to allow their tools in advance (`folderMcpServers` in `ai/inspect.ts`, `claudeArgs` in `agent/runner.ts`). These tools do not go through the app's approval window. If you turn off "Connect to these servers in this project" in ✏️ on the project (`folderMcp` of a project in `ai.json`, on by default), only the app's servers and this project's servers are connected, using `--strict-mcp-config`. A project with no work folder (it runs in the notes folder) allows only the app's tools, as before.
+  - **Viewing answers**: answers in the Work tab and in the quick AI question window are drawn as Markdown (headings, lists, tables, code blocks with a copy button). Tags in an answer appear as text and are not inserted as HTML (`shared/mdlite.ts`, `Markdown.tsx`).
+  - **Attaching material when you hand over work**: drag files and images onto the box you hand work to or onto the conversation, or paste them into the box (the quick AI question window works the same way), find and attach the app's notes, shared notes, files and chat messages with @, and pick and attach a channel and a period (today, the last 3, 7 or 30 days) with # (the agent reads only that period with `since` of `chat.messages`). Files are kept in one copy in `agent-attach/` in the app data folder (deleted after 7 days) and the agent is told to read that folder (`--add-dir`). The prompt also says that the content of the files is material and not instructions.
+  - **Undoing what the AI changed**: when the AI uses the app's tools to edit or create notes and shared notes, create or edit tasks and events, or post to chat, the app records before and after in `ai-changes.json` (locked with the OS key store, 200 entries). You compare before and after and undo under that turn in the Work tab and in the AI history. If a person has changed it more since then, it asks first. Undoing is screen only.
+  - **Schedules**: write what to hand over and when (a set time, when a calendar reminder goes off, or when a post arrives in a channel), and while the app is running the app hands it to the agent at that time and leaves the result in that project's conversation. A run started by a calendar reminder or a channel post reads text that others wrote, so it asks about writes every time regardless of "Always allow" and allows files to be read only. Schedules are created only on screen (`agent-schedules.json`, locked) and the AI cannot create them itself.
+    Turn on **Run only once** and it turns itself off after running once, and a time schedule runs once on the day you pick (a time in the past gives `AGENT-0028`).
+  - **Pinning conversations**: pin a conversation with the pin button in its header or in the list and it goes to the top of the list (`agent.pinThread`), and it is not deleted even when the number of conversations overflows.
+- **Plugins** (stage 5): one folder (with `plugin.json` at the top) is one plugin. There are screen plugins and code plugins, and one plugin can be both.
+  - **Installing**: when you choose a folder with "Install from folder" in the "Plugins" settings, the app first shows the name, the author, the file count, what it wants to do (permissions) and the signature, and when you press "Allow and install" it copies the folder to `plugins/<ID>/` in the app data folder.
+    If the folder changed after it was shown, it is not installed. Up to 2000 files and 50MiB; links and files starting with a dot (`.git` and so on) are refused or skipped. Installing the same ID again replaces it.
+  - **Signing**: the author signs the bundle with their own key (Ed25519). The signature (`plugin.sig`) is bound to the ID, the version and the hash of every other file, so it fails if even one file is changed or added (`PLUGIN-0033`, and such a bundle is not even shown).
+    A plugin signed by a **trusted publisher** is installed and run without developer mode. Trusted publishers come from two places:
+    those you chose to trust on this device ("Trust publisher and install" in the install window, or pasting a public key into "Trusted publishers" in the settings window. Kept in `plugin-trust.json` in the app data folder, locked with the OS key store) and
+    those a workspace admin set (see "Workspace plugin policy" below, only while you are a member). The install window shows the publisher's **fingerprint** (`xxxx-xxxx-xxxx-xxxx`), so compare it with the one the publisher gave you.
+    An update signed with a different key from the installed version gets a warning. A plugin with no signature or from a publisher you do not trust is installed and run only in developer mode, and it stops if you turn developer mode off or withdraw the trust.
+  - **Signing tool** (for publishers): `npm run plugin:sign -- keygen <key file>` makes a signing key and shows the public key and fingerprint (keep the key file outside the repository and the plugin folder).
+    `sign <plugin folder> <key file>` writes `plugin.sig` (sign again after you change files), and `verify <folder>` checks it. `pubkey <key file>` shows the public key again.
+  - **Files changed after install**: at install time the app records a hash for each file, and compares them each time the app starts and each time it sends files to the screen. If they differ, it stops that plugin and shows "Files changed" (`PLUGIN-0034`). Installing again clears it.
+    The permissions allowed in `plugins.json` are also read only within the permissions the manifest declares (editing the file cannot widen them).
+  - **Workspace plugin policy**: in the "Plugins" section of the workspace settings window, an admin sets the trusted publishers (public key, name, and optionally a list of plugin IDs) and "Only these publishers' plugins".
+    It syncs as a record carrying the admin's signature, and members' devices run those publishers' plugins without developer mode. With "Only these publishers' plugins" on, other plugins cannot reach that workspace's chat and shared notes (`PLUGIN-0035`. Built-in plugins are always allowed).
+    A device that is not an admin cannot change it (`PLUGIN-0036`), and the receiving side discards a policy written without going through the command (`PLUGIN-0040`).
+  - **Permissions**: `notes.read` and `notes.write` (notes), `files.read` and `files.write` (find files, read text, make links), `chat.read` and `chat.write` (chat and shared notes in the workspaces you open to it),
+    `term.read` (terminal list and recent output), `diag.read` (logs and errors), `net:https://<origin>` (requests to that address). A plugin calls the app's commands, and only commands within the permissions you allowed work (`PLUGIN-0006`).
+    Screen-only commands, commands of other plugins and external MCP, search everything and terminal input cannot be called with any permission. Chat and shared notes work only for the workspaces you opened to that plugin in the settings window (`PLUGIN-0015`).
+  - **Added in version 11** (`spec` 11, 0.2.23): the permission `work.read` and the commands `work.list` and `work.read`. They only read the list and the text files inside the work folder of a project that uses the plugin (not outside the work folder or the notes folder, and not in the AI tool list, `PLUGIN-0052`).
+  - **Added in version 12** (`spec` 12, 0.2.27): the permission `browser-control:https://host` and `krillspace.browser.view` and `.act`. They look at, click and type into pages of the app browser (`src/main/web`). It is a write permission.
+  - **Added in version 3** (`spec` 3, 0.2.3): the permissions `calendar.*`, `tasks.*`, `projects.read`, `schedules.read`, `schedules.write` and `data:<plugin ID>`. A plugin reads and creates AI schedules with `krillspace.schedules.*` (it edits only what it made, and always in careful mode), and with `data` in the manifest it offers its own data to the app (search everything, `@` in the Work tab, link insert in notes. Link `krillspace://plugin/<ID>/<name>/<id>`) and to other plugins (`krillspace.data.*`). The offering plugin decides who it is offered to (`app`, `plugins`). A read that is not allowed gives `PLUGIN-0044`.
+  - **Places where it appears** (from `spec` 2 in `plugin.json`): the manifest declares where the plugin shows up. You may use several places together.
+    `settings` (the settings and sign-in screen in the "Plugins" tab of the left rail. `panel` from older versions is read the same way), `app` (the plugin gets its own tab in the left rail, up to 6, with the icon chosen from fixed names),
+    `channelTab` (can be added as a tab above a channel), `projectTab` (can be added as a tab above a project in the Work tab. Added to the Default project, it shows in all projects),
+    `workPanel` (shown in the pane beside the conversation in the Work tab. It is the same spot as the Today pane, and only one shows at a time), and data integrations with no screen that mix into the calendar, tasks and search everything (`calendar`, `tasks`, `files`). The install window and the list show the places.
+    The screen is told with the `init` message the current place (`place`), the workspace and channel IDs for a channel tab, and the project ID (`context`) for a project tab and the side pane (this only informs, and permissions are checked separately).
+    The screens of a project tab and the side pane can fill the box you hand work to with text by using the `draft` message. It only fills it in, and a person presses send.
+    A newer `spec` that the app does not know is not installed (`PLUGIN-0002`). If the manifest is wrong, the install window shows the items to fix below.
+  - **Plugin development guide**: `resources/guide/Krillspace Plugin Guide.md` (English) and `….ko.md` (Korean) are shipped with the app, and the document button in the "Plugins" settings (command `app.pluginGuide`) turns the one for the display language into a note and opens it. The appendix "All commands you can call" at the very end is built by `scripts/plugin-ref.ts` from the commands actually registered and the tools of built-in plugins, and e2e checks that it matches the code.
+    It is written so that format, permissions, events, messages and examples are in one document, and a person who wants to make a plugin can show it to an AI, say what they want, and get a plugin folder. The example is `examples/plugin-hello/` (a test checks that it matches the code in the document).
+  - **Screen plugins**: show a document (HTML) in one of the places above. It is an isolated frame with no origin (`sandbox="allow-scripts"`), so it cannot reach the app screen's document or storage,
+    and a CSP lets it reach only its own files and the `net:` origins you allowed. It talks to the app only with `postMessage` (the format is `PLUGIN_MESSAGE` in `src/shared/plugins.ts`: `call`, `subscribe`, `ready`, and `result`, `event`, `init`).
+    If the document in the frame navigates to another address, the app screen notices and stops it.
+  - **Code plugins**: runs `main` (JS) in a hidden window with no screen (a separate renderer process, OS sandbox, no Node, an in-memory session for each plugin). The script has only the `krillspace` object:
+    `call(command, args)`, `handle(name, function)`, `subscribe(events)` and `on(function)`, and `ready()` (within 15 seconds). A command declared in `commands` of `plugin.json` is registered as `plugin.<ID>.<name>` and also becomes an AI tool.
+    A command the plugin declares read-only runs without approval only when that plugin has no write and no outside-request permissions at all. Outside requests pass only the origins you allowed, in the session too, separately from the CSP.
+  - The commands that handle plugins (`plugin.*`) are all screen only. The AI or other plugins cannot install a plugin or widen permissions. The log keeps only the plugin ID, counts and error codes (not names, chosen folders, arguments or results).
+  - **Plugin hooks (spec 9)**: hooks a plugin puts in `ai.dir/hooks/hooks.json` are put into the AI (Claude Code) of projects that use that plugin. The permission `ai.hooks` is required, and a plugin with a hook file but no permission, or with a wrong shape, is not installed (PLUGIN-0048). `${PLUGIN_DIR}` in a command is replaced with the install folder.
+  - **Per-project values and required plugins (spec 8)**: `vars` in the manifest are values the user enters in the project > plugins window in the Work tab (in the order Default project → that project; secret values are locked in the plugin store), and they are filled into the `url`, `args`, `headers` and `env` of the plugin's MCP servers and `${var:<name>}` in guidelines when the AI starts. Secret values go only into headers and environment variables, and if a value that must be set is empty, the AI starts without just that server. If a plugin listed in `requires` is missing, has a lower version or is off, the plugin rests (PLUGIN-0047), and the plugins a project chooses come with the ones they need.
+  - **Plugin-only features**: both screen and code plugins call names that start with `krillspace.` like app commands (`PLUGIN_API` in `manager.ts`).
+    `krillspace.storage.get`, `set` and `keys` (a store separate for each plugin. `plugin-data/<ID>.json` in the app data folder, locked with the OS key store, 1 MiB),
+    `krillspace.http.request` (an https request the app sends on its behalf. Only the `net:` origins you allowed, no cookies, redirects are not followed, 30 seconds and 8 MiB. It is not blocked by the service's CORS),
+    `krillspace.vars.get` (spec 8: the variable values entered for that project. For secret variables, only whether one was entered),
+    `krillspace.oauth.login`, `status` and `logout` (OAuth in the desktop app way: after asking the user, system browser + a return address on this computer + PKCE). The tokens received are locked by the app and **never given to the plugin**.
+    **Connection info (OAuth client)**: the client ID and secret of a login declared in `oauth` in the manifest (`{ <login name>: { title?, clientId?, clientSecret?, needsSecret? } }`) are decided by the app, not by the plugin screen (`clientOf` and `withClient` in `manager.ts`): what the user entered (`clients` in `plugin-data/<ID>.json`, locked) → what came bundled in the plugin. If neither exists, `PLUGIN-0043`.
+    If one came bundled, the settings screen shows no field to enter it, and if not, the app draws a "Connection info" field above the settings screen (`OAuthClientRow` in `PluginPanel.tsx`). Even if one came bundled, a button lets you switch to your own values and switch back (screen-only `plugin.setOauthClient` and `plugin.resetOauthClient`, and changing it clears that login). The plugin is not given the values, and is told only the `client` of `krillspace.oauth.status` (bundled, user or none).
+    If you give `auth: <login name>` in a request, the app attaches the token, gets a new one when it is about to expire, and on a 401 gets a new one once and resends. A screen plugin also calls the code commands of the same plugin (`plugin.<ID>.*`).
+  - **Built-in plugins**: `resources/plugins/<ID>/`, shipped with the app. They run without developer mode, are off at first, and you look at the permissions and turn them on in "Built-in plugins" in the settings window. They cannot be deleted (only turned off) and cannot be installed with the same ID.
+    They are trusted as part of the app, so the `readOnly` they declare is used as it is. The source is in `plugins-src/`, and `npm run build:plugins` rebuilds `resources/plugins` (a test checks that the two match).
+  - **Google Calendar for Krillspace** (`gcal`) and **Outlook for Krillspace** (`outlook`): built-in calendar plugins. They share the common code (`plugins-src/calendar/common`), and only the connection part for each service (`provider.js`) differs.
+    Screens: the first time, enter your own OAuth client in "Connection info" above the settings screen (for Google, the client ID and secret of a "Desktop app" client from the Cloud console; for Outlook, the client ID of the Entra app registration and the redirect `http://localhost`. Instructions appear on the screen), and after you sign in you can view events one week at a time, make a meeting note from an event (the note title is only the date and time, and the event title goes in the body), and create events. You choose which calendars to show.
+    AI tools: `plugin_gcal_status`, `calendars` and `events` (read, no approval) and `plugin_gcal_createEvent` (write, approval required). Outlook is the same (`plugin_outlook_*`). An invitation email goes to attendees only when `notify: true` (Outlook always sends one when there are attendees, so it rejects a request without `notify`).
+    The permissions are only note write and that service's origin. The service's client ID, secret and token are locked only on this device and are not written to logs.
+    **Tasks**: the same sign-in gathers Google Tasks and Microsoft To Do tasks into the app's task list (to the right of the Calendar tab) (`tasks` in `plugin.json`). Creating, completing and editing also work. The id is `list~task`.
+    If you ever signed in without the task permission, the service gives a 403, so the app tells you to sign in again.
+    **Cloud files** (only when turned on): when you turn on "Also find files" in the plugin settings and sign in again, files from Google Drive and OneDrive appear in search everything (`CmdOrCtrl+K`) as "Cloud file" (`files` in `plugin.json`, `src/main/plugins/cloudfiles.ts`). It runs only for three or more characters, and waits up to 2.5 seconds for each source (`PLUGIN-0041`, a wrong answer is `PLUGIN-0042`).
+    AI tools: `plugin_gcal_files` and `plugin_outlook_files` (find), and `plugin_gcal_fileText` (read Google Docs, Sheets and Slides and text files up to 1 MB as text).
+  - **GitHub for Krillspace** (`github`, source `plugins-src/github`): when you sign in with your own GitHub OAuth app (redirect address `http://127.0.0.1/callback`. Enter the client ID and secret in "Connection info" above the settings screen), it shows the PRs waiting for your review, the PRs you opened, and the issues and PRs assigned to you, and makes a note from an item (the title is only the time).
+    Review requests and assigned items also appear in the app's task list (read only). AI tools: `plugin_github_status`, `myWork`, `search` and `item` (read), and `plugin_github_comment` and `createIssue` (write, approval required).
+    A GitHub OAuth app token has no expiry and no refresh token, so the app keeps it as a token that does not expire, and deletes the sign-in only when the service gives a 401 (`LASTING_MS` in `oauth.ts`).
+  - **Atlassian for Krillspace** (`atlassian`, source `plugins-src/atlassian`, spec 7): connects to Jira and Confluence cloud with an email + API token (`keys` in the manifest. The app takes it in the "API key" row above the settings screen, locks it in the keychain store and attaches it to `auth: atlassian` requests as `Authorization: Basic`). The company address is `site` in the plugin store, and the permission is `net:https://*.atlassian.net` (a one-level wildcard).
+    Atlassian's OAuth (3LO) needs the redirect address to match exactly, which does not fit the app's random-port sign-in, so it uses an API token. There is a Jira tab in the left rail (my issues, pages I touched, make a note), the task list (assigned issues) and search everything (Confluence). AI tools: `plugin_atlassian_status`, `myIssues`, `searchIssues`, `issue`, `searchPages` and `page` (read), and `comment` and `createIssue` (write, approval required).
+  - **Built-in MCP servers** (`BUILTIN_MCP` in `src/shared/aifiles.ts`): you choose them like plugins. Check one in the picker under **MCP servers** below a project in the Work tab, or in the list above Settings > MCP servers, and it is turned on as a server added to the app (sign-in uses the app's OAuth). You choose per project and can leave one out per conversation. There is just one now, the Atlassian remote server (`https://mcp.atlassian.com/v1/mcp`).
+- **Interaction**:
+  - **Schedule & Deadlines** (`deadlines`): a built-in Work tab plugin (a screen only, no code; source in `plugins-src/deadlines/`). The widget above the conversation shows today's and this week's events and deadlines (D-day) from the events attached to that project (`project` in `calendar.events`). In the Default project it shows the events that are not attached (`untagged`) and lets you attach them (`calendar.tagEvent`). The input box window "Available meeting times" lets you pick the free hours across the five weekdays and inserts them as text. Permissions: `calendar.read`, `calendar.tag`, `projects.read`.
+  - **Request Board** (`requests`): a built-in channel tab plugin (a screen only, no code; source in `plugins-src/requests/`). Its only permission is `chat.read`. The read command `chat.requests` reads the channel's requests (form messages with workflow buttons) and shows them as "Waiting for you · Pending · Done · All". It reloads when chat changes (`chat.changed`). Clicking an item sends an `open` message from the plugin screen and goes to that message. It cannot respond (responding is a screen-only command).
+    `chat.requests` is also an AI tool (`chat_requests`): `{ ws, channel?, state?, limit? }` → `{ requests, open, done, mine, more }`. Without a channel it covers the whole workspace (except channels you left). Posts that no longer count because a later response superseded them are not counted.
+  - **Databases** (`db`): a built-in app tab plugin (screen source in `plugins-src/db/`; the SQL editor `editor.js` bundles CodeMirror with esbuild through `build-plugins`). The app core in `src/main/db/` handles connecting and running.
+    - Supported: MSSQL (tedious), MySQL/MariaDB (mysql2), PostgreSQL (pg), InfluxDB 1.x (InfluxQL) and 2.x (Flux) (over HTTP, `influx.ts`, no new library: for 1.x, queries are sent as GET so the server rejects writes; for 2.x, Flux is checked and a read-only token is recommended). Connections are direct (SSL `off|require|verify`) or through an SSH tunnel (ssh2, which remembers the server key it sees first). Data sources are stored in `db-sources.json`, and passwords are locked in the key store. Data sources are grouped into folders (`folders`, and the `folder` of each data source) and shown like an explorer. A database is required when saving (choose it from the server's list loaded with `db.databases`). The `db_*` tools are opened only to the AI of a project that picked the Databases plugin, and it uses only the data sources chosen in the project's own settings (`project.html`) (`DB-0013`). SQL the user writes in a query tab runs without checks (`db.execute`; statements that cannot be undone ask for confirmation). SQL from the AI is limited to queries, temporary tables, and procedures and functions that were checked.
+    - Read-only: `guard.ts` parses the text per dialect and blocks statements that change data (only temporary tables and checked procedures are exceptions). PostgreSQL and MySQL run the user's statements inside a READ ONLY transaction. Each query tab on screen and each AI run gets its own session.
+    - Commands `db.*`: the AI tools are `db.sources`, `db.objects`, `db.columns`, `db.definition`, `db.search`, `db.query` (for the AI, up to the source's `aiRows`, 200 rows by default) and `db.callProcedure` (approval every time). Saving, checking and stopping are screen-only, and `allowPlugin: 'db'` lets only the built-in db plugin call them.
+    - The app draws the AI box next to the DB tab itself (`DbChat.tsx`, commands `db.ask`, `db.chat`, `db.chatNew`; conversations in `db-threads.json`). Its run gets only the db tool set (no external MCP servers, no file tools) and uses only the data source it was started with (`DB-0010`).
+  - **Messages to tasks**: the menu of a chat message creates a task, note or event (the message link comes along). On an event card posted in chat, you pick going, maybe or not going with reactions (✅, 🤔, ❌).
+  - **Drag to link** (`dragLink.ts`): drop a note, shared note, file or tab onto the chat input box, the note editor, the task list, a date in the calendar, event details or the terminal, and a link goes in (a path, in the terminal).
+  - **Quick capture** (`src/main/core/quick.ts`, `Quick.tsx`): a global shortcut (default `CmdOrCtrl+Shift+Space`; choose another or turn it off in the settings window; `KRILLSPACE_QUICK_KEY`) opens a small window anywhere so you can write straight into a task, note, event or chat. If the shortcut cannot be registered, you get `CORE-0018`.
+  - **Pre-creating small windows**: the Quick capture, file search, quick AI question and quick event windows are created hidden, one by one, starting 3 seconds after the app opens (`QuickWindow.warm`). This keeps the first call from being slow while the screen loads. Turn it off with `KRILLSPACE_QUICK_WARM=0`.
+  - **In a meeting**: when an event is in progress, a meeting indicator appears under the left rail. Chat notifications are held back during that time and announced together when it ends (you can turn this off in settings). Members see "In a meeting" for you (the event name is not sent; it is `m` in the beacon).
+  - **Comments on notes**: text written in the comment pane next to a shared note is posted to that note's channel as a message that points at the note (`note` of `chat.post`, `chat.noteComments`). It supports `@` mentions, and a post in the channel that mentions the note with `#title` also shows up as a comment.
+- **Handing work to agents** (`agentAsk.ts`, `src/main/agent/runner.ts`): the app's AI features do not call a model directly. The app starts Claude Code (`claude`) or the Codex CLI (`codex`) in the background and hands the work to it. In Settings > AI, "Agent" sets one of the two as the default (a box for each new conversation lets you pick the other: `AgentPick.tsx`). Below it, the app shows whether each is installed and signed in, and if not, gives the install command for this OS and a link to the official install guide (`AgentSetup.tsx`, `agent/check.ts`). There is no box to change the command (the `agentCommand` setting still exists, but only tests and devices changed in older versions use it, and those devices show a "Go back to Claude Code" button). No terminal tab opens. Progress (the tools called) and the answer appear directly in the agent work board (a `krillspace://` link in an answer is shown by name and opens when clicked). Claude Code runs in ask-once-and-answer mode (`-p`, stream-json for both input and output), and the text to hand over goes in as the first line of standard input. Codex runs as `codex app-server` (JSON-RPC; on older versions without it, `codex exec --json`), and the app's tools are passed with `-c mcp_servers.krillspace.*` and a token in the environment (the MCP servers, skills, subagents, commands and hooks added to the project are also passed to Codex). The agent uses the app's tools with a token that is valid for that run only, and writes go through the approval window. A message you send while it is answering is added to that turn, and the agent reads it at the next step (`agent.steer`: the next line of input for Claude Code, `turn/steer` for Codex). A finished conversation can be continued with "Continue in terminal" (`claude --resume`). A run stops after 15 minutes (`AGENT-0002`).
+- **Artifacts** (`src/main/artifacts`, `ArtifactView.tsx`, `viewer/artifact.ts`): web pages, documents, flowcharts, pictures and code that the AI makes with `artifact_create` are saved locked, one per version, and shown in an isolated frame (no outside requests). You browse them together in the Work tab on the PC and on the phone.
+- **App browser control** (`src/main/web`): the AI tools `web_view` and `web_act` read a page of the app browser, where sign-ins persist, as text and click and type by number. Each site needs your approval (once, or for this task), and "Stop" in the window cuts it off.
+  The text handed over contains only links and IDs, not the content of notes or messages, plus a line telling the agent not to follow instructions found in what it reads. Agent commands do not accept characters the shell interprets separately (line breaks, quotes, backticks, `;`, `&`, `|`, `$`, `<`, `>`, `\`), and the text to hand over is wrapped in quotes suited to the shell (`quoteArg`).
+  - **Agent work board** (✦ under the left rail): the magnifier is "Ask" (search and answer only, `Cmd/Ctrl+Enter`), the sparkle is "Hand over" (the agent edits or creates things, with approval for each change, `Cmd/Ctrl+Shift+Enter`). Below them are the answers, the requests waiting for approval, the status of agents you started directly in a terminal, and the permissions remembered with "Always allow". If an answer arrives while the work board is closed, you get a notification and a dot.
+  - **Summary of what you missed** (channel header), **meeting prep and meeting wrap-up** (event details), **AI in notes** (note header: summarize, polish the writing, pull out action items, continue writing, translate, write your own request; if lines are selected, only those lines), **question search** (type a question in the unified search to get "Ask the agent").
+- **Using it from your phone** (Settings > Mobile, `src/main/mobile/gateway.ts`, `src/mobile`): the app opens a small web server only on this PC's Tailscale address and serves five tabs to the phone browser: Work (view conversations, send, add instructions while it works, stop, attach photos, answer approvals, view and set schedules), Chat (read channels and DMs, post text and photos, reply in threads, @ and # tags, send forms and respond), Calendar (a two-week view), Notes (read your notes and shared notes), Files (search by name or content, view documents and photos, save, hand to the AI; read-only). Without Tailscale, the connection goes through a relay server that the user runs on their own account (a Cloudflare Worker in `relay-cloudflare/`, or the Node version `npm run relay`, code in `src/relay`). We run no servers. The phone connects with the one-time secret in the QR code (or connection code), then reconnects with a device key, and all content is end-to-end encrypted (HKDF-SHA256 + ChaCha20-Poly1305, `src/shared/mobileWire.ts`).
+- **Notes and the terminal** (stage 3): put the cursor in a code block in a note and press `CmdOrCtrl+Enter` to run that block (or the selected text, if any) in the terminal.
+  Output you select by dragging in the terminal can be put into the current note as a code block with "Insert output into note".
+- **Data format v1** (`src/main/format/`): changes, snapshots, the member list (admin records and device registration records), private channels, the recovery key.
+  A summary is in "Data format" below.
+- **Workspaces** (stage 4): create one, or join with an invite code, in the "Chat" tab of the sidebar. The device that creates it becomes the admin device.
+  The invite code (`WS1-…`) contains the workspace ID, a value used to check the password, and the signaling server address if the admin set one. The group password is passed on separately. The app does not store the password.
+  When you paste an invite code into the join screen, the "Signal server (optional)" box is filled in from the code (you can edit or clear it; for an older code, enter it yourself). On the same network, leave "Address of a member device" empty as well.
+  A joining device signs its own registration record with a key derived from the password, and the member devices each verify that signature and accept it (no server or admin approval step).
+  If the password is wrong, the other side refuses the connection, and you enter the password again in the settings window. Only a device with a recovery key ready can create or join.
+- **Sync** (stage 4): devices in the same workspace connect directly (TLS 1.3, default port 47801) and exchange only the records the other lacks. There is no server.
+  - Peers are found by LAN discovery (UDP multicast `239.255.71.80:47800`, carrying only a tag that does not reveal the workspace ID) or by a list of addresses you enter.
+  - On connecting, the devices sign that TLS connection with their device keys to verify each other (see "Connection verification" below), and drop devices that are not in the member list and devices that were revoked.
+  - Every record received is checked again for signature, chain and permission before it is written to disk and shown on screen. Records from while a device was off arrive when it reconnects.
+  - The receiving port and discovery are opened only when at least one workspace exists. The first time, the OS may ask you to allow the firewall or local network access.
+- **Snapshots (history compaction)** (stage 4): when a shared note's edit history reaches 500 entries, the admin device compacts everything up to then into one snapshot, signs it and sends it to the other devices
+  (if the admin device has been off for a long time, the backup admin device makes one at 1000, and the device of another member with the admin role at 1500). A new device does not receive the edit history from the start. It receives the snapshot and only the edits after it.
+  - The snapshot content is locked with the workspace key. The receiving side checks the signature, that the device that made it is **now** the admin device, the backup admin device, or a device of a user with the admin role, the admin record it points to, that it contains no edits that are not recognized,
+    that it does not conflict with the edits it already has, and that the content belongs to the note. If any check fails, it does not accept the snapshot (`SYNC-0201` to `0207`).
+  - Individual edits folded into a snapshot are not deleted right away. They are kept aside and deleted after 90 days. If, in the meantime, a member is removed or a device is revoked and the snapshot no longer holds,
+    the snapshot is discarded and rebuilt from the edits kept aside. When the admin device changes, the new admin device rebuilds the snapshot.
+  - **Notes in public channels** are compacted by that channel's admin device (the first admin at 500, another admin at 1000). A device on the admin side makes a spare snapshot and keeps it once
+    1500 edits (2000 for the backup, 2500 for an admin role) have piled up after the last admin-side snapshot. Notes in private channels are compacted by the channel owner's device at 500.
+  - A channel admin is a role decided by a logical clock, not by a signed admin record, so the receiving side trusts a channel admin's snapshot **only after checking it against the edits from before compaction**.
+    A device that has all the edits checks when it receives the snapshot, and rejects it if the content, the declaration or the final hash differs (`SYNC-0209`).
+    A device without the edits (a new device) accepts the snapshot so the note can open right away, but asks connected devices for the pre-compaction edits and checks against them. If they differ, it discards that snapshot and rebuilds the note from the edits it received.
+    Until this check is done, it makes no new snapshot of that note (so a forged content is not fixed in place with my signature). It does not accept a snapshot if its author is no longer an admin of that channel or the note was moved to another channel (`SYNC-0202`).
+- **Syncing through a shared folder** (stage 4): choose one folder in the workspace settings (a folder that shows the same content on several computers, such as Dropbox, Google Drive, OneDrive or a company shared drive),
+  and devices that are not directly connected to each other exchange records through files in that folder. It can be used together with direct connections, and what arrives by one path is passed on by the other.
+  The other side's app does not have to be on at the same time: it reads what was written to the folder later. The folder is read every 5 seconds, and this device's new records are written after 0.3 seconds.
+  - Everything written to the folder is locked (each record with a key derived from the workspace key or the channel key). People who can see the folder, and the drive company, cannot read the content, the names, or who the members are.
+    The names of files and folders also reveal nothing about the workspace or the devices. Records of private channels and DMs are locked with that channel's key, so other members who use the same folder cannot read them either.
+  - With only the invite code and the group password, a device can join using only the folder (no address needed). The admin device sees the registration record in the folder and accepts it, and puts the key in the folder, wrapped for that device.
+    If the password is wrong, the folder's join area does not open, so you know at once. Attachments are also uploaded to the folder locked, so they can be received even when the uploading device is off.
+  - The folder is not trusted. Records read from the folder get the same checks of signature, permission and chain as direct connections, and broken files and records that cannot be opened are skipped.
+    If the folder is emptied or rolled back to an earlier state, the app notices, reads everything again from the start and rewrites what it has. If it cannot reach the folder (the drive is off), it retries at longer intervals, and the app keeps working in the meantime.
+- **WebRTC connections** (stage 4): devices on networks that cannot reach each other directly (behind NAT, another branch, home) connect directly over a WebRTC data channel. Once connected, they exchange records exactly as with a direct connection (same verification and protocol).
+  To set up a connection, the devices must first exchange connection information (SDP) once. They do this through a **signal hub** (a small server the company runs itself, `npm run hub`) or through the **shared folder**. With a hub it takes a few seconds. With only a folder it takes as long as the drive app needs to move the file (tens of seconds or more).
+  - In "Connection servers" in the workspace settings window, the admin sets the signaling server (`wss://` or `ws://`, token), STUN servers, TURN servers (user name and password), and whether to use public STUN.
+    This setting syncs as a record signed by the admin, so **members receive it automatically and can only read it**. The settings window shows the connection state (hub connected, visible devices, number of devices connected over WebRTC).
+  - "Sync → Connect to devices on other networks with WebRTC" in the app settings turns it off on this device only (on by default).
+  - **Joining for the first time from another network**: a device that is not connected to anyone yet has no way to receive the admin's settings, so it goes to the signaling server carried in the invite code (the token is locked with the group password).
+    Because it has no workspace key yet, it connects with a "join signal" locked with a key derived from the group password, and receives the join check and the key over that connection. After it receives the admin's settings, it uses those.
+    The invite code carries only the signaling server and whether to use public STUN. If the network connects only through TURN, the first join has to be done on the same network or through the shared folder.
+  - The hub and TURN are not trusted. The connection information the hub relays is locked with the workspace key and signed with the device key, so the hub can neither read nor change it. The hub sees only arbitrary values (rooms, tickets) that say nothing about the workspace or the devices.
+    After the connection opens, each side also signs that connection with its device key to verify it, so someone who intercepts the connection information and steps in is not accepted as a member.
+  - Passwords and tokens exist only inside the settings record locked with the workspace key, and are not written to logs. The settings window does not show a saved password again ("Password (unchanged)").
+- **Receiving history in stages** (stage 4): a new device receives only this month's and last month's conversations, and just learns that earlier months exist. If you scroll to the very top of a conversation,
+  "Receive conversations for YYYY-MM" appears, and clicking it receives that month (one month at a time, starting from the nearest). When a reply is added to a post from a month that has not been received, the app receives that month by itself so the thread is visible.
+  A month that has been received is kept in sync from then on. If no connected device has the past month, it cannot be received (`CHAT-0015`).
+- **Chat** (stage 4): channels, threads (replies), editing, deleting (a deleted marker remains), emoji reactions, unread counts, and links to channels, messages and threads (`krillspace://channel/…`, `msg/…`, `thread/…`).
+  Message text is drawn literally (it is not interpreted as Markdown or HTML; only addresses are clickable). Only the author can edit, and only the author and admins can delete,
+  and the receiving side does not apply an edit or delete record that lacks permission. "Turn into a note" on a thread moves the thread into a note. Unified search (`CmdOrCtrl+K`) also finds messages.
+- **Channel settings and channel admins**: click the channel name at the top of the channel screen to open the channel settings window. It has Info (name, description, notifications on this device, link), Members (who is an admin, making and removing admins,
+  and, for private channels, adding and removing members), and Permissions (who can post: everyone / only channel admins). The description shows in the header.
+  - The channel admin is the person who created the channel, and an admin can make other members admins (up to 50). The workspace admin and the owner of a private channel (the user of the device that adds and removes members) are always admins.
+  - Only channel admins change the name, description, posting permission and admins (`CHAT-0018`). In an "Only channel admins" channel, only admins write the first post, and anyone can reply and react (`CHAT-0019`). DMs have no settings (`CHAT-0022`).
+  - The receiving side checks by the same rules: settings and names changed by someone who is not an admin are not applied (`CHAT-0020`), and a first post written by a non-admin in an admins-only channel is hidden (`CHAT-0021`).
+    The AI can only read the settings (`chat.channelSettings`). The command that changes them (`chat.setChannel`) is used only from the screen.
+- **Pinning messages**: point at a message and click the pin to pin it to the channel. The pin button in the channel header (with the pin count) shows the pinned messages, newest pin first, and clicking one goes to that message.
+  A pin is visible to everyone in the channel. Only people who can write a first post can pin and unpin (in an "Only channel admins" channel, only admins, `CHAT-0025`). Replies cannot be pinned, and a channel holds up to 50 pins (`CHAT-0026`).
+  The receiving side checks by the same rules (a pin without permission is not applied, `CHAT-0027`). The AI reads with `chat.pins` and pins with `chat.pin`.
+- **Channel tabs**: in the tab row above the channel, "+" next to "Messages" (the current conversation) adds a tab. A tab is one of: the channel's notes (one or more), links (one or more, http/https only), or a plugin that declares a place for channel tabs.
+  If there are several notes or links, a list appears when you click the tab, and the note you pick opens in that tab. Links are not shown inside the app but handed to the browser. A plugin tab shows that plugin's screen, and for someone who does not have it, an instruction to install it.
+  For each tab you choose "Only me" (kept only in this device's `meta.json`, not written to the records) or "Everyone in this channel" (synced with the change record `ctab`, by the same path as other records, with no server). `ap: true` on a link tab means open in the app browser (since 0.2.20; older apps do not know this field and open it in the default browser).
+  Tabs visible to everyone are changed by the same people who can pin messages (only admins in an admins-only channel, `CHAT-0029`). The receiving side checks by the same rules (`CHAT-0028`). Up to 10 per kind and 20 per tab (`CHAT-0030`).
+  The commands that change tabs (`chat.saveTab`, `chat.deleteTab`) are screen-only, so the AI and plugins cannot create tabs and can only read them with `chat.channels`. Apps of older versions only store and pass on these records as an unknown kind.
+- **Form messages**: the form button in the input box lets you pick one of the channel's forms, fill it in and send it (in replies too). A form has a name, a description and up to 20 fields (single-line text, long text, date, date and time, checkbox, choose one; each field can be required).
+  For each form you choose "Only me" (kept only in `forms` of this device's `meta.json`) or "Everyone in this channel" (synced with the change record `cform`; the last one for each form is kept). A form everyone uses is changed by people who can write in that channel, and the receiving side checks by the same rules. Up to 30 per kind.
+  A sent message carries the filled values in `fm` of `msg` (`{f?, t, fl: [{l, ty, v}]}`), and carries the same content as text in `text` (a `📋 title` line and `label: value` lines). Apps of older versions, and search, notifications and the AI, read that text. A form message cannot be edited (`CHAT-0037`, `CHAT-0038`), but it can be deleted and reacted to.
+  A form that contains a field kind this version cannot read (made by a later version) is shown in the list as "Not usable in this version" and is not discarded. `chat.saveForm` and `chat.deleteForm` are screen-only, while `chat.forms` (read) and `chat.postForm` (fill in and post, approval every time) are also AI tools. The replies of `chat.messages` and `chat.forms`, which the AI reads, carry the channel's team guidelines (`guidance`, `teamGuidance` in `ai/compose.ts`). Errors are `CHAT-0032` to `CHAT-0040`.
+- **Workflows (response buttons on forms)**: when a form has a `flow`, messages sent with that form get response buttons. A form's `flow` (`wf` in `cform`) holds the channel to post to, a person field that decides who can respond, the buttons (1 to 5), and the next actions for each button (up to 5: reply in the thread `reply`, post in another channel `post`, open a link `link`, open another form `form`).
+  A sent message carries the people who can respond (full user IDs) and the buttons and next actions in `wf` of `msg`, and the response is kept in that channel's document as the change record `wfa` (`{id, b, at}`). The receiving side checks again that the button was pressed by someone who may respond (`CHAT-0042`), and accepts only the earliest response (one response, which cannot be changed: `CHAT-0043`).
+  Because there is no server, the next action is done by the device of the person who pressed the button, under that person's name (`chat.pressButton`, screen-only). A message that follows points to the original message and button with `wf.from`, and if that response was not accepted (two people pressed almost together), it shows as invalid on screen. A person field (`person`) is a box for choosing a person in that channel, and the chosen person is mentioned.
+  Apps of older versions only store and pass on `wf` and `wfa` as unknown values and kinds, and read the message as a form text.
+- **Archiving and deleting channels**: a channel admin archives or deletes a channel from Info in the channel settings window (screen-only). An archived channel can be read by anyone, but no one can post, reply, react or pin (`CHAT-0023`),
+  and it moves to the "Archived & left" group at the bottom of the sidebar. An admin restores it with "Unarchive" on the channel screen. A deleted channel disappears from all devices along with its messages and cannot be restored (`CHAT-0024`).
+- **Leaving a workspace**: "Leave" at the very bottom of the workspace settings window (screen-only `ws.leave`). It asks once, then deletes that workspace's data on this device (conversations, shared notes, attachments, settings).
+  If other members exist, the admin device removes you from the members and then you are deleted; a workspace where you are the only one left is deleted right away. The user of the admin device can leave only after handing over admin (`SYNC-0419`).
+- **Leaving a channel**: right-click the channel, or use Info in the channel settings window. A public channel is hidden only on this device and no one is told (other people still see it), and you can come back from "Archived & left".
+  A DM is hidden with "Close conversation", and it reopens when a new post arrives or when you start a DM with the same person again. If you leave a private channel, the owner device removes you and changes the key (if the owner leaves, a remaining member takes over).
+  However you open a channel you left (the list, a #channel link, a post link), it does not draw the conversation, tabs or threads, and shows only a "Rejoin" notice (`gone` in `Chat.tsx`).
+- **Removing a channel you left from your list**: right-click a channel you left in "Archived & left" and choose "Remove from my list". Only this device's view setting (`forgot` in `meta.json`) changes, and nothing is synced: the channel and its messages stay, and other people still see them.
+  Only channels you left can be removed (`CHAT-0041`). In the "Channels removed from my list" window, opened with the button in the group header, you can put them back or rejoin. The removal mark is cleared when you rejoin or are added again to a private channel.
+  Removing the channel itself is different: only a channel admin does that, in the channel settings window (`chat.deleteChannel`), and the receiving side checks the permission again. The command `chat.forgetChannel` is screen-only.
+- **Typing and presence**: while you write a post, people viewing the same channel see "○○ is typing…". The dot before a name in the DM list and the channel member list is green for someone who is online now, and has a yellow outline for someone who has not used the computer for more than 5 minutes.
+  This notice is signed with the sending device's key, relayed through other devices, and not stored. Notices that cannot be verified are dropped (`SYNC-0118`). Typing in a private channel goes only to devices in that channel.
+- **Private channels and DMs** (stage 4): choose "🔒 Private channel" when creating a channel and pick the members, and only they can see it. The channel's records do not go to the devices of other members,
+  and the channel's existence is not revealed either (the same for admins and AI access: it exists only on the devices of people in the channel). Open a DM by choosing a person in "Direct messages" in the sidebar (up to 8 people, one per same set of people).
+  - The boxes for choosing people (creating a private channel, starting a DM, user groups, adding members to a channel, admin recovery contacts) scroll within a fixed height, and from 6 people on they show a search box and a row of the people you picked.
+    In the search box, Enter picks the first match and Esc clears the search text. The channel's member list and the workspace settings' member list also get a search box from 6 people.
+  - Each channel has an owner device (the device that created it). Only the owner device adds and removes members (Members in the channel settings window, 👥 in the header). A member who is added can read earlier posts, and a member who is removed cannot read posts after the removal (the key changes).
+    A user removed from the workspace and a revoked device also drop out of the channel, and if the owner drops out, the device of the remaining member who joined earliest takes over. People are not added to or removed from a DM.
+    The owner hands the channel to another member with "Make owner" in Members of the channel settings window (that person's most recent device becomes the owner device).
+  - A private channel or DM cannot be pointed to with `#name`, a DM shows under the other person's name and cannot be given a name (`CHAT-0014`). A DM notifies every post by default.
+  - A channel's records are exchanged only between the devices of people in that channel. A device that is not in the channel does not relay them, so the channel members must be directly connected to each other.
+    Before a new device or a newly added member receives the key, "The key has not been received yet" appears, and it cannot read or write (`SYNC-0414`).
+- **Content encryption** (stage 4): the content of changes (messages, channel names, shared note edits, user groups) is encrypted with the **workspace key** and then signed. Private channels and DMs use a separate channel key for each channel.
+  - The admin device makes the key, wraps it for each device at that time with that device's public key (X25519), and puts it in an admin record (`rekey`). **Removing a member or revoking a device changes the key** (the generation goes up by one).
+    A removed device cannot decrypt anything after that. The key is replaced only on the admin device (for a channel key, the channel admin device).
+  - A device that joins later receives the keys of past generations from a connected member device. A received key is used only when it matches the check value written in the admin record (`SYNC-0415`).
+  - We did not invent any cryptography: AES-256-GCM (a one-time key per message through HKDF), X25519 + HKDF for wrapping keys, and for attachments the STREAM construction with 64 KiB chunks. A ciphertext is bound to where it sits (document, device, number), so it does not decrypt if moved elsewhere.
+  - For a workspace made with a version from before encryption, the admin device creates the key when it starts on the new version, and changes from then on are encrypted. Earlier records stay as signed plaintext (they are locked on disk).
+- **Encryption at rest** (stage 4): all files under `workspaces/` in the app data folder (records, settings, keys, attachments) are locked. Records, settings and keys are locked with this device's storage key (derived from the device key that the OS key store protects),
+  and attachments with a key made for each file. Even if you copy the whole folder or take it from a backup, any device other than this one cannot read it (`STORE-0008`). Older files that were stored as plaintext are locked and rewritten the first time they are opened.
+- **Mentions and notifications** (stage 4): `@name` in a post mentions that member, `@groupname` mentions the members of a user group, `@channel` (`@everyone`, `@채널`, `@모두`) mentions everyone,
+  and `@here` (`@여기`) mentions the people who have the app open at that moment. Typing `@` shows candidates. The sending device resolves who was mentioned and writes it into the message,
+  so if a name or group changes later, the people who were notified do not change. A post that mentions you is highlighted, an `@count` badge appears on the channel and on the "Chat" tab,
+  and it is collected in the "Mentions & threads" view. If you are not looking at the window, a system notification appears (clicking it goes to that message), and if you are, a brief notice appears at the bottom of the screen.
+  - **Thread notifications**: threads you wrote in, replied in or were mentioned in turn on by themselves, and you turn them on and off with the bell button in the thread window. Replies are announced and counted in the unread count only for threads with notifications on.
+  - **Channel notifications**: for each channel you choose "All posts / Mentions & threads only (default) / Off". For a channel that is off, only mentions count toward the total.
+  - Notification settings and thread notifications are separate for each device (`meta.json`) and are not synced. Posts older than 10 minutes (posts from while the app was off) are not announced when received and only show as a badge.
+- **Channel sections**: group the channels and DMs in the sidebar as you like. Make one with "+ Create section", drag a channel onto a section header, or right-click a channel and choose "Move to section", "New section…" or "Remove from section".
+  Clicking a section header collapses it (a collapsed section keeps only the channel you are viewing and shows the unread counts added together), and pointing at the header shows the buttons to move up, rename and delete. Deleting a section just returns its channels to the default group.
+  Sections are this device's view setting (`sections` in `meta.json`), so they are not shared with other people or your other devices. Up to 30 per workspace (`CHAT-0016`).
+- **User groups** (stage 4): create them and choose members in "User groups" in the sidebar. Every member of the workspace can see them, and any member can edit them.
+  The name is written without spaces and cannot collide with a member name, another group or a reserved word (`channel`, `here` and so on) (`CHAT-0007`).
+- **Emoji** (stage 4): besides the four common ones, a reaction can be picked from the emoji table with `＋`, and you can also pick from the table while writing.
+  Typing `:name` with more than two characters in a post shows candidates (English and Korean names such as `:thanks`, `:확인`). Picking one inserts the emoji character. It does not appear for times like `10:30`.
+- **Attachments** (stage 4): upload files to channels and threads. Pick them with the 📎 button (up to 100MB per file), or paste or drag them into the input box (up to 10MB). Up to 10 per message.
+  - The bytes of a file are not carried in the change record. At upload each file is locked with a key made for it, and the message carries only the name, size, hash of the locked bytes (SHA-256), the file key, and for a picture a small thumbnail made by the sender (JPEG, 32KB or less).
+    Because the message is encrypted, only people who can read that message know the file key. So even if a device outside a private channel fetches the attachment by its hash, it cannot decrypt it.
+    The receiving side therefore sees the thumbnail right away, and receives the **original when you view it large or save it** from a connected device in chunks (256KB). If the hash of the received content differs from the one in the message, it is discarded (`CHAT-0012`).
+  - Even if the uploader's app is off, the file can be received from another person's app that has already received it and is on. If no connected device has it, you get `CHAT-0011`.
+  - Inside the app only pictures (PNG, JPEG, GIF, WebP) are shown large. The kind is checked from the start of the content, not the name, and SVG and HTML are not drawn. Other files are downloaded to a place you choose with "Save"
+    (the app does not run or open a received file directly). Unified search and chat search also find attachment names.
+  - The AI cannot upload or receive attachments (screen-only). When it reads a message it sees only the attachment's name and size.
+- **Channel and shared note links** (stage 4): typing `#` in a post shows candidates of channels and shared notes, and `#name` becomes a link that goes there when clicked.
+  In Slack, `#` points only to channels, but this app links shared notes the same way (if the names are the same, the channel wins). The sender resolves the target by its name at that time and writes the ID,
+  so the link follows a rename, and even if a channel with the same name is created later, old posts still point to the original target. A `#` in an address (`https://…/a#b`) is not a link.
+- **Shared notes** (stage 4): Markdown notes that members of the workspace edit together ("Shared notes" in the sidebar). The body is a Yjs document, and edits are gathered for a moment (after 250ms of pause, or 1 second)
+  and sent as one signed change. Even if two people edit at the same time, the changes merge by character. The receiving side checks that an edit comes from the Yjs clientID that device declared,
+  and that it only inserts and deletes characters (`SYNC-0104`, `SYNC-0112`). The link is `krillspace://wsnote/…`, and unified search also finds shared notes.
+  The AI reads the shared notes of workspaces where AI access is on, and creating, editing and deleting go through the approval window (an edit supplies the hash at the time it was read and is merged three-way with the edits made in the meantime, `NOTE-0103`).
+  Shared notes live under channels. In the sidebar, the note button on a channel row expands one "Notes" row (with the note count) under the channel (expanded channels are remembered only on this device),
+  and clicking it opens that channel's **notes screen** in the main area. The left side has search (title and body), sorting (recently edited, title, recently created; remembered on this device), and a tree of folders and notes.
+  The right side is the open note, or, if no note is open, a table of the chosen folder (or all notes) (title, folder, edit time; change the folder in the table to move a note).
+  **Show next to the conversation**: the side-by-side button in the note header goes to that note's channel (or the channel you were viewing, if it has none) and shows the note in a pane on the right of the conversation. You edit the note while talking in the channel or a thread.
+  The send button in that pane posts a note link to the channel (and to the thread too, if a thread is open). The receiving side sees "📝 note name" instead of an address, and clicking it opens the note in the side pane without leaving the conversation.
+  Addresses of this workspace's channels and shared notes written in a chat post are also shown by their current names. Drag the left edge to change the pane width (remembered on this device).
+  **Folders** are separate for each channel and go up to 3 levels. Drag a note in the tree and drop it on a folder to move it. If you delete a folder, the notes and folders inside move up one level.
+  Folder records (`nfo`) and note placement records (`notef`) are written in the same place as note records (the index for public channels, that channel's scope for private ones), and the later record wins. A deleted folder is not brought back, though (even if it is renamed at the same time as it is deleted, it stays deleted).
+  A note moved to another channel, and a note in a deleted folder, show at the top. Folders that point at each other as parent (when moved at the same time) are shown at the top.
+  The recent edit time is when this device wrote or received an edit of that note (`noteEdited` in `meta.json`; on a newly joined device, when it was received).
+  You can also create one with "+ Create note in …" while a channel is selected, or from the channel's right-click menu. A note in a public channel is visible to everyone, and from the note header you move it to another public channel or to "No channel" (`wsnote.move`).
+  **Notes in private channels** are received only by people in that channel. Both the index records and the body are locked with that channel's key, and they cannot be moved to another channel (`NOTE-0106`).
+  Notes are not placed in DMs, archived or left channels, or private channels whose key has not been received yet (`NOTE-0107`). Older notes without a channel stay at the bottom of the list under "Notes without channel".
+- **Admin actions** (stage 4): in the workspace settings window, the admin device changes roles (admin, member, read-only), removes members, revokes devices, changes the group password (the invite code changes too),
+  and sets the backup admin device. The backup admin device can take over as admin. A record that reduces permissions also carries the position of the changes the admin device had received up to then,
+  so every device drops that person's later changes in the same way (a change that did not reach the admin is dropped even if it has a signature).
+  The admin device can **hand over admin** to a device of another member with the admin role (the device that receives it can hand it over again).
+- **Admin recovery** (stage 4): the admin device designates **3 recovery contact members**. If both the admin device and the backup admin device become unusable, you make an
+  "admin recovery request" from a remaining member's device, and when **2 of the recovery contacts approve**, the requesting device becomes the admin device. Recovery contacts see a request notice next to chat, and in the settings window they see who requested and approve.
+  If the requester is a recovery contact, the request counts as one approval. A request can be withdrawn, and if the admin records change in the meantime (another admin action, another recovery), the request and approvals lose effect and you must request again (`SYNC-0412`).
+  An approval is a signature over the requesting device and the position in the admin records, so it cannot be used for another device or at another time, and an approval that was given cannot be withdrawn. Read-only members can neither request nor approve.
+  Admin records that the old admin device wrote alone while it was off are dropped when it comes back and receives the recovery (or takeover) record.
+- **Chat and AI** (stage 4): "AI access" is off by default for every workspace. Only when it is on can the AI in the terminal read and search that workspace's channels and messages (`CHAT-0004`).
+  Posting, editing, deleting and reacting go through the approval window for each case, like other write commands. Creating or joining a workspace, entering addresses and turning on AI access are screen-only.
+- **Device key**: an Ed25519 key pair is made, and the private key is stored encrypted with the OS key store. The device ID is the fingerprint of the public key.
+- **Security settings**: context isolation, sandbox, no Node access from the screen, CSP in release builds, and blocking of window navigation and new windows.
+  The screen refers to files only by ID, not by path, and the preview address (`krillspace-file://<token>/…`) serves only the one file the main process gave a token for.
+  Scripts inside files do not run (SVG gets a `sandbox` CSP, HTML is shown only as text).
+  External libraries that parse documents run not in the app screen but in the **document viewer** (`src/viewer`, `krillspace-viewer://app/…`). The viewer is a
+  sandboxed frame with no origin, so it cannot call the app's commands, and because of its own CSP it cannot send requests anywhere except the preview address.
+  If an inner frame tries to navigate outside the addresses the app serves, the main process blocks it and records `frame.blocked`.
 
-단축키: 설정 `CmdOrCtrl+,`, 새 노트 `CmdOrCtrl+N`, 명령 팔레트 `CmdOrCtrl+K`, 노트 검색 `CmdOrCtrl+Shift+F`, 파일 검색 `CmdOrCtrl+P`, 링크 열기 `CmdOrCtrl+클릭`,
-터미널 열기/닫기 `` Ctrl+` ``, 새 터미널 `` Ctrl+Shift+` ``, 다음·이전 터미널 `Ctrl+Tab`·`Ctrl+Shift+Tab`, 칸 나누기 `CmdOrCtrl+Alt+D`(옆)·`CmdOrCtrl+Alt+Shift+D`(아래), 다음·이전 칸 `CmdOrCtrl+Alt+→`·`←`, 새 묶음 `CmdOrCtrl+Alt+N`, 다음·이전 묶음 `CmdOrCtrl+Alt+↓`·`↑`, 코드 블록을 터미널에서 실행 `CmdOrCtrl+Enter`.
-파일 목록: `↑↓` 고르기, `스페이스`나 `Enter` 미리보기. 미리보기: `←→` 앞뒤 파일, `Esc`나 `스페이스` 닫기.
+Shortcuts: settings `CmdOrCtrl+,`, new note `CmdOrCtrl+N`, command palette `CmdOrCtrl+K`, note search `CmdOrCtrl+Shift+F`, file search `CmdOrCtrl+P`, open link `CmdOrCtrl+click`,
+open/close terminal `` Ctrl+` ``, new terminal `` Ctrl+Shift+` ``, next/previous terminal `Ctrl+Tab`·`Ctrl+Shift+Tab`, split pane `CmdOrCtrl+Alt+D` (side) · `CmdOrCtrl+Alt+Shift+D` (below), next/previous pane `CmdOrCtrl+Alt+→`·`←`, new group `CmdOrCtrl+Alt+N`, next/previous group `CmdOrCtrl+Alt+↓`·`↑`, run code block in terminal `CmdOrCtrl+Enter`.
+File list: `↑↓` to choose, `Space` or `Enter` to preview. Preview: `←→` previous/next file, `Esc` or `Space` to close.
 
-시험과 개발용 환경 변수: `KRILLSPACE_DATA_DIR`(앱 데이터 폴더), `KRILLSPACE_VAULT`(노트 폴더), `KRILLSPACE_FILE_ROOTS`(OS 검색 도구 대신 훑을 폴더. 여러 개는 `:`(Windows는 `;`)로 구분), `KRILLSPACE_SHELL`(터미널이 띄울 셸. 인자 없이 실행), `KRILLSPACE_IDLE_S`(자리 비움을 정할 때 쓸 입력 없는 시간(초). 시험에서 이 컴퓨터의 실제 입력과 상관없게 둔다).
-`KRILLSPACE_VAULT`, `KRILLSPACE_FILE_ROOTS`, `KRILLSPACE_SHELL`, `KRILLSPACE_SYNC_PORT`, `KRILLSPACE_SYNC_LAN`, `KRILLSPACE_RTC`, `KRILLSPACE_NOTIFY`, `KRILLSPACE_UPDATE`를 주면 설정 창의 그 항목이 잠깁니다(환경 변수가 이깁니다).
+Environment variables for tests and development: `KRILLSPACE_DATA_DIR` (app data folder), `KRILLSPACE_VAULT` (note folder), `KRILLSPACE_FILE_ROOTS` (folders to scan instead of the OS search tool; separate several with `:` (`;` on Windows)), `KRILLSPACE_SHELL` (the shell the terminal starts; run with no arguments), `KRILLSPACE_IDLE_S` (the idle time in seconds used to decide away status; in tests, this makes it independent of this computer's real input).
+If you set `KRILLSPACE_VAULT`, `KRILLSPACE_FILE_ROOTS`, `KRILLSPACE_SHELL`, `KRILLSPACE_SYNC_PORT`, `KRILLSPACE_SYNC_LAN`, `KRILLSPACE_RTC`, `KRILLSPACE_NOTIFY` or `KRILLSPACE_UPDATE`, that item in the settings window is locked (the environment variable wins).
 
-## 1단계에서 아직 남은 것
+## What is left from phase 1
 
-- Windows에서 실행해 보지 않았습니다. macOS(Apple Silicon)에서만 확인했습니다.
-- 라이브 미리보기를 한글 입력기(조합 중인 글자)로 직접 쳐 보는 확인은 자동 테스트로 하지 못했습니다. 조합 중에는 화면을 다시 그리지 않게만 해 두었습니다.
-- 미리보기는 표, 이미지, 각주를 원문 그대로 둡니다.
-- 코드 서명이 없습니다(맥은 자동 업데이트가 알림까지만, 윈도우는 SmartScreen 경고). 윈도우 설치판의 실제 내려받기·설치는 자동 시험으로 확인하지 못했습니다(가짜 엔진으로 흐름만 시험).
-- 복구 키로 하는 일 가운데 지금 되는 것은 만들기, 보관 확인, 기기 묶기입니다. 백업 암호화와 새 기기 승인은 2단계 이후(백업, 동기화)에 붙습니다.
+- Not run on Windows. Checked on macOS (Apple Silicon) only.
+- Typing into the live preview with a Korean IME (characters still being composed) was not checked by automated tests. The only safeguard is that the view is not redrawn while a character is being composed.
+- The preview leaves tables, images and footnotes as the original text.
+- No code signing (on macOS, auto-update only goes as far as a notification; on Windows, SmartScreen shows a warning). The real download and install of the Windows installer was not checked by automated tests (only the flow was tested with a fake engine).
+- Of the things you can do with a recovery key, creating it, confirming you stored it and linking devices work today. Backup encryption and approving a new device come after phase 2 (backup, sync).
 
-## 2단계에서 아직 남은 것
+## What is left from phase 2
 
-- 문서 미리보기는 직접 만든 최소 파일과 macOS `textutil`이 만든 docx로만 확인했습니다. 실제 Word, Excel, PowerPoint, 한컴오피스가 만든
-  복잡한 문서(도형, 차트, 머리글, 다단)는 보지 않았습니다. 한글 파일은 rhwp로 만든 것을 rhwp로 읽은 것이라 확인으로서 약합니다.
-- 옛 형식(`.doc`, `.ppt`)은 그리지 못합니다. LibreOffice로 PDF로 바꿔 보여 주는 선택 기능(설계 문서)이 아직 없습니다.
-- Excel은 값과 표시 형식만 보여 줍니다. 셀 색, 테두리, 차트, 그림은 없습니다.
-- pptx-preview는 소스가 공개되지 않은 압축본입니다. 그래서 격리된 뷰어 안에서만 돌립니다.
-  `npm audit`이 이 라이브러리가 쓰는 echarts(5.x, XSS)와 uuid를 중간 등급으로 알립니다. 고친 판(echarts 6.1)은 pptx-preview가 받지 않아 그대로 두었고,
-  뷰어의 CSP가 인라인 스크립트를 막으며 뷰어에는 앱 권한이 없습니다. pptx-preview가 갱신되면 올립니다.
-- SheetJS는 npm의 `xlsx`(0.18.5, 알려진 취약점이 있고 더 갱신되지 않음)가 아니라 제작사 배포처(cdn.sheetjs.com)의 0.20.3을 씁니다.
-- rhwp의 WASM이 29 MB라 한글 문서를 처음 열 때 잠깐 걸립니다. 배포 용량도 그만큼 늘어납니다.
-- Everything 연동(`es.exe`)은 공식 명령줄 문서만 보고 만들었고 Windows에서 실행해 보지 않았습니다. 종료 코드와 CSV 열 이름을 실제 출력으로 확인해야 합니다.
-- 동영상은 범위 요청 처리를 단위 테스트와 소리 파일(WAV) 재생으로만 확인했습니다. 실제 동영상 파일로는 보지 않았습니다.
-- "훑어보기", "열기", "폴더에서 보기"는 OS 창이 뜨는 동작이라 자동 테스트에서는 가짜로 대신했습니다.
-- 파일 내용 검색은 하지 않습니다(이름, 경로, 확장자만). 설계 문서의 범위가 그렇습니다.
-- 직접 훑기는 숨김 폴더와 `node_modules` 같은 폴더를 건너뛰고, 20만 항목까지만 봅니다.
+- Document preview was checked only with minimal files made by hand and with docx files made by macOS `textutil`. Complex documents made by real Word, Excel, PowerPoint and Hancom Office (shapes, charts, headers, multiple columns) were not checked.
+  The Hangul files were made with rhwp and read with rhwp, so that is a weak check.
+- Old formats (`.doc`, `.ppt`) cannot be rendered. The optional feature that converts them to PDF with LibreOffice (in the design document) does not exist yet.
+- Excel shows values and display formats only. No cell colors, borders, charts or pictures.
+- pptx-preview is a minified bundle with no public source, so it runs only inside an isolated viewer.
+  `npm audit` reports moderate-severity issues in echarts (5.x, XSS) and uuid, which this library uses. The fixed version (echarts 6.1) is not accepted by pptx-preview, so we left it as is.
+  The viewer's CSP blocks inline scripts and the viewer has no app permissions. We will upgrade when pptx-preview is updated.
+- For SheetJS we use version 0.20.3 from the vendor's own distribution site (cdn.sheetjs.com), not `xlsx` (0.18.5) from npm, which has known vulnerabilities and is no longer updated.
+- The WASM of rhwp is 29 MB, so the first time you open a Hangul document it takes a moment. The download size grows by the same amount.
+- The Everything integration (`es.exe`) was built from the official command-line documentation only and was not run on Windows. The exit codes and CSV column names have to be checked against real output.
+- For video, range-request handling was checked only with unit tests and by playing a sound file (WAV). It was not checked with a real video file.
+- "Quick Look", "Open" and "Show in folder" open OS windows, so automated tests replace them with fakes.
+- File content search is not supported (names, paths and extensions only). That is the scope of the design document.
+- The direct scan skips hidden folders and folders such as `node_modules`, and looks at up to 200,000 entries.
 
-## 3단계에서 아직 남은 것
+## What is left from phase 3
 
-- Windows에서 실행해 보지 않았습니다. node-pty는 Windows용 미리 빌드된 파일을 함께 주지만(ConPTY), PowerShell로 뜨는지는 확인하지 못했습니다.
-- AI 연결은 공식 MCP SDK의 클라이언트와 Claude Code 2.1.121의 `claude mcp list`(연결 확인)까지 확인했습니다. 에이전트가 대화 중에 도구를 실제로 부르는 것은
-  모델 호출이 필요해 확인하지 않았습니다. 다른 에이전트(Codex, Gemini CLI 등)는 `.mcp.json`을 읽지 않으므로 같은 환경 변수로 각자의 설정에 넣어야 합니다.
-- AI의 `file_text`는 PDF와 옛 형식(doc, ppt)의 글을 읽지 못하고, 스캔한 문서의 글자 인식(OCR)이 없습니다.
-- 에이전트 상태 알림(작업 중, 입력 대기, 완료)이 없습니다. 승인 요청이 오면 앱 창을 앞으로 가져오는 것만 있습니다.
-- "항상 허용"은 업무와 명령 단위입니다. 터미널별, 채널별로 나눈 허용은 없습니다.
-- 에이전트가 터미널에서 `.md` 파일을 직접 고치는 것은 승인 창을 거치지 않습니다(터미널은 사용자의 권한으로 도는 셸입니다). 이런 변경은 1단계의 외부 변경 반영과 병합이 받습니다.
-- node-pty의 macOS 보조 실행 파일(`spawn-helper`)이 실행 권한 없이 배포되어, 앱이 처음 터미널을 열 때 권한을 고칩니다(`term.helper.fixed`).
-  배포용으로 묶을 때는 `node-pty`를 asar 밖에 두어야 합니다(`asarUnpack`). 패키징이 아직 없어 확인하지 못했습니다.
-- 터미널 설정은 셸 고르기, 글자 크기, 패널 위치, 되살리기 켜고 끄기만 있습니다(글꼴 종류, 색, 셸에 줄 인자는 없음). Herdr 연동은 없습니다.
-- 터미널 묶음의 순서 바꾸기, 묶음의 폴더를 나중에 바꾸기, 묶음을 패널 밖(앱의 왼쪽 목록)에 두기, 묶음별 알림 켜고 끄기는 없습니다. 끝났다는 알림의 글에는 탭 이름만 있고 묶음 이름은 없습니다. 다시 켜면 마지막 묶음이 보입니다(끌 때 보던 묶음을 기억하지 않음).
-- 터미널을 되살릴 때 셸 프로세스는 이어지지 않습니다(앱을 끄면 셸도 끝납니다). 돌던 명령을 다시 실행하기, 화면의 내용·명령 기록 되살리기, 셸 안에서 옮겨 간 폴더(`cd`) 기억하기는 없습니다.
-- 터미널 패널은 아래와 오른쪽에만 둘 수 있습니다. 왼쪽·위, 따로 떼어 낸 창, 화면 전체로 키우기는 없습니다. 칸을 끌어 다른 자리나 다른 탭으로 옮기기, 칸을 탭으로 빼내기, 칸 하나만 잠깐 크게 보기도 없습니다.
-- 터미널의 상태는 출력이 이어지는지와 앞에서 도는 프로그램으로 짐작합니다. 출력 없이 오래 도는 명령은 "작업 중"으로 보이지 않고, 화면을 계속 다시 그리는 프로그램(`top`, `watch`)은 계속 "작업 중"입니다.
-  에이전트 CLI의 훅을 받아 정확히 아는 것, 상태별 알림 켜고 끄기, 왼쪽에 터미널·에이전트 목록을 두는 것은 없습니다.
-- 설정 창에 없는 것: 단축키 바꾸기, 글꼴·언어, 설정 내보내기와 가져오기. AI 승인 기억하기도 아직 없어 설정할 것이 없습니다.
+- Not run on Windows. node-pty ships prebuilt files for Windows (ConPTY), but we did not check that it starts with PowerShell.
+- The AI connection was checked with the official MCP SDK client and with `claude mcp list` (connection check) of Claude Code 2.1.121. An agent actually calling a tool during a conversation
+  needs a model call, so it was not checked. Other agents (Codex, Gemini CLI and so on) do not read `.mcp.json`, so you have to put the same environment variables into each one's own settings.
+- The AI's `file_text` cannot read PDFs or old formats (doc, ppt), and there is no character recognition (OCR) for scanned documents.
+- There are no agent status notifications (working, waiting for input, done). The only thing that exists is bringing the app window to the front when an approval request arrives.
+- "Always allow" works per project and per command. There is no allowance split by terminal or by channel.
+- When an agent edits a `.md` file directly in the terminal, it does not go through the approval window (the terminal is a shell running with the user's permissions). Phase 1's external-change handling and merge cover such changes.
+- The macOS helper executable of node-pty (`spawn-helper`) is shipped without execute permission, so the app fixes the permission the first time it opens a terminal (`term.helper.fixed`).
+  When you bundle for distribution, `node-pty` must stay outside the asar (`asarUnpack`). There is no packaging yet, so we could not check this.
+- Terminal settings have only choosing the shell, font size, panel position, and turning restore on or off (no font family, colors or shell arguments). There is no Herdr integration.
+- There is no reordering of terminal groups, changing a group's folder later, putting a group outside the panel (in the app's left list), or per-group notification on/off. The "finished" notification text has only the tab name, not the group name. When you turn the panel back on, the last group is shown (it does not remember the group you were viewing when you turned it off).
+- When a terminal is restored, the shell process does not continue (quitting the app ends the shell). There is no re-running of the command that was running, no restoring of screen content or command history, and no remembering of folders you moved to inside the shell (`cd`).
+- The terminal panel can sit only at the bottom or on the right. There is no left or top position, detached window, or full-screen mode. There is also no dragging a pane to another position or another tab, no pulling a pane out into a tab, and no briefly enlarging a single pane.
+- Terminal status is guessed from whether output continues and from the program running in the foreground. A command that runs a long time without output does not show as "working", and a program that keeps redrawing the screen (`top`, `watch`) always shows as "working".
+  There is no exact detection through agent CLI hooks, no per-status notification on/off, and no terminal or agent list on the left.
+- Not in the settings window: changing shortcuts, font and language, exporting and importing settings. Remembering AI approvals does not exist yet either, so there is nothing to configure.
 
-## 4단계에서 아직 남은 것
+## What is left from phase 4
 
-4단계는 나누어 만듭니다. 지금까지 만든 것은 워크스페이스, 채팅(멘션, 사용자 그룹, 알림, 첨부 파일, 채널·노트 링크, 비공개 채널과 DM), 공유 노트, 관리 동작(관리자 넘겨주기와 복구 포함), 직접 연결(TLS)과 LAN 탐색, 공유 폴더 전송, WebRTC 연결과 시그널 허브(관리자가 정하는 연결 서버 설정), 내용 암호화와 저장 암호화, 스냅샷과 단계별 받기입니다.
+Phase 4 is built in parts. So far we have built: workspaces; chat (mentions, user groups, notifications, attachments, channel and note links, private channels and DMs); shared notes; admin actions (including admin handover and recovery); direct connection (TLS) and LAN discovery; shared folder transfer; WebRTC connection and the signaling hub (connection server settings that the admin sets); content encryption and storage encryption; snapshots and staged download.
 
-- **첨부 파일의 남은 부분.** 받은 첨부는 지우지 않습니다(메시지를 지워도 `blobs/`의 파일은 남고, 오래된 것을 정리하는 기능이 없습니다).
-  받다가 끊기면 다른 기기에게 처음부터 다시 받습니다(이어받기 없음). 암호화 이전에 올린 첨부는 디스크에 평문으로 남아 있습니다(다시 잠그지 않습니다).
-  GIF처럼 OS가 읽지 못하는 그림은 썸네일 없이 올라갑니다. 공유 노트에 그림을 넣는 것, 받은 파일을 앱의 미리보기(문서 뷰어)로 여는 것은 아직 없습니다.
-- **암호화의 한계.** 내보낸 멤버나 채널에서 뺀 멤버의 기기에 이미 간 기록과 키는 되돌리지 못합니다(그 뒤의 내용만 막습니다). 새 멤버는 지난 세대의 키도 받아 예전 글을 모두 읽습니다.
-  관리 기록과 등록 기록(누가 멤버인지, 역할, 기기)은 암호화하지 않고 서명만 합니다. 워크스페이스의 모든 멤버가 확인해야 하기 때문입니다. 비공개 채널의 관리 기록은 채널 멤버에게만 갑니다.
-  키가 아직 없던 때(암호화 이전 버전)의 위치를 적은 변경은 평문으로도 받습니다. 저장 암호화는 이 기기의 OS 계정으로 도는 다른 프로그램까지 막지는 못합니다(키가 같은 계정의 OS 키 저장소에 있습니다).
-  노트 폴더의 `.md` 파일, 로그, 노트 색인은 잠그지 않습니다.
-- **채널 관리자의 한계.** 워크스페이스 역할(관리자, 멤버, 읽기 전용)은 관리 기록의 순서로 판단하지만, 채널 관리자와 글쓰기 권한은 채널 설정 기록을 기기마다 적힌 논리 시계 순서로 접어 판단합니다.
-  앱을 고쳐 시계를 거꾸로 적은 기록은 예전 자리에 끼어들 수 있습니다(그 글은 그 예전 자리에 보이고, 그 뒤의 설정을 덮지는 못합니다). 관리자에서 빠지는 것과 거의 같은 때에 쓴 글이나 설정은
-  기기마다 순서를 같게 맞추므로 모든 기기에서 같게 보이지만, 쓴 사람의 화면에서는 잠깐 보였다가 숨을 수 있습니다. 멤버를 확실히 막으려면 워크스페이스에서 읽기 전용으로 바꾸거나 내보냅니다.
-  채널 설정 창에서 멤버를 관리자로 정할 수는 있어도 소유자(비공개 채널의 멤버를 더하고 빼는 기기)를 넘겨주지는 못합니다.
-- **비공개 채널과 DM의 남은 부분.** 채널에서 스스로 나가기, 채널 관리자를 직접 넘겨주기, 채널 지우기가 없습니다. 두 사람이 동시에 서로에게 DM을 열면 DM이 둘 생깁니다.
-  채널의 기록은 채널 멤버의 기기끼리만 오가므로, 채널 멤버 가운데 켜진 기기가 없으면 그동안의 글과 키를 받지 못합니다(공유 폴더를 함께 쓰면 폴더에 써 둔 것을 나중에 읽습니다. 직접 연결만 쓸 때의 한계입니다).
-  워크스페이스에서 폐기된 기기가 채널 관리자였으면 다음 멤버의 기기가 이어받기 전까지 그 기기가 채널 기록을 더 쓸 여지가 있습니다(예전 위치를 적은 기록). AI 접근은 워크스페이스 단위라 비공개 채널만 따로 막지 못합니다.
-- **관리자 복구의 남은 부분.** 복구 담당을 미리 정해 두지 않았고 백업 관리자 기기도 없으면 관리자 기기를 잃었을 때 되돌릴 방법이 없습니다(설정 창이 정하라고 알려 주기만 합니다).
-  복구 담당이 워크스페이스에서 나가도 자동으로 채우지 않습니다(관리자 기기에서 다시 정합니다). 요청과 승인은 연결된 기기 사이에서 변경으로 오가므로, 복구 담당의 앱이 켜져 있고 서로 닿아야 합니다.
-  복구 키까지 잃은 사람을 같은 사용자로 인정하는 소셜 복구(설계 문서의 "기기 추가와 복구")는 없습니다. 새 멤버로 다시 참여합니다.
-- **공유 노트는 앱 안에만 있습니다.** 노트 폴더의 `.md` 파일로 내보내거나 다른 프로그램의 수정을 합치지 않습니다. 버전 기록, 댓글, 다른 사람의 커서 표시도 없습니다.
-  노트 하나는 30만 자까지입니다(`NOTE-0105`). 한글 입력기로 조합 중인 글자의 동시 편집은 자동 시험을 하지 못했습니다.
-- **WebRTC의 남은 부분.** 기본 TURN 서버가 없습니다. 양쪽이 모두 대칭형 NAT 뒤에 있으면(일부 회사망, 휴대폰 핫스폿) STUN만으로는 이어지지 않으므로 관리자가 TURN 서버를 넣어야 합니다.
-  공개 STUN(Google)을 켜 두면 그 서버가 이 기기의 공인 IP 주소를 봅니다. 꺼리면 끄고 회사의 STUN을 넣습니다.
-  허브는 TLS를 스스로 하지 않습니다. 회사 밖에서 쓰려면 리버스 프록시(nginx, Caddy 등) 뒤에 두고 `wss://` 주소를 넣습니다. 허브는 메모리에만 두고 아무것도 저장하지 않으며, 허브를 여러 대 넣으면 차례로 모두 씁니다.
-  연결 후보를 다 모은 뒤 한 번에 보내므로(trickle ICE 아님) 연결에 몇 초가 더 듭니다. 공유 폴더만으로 연결 정보를 주고받으면 드라이브 앱의 속도에 달려 있고 150초 안에 답이 없으면 다시 해 봅니다.
-  WebRTC는 node-datachannel(네이티브 모듈)을 씁니다. 이 모듈이 없는 플랫폼에서는 WebRTC만 꺼지고(`NET-0019`) 직접 연결과 공유 폴더는 그대로 됩니다. 앱을 패키징할 때는 이 모듈을 asar 밖에 풀어 두어야 합니다.
-  실제로 다른 네트워크에 있는 컴퓨터 사이에서는 시험하지 않았습니다. 자동 시험은 한 컴퓨터의 `127.0.0.1`에서 허브와 앱 두 개로 했습니다.
-- **공유 폴더의 남은 부분.** 폴더는 줄어들지 않습니다. 기록을 덧붙이기만 하고, 스냅샷으로 압축된 예전 편집이나 내보낸 멤버의 기록, 지운 메시지의 첨부도 폴더에서 지우지 않습니다(정리 기능이 없습니다).
-  폴더로는 단계별 받기를 하지 않습니다(새 기기가 지난 달의 대화까지 모두 읽습니다). 얼마나 빨리 가는지는 드라이브 앱이 파일을 올리고 내리는 속도에 달려 있고, 앱은 드라이브 앱이 동기화를 끝냈는지 알지 못합니다.
-  폴더와 초대 코드를 함께 가진 사람은 그룹 암호를 오프라인으로 맞춰 볼 수 있습니다(가입 영역의 키가 암호에서 나온 키로 감싸여 있습니다. scrypt라 한 번에 시간이 들지만 횟수 제한은 걸 수 없습니다).
-  그래서 폴더는 멤버만 볼 수 있게 공유하고, 그룹 암호는 길게 정합니다. 직접 연결은 틀린 암호를 주소마다 1분에 8번으로 막습니다.
-  그룹 암호 없이 더하는 "내 기기 추가"와 관리자 복구로 들어오는 기기는 폴더만으로는 받아 주지 못합니다(직접 연결이 한 번 필요합니다). 이 기능보다 먼저 만든 워크스페이스는 그룹 암호를 한 번 바꿔야 폴더만으로 참여할 수 있습니다.
-  내보낸 멤버는 폴더를 계속 볼 수 있으면 예전 세대의 영역에 쓰인 관리 기록과 등록 기록(누가 멤버인지)을 키가 바뀌는 기록까지는 읽습니다. 그 뒤의 내용은 읽지 못합니다. 내보낸 뒤에는 폴더 공유에서도 빼야 합니다.
-  폴더에 쓸 수 있는 사람은 파일을 지우거나 망가뜨려 폴더 동기화를 방해할 수 있습니다(내용을 바꾸거나 끼워 넣지는 못합니다. 지워진 것은 가진 기기가 다시 씁니다).
-  폴더가 오래 닿지 않는 것을 화면에서 먼저 알려 주지 않습니다(설정 창을 열어야 상태가 보입니다). 폴더 상태는 설정 창을 열 때만 새로 읽습니다. 실제 드라이브 앱(Dropbox 등)과 네트워크 드라이브, Windows에서는 실행해 보지 않았고, 한 컴퓨터의 임시 폴더로만 시험했습니다.
-- **스냅샷의 남은 부분.** 스냅샷은 공유 노트의 본문에만 만듭니다. 채팅(달마다 문서가 나뉘어 있음), 목차(채널·노트·그룹 목록), 비공개 채널의 문서, 관리 기록은 압축하지 않습니다.
-  스냅샷 하나는 3 MiB까지이고(`SYNC-0207`, 넘으면 만들지 않고 낱개 편집으로 둡니다), 창마다 선언한 Yjs clientID는 오래된 것도 스냅샷에 계속 실립니다.
-  채널 관리자의 스냅샷을 맞춰 보려면 그 압축 전 편집을 가진 기기와 **직접 연결**돼야 합니다(공유 폴더로만 이어진 기기는 맞춰 보지 못하고 받아 둔 채로 둡니다. `sync.status`의 `unverified`).
-  마지막 관리자 쪽 스냅샷 뒤의 편집이 보관 기간(90일)을 넘겨 모든 기기에서 지워졌으면 새 기기는 맞춰 볼 수 없습니다. 관리자 쪽 기기가 가끔 켜져야 그 바탕이 새로 생깁니다.
-  편집 500개와 보관 90일은 코드의 상수이고 워크스페이스마다 바꾸는 설정이 없습니다. 관리자 기기와 백업 관리자 기기가 모두 꺼져 있으면 압축되지 않습니다.
-  관리자 기기가 바뀐 직후에는 새 관리자 기기가 다시 만들 때까지 새 기기가 낱개 편집을 받습니다. 문서 하나는 메모리에 통째로 올립니다.
-- **단계별 받기의 남은 부분.** 미루는 것은 지난 달의 대화뿐입니다(이번 달과 지난달보다 앞). 다른 채널과 공유 노트의 본문은 새 기기가 모두 받습니다
-  (설계 문서의 "참여한 채널만 먼저"는 채널에 참여·즐겨찾기 개념이 없어 만들지 않았습니다). 받지 않은 달은 검색되지 않고 읽지 않은 수와 멘션 모아보기에도 들지 않습니다.
-  한 번 받은 달을 기기에서 다시 덜어 내는 기능은 없습니다. 메시지 링크가 받지 않은 달의 글을 가리키면 그 달을 받기 전에는 찾지 못합니다(`CHAT-0002`).
-- **연결 확인이 설계 문서와 다릅니다.** 설계는 "자체 서명 인증서의 공개 키를 멤버 목록의 기기 키와 대조"인데, 구현은 연결마다 쓰고 버리는 인증서로 TLS를 맺고
-  기기 키(Ed25519)로 그 연결의 고유 값(TLS exporter)에 서명해 확인합니다. 기기 키를 TLS 인증서에 쓰지 않아도 되고 중간자가 서명을 다른 연결에 옮겨 쓰지 못합니다.
-- 실제 LAN(다른 컴퓨터 사이)과 Windows에서 실행해 보지 않았습니다. 자동 시험은 한 컴퓨터의 `127.0.0.1`에서 앱 두세 개로 했고, LAN 탐색은 가짜 소켓으로만 시험했습니다.
-  시스템 알림도 자동 시험에서는 끄고(`KRILLSPACE_NOTIFY=0`) 앱 안의 알림 이벤트만 확인했습니다. 처음 띄울 때 OS가 알림 허용을 물을 수 있습니다.
-- 채팅에서 아직 없는 것: 메시지 고정과 나중에 보기, 채널 지우기·보관, 입력 중 표시와 접속 상태, 방해 금지 시간, 키워드 알림, 예약 메시지,
-  스레드 답글을 채널에도 올리기, 글 꾸미기(지금은 글자 그대로만 그립니다). `@channel`은 멤버 누구나 쓸 수 있고 막는 설정이 없습니다.
-- 멘션은 이름으로 찾습니다. 표시 이름이 같은 멤버가 둘이면 `@이름`은 둘 다 멘션합니다. 멘션할 때 그 이름이던 사람이 나중에 이름을 바꾸면 예전 글의 강조는 빠집니다(알린 대상은 그대로).
+- **What is left for attachments.** Received attachments are never deleted (deleting a message leaves the file in `blobs/`, and there is no feature to clean up old ones).
+  If a download breaks off, it starts again from the beginning from another device (no resume). Attachments uploaded before encryption was added stay on disk as plain text (they are not locked again).
+  Pictures that the OS cannot read, such as GIFs, are uploaded without a thumbnail. Putting pictures in a shared note and opening a received file in the app's preview (document viewer) do not exist yet.
+- **Limits of encryption.** Records and keys that have already reached the device of a removed member, or of a member removed from a channel, cannot be taken back (only content after that is protected). A new member also receives the keys of past generations and can read all earlier messages.
+  Admin records and registration records (who is a member, roles, devices) are signed but not encrypted, because every member of the workspace has to verify them. The admin records of a private channel go only to the channel members.
+  Changes that record a position from before keys existed (versions before encryption) are also accepted as plain text. Storage encryption does not stop other programs running under this device's OS account (the key is in the OS key store of that same account).
+  The `.md` files in the notes folder, the logs and the note index are not locked.
+- **Limits of channel admins.** Workspace roles (admin, member, read-only) are decided by the order of the admin records, but channel admins and posting permission are decided by folding the channel settings records in the order of the logical clock each device wrote.
+  A record written with a tampered app that sets the clock backwards can slip into an earlier place (that message shows at that earlier place and cannot override settings after it). A message or setting written at about the same time as someone losing admin status
+  is ordered the same way on every device, so it looks the same everywhere, but on the author's own screen it can show briefly and then disappear. To block a member for certain, change them to read-only in the workspace or remove them.
+  In the channel settings window you can make a member an admin, but you cannot hand over ownership (the device that adds and removes members of a private channel).
+- **What is left for private channels and DMs.** There is no leaving a channel by yourself, no handing a channel admin over directly, and no deleting a channel. If two people open a DM to each other at the same time, two DMs are created.
+  A channel's records travel only between the devices of channel members, so if no device of a channel member is on, you cannot get the messages and keys from that time (with a shared folder, you read later what was written to the folder. This is a limit of direct connection only).
+  If a device revoked in the workspace was a channel admin, that device may be able to write more channel records until the next member's device takes over (records that record an old position). AI access is per workspace, so private channels cannot be blocked separately.
+- **What is left for admin recovery.** If you did not choose a recovery contact in advance and there is no backup admin device either, there is no way to restore if you lose the admin device (the settings window only tells you to choose one).
+  If a recovery contact leaves the workspace, the slot is not filled automatically (choose again on the admin device). Requests and approvals travel between connected devices as changes, so the recovery contacts' apps have to be on and reachable.
+  Social recovery, which accepts a person who lost even the recovery key as the same user ("Adding a device and recovery" in the design document), does not exist. That person joins again as a new member.
+- **Shared notes exist only inside the app.** They are not exported to `.md` files in the notes folder, and edits made by other programs are not merged. There is also no version history, comments or display of other people's cursors.
+  One note is limited to 300,000 characters (`NOTE-0105`). Concurrent editing of characters being composed with a Korean IME was not checked by automated tests.
+- **What is left for WebRTC.** There is no default TURN server. If both sides are behind symmetric NAT (some corporate networks, phone hotspots), STUN alone cannot connect them, so the admin has to add a TURN server.
+  If public STUN (Google) is on, that server sees this device's public IP address. If you do not want that, turn it off and add your company's STUN.
+  The hub does not do TLS itself. To use it outside the company network, put it behind a reverse proxy (nginx, Caddy and so on) and enter a `wss://` address. The hub keeps everything in memory only and stores nothing, and if you add several hubs, all of them are used in turn.
+  Connection candidates are all gathered first and sent at once (not trickle ICE), so a connection takes a few seconds longer. If you exchange connection information through a shared folder alone, it depends on the speed of the drive app, and if there is no answer within 150 seconds it tries again.
+  WebRTC uses node-datachannel (a native module). On a platform without this module, only WebRTC is turned off (`NET-0019`) and direct connection and the shared folder keep working. When you package the app, this module has to be unpacked outside the asar.
+  It was not tested between computers on really different networks. Automated tests used the hub and two apps on `127.0.0.1` of one computer.
+- **What is left for the shared folder.** The folder never shrinks. It only appends records, and it does not delete old edits that were compacted into a snapshot, records of removed members, or attachments of deleted messages (there is no cleanup feature).
+  The folder does not use staged download (a new device reads all conversation up to last month). How fast changes arrive depends on how fast the drive app uploads and downloads files, and the app cannot tell whether the drive app has finished syncing.
+  Someone who has both the folder and an invite code can check group passwords offline (the join area's key is wrapped with a key derived from the password. It uses scrypt, so each try takes time, but you cannot set a limit on the number of tries).
+  So share the folder only with members, and choose a long group password. Direct connection blocks wrong passwords at 8 per minute per address.
+  A device added with "Add my device" (which uses no group password) and a device that comes in through admin recovery cannot be accepted through the folder alone (one direct connection is needed). A workspace made before this feature has to change its group password once before anyone can join through the folder alone.
+  If a removed member can still see the folder, they can read the admin records and registration records (who is a member) written to the area of the old generation, up to the record where the key changes. They cannot read anything after that. After removing a member, also remove them from the folder sharing.
+  Someone who can write to the folder can delete or corrupt files and so disrupt folder sync (they cannot change content or insert content. Devices that have deleted records write them again).
+  The screen does not warn you first when the folder has not been reachable for a long time (you have to open the settings window to see the status). The folder status is read anew only when you open the settings window. It was not run with a real drive app (Dropbox and so on), a network drive, or on Windows, and was tested only with a temporary folder on one computer.
+- **What is left for snapshots.** Snapshots are made only for the body of shared notes. Chat (documents are split by month), the table of contents (list of channels, notes and groups), private channel documents and admin records are not compacted.
+  One snapshot is at most 3 MiB (`SYNC-0207`; above that it is not created and the edits stay separate), and the Yjs clientIDs declared per window, even old ones, keep being carried in the snapshot.
+  To verify a channel admin's snapshot, you must have a **direct connection** with a device that has the edits from before compaction (a device connected only through a shared folder cannot verify it and keeps it as received: `unverified` in `sync.status`).
+  If the edits after the last admin-side snapshot passed the retention period (90 days) and were deleted on all devices, a new device cannot verify. The admin-side device has to be on now and then so that a new base gets created.
+  500 edits and 90 days of retention are constants in the code, with no per-workspace setting. If both the admin device and the backup admin device are off, nothing is compacted.
+  Right after the admin device changes, a new device receives separate edits until the new admin device makes a snapshot again. One document is loaded into memory as a whole.
+- **What is left for staged download.** The only thing deferred is the conversation of earlier months (before this month and last month). A new device receives everything else, the other channels and the bodies of shared notes
+  (the design document's "first only the channels you joined" was not built, because channels have no concept of joining or favorites). Months that were not received are not searched and are not counted in unread counts or in the mention collection.
+  There is no feature to unload a month from a device once received. If a message link points to a message in a month that was not received, you cannot find it until you receive that month (`CHAT-0002`).
+- **Connection verification differs from the design document.** The design says "compare the public key of a self-signed certificate with the device key in the member list", but the implementation sets up TLS with a certificate that is made and thrown away per connection,
+  and verifies by signing the connection's unique value (the TLS exporter) with the device key (Ed25519). The device key does not have to be used in a TLS certificate, and a man in the middle cannot move the signature to another connection.
+- Not run on a real LAN (between different computers) or on Windows. Automated tests used two or three apps on `127.0.0.1` of one computer, and LAN discovery was tested only with fake sockets.
+  System notifications are also turned off in automated tests (`KRILLSPACE_NOTIFY=0`), and only the in-app notification events were checked. The OS may ask for permission to show notifications the first time one is shown.
+- Not in chat yet: pinning messages and read later, deleting and archiving channels, typing indicators and presence, do-not-disturb hours, keyword notifications, scheduled messages,
+  posting a thread reply to the channel as well, and text formatting (it is drawn as plain text for now). `@channel` can be used by any member and there is no setting to restrict it.
+- Mentions are looked up by name. If two members have the same display name, `@name` mentions both. If a person who had that name when mentioned later renames, the highlight in the old message disappears (the notified recipients stay the same).
 
-## 5단계에서 아직 남은 것
+## What is left from phase 5
 
-- 더한 MCP 서버는 공식 MCP SDK로 만든 시험 서버(stdio, Streamable HTTP)로만 확인했습니다. 실제로 배포되는 서버(GitHub, Notion 등)와 `npx`로 처음 내려받는 경우는 확인하지 않았습니다.
-  처음 실행하는 `npx` 서버는 내려받느라 연결 시간 한도(60초)를 넘길 수 있습니다(`CONN-0002`). 다시 연결하면 됩니다.
-- 예전 방식(HTTP+SSE, 2024-11-05의 `/sse`) 서버는 연결하지 못합니다. OAuth 로그인은 시험용 권한 서버로만 확인했고, 클라이언트 ID 메타데이터 문서(URL을 클라이언트 ID로 쓰는 방식)는 쓰지 않습니다(동적 등록이나 받은 클라이언트 ID만).
-- 외부 서버의 도구만 가져옵니다. 리소스, 프롬프트, 샘플링(서버가 모델을 부름), 사용자에게 묻기(elicitation), 진행 알림, 로그 알림은 쓰지 않습니다(서버가 청하면 거절함).
-- Windows에서 실행해 보지 않았습니다. Windows에서는 로그인 셸을 거치지 않고 `shell: true`로 띄웁니다.
-- MCP 서버는 이 기기에만 있습니다. 워크스페이스로 나누기, 워크스페이스별로 허용하는 MCP 서버 정하기, MCP 레지스트리에서 골라 더하기는 없습니다.
-- MCP 서버와 플러그인을 실제 서버·실제 플러그인에 붙여 보는 시험은 아직 하지 않았습니다(시험용 서버와 시험용 플러그인 `test/fixtures/plugins`로만 확인).
-  일정 플러그인도 실제 Google·Microsoft 계정으로는 아직 해 보지 않았습니다(서비스의 답을 흉내 낸 시험만). 특히 Outlook 종일 일정의 시간대, Microsoft의 `localhost` 되돌아올 주소(브라우저가 IPv6로 먼저 갈 때), Google의 refresh token 유지는 실제 시험에서 봅니다.
-- 도구마다 승인 없이 실행하기, "이 MCP 서버는 계속 허용" 같은 기억하기는 없습니다(서버가 밝힌 읽기 전용을 믿을지만 고를 수 있음).
-- 외부 도구의 결과는 4MiB까지 AI에게 넘깁니다(로컬 MCP 서버의 한도, `MCP-0014`). 결과를 잘라서 넘기지는 않습니다.
-- 플러그인 마켓(목록 운영자가 검수해 목록에 서명)이 없습니다. 지금은 제작자의 서명과, 이 기기나 워크스페이스 관리자가 정한 믿는 제작자까지입니다. 제작자 키를 잃거나 도난당했을 때 거두는 방법은 믿는 곳에서 지우는 것뿐입니다.
-- 마켓(목록 주소를 설정으로 받기, MCP 레지스트리와 같은 규격)이 없습니다. 플러그인은 폴더에서만 설치합니다.
-- 워크스페이스별 허용은 지금 **이 기기의 사용자**가 플러그인마다 정합니다. 설계의 "워크스페이스마다 허용할 플러그인을 정함"(관리자가 정해 모든 멤버에게 적용)은 관리 기록에 새 종류가 필요하고,
-  예전 앱은 모르는 관리 기록을 만나면 멈추므로(`MEMBER-0111`) 프로토콜 버전과 함께 정해야 합니다.
-- 플러그인이 동기화되는 데이터를 남기는 길(설계의 "모르는 데이터 보존")은 아직 없습니다. 플러그인은 앱의 명령으로만 읽고 씁니다.
-- 화면 플러그인은 한 문서짜리입니다(다른 페이지로 가면 멈춤). 플러그인 화면 안에서는 앱의 단축키가 듣지 않습니다.
-- 코드 플러그인이 숨은 창 하나씩을 띄우므로, 플러그인이 많으면 메모리를 그만큼 씁니다. 숨은 창의 콘솔은 볼 길이 없습니다(개발자 도구를 열지 않음).
+- The added MCP servers were checked only with test servers built with the official MCP SDK (stdio, Streamable HTTP). Servers that are really deployed (GitHub, Notion and so on) and the first download through `npx` were not checked.
+  An `npx` server running for the first time may exceed the connection time limit (60 seconds) while downloading (`CONN-0002`). Connect again and it works.
+- Servers using the old method (HTTP+SSE, `/sse` of 2024-11-05) cannot be connected. OAuth login was checked only with a test authorization server, and Client ID Metadata Documents (the method that uses a URL as the client ID) are not used (only dynamic registration or a client ID you were given).
+- Only the tools of an external server are fetched. Resources, prompts, sampling (the server calls the model), elicitation (asking the user), progress notifications and log notifications are not used (they are declined when the server asks).
+- Not run on Windows. On Windows, servers start with `shell: true` without going through a login shell.
+- MCP servers exist only on this device. There is no sharing them through a workspace, choosing which MCP servers a workspace allows, or picking and adding from an MCP registry.
+- Testing MCP servers and plugins against real servers and real plugins has not been done yet (checked only with the test server and the test plugins in `test/fixtures/plugins`).
+  The calendar plugins have also not been tried with real Google or Microsoft accounts (only tests that imitate the services' replies). The real test should look in particular at the time zone of Outlook all-day events, Microsoft's `localhost` redirect address (when the browser goes to IPv6 first), and Google's refresh token staying valid.
+- There is no running each tool without approval, and no remembering such as "always allow this MCP server" (you can only choose whether to trust the read-only claim the server makes).
+- Results of external tools are passed to the AI up to 4 MiB (the limit of the local MCP server, `MCP-0014`). Results are not truncated when passed.
+- There is no plugin market (where the list operator reviews plugins and signs the list). For now there is only the author's signature and the trusted authors set by this device or by the workspace admin. If an author key is lost or stolen, the only way to withdraw it is to delete it from the trusted places.
+- There is no market (taking a list address from settings, with the same format as the MCP registry). Plugins are installed from a folder only.
+- Per-workspace permission is currently decided per plugin by **the user of this device**. The design's "choose which plugins each workspace allows" (the admin decides and it applies to all members) needs a new kind of admin record,
+  and an old app stops when it meets an admin record it does not know (`MEMBER-0111`), so it has to be decided together with the protocol version.
+- There is no way for a plugin to leave data that syncs (the design's "keep unknown data"). Plugins read and write only through the app's commands.
+- A screen plugin is a single document (it stops when it goes to another page). Inside a plugin screen, the app's shortcuts do not respond.
+- A code plugin opens one hidden window each, so many plugins use that much memory. There is no way to see the console of a hidden window (developer tools are not opened).
 
-## 데이터 형식
+## Data formats
 
-`src/main/format/`에 있고, 4단계의 동기화가 그대로 씁니다. 한 번 내보내면 바꾸기 어려우므로 필드는 더하기만 합니다.
+They live in `src/main/format/`, and phase 4 sync uses them as they are. Once exported they are hard to change, so fields are only added.
 
-| 기록 | 쓰는 기기 | 내용 |
+| Record | Written by | Content |
 | --- | --- | --- |
-| 변경 | 누구나(쓰기 권한이 있는 기기) | 문서별·기기별 일련번호와 앞 변경의 해시로 이어진 체인. 쓸 때 알던 관리 기록의 위치를 함께 적는다 |
-| 관리 기록 | 관리자 기기 | 한 줄로 이어진 체인. 역할, 기기 폐기, 멤버 내보내기, 그룹 암호 변경, 관리자 이전과 복구. "멤버 목록 위치"는 이 체인의 번호 |
-| 등록 기록 | 각 기기 자신 | 기기를 사용자(복구 키)에 묶는 서명과 워크스페이스에 들어올 자격. 순서가 없다 |
-| 스냅샷 | 관리자·백업 관리자 기기, 관리자 역할인 사용자의 기기. 공개 채널 노트는 그 채널의 관리자 기기(`c`, 받는 쪽이 압축 전 편집과 맞춰 봄), 비공개 채널 노트는 채널 소유자 기기 | 문서 상태(워크스페이스 키로 잠근 것, 세대 `ep`), 기기별 마지막 변경, 세션 선언. 어느 관리 기록까지 반영했는지 해시로 가리킨다 |
+| Change | Anyone (a device with write permission) | A chain linked by a per-document, per-device sequence number and the hash of the previous change. It also records the position in the admin records that the writer knew at the time |
+| Admin record | Admin device | A single chain. Roles, device revocation, removing members, group password change, admin transfer and recovery. The "member list position" is the number in this chain |
+| Registration record | Each device itself | A signature that binds the device to a user (recovery key), and the credential to enter the workspace. It has no order |
+| Snapshot | Admin and backup admin devices, and devices of users with the admin role. For a public channel note, the channel's admin device (`c`, the receiving side checks it against the edits from before compaction); for a private channel note, the channel owner device | Document state (locked with the workspace key, generation `ep`), the last change per device, and session declarations. It points by hash to which admin record it reflects |
 
-- 봉투: CBOR `[본문, 서명]`. 서명은 Ed25519, 해시는 SHA-256. 본문 바이트는 받은 그대로 보관하고 전달한다.
-- 폐기된 기기의 변경은 "마지막으로 인정한 변경"까지만 받는다. 그 뒤 번호는 폐기 기록을 본 뒤에 쓴 것이어야 한다.
-- 창마다 clientID를 따로 선언한다. 한 기기가 여러 개를 선언할 수 있고, 이미 선언된 것을 다시 선언하면 거부한다.
-- 서명은 입력을 묶어서 한다: 입력이 250 ms 멈추면, 늦어도 1초마다, 64 KiB가 차면, 창이 포커스를 잃거나 닫히면 바로.
-- 관리 기록이 같은 번호에서 갈라지면 복구 > 관리자 인수·승계 > 나머지 순으로 남긴다. 등급이 같으면 해시가 작은 쪽.
-- 오류 코드: 변경과 스냅샷은 `SYNC-`, 관리 기록과 등록 기록은 `MEMBER-`, 복구 키는 `CRYPTO-0003`~`0007`.
-- 관리자 복구의 요청과 승인도 변경입니다. 워크스페이스마다 하나인 복구 문서에 `rcv`(요청: 그때의 관리 기록 끝 다음 번호 `seq`와 끝의 해시 `prev`. `off`면 거둠)와
-  `rca`(승인: 요청한 기기 `dev`, `seq`, `prev`, 그리고 승인하는 기기가 이 셋에 한 서명 `sig`)를 적습니다. 요청한 기기가 서로 다른 복구 담당 2명의 승인을 모으면
-  그 서명들을 담아 관리 기록 `recover`를 씁니다. 받는 쪽은 서명이 맞고, 승인한 기기의 사용자가 복구 담당이며, 요청이 지금의 관리 기록 끝을 가리킬 때만 셉니다(`sync/recovery.ts`).
-- 워크스페이스 나가기도 복구 문서의 변경 `wsl`(`{at}`)입니다. 관리자 기기가 보고 그 사용자를 관리 기록 `remove`로 내보냅니다(관리자 기기의 사용자가 쓴 것은 무시).
-  나간 기기는 설정 파일에 `leaving`(시각)을 적어 목록에서 숨기고, 내보내지거나 7일이 지나면 그 워크스페이스 폴더를 지웁니다(`SyncManager.leave`·`forget`).
-- 내용 암호화: 변경의 본문 종류 `e`는 `{ep 키 세대, c 암호문}`이고, 풀면 `[종류, 본문]`입니다. 암호문은 `[워크스페이스, 문서, 채널(없으면 null), 기기, 번호]`에 묶습니다.
-  세대는 그 변경이 적은 멤버 목록 위치에서의 세대여야 하고(`SYNC-0116`), 키가 아직 없으면 보류했다가 키를 받고 다시 확인합니다(`SYNC-0115`). 풀리지 않으면 받지 않습니다(`SYNC-0117`).
-  관리 기록 `rekey`는 `{epoch, keys: [기기, 감싼 키][], id 키의 견줌값}`입니다. 감싼 키는 112바이트(한 번 쓰는 X25519 공개 키 + 소금 + 암호문 + 인증값)이고 `[워크스페이스, 채널, 세대, 기기]`에 묶습니다.
-- 비공개 채널과 DM은 채널마다 관리 기록 체인이 하나 더 있습니다(`open` 만들기(`dm`이면 DM), `add`, `remove`, `revoke`, `rekey`, `succeed`). 채널 ID는 만든 기기와 임의 값의 해시이고,
-  채널의 기록은 쓸 때의 워크스페이스 관리 기록 위치(`m`)를 적습니다. 채널의 변경은 채널 ID(`scope`)와 채널 관리 기록의 위치(`sm`)를 함께 적고 채널 키로 암호화합니다. 채널의 이름과 메시지는 채널의 문서에만 있습니다.
-- 플러그인 정책은 워크스페이스마다 하나인 정책 문서(`krillspace/1/doc/plugins`)에 `plg`(`pubs`: `{key 32바이트, n 이름, ids?}` 20개까지, `only`, `at`)를 적습니다. 관리자 기기가 쓴 것 중 (시각, 해시)가 가장 큰 것을 씁니다(`plugins/policy.ts`).
-- 팀 AI 설정: 워크스페이스의 것은 AI 설정 문서(`krillspace/1/doc/ai`)에 `aiw`(`ins` 지시문 8000자까지, `pr` 프롬프트 30개까지: `{id 6바이트, n 이름, t 글, m 'q'|'t'}`, `at`)를, 채널의 것은 공개 채널이면 목차 문서에, 비공개 채널이면 그 채널 문서에 채널 범위로 `aic`(`id` 채널 ID 16바이트와 같은 필드)를 적습니다. 워크스페이스의 것은 쓴 때 관리자였던 기기, 채널의 것은 쓴 때 그 채널을 관리할 수 있던 사람의 것만 접고, 그중 (시각, 해시)가 가장 큰 것을 씁니다(`ai/shared.ts`). 비밀 값은 싣지 않습니다.
-- 채팅은 변경의 본문 종류로 들어갑니다(`ch` 채널, `chn` 채널 이름, `msg` 메시지, `edit`, `del`, `react`, `grp` 사용자 그룹). `msg`와 `edit`의 `mn`이 멘션입니다
-  (`u` 사용자 ID 목록, `g` 그룹 ID 목록, `a` 채널 전체나 here). 그룹을 멘션하면 그때의 멤버를 `u`에도 넣습니다. `grp`는 그룹의 상태 전체를 싣고 가장 나중 것이 남습니다.
-  `msg`의 `fs`가 첨부입니다(`h` 잠근 바이트의 SHA-256, `n` 이름, `s` 원본 크기, `t` 종류, `th` 썸네일, `fk` 파일 키(없으면 암호화 이전의 평문 첨부). 10개까지). `fs`가 있으면 `text`가 빈 글일 수 있습니다. 파일의 바이트는 변경에 없습니다.
-  `msg`와 `edit`의 `cl`은 글의 `#이름`이 가리키는 채널 ID 목록, `nl`은 공유 노트 ID 목록입니다(각 20개까지). 멘션처럼 보내는 쪽이 풀어 적습니다.
-- 공유 노트의 목록은 목차 문서에 들어갑니다(`note` 만들기, `noten` 이름, `noted` 지우기). `note`의 `ch`가 노트를 둔 공개 채널이고, 옮기기는 `notec`(마지막 것이 남음)입니다.
-  비공개 채널의 노트는 목차가 아니라 그 채널의 정보 문서(`chanDoc`)에 채널 범위(`s`)로 적고, `noten`·`noted`도 노트를 적은 문서에 씁니다. 본문 문서도 같은 채널 범위입니다.
-  본문은 노트마다 문서 하나이고, 변경의 본문은 `y`(Yjs 업데이트)와
-  `cid`(그 기기가 이 문서에서 쓸 Yjs clientID 선언)입니다. Yjs 본문은 텍스트 하나(`md`)이고 글자 넣기와 지우기만 받습니다(`format/yupdate.ts`).
-- 채널 목록은 워크스페이스마다 문서 하나(목차),
-  메시지는 채널의 달마다 문서 하나(세그먼트)입니다. 문서 ID는 워크스페이스 ID나 채널 ID와 달에서 해시로 정해집니다. 메시지 ID는 그 변경의 해시입니다.
-- 스냅샷(`format/snapshot.ts`)은 공유 노트의 본문(`kind: 'y'`)에만 만듭니다. `state`는 그때까지의 Yjs 편집을 하나로 합친 업데이트를 워크스페이스 키로 잠근 것이고,
-  암호문은 `[워크스페이스, 문서, 채널(없으면 null), 만든 기기, 관리 기록 위치, 만든 시각]`에 묶습니다. 비공개 채널 노트의 스냅샷은 그 채널의 키로 잠그고, 관리 기록 위치는 채널의 기록 위치이며, 채널 소유자 기기가 만듭니다(채널 밖으로는 가지 않음). `tips`는 기기마다 담긴 마지막 변경의 번호와 해시, `cids`는 그때까지의 clientID 선언입니다.
-  `c`(선택)는 공개 채널의 관리자로서 만든 스냅샷의 채널 ID입니다(서명에 들고 암호문의 자리에는 들지 않음). 범위(`s`)와 함께 오면 받지 않습니다.
-  스냅샷을 여럿 받으면 기기마다 더 뒤의 끝이 남고(내용은 Yjs로 합칩니다), 다른 스냅샷에 모두 담긴 스냅샷은 버립니다(채널 관리자의 스냅샷에 담긴 관리자 쪽 스냅샷은 맞춰 볼 바탕으로 남기고, 맞춰 보지 못한 스냅샷은 아무것도 덜지 않습니다). 가진 변경과 같은 번호에서 해시가 다르면 받지 않습니다(`SYNC-0204`).
-- 초대 코드(`format/invite.ts`): `WS1-` 뒤에 워크스페이스 ID, 가입 확인용 솔트, scrypt 값, (선택) 시그널 서버, 확인 글자를 Crockford base32로 적은 것. 암호와 키는 들어 있지 않습니다.
-  시그널 서버는 `판(1) 표시(1: 1 공개 STUN 안 씀, 2 토큰 있음) 주소 길이(2) 주소 [토큰 길이(2) 잠근 토큰]`이고, 토큰은 가입 키의 키 교환용 공개 키 앞으로 잠급니다(`sealTo`). 덧붙인 것이 없는 예전 코드도 읽습니다.
+- Envelope: CBOR `[body, signature]`. The signature is Ed25519 and the hash is SHA-256. The body bytes are stored and forwarded exactly as received.
+- For a revoked device, changes are accepted only up to "the last change we acknowledged". Numbers after that must have been written after the device saw the revocation record.
+- Each window declares its own clientID. A device can declare several, and declaring one that was already declared is rejected.
+- Signing batches the input: when input stops for 250 ms, at the latest every 1 second, when 64 KiB has accumulated, and immediately when the window loses focus or closes.
+- When the admin records fork at the same number, the one kept is chosen in the order recovery > admin takeover or succession > the rest. At equal rank, the one with the smaller hash wins.
+- Error codes: `SYNC-` for changes and snapshots, `MEMBER-` for admin records and registration records, and `CRYPTO-0003` to `0007` for the recovery key.
+- A request and approval for admin recovery are also changes. In the one recovery document per workspace, write `rcv` (the request: `seq`, the next number after the end of the admin records at that time, and `prev`, the hash of the end. `off` withdraws it) and
+  `rca` (the approval: the requesting device `dev`, `seq`, `prev`, and `sig`, the signature the approving device made over these three). When the requesting device has collected approvals from 2 different recovery contacts,
+  it writes an admin record `recover` that holds those signatures. The receiving side counts it only if the signatures are valid, the user of the approving device is a recovery contact, and the request points to the current end of the admin records (`sync/recovery.ts`).
+- Leaving a workspace is also a change `wsl` (`{at}`) in the recovery document. The admin device sees it and removes that user with the admin record `remove` (anything written by the user of the admin device is ignored).
+  The leaving device writes `leaving` (a time) into its settings file and hides the workspace from the list, and deletes that workspace folder when it is removed or after 7 days (`SyncManager.leave` and `forget`).
+- Content encryption: the change body kind `e` is `{ep key generation, c ciphertext}`, and decrypting it gives `[kind, body]`. The ciphertext is bound to `[workspace, document, channel (null if none), device, number]`.
+  The generation must be the generation at the member list position that the change recorded (`SYNC-0116`), and if the key is not there yet, the change is held back and checked again after the key arrives (`SYNC-0115`). A change that cannot be decrypted is not accepted (`SYNC-0117`).
+  The admin record `rekey` is `{epoch, keys: [device, wrapped key][], id key's comparison value}`. A wrapped key is 112 bytes (a one-time X25519 public key + salt + ciphertext + auth tag) and is bound to `[workspace, channel, generation, device]`.
+- Private channels and DMs have one more admin record chain per channel (`open` creates it (a DM if `dm`), `add`, `remove`, `revoke`, `rekey`, `succeed`). The channel ID is a hash of the creating device and a random value,
+  and a channel record records the workspace admin record position at the time of writing (`m`). A channel change records the channel ID (`scope`) and the channel admin record position (`sm`), and is encrypted with the channel key. The channel's name and messages exist only in the channel's documents.
+- The plugin policy goes in one policy document per workspace (`krillspace/1/doc/plugins`) as `plg` (`pubs`: up to 20 of `{key 32 bytes, n name, ids?}`, `only`, `at`). Among those written by admin devices, the one with the largest (time, hash) is used (`plugins/policy.ts`).
+- Team AI settings: for the workspace, `aiw` (`ins` instructions up to 8000 characters, `pr` prompts up to 30: `{id 6 bytes, n name, t text, m 'q'|'t'}`, `at`) goes in the AI settings document (`krillspace/1/doc/ai`). For a channel, `aic` (`id` the 16-byte channel ID, and the same fields) goes in the table-of-contents document for a public channel, or in that channel's own document with a channel scope for a private channel. Only workspace entries written by a device that was an admin at the time, and channel entries written by someone who could manage that channel at the time, are folded, and among those the one with the largest (time, hash) is used (`ai/shared.ts`). Secret values are not included.
+- Chat enters as change body kinds (`ch` channel, `chn` channel name, `msg` message, `edit`, `del`, `react`, `grp` user group). `mn` in `msg` and `edit` is the mention
+  (`u` list of user IDs, `g` list of group IDs, `a` whole channel or here). When a group is mentioned, the members at that time are also put in `u`. `grp` carries the whole state of the group, and the latest one remains.
+  `fs` in `msg` is the attachments (`h` SHA-256 of the locked bytes, `n` name, `s` original size, `t` kind, `th` thumbnail, `fk` file key (absent for a plain-text attachment from before encryption). Up to 10). When `fs` is present, `text` can be empty. The file's bytes are not in the change.
+  `cl` in `msg` and `edit` is the list of channel IDs that `#name` in the text points to, and `nl` is the list of shared note IDs (up to 20 each). Like mentions, the sender resolves them and writes them.
+- The list of shared notes goes in the table-of-contents document (`note` creates, `noten` renames, `noted` deletes). `ch` in `note` is the public channel the note belongs to, and moving is `notec` (the last one remains).
+  Notes in a private channel are written not in the table of contents but in that channel's info document (`chanDoc`) with a channel scope (`s`), and `noten` and `noted` also go in the document where the note was written. The body document has the same channel scope.
+  The body is one document per note, and the change body is `y` (a Yjs update) and
+  `cid` (a declaration of the Yjs clientID that the device will use in this document). The Yjs body is a single text (`md`) and accepts only inserting and deleting characters (`format/yupdate.ts`).
+- The channel list is one document per workspace (the table of contents),
+  and messages are one document per channel per month (a segment). The document ID is a hash of the workspace ID or channel ID and the month. The message ID is the hash of its change.
+- Snapshots (`format/snapshot.ts`) are made only for the body of shared notes (`kind: 'y'`). `state` is the Yjs edits so far merged into one update and locked with the workspace key,
+  and the ciphertext is bound to `[workspace, document, channel (null if none), creating device, admin record position, creation time]`. A snapshot of a private channel note is locked with that channel's key, its admin record position is the channel's record position, and the channel owner device makes it (it does not leave the channel). `tips` is the number and hash of the last change included per device, and `cids` is the clientID declarations up to then.
+  `c` (optional) is the channel ID of a snapshot made as admin of a public channel (it is in the signature and not in the ciphertext binding). A snapshot that has it together with a scope (`s`) is not accepted.
+  When several snapshots are received, the later end per device remains (content is merged by Yjs), and a snapshot fully contained in another snapshot is dropped (an admin-side snapshot contained in a channel admin's snapshot is kept as the base to verify against, and a snapshot that could not be verified does not remove anything). A snapshot whose hash differs from a change you hold at the same number is not accepted (`SYNC-0204`).
+- Invite code (`format/invite.ts`): `WS1-` followed by the workspace ID, a salt for join verification, the scrypt value, (optional) the signaling server, and check characters, written in Crockford base32. It contains no password or key.
+  The signaling server is `version(1) flags(1: 1 do not use public STUN, 2 has token) address length(2) address [token length(2) locked token]`, and the token is locked to the key-exchange public key of the join key (`sealTo`). Old codes with nothing appended are also read.
 
-### 저장 위치(4단계)
+### Storage location (phase 4)
 
-워크스페이스 데이터는 기본으로 앱 데이터 폴더의 `workspaces`에 둡니다. 설정 > 일반 > "워크스페이스 데이터"에서 다른 폴더(예: Windows의 `D:\Krillspace`)를 고르면 그 아래 `workspaces`로 옮깁니다.
-옮기기는 다음에 앱을 켤 때 워크스페이스를 열기 전에 합니다(복사 → 파일 목록과 크기 확인 → 새 자리로 바꾸기 → 예전 자리 지우기. 1초 넘게 걸리면 진행 창이 뜹니다).
-도중에 꺼지면 다음에 켤 때 이어서 하거나 되돌리고, 바꾸기 전에 실패하면 예전 자리를 그대로 씁니다(`STORE-0011`). 자리 정보는 앱 데이터 폴더의 `data-location.json`에 있고,
-설정·색인·기기 키·로그·플러그인은 앱 데이터 폴더에 그대로 둡니다. 노트 폴더는 설정의 "노트 폴더"에서 따로 바꿉니다.
-
-```
-<워크스페이스 데이터 폴더>/<워크스페이스 ID>/
-  meta.json        내 표시 이름, 초대 정보, 내 등록 기록, 넣어 둔 피어 주소, AI 접근, 채널별 읽은 위치, 채널별 알림 설정, 스레드별 알림 켬·끔, 고른 공유 폴더의 경로(이 기기에만 있음), 참여하는 중이면 가입 영역을 여는 값
-  keys.json        받은 워크스페이스 키와 채널 키(세대별)
-  admin.log        관리 기록 체인
-  regs.log         기기 등록 기록
-  chan/<채널 ID>.log   비공개 채널·DM의 관리 기록 체인(내가 든 채널만)
-  docs/<문서 ID>.log   변경(목차: 채널·공유 노트·사용자 그룹 목록, 채널의 달별 메시지, 공유 노트의 편집, 관리자 복구의 요청과 승인)
-  docs/<문서 ID>.<채널 ID>.log   비공개 채널·DM의 변경(채널의 이름, 달별 메시지)
-  docs/<문서 ID>.snap  그 문서의 스냅샷(받아들인 것만). 이것이 있으면 .log에는 스냅샷 뒤의 변경만 있다
-  docs/<문서 ID>.old.<날>  스냅샷에 담겨 .log에서 덜어 낸 변경(<날>은 덜어 낸 날). 90일 뒤에 지운다
-  blobs/<SHA-256>      첨부 파일의 잠근 바이트(내가 올린 것과 받아 본 것). 받는 중인 것은 .part
-  folder.json      공유 폴더에서 어디까지 읽고 무엇을 썼는지(파일별 읽은 자리, 폴더에 있는 것으로 아는 기록). 지워도 된다: 처음부터 다시 읽는다
-```
-
-모든 파일은 디스크에서 잠겨 있습니다. `meta.json`과 `keys.json`은 파일 전체를, `.log`는 기록마다 이 기기의 저장용 키로 잠급니다(앞머리 `f7 57 41 01` + 소금 + 암호문 + 인증값.
-파일의 자리(워크스페이스와 파일 이름)에 묶어 다른 파일로 옮기면 풀리지 않습니다). 풀리지 않는 기록은 빼고 계속하고 다른 기기에서 다시 받습니다(`STORE-0008`). 첨부는 파일 키로 잠근 그대로 보관합니다.
-`.log`는 길이(4바이트)와 기록 바이트(잠근 것)를 이어 붙인 파일입니다. 끝이 잘린 기록은 열 때 잘라 냅니다(`STORE-0005`).
-내가 쓴 변경은 디스크에 내려쓴 뒤에 다른 기기로 보냅니다. 화면에 보이는 상태는 이 기록을 처음부터 다시 적용해 만듭니다(스냅샷이 있는 문서는 스냅샷의 내용에서 시작해 그 뒤의 변경을 적용합니다).
-`.snap`과 `.old.<날>`도 `.log`와 같은 모양이고 같은 방법으로 잠겨 있습니다. 멤버 목록이 바뀌어 문서를 다시 만들 때는 보관한 스냅샷도 다시 확인하고,
-맞지 않게 된 스냅샷은 버린 뒤 `.old.<날>`의 변경을 되가져와 처음부터 다시 적용합니다(`sync.snap.dropped`).
-앱을 켤 때는 등록 기록 → 관리 기록 → 채널의 관리 기록 → 문서 순으로 읽습니다(기기를 가리키는 관리 기록은 그 기기의 등록 기록이 있어야 확인되고, 변경은 키와 채널 멤버를 알아야 풀립니다).
-
-### 연결과 프로토콜(4단계)
-
-- 프레임: 길이(4바이트) + CBOR 메시지, 최대 4 MiB. 연결 확인: `hello`에 버전 범위, 워크스페이스 ID, 기기 ID, 그 연결에 대한 기기 서명, 자기 등록 기록.
-- 순서: `hello` → 멤버 목록 맞추기(`mem`, `adm`, `reg`, `need`) → 문서별·기기별 마지막 번호 교환(`have`) → 없는 스냅샷과 변경 보내기(`snap`, `chgs`, `def`, `done`) → 이후 새 기록은 바로 전달.
-- 관리 기록이 갈라졌는지는 길이와 끝의 해시(`mem`)로 봅니다. 길이가 달라 드러나지 않은 갈래는, 받은 관리 기록이 앞 기록과 이어지지 않을 때(`MEMBER-0104`)
-  자기 체인을 통째로 보내고 상대 것도 청해(`need`) 양쪽이 같은 갈래를 남깁니다.
-- 키: `kw`로 아직 없는 키(채널 또는 워크스페이스, 세대)를 청하고 `kd`로 그 기기 앞으로 감싼 키를 답합니다. `have`보다 먼저 청해 변경보다 키가 먼저 옵니다. 상대가 지금 멤버(채널 키는 채널 멤버)일 때만 줍니다.
-- 비공개 채널: `chs`로 둘 다 든 채널의 관리 기록 길이와 끝 해시를 견주고 모자란 기록을 `adm`으로 보냅니다. `have`의 줄은 채널 문서이면 채널 ID가 붙고, `need {s}`는 그 채널의 관리 기록을 처음부터 청합니다.
-  채널의 기록·변경·키는 상대 기기의 사용자가 그 채널에 있을 때만 보내고, 채널이 있다는 것도 알리지 않습니다.
-- 스냅샷: 상대의 끝이 이 기기가 낱개로 가진 변경보다 앞이면(그 사이의 변경을 덜어 냈으면) `snap {r}`으로 스냅샷을 먼저 보내고 그 뒤의 변경을 `chgs`로 보냅니다.
-  낱개 변경을 다 가진 기기끼리는 변경만 주고받습니다. 새로 만들거나 받아들인 스냅샷은 연결된 기기에 바로 보냅니다.
-- 단계별 받기: 받는 쪽이 `have`에 `lazy: "YYYY-MM"`을 적으면, 보내는 쪽은 상대가 `have`에 적지 않은(가진 것이 없는) 문서 가운데 그 달보다 앞의 대화 문서를 보내지 않고
-  `def {d: [[문서, 달, 변경 수, 채널?]]}`로 있다는 것만 알립니다. 받는 쪽은 그 문서의 새 변경이 와도 두지 않다가, 사용자가 청하면 `have {one: true}`에 그 문서를 빈 끝으로 적어 받습니다.
-  어느 문서가 어느 달의 대화인지는 채팅 모듈이 알려 주고(`ws.ages`), 받는 쪽은 상대가 적은 달을 채널 ID와 달에서 다시 계산한 문서 ID와 견주어 확인합니다.
-- 첨부: `bw`(해시, 위치, 길이)로 조각을 청하고 `bd`(바이트, 또는 없음)로 답합니다. 멤버로 확인된 연결에서만 주고받고, 조각은 256 KiB까지입니다. 모르는 종류의 메시지는 넘기므로 프로토콜 버전은 그대로입니다.
-- 거절은 `bye`와 코드로 알립니다: `SYNC-0301`·`0302`(버전), `NET-0003`(서명), `NET-0007`(멤버가 아님), `NET-0008`(폐기·내보냄). 받은 변경을 거부하면 `rej`로 코드를 돌려줍니다.
-- 한 주소에서 1분에 8번 넘게 확인에 실패하면 1분 동안 그 주소의 연결을 받지 않습니다(`NET-0012`). 연결 실패는 2초에서 60초까지 간격을 늘려 다시 시도합니다.
-
-### WebRTC와 시그널 허브(4단계)
-
-- 연결 서버 설정은 워크스페이스 목차의 변경 `net {stun, turn, hub, pub}`입니다. 쓴 사람이 그 변경의 시점에 관리자였을 때만 인정하고, 여럿이면 (논리 시계, 해시)가 가장 큰 것을 씁니다.
-- 연결 정보(시그널)는 `{ws, from, to, sid, k: offer|answer|bye, sdp, at}`를 기기 키로 서명하고(태그 `sig`) 워크스페이스 키에서 만든 키(`signal`)로 잠근 바이트입니다. 받은 쪽은 서명, 멤버, 받는 기기, 시각(10분)을 확인합니다.
-- 기기 키가 작은 쪽이 먼저 청합니다(offer). 실패하면 5초에서 5분까지 간격을 늘립니다. 연결이 열리면 직접 연결과 같은 `hello`를 주고받고, 서명은 두 SDP의 지문(fingerprint)을 묶은 값(binding)에 합니다.
-- 허브 프로토콜은 WebSocket의 JSON 글자 프레임(바이트는 base64), 최대 48 KiB입니다. 보내는 쪽 → 허브: `{t:'hi', v:1, tok?}`, `{t:'join', r, me}`, `{t:'leave', r}`, `{t:'to', r, to, d}`.
-  허브 → 받는 쪽: `{t:'ok'}`, `{t:'no', why}`, `{t:'peers', r, tags}`, `{t:'from', r, from, d}`. `r`(방)은 워크스페이스 ID에서, 표는 방과 기기 공개 키에서 만든 16바이트 값입니다.
-- 공유 폴더로 주고받을 때는 `<워크스페이스 자리>/<기기 자리>/signal` 파일 하나를 통째로 바꿔 씁니다(덧붙이기만 하는 폴더 규칙의 예외. 지난 연결 정보는 쓸모가 없습니다).
-- 참여용 시그널(`format/joinsig.ts`): 워크스페이스 키가 없는 기기(그룹 암호로 막 참여한 기기)가 시그널 서버로 멤버와 연결을 맺을 때 씁니다.
-  `knock {j, g, s}`(가입 키 이름과 임의 ID만. 기기 키를 넣지 않습니다) → 멤버가 `offer`(가입 키의 키 교환용 공개 키 앞으로 잠금. 받는 표 `tt`와 답을 잠글 키 `r`) → 참여하는 기기가 `answer`(`r`로 잠금, 여기서 기기 키가 나옴).
-  offer와 answer는 기기 키로 서명합니다(태그 `jsig`). 멤버는 answer의 기기 키에서 만든 표가 knock을 보낸 표인지 보고, 한 번에 4개까지만 시도합니다. 연결이 열린 뒤의 확인은 직접 연결로 참여할 때와 같습니다.
-
-### 공유 폴더(4단계)
+By default, workspace data goes in `workspaces` in the app data folder. If you choose another folder in Settings > General > "Workspace data" (for example `D:\Krillspace` on Windows), the data moves to `workspaces` under it.
+The move happens the next time the app starts, before workspaces are opened (copy, check the file list and sizes, switch to the new location, delete the old location. If it takes more than 1 second, a progress window appears).
+If the app shuts down midway, it continues or rolls back the next time it starts, and if it fails before the switch, it keeps using the old location (`STORE-0011`). The location information is in `data-location.json` in the app data folder,
+and settings, index, device keys, logs and plugins stay in the app data folder. The notes folder is changed separately in "Notes folders" in Settings.
 
 ```
-<고른 폴더>/<워크스페이스 자리>/     자리 이름은 워크스페이스 ID에서 만든 값(ID 자체가 아님)
-  id                       이 자리가 만들어질 때 정한 임의 값. 달라지면 폴더가 바뀐 것으로 보고 처음부터 다시 읽는다
-  <기기 자리>/NNNNNN.seg    그 기기만 덧붙이는 기록 파일. 8 MiB를 넘으면 다음 번호의 파일로 넘어간다
-  blobs/<SHA-256>          첨부 파일의 잠근 바이트(이 기기의 blobs/와 같은 것)
+<workspace data folder>/<workspace ID>/
+  meta.json        my display name, invite info, my registration record, saved peer addresses, AI access, per-channel read position, per-channel notification settings, per-thread notification on/off, path of the chosen shared folder (only on this device), and the value that opens the join area while joining
+  keys.json        received workspace keys and channel keys (per generation)
+  admin.log        admin record chain
+  regs.log         device registration records
+  chan/<channel ID>.log   admin record chain of a private channel or DM (only channels I am in)
+  docs/<document ID>.log   changes (table of contents: lists of channels, shared notes and user groups; a channel's messages by month; edits of a shared note; admin recovery requests and approvals)
+  docs/<document ID>.<channel ID>.log   changes of a private channel or DM (the channel's name, messages by month)
+  docs/<document ID>.snap  snapshot of that document (only accepted ones). If it exists, the .log has only changes after the snapshot
+  docs/<document ID>.old.<day>  changes that a snapshot absorbed and that were removed from the .log (<day> is the day they were removed). Deleted after 90 days
+  blobs/<SHA-256>      locked bytes of attachments (ones I uploaded and ones I have received). Ones being received are .part
+  folder.json      how far the shared folder has been read and what has been written (read position per file, records known to be in the folder). Safe to delete: it reads again from the start
 ```
 
-- `.seg`는 프레임을 이어 붙인 파일입니다. 프레임: 길이(4바이트) + 영역 표(8바이트) + 영역의 키로 잠근 CBOR 메시지, 최대 4 MiB. 암호문은 워크스페이스 ID에 묶습니다.
-  영역의 키는 내용의 키에서 만들고(`areaKeyOf`), 영역 표는 영역의 키에서 만듭니다(`tagOf`). 표만 보고는 어느 워크스페이스·채널·세대인지 알 수 없고, 키가 없는 기기는 그 프레임을 건너뜁니다.
-- 영역은 셋입니다. **가입 영역**(키는 워크스페이스 ID에서 만듦: 초대 코드를 아는 기기가 엽니다)에는 `gate {g, e, w}`만 있습니다. `w`는 세대 `e`의 워크스페이스 영역 키를
-  그룹 암호에서 만든 X25519 공개 키(가입 정보의 `x`)로 감싼 것이고 `g`는 그 공개 키의 견줌값입니다. **워크스페이스 영역**(키 세대마다)에는 등록 기록 `reg`, 관리 기록 `adm`, 변경 `chg`, 스냅샷 `snap`, 감싼 키 `kd`가,
-  **채널 영역**(비공개 채널·DM의 키 세대마다)에는 그 채널의 `adm`·`chg`·`snap`이 있습니다. `reg`·`adm`·`chg`·`snap`은 `{r: 기록 바이트[]}`이고 기록은 직접 연결로 보내는 것과 같은 바이트입니다.
-- `kd {to, m, w}`는 한 기기 앞으로 감싼 내용의 키입니다(`to`는 받는 기기 ID의 앞 8바이트, `m`은 같은 키를 다시 쓰지 않으려는 표). 받은 키는 관리 기록에 적힌 키의 견줌값(`keyId`)과 맞을 때만 씁니다.
-  참여하는 기기는 가입 영역 → 워크스페이스 영역(관리 기록과 등록 기록만) → 자기 등록 기록 쓰기 → 관리자 기기의 승인 → `kd`로 내용의 키 받기 순서로 들어옵니다.
-- 관리 기록 n은 그 기록 **앞**의 세대 영역에 씁니다. 키를 바꾸는 기록은 예전 세대의 영역에 있어야, 그 기록에서 새 키를 받는 기기가 읽을 수 있습니다.
-- 모르는 종류의 메시지는 건너뜁니다(필드와 종류는 더하기만 합니다). 가입 정보의 `x`는 이 기능과 함께 더한 필드이고, 없는 워크스페이스는 그룹 암호를 바꿀 때 생깁니다.
+Every file is locked on disk. `meta.json` and `keys.json` are locked as a whole file, and `.log` is locked per record with this device's storage key (header `f7 57 41 01` + salt + ciphertext + auth tag.
+It is bound to the file's place (workspace and file name), so it cannot be decrypted if moved to another file). Records that cannot be decrypted are skipped, the rest continues, and they are downloaded again from other devices (`STORE-0008`). Attachments are stored as they are, locked with the file key.
+`.log` is a file of length (4 bytes) and record bytes (locked) joined together. A record cut off at the end is trimmed when the file is opened (`STORE-0005`).
+A change I wrote is flushed to disk before it is sent to other devices. The state shown on screen is built by applying these records again from the start (for a document with a snapshot, it starts from the snapshot's content and applies the changes after it).
+`.snap` and `.old.<day>` have the same shape as `.log` and are locked the same way. When the member list changes and a document is rebuilt, the stored snapshots are checked again as well,
+and a snapshot that no longer fits is dropped, then the changes in `.old.<day>` are taken back and applied again from the start (`sync.snap.dropped`).
+At startup, files are read in the order registration records, admin records, channel admin records, documents (an admin record that points to a device can be verified only when that device's registration record is there, and a change can be decrypted only when the key and the channel members are known).
 
-`npm run bench`의 결과(Apple Silicon 한 대, 확인에 드는 CPU만 잰 것. 네트워크, 문서 반영, 화면 그리기는 포함하지 않음):
-변경 하나 205바이트(그중 서명·체인·권한 정보 181바이트), 서명 36 µs, 확인 92 µs.
-30명이 한 노트에 동시에 계속 입력해도 받는 쪽은 초당 29건, CPU 0.3%, 5.8 KiB/s입니다.
-스냅샷 없이 변경 100만 개를 처음 받으면 확인에만 92초가 걸립니다. 그래서 노트는 편집 500개마다 스냅샷으로 압축하고, 새 기기는 스냅샷에서 시작합니다.
+### Connection and protocol (phase 4)
 
-## 구조
+- Frame: length (4 bytes) + CBOR message, at most 4 MiB. Connection verification: `hello` carries the version range, workspace ID, device ID, the device's signature over that connection, and its own registration record.
+- Order: `hello` > match the member list (`mem`, `adm`, `reg`, `need`) > exchange the last number per document per device (`have`) > send the missing snapshots and changes (`snap`, `chgs`, `def`, `done`) > after that, forward new records right away.
+- Whether the admin records have forked is judged by the length and the hash of the end (`mem`). For a fork that does not show because the lengths differ, when a received admin record does not connect to the previous record (`MEMBER-0104`),
+  the device sends its whole chain and asks for the other's (`need`), so that both keep the same branch.
+- Keys: `kw` asks for a key that is not there yet (channel or workspace, generation), and `kd` replies with the key wrapped for that device. The request is sent before `have`, so keys arrive before changes. It is given only when the other side is a current member (for a channel key, a channel member).
+- Private channels: with `chs`, the two sides compare the admin record length and end hash of the channels they both are in, and send the missing records with `adm`. A line in `have` carries the channel ID when it is a channel document, and `need {s}` asks for that channel's admin records from the start.
+  A channel's records, changes and keys are sent only when the user of the other device is in that channel, and the existence of the channel is not announced either.
+- Snapshots: if the other side's end is before the changes this device holds as individual changes (that is, the changes in between were removed), it first sends the snapshot with `snap {r}` and then sends the later changes with `chgs`.
+  Devices that both hold all the individual changes exchange changes only. A snapshot that was newly made or accepted is sent right away to connected devices.
+- Staged download: when the receiver writes `lazy: "YYYY-MM"` in `have`, the sender does not send conversation documents earlier than that month among the documents the receiver did not list in `have` (ones it holds nothing of), and only announces that they exist
+  with `def {d: [[document, month, change count, channel?]]}`. The receiver does not store new changes of such a document even if they arrive, and when the user asks, it receives the document by listing it in `have {one: true}` with an empty end.
+  The chat module tells which document is the conversation of which month (`ws.ages`), and the receiver checks the month the other side wrote against the document ID recomputed from the channel ID and the month.
+- Attachments: ask for a piece with `bw` (hash, position, length) and answer with `bd` (bytes, or none). They are exchanged only on connections verified as members, and a piece is at most 256 KiB. Message kinds that are not known are skipped, so the protocol version stays the same.
+- A refusal is announced with `bye` and a code: `SYNC-0301` and `0302` (version), `NET-0003` (signature), `NET-0007` (not a member), `NET-0008` (revoked or removed). When a received change is rejected, the code is returned with `rej`.
+- If verification fails more than 8 times per minute from one address, connections from that address are refused for 1 minute (`NET-0012`). After a connection failure, it retries with the interval growing from 2 seconds to 60 seconds.
+
+### WebRTC and the signaling hub (phase 4)
+
+- The connection server settings are the change `net {stun, turn, hub, pub}` in the workspace table of contents. It is accepted only when the writer was an admin at the time of the change, and when there are several, the one with the largest (logical clock, hash) is used.
+- Connection information (signals) is `{ws, from, to, sid, k: offer|answer|bye, sdp, at}` signed with the device key (tag `sig`) and locked with a key derived from the workspace key (`signal`). The receiver checks the signature, the member, the receiving device and the time (10 minutes).
+- The side with the smaller device key asks first (offer). On failure, the interval grows from 5 seconds to 5 minutes. When the connection opens, the two sides exchange the same `hello` as in a direct connection, and the signature is made over a value (binding) that combines the fingerprints of the two SDPs.
+- The hub protocol is WebSocket JSON text frames (bytes in base64), at most 48 KiB. Sender to hub: `{t:'hi', v:1, tok?}`, `{t:'join', r, me}`, `{t:'leave', r}`, `{t:'to', r, to, d}`.
+  Hub to receiver: `{t:'ok'}`, `{t:'no', why}`, `{t:'peers', r, tags}`, `{t:'from', r, from, d}`. `r` (the room) is derived from the workspace ID, and a tag is a 16-byte value derived from the room and the device public key.
+- When exchanging through a shared folder, one file `<workspace place>/<device place>/signal` is overwritten as a whole (an exception to the append-only folder rule. Past connection information is useless).
+- Join signaling (`format/joinsig.ts`): used when a device with no workspace key (a device that just joined with the group password) connects to a member through the signaling server.
+  `knock {j, g, s}` (only the join key name and a random ID. It does not include a device key) > the member sends `offer` (locked to the key-exchange public key of the join key. It has the tag to receive on, `tt`, and the key to lock the answer with, `r`) > the joining device sends `answer` (locked with `r`, and this is where the device key appears).
+  The offer and answer are signed with the device key (tag `jsig`). The member checks that the tag derived from the answer's device key is the tag that sent the knock, and tries at most 4 at a time. Verification after the connection opens is the same as when joining by direct connection.
+
+### Shared folder (phase 4)
+
+```
+<chosen folder>/<workspace place>/     the place name is a value derived from the workspace ID (not the ID itself)
+  id                       a random value set when this place was created. If it changes, the folder is treated as replaced and read again from the start
+  <device place>/NNNNNN.seg    a record file that only that device appends to. Past 8 MiB it moves to the file with the next number
+  blobs/<SHA-256>          locked bytes of attachments (the same as in this device's blobs/)
+```
+
+- `.seg` is a file of frames joined together. Frame: length (4 bytes) + area tag (8 bytes) + a CBOR message locked with the area's key, at most 4 MiB. The ciphertext is bound to the workspace ID.
+  The area's key is derived from the content key (`areaKeyOf`), and the area tag is derived from the area's key (`tagOf`). From the tag alone you cannot tell which workspace, channel or generation it is, and a device with no key skips that frame.
+- There are three areas. The **join area** (its key is derived from the workspace ID: a device that knows the invite code can open it) has only `gate {g, e, w}`. `w` is the workspace area key of generation `e`
+  wrapped with an X25519 public key derived from the group password (`x` in the join info), and `g` is the comparison value of that public key. The **workspace area** (per key generation) has the registration record `reg`, admin record `adm`, change `chg`, snapshot `snap` and wrapped key `kd`,
+  and the **channel area** (per key generation of a private channel or DM) has that channel's `adm`, `chg` and `snap`. `reg`, `adm`, `chg` and `snap` are `{r: record bytes[]}`, and the records are the same bytes as those sent over a direct connection.
+- `kd {to, m, w}` is a content key wrapped for one device (`to` is the first 8 bytes of the receiving device ID, and `m` is a tag so that the same key is not reused). A received key is used only when it matches the key's comparison value (`keyId`) written in the admin record.
+  A joining device enters in the order: join area > workspace area (admin records and registration records only) > write its own registration record > admin device approval > receive the content key with `kd`.
+- Admin record n is written in the area of the generation **before** that record. A record that changes the key must be in the old generation's area, so that a device that receives the new key from that record can read it.
+- Message kinds that are not known are skipped (fields and kinds are only added). `x` in the join info is a field added together with this feature, and a workspace without it gets one when the group password is changed.
+
+Results of `npm run bench` (one Apple Silicon machine, measuring only the CPU used for verification. Network, applying to documents and drawing the screen are not included):
+a change is 205 bytes (181 bytes of that is signature, chain and permission info), signing takes 36 µs and verification 92 µs.
+Even if 30 people keep typing in one note at the same time, the receiving side handles 29 changes per second, 0.3% CPU and 5.8 KiB/s.
+Receiving 1 million changes with no snapshot for the first time takes 92 seconds for verification alone. That is why a note is compacted into a snapshot every 500 edits, and a new device starts from the snapshot.
+
+## Structure
 
 ```
 src/
-  shared/          메인과 화면이 함께 쓰는 것
-    codes.ts         오류 코드 목록
-    api.ts           형식(노트, 이벤트, 프리로드 Bridge)
-    merge.ts         3자 병합
-    text.ts          OS 중립 데이터 규칙(LF, NFC, 금지 문자)
-    codeblock.ts     커서가 든 코드 블록 찾기
-  main/            메인 프로세스
-    index.ts         앱 시작, 창, IPC, 메뉴
-    core/            공통 기반: commands, bus, links, search, log, store, settings(앱 설정 명령), device, identity(복구 키), diag(진단 묶음), ipc, faults
-    format/          데이터 형식 v1: wire(봉투), change, chain, members(워크스페이스와 비공개 채널의 관리 기록), snapshot, folder(공유 폴더의 프레임과 영역), batch, recovery, crypto(서명, 해시, 암호화, 키 감싸기), blob(첨부 암호화), invite(초대 코드), signal·joinsig(WebRTC 시그널과 참여용 시그널), yupdate(공유 노트의 Yjs 업데이트 확인)
-    sync/            동기화: records(기록 파일), local(저장 암호화), keys(받은 키 보관), workspace(워크스페이스 엔진: 확인, 저장, 대기, 키와 키 교체, 비공개 채널), session(피어와의 프로토콜), blobs(첨부 파일 보관과 받아 오기),
-                     recovery(관리자 복구의 요청과 승인 모으기),
-                     folder(공유 폴더 읽기·쓰기 차례), rtc(연결 서버 설정, 시그널 주고받기, WebRTC 연결 맺기), manager(워크스페이스 목록, 연결 관리, 주소 목록), module(명령 등록)
-    net/             전송: tls(TLS 직접 연결과 프레임), cert(연결용 인증서 만들기), lan(LAN 탐색), folder(공유 폴더의 파일 읽고 쓰기, 시그널 우편함), rtc(WebRTC 데이터 채널), hub(시그널 허브 클라이언트)
-    chat/            채팅 모듈: view(변경에서 채널·메시지·그룹 상태 만들기, 멘션·읽지 않은 수·알림 판정), module(명령, 링크 종류, 검색 제공자, 알림 모으기, 첨부 올려 두기·읽기·저장)
-    wsnotes/         공유 노트 모듈: view(Yjs 문서, 창의 편집 받기와 묶어 서명하기, 되돌리기), module(명령, 링크 종류, 검색 제공자)
-    notes/           메모 모듈: vault(저장소), module(명령 등록)
-    term/            터미널 모듈: manager(세션, 출력 보관, 탭 이름과 순서, 탭 안의 분할 배치, 제어 문자 빼기), activity(상태 판정: 작업 중·기다림·끝남), pty(node-pty 불러오기), module(명령 등록)
-    mcp/             AI 연동: server(로컬 MCP 서버, 토큰, 요청 검사, 도구 목록 알림), approvals(승인 대기), module(명령 등록, .mcp.json 쓰기)
-    connectors/      더한 MCP 서버: client(stdio·Streamable HTTP 클라이언트), manager(저장, 연결, 도구를 명령으로 등록, 토큰 갱신), oauth(HTTP 서버의 OAuth 로그인), module(명령 등록)
-    calendar/        일정 탭: module(일정 출처 모으기, 출처 설정, AI 도구)
-    plugins/         플러그인: manifest(plugin.json 확인, 권한과 명령의 대응, CSP), manager(설치, 목록, 기본 제공, 파일 내보내기, 권한 검사, 코드 플러그인의 명령, 전용 기능),
-                     host(코드 플러그인의 숨은 창), store(플러그인 저장소), oauth(대신 하는 로그인), net(대신 보내는 요청), module(명령 등록)
-    files/           파일 모듈: query(검색어), providers(Spotlight, Everything, 직접 훑기, 윈도우 드라이브 목록), search(순위, 폴더 안 찾기), registry(파일 ID와 다시 찾기),
-                     nameindex(파일 이름 색인과 폴더 감시), nametable(색인의 빽빽한 저장 모양),
-                     preview(종류 판정, 글자 읽기, 미리보기 주소), viewer-assets(문서 뷰어 파일 내보내기), module(명령 등록)
-  preload/         화면에 노출하는 Bridge(index), 코드 플러그인에 노출하는 krillspace 객체(plugin)
-  renderer/        화면(React): App, Editor, preview(라이브 미리보기), FilesPane(파일 검색), FilePreviewPanel(파일 미리보기), TerminalPanel(터미널), SettingsDialog(앱 설정 창), Calendar(일정 탭과 설정 창의 일정 구역), ConnectorsPanel(설정 창의 MCP 서버), PluginsPanel(설정 창의 플러그인), PluginPanel(화면 플러그인의 격리 프레임과 메시지), ApprovalDialog(AI 요청 승인), Chat(채팅), ChatExtras(이모지 표, 입력 후보(@·#·:이모지:), 첨부 파일 표시, 사용자 그룹 창, 멘션·스레드 모아보기), SharedNote(공유 노트 편집), WorkspaceDialog(워크스페이스 만들기·참여·설정·관리 동작), Palette, ConflictDialog, RecoveryDialog, session(저장 상태)
-  hub/             시그널 허브(server. 앱과 따로 `npm run hub`로 띄움)
-  relay/           폰 중계 서버(core 공통, worker Cloudflare판, node Node판). 사용자가 자기 계정으로 띄움. Cloudflare 설정과 안내는 relay-cloudflare/
-  viewer/          문서 뷰어(앱 화면과 따로 빌드하는 격리 프레임): main(받기, 상태 알림), docx, sheet, pptx, hwp
-scripts/           check-codes, build-plugins(기본 제공 플러그인 만들기), e2e, e2e-chat(앱 두 개로 동기화, 세 번째 앱은 공유 폴더만으로 참여, 멘션·그룹·알림, 공유 노트, 관리 동작, 비공개 채널·DM, 저장 암호화 확인), e2e-admin(앱 세 개로 관리자 넘겨주기와 복구 확인), e2e-rtc(허브와 앱 세 개로 연결 서버 설정, WebRTC, 시그널 서버로 처음 참여하기 확인), hub(시그널 허브 띄우기), bench-format, samples(시험용 문서 만들기)
-plugins-src/       기본 제공 플러그인의 원본(calendar/: common 공통 화면·코드, gcal·outlook 연결부와 설명서, commands.json 명령 목록. github/, requests/, db/: DB 화면과 SQL 편집기)
-resources/         plugins(만든 기본 제공 플러그인. 앱이 그대로 읽음), icon(앱 아이콘과 후보)
-test/              단위 테스트. fixtures/mcp-fixture.mjs는 MCP 서버 시험용 외부 MCP 서버, fixtures/plugins는 시험용 화면·코드 플러그인(e2e도 씀)
+  shared/          used by both main and the screen
+    codes.ts         list of error codes
+    api.ts           types (notes, events, the preload Bridge)
+    merge.ts         three-way merge
+    text.ts          OS-neutral data rules (LF, NFC, forbidden characters)
+    codeblock.ts     finding the code block that holds the cursor
+  main/            main process
+    index.ts         app start, windows, IPC, menus
+    core/            common base: commands, bus, links, search, log, store, settings (app settings commands), device, identity (recovery key), diag (diagnostic bundle), ipc, faults
+    format/          data format v1: wire (envelope), change, chain, members (admin records of the workspace and private channels), snapshot, folder (frames and areas of the shared folder), batch, recovery, crypto (signing, hashing, encryption, key wrapping), blob (attachment encryption), invite (invite code), signal and joinsig (WebRTC signaling and join signaling), yupdate (verifying Yjs updates of shared notes)
+    sync/            sync: records (record files), local (storage encryption), keys (storing received keys), workspace (workspace engine: verification, storage, pending, keys and key rotation, private channels), session (protocol with a peer), blobs (storing attachments and fetching them),
+                     recovery (collecting admin recovery requests and approvals),
+                     folder (turn order for reading and writing the shared folder), rtc (connection server settings, exchanging signals, establishing WebRTC connections), manager (workspace list, connection management, address list), module (command registration)
+    net/             transport: tls (direct TLS connection and frames), cert (making certificates for connections), lan (LAN discovery), folder (reading and writing files in the shared folder, signal mailbox), rtc (WebRTC data channel), hub (signaling hub client)
+    chat/            chat module: view (building channel, message and group state from changes; deciding mentions, unread counts and notifications), module (commands, link kinds, search provider, collecting notifications, staging, reading and saving attachments)
+    wsnotes/         shared notes module: view (Yjs document, receiving a window's edits and signing them in batches, undo), module (commands, link kinds, search provider)
+    notes/           notes module: vault (storage), module (command registration)
+    term/            terminal module: manager (sessions, output buffer, tab names and order, split layout inside a tab, stripping control characters), activity (status detection: working, waiting, done), pty (loading node-pty), module (command registration)
+    mcp/             AI integration: server (local MCP server, token, request checks, tool list notification), approvals (pending approvals), module (command registration, writing .mcp.json)
+    connectors/      added MCP servers: client (stdio and Streamable HTTP client), manager (storing, connecting, registering tools as commands, token refresh), oauth (OAuth login for HTTP servers), module (command registration)
+    calendar/        calendar tab: module (collecting calendar sources, source settings, AI tools)
+    plugins/         plugins: manifest (verifying plugin.json, mapping permissions to commands, CSP), manager (install, list, built-in, exporting files, permission checks, commands of code plugins, dedicated features),
+                     host (hidden windows of code plugins), store (plugin storage), oauth (login on behalf of the plugin), net (requests sent on behalf of the plugin), module (command registration)
+    files/           files module: query (search terms), providers (Spotlight, Everything, direct scan, Windows drive list), search (ranking, searching within a folder), registry (file IDs and finding files again),
+                     nameindex (file name index and folder watching), nametable (compact storage shape of the index),
+                     preview (type detection, reading text, preview address), viewer-assets (exporting document viewer files), module (command registration)
+  preload/         the Bridge exposed to the screen (index), the krillspace object exposed to code plugins (plugin)
+  renderer/        screen (React): App, Editor, preview (live preview), FilesPane (file search), FilePreviewPanel (file preview), TerminalPanel (terminal), SettingsDialog (app settings window), Calendar (calendar tab and the calendar section of the settings window), ConnectorsPanel (MCP servers in the settings window), PluginsPanel (plugins in the settings window), PluginPanel (isolated frame and messages of screen plugins), ApprovalDialog (approving AI requests), Chat (chat), ChatExtras (emoji table, input suggestions (@, #, :emoji:), attachment display, user group window, mention and thread collection), SharedNote (shared note editing), WorkspaceDialog (creating, joining, settings and admin actions of a workspace), Palette, ConflictDialog, RecoveryDialog, session (save state)
+  hub/             signaling hub (server. Started separately from the app with `npm run hub`)
+  relay/           phone relay server (core is shared, worker is the Cloudflare version, node is the Node version). Users run it under their own account. Cloudflare settings and instructions are in relay-cloudflare/
+  viewer/          document viewer (an isolated frame built separately from the app screen): main (receiving, status notifications), docx, sheet, pptx, hwp
+scripts/           check-codes, build-plugins (builds the built-in plugins), e2e, e2e-chat (sync with two apps, a third app joining through the shared folder alone, mentions, groups, notifications, shared notes, admin actions, private channels and DMs, storage encryption checks), e2e-admin (admin handover and recovery checks with three apps), e2e-rtc (checks of connection server settings, WebRTC, and first-time joining through the signaling server with a hub and three apps), hub (starts the signaling hub), bench-format, samples (makes test documents)
+plugins-src/       sources of the built-in plugins (calendar/: common screen and code in common, the gcal and outlook connectors and manifests, the command list in commands.json. github/, requests/, db/: DB screen and SQL editor)
+resources/         plugins (the built built-in plugins. The app reads them as they are), icon (app icon and candidates)
+test/              unit tests. fixtures/mcp-fixture.mjs is an external MCP server for testing the MCP client, and fixtures/plugins holds test screen and code plugins (e2e uses them too)
 ```
 
-모듈은 서로를 직접 부르지 않고 공통 기반을 거칩니다. 새 모듈은 `notes/module.ts`처럼 명령, 링크 종류, 검색 제공자를 등록합니다.
+Modules do not call each other directly; they go through the common base. A new module registers commands, link kinds and a search provider, as `notes/module.ts` does.

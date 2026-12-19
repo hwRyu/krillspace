@@ -1,694 +1,696 @@
-# Krillspace 사용 안내
+# Krillspace User Guide
 
-Krillspace는 노트, 파일 찾기와 미리보기, 터미널, 채팅, 일정을 한 창에 모으고, AI에게 맡기면 이 모두를 넘나들며 일하게 하는 업무 앱입니다.
-이 노트는 앱을 처음 켤 때 노트 폴더에 만들어집니다. 지워도 되고, 명령 팔레트(⌘K / Ctrl+K)의 "사용 안내 열기"로 다시 만들 수 있습니다.
-AI 에이전트에게 "Krillspace 사용 안내 노트를 읽고 ○○ 하는 법을 알려 줘"라고 물어도 됩니다.
+[한국어](Krillspace%20Guide.ko.md)
 
-> 단축키 표기: 맥은 ⌘(Command), 윈도우는 Ctrl입니다. "⌘/Ctrl+K"는 맥에서 ⌘K, 윈도우에서 Ctrl+K입니다.
-> 단축키는 **설정 > 단축키**에서 모두 바꿀 수 있습니다. 아래는 기본값입니다.
+Krillspace is a work app that brings notes, file search and preview, a terminal, chat and a calendar into one window. When you hand a job to the AI, it works across all of them.
+This note is created in your notes folder the first time you start the app. You can delete it and recreate it with "Open the user guide" in the command palette (⌘K / Ctrl+K).
+You can also ask an AI agent: "Read the Krillspace user guide note and tell me how to do X."
+
+> Shortcut notation: ⌘ (Command) on Mac, Ctrl on Windows. "⌘/Ctrl+K" means ⌘K on Mac and Ctrl+K on Windows.
+> You can change every shortcut in **Settings > Keyboard shortcuts**. The ones below are the defaults.
 >
-> 단축키마다 옆의 **지구본 단추**로 "앱이 뒤에 있어도 동작"(전역)을 켜고 끌 수 있습니다. 켜면 다른 프로그램을 쓰는 중에도 그 단축키가 동작하고, Krillspace가 떠 있는 동안에는 다른 프로그램이 그 키 조합을 쓰지 못합니다. 끄면 Krillspace 창을 보고 있을 때만 동작합니다. 기본으로 켜져 있는 것은 빠른 메모, 빠른 일정 추가, 파일 찾기, 빠른 AI 질의입니다. 다른 프로그램이 이미 그 키를 쓰고 있어 걸지 못하면 그 단축키 옆에 알립니다.
+> Each shortcut has a **globe button** next to it that turns "works even when the app is in the background" (global) on or off. When it is on, the shortcut works while you use other programs, and other programs cannot use that key combination while Krillspace is running. When it is off, the shortcut works only while the Krillspace window is in front. Quick capture, Quick add event, file search and quick AI question are on by default. If another program already uses the key and the shortcut cannot be registered, you are told next to that shortcut.
 
 ---
 
-## 1. 화면 구성
+## 1. Screen layout
 
-| 자리 | 하는 일 |
+| Area | What it does |
 | --- | --- |
-| 맨 왼쪽 아이콘 줄 | 작업, 채팅, 노트, 일정, 플러그인(설정·로그인) 화면 고르기. 자기 탭을 두는 플러그인은 그 아래에 탭이 따로 생김. 앱을 켜면 **작업** 화면부터 보입니다. 아이콘 줄에서 **오른쪽 클릭**하면 **메뉴 편집**(끌거나 화살표로 차례 바꾸기, 메뉴마다 **숨기기** 체크. 숨긴 메뉴도 단축키로는 갑니다)과 **이름 표시**(아이콘 아래에 이름 보이기)가 있습니다. **파일** 메뉴는 처음에 숨겨져 있어, 파일을 열어 두었을 때만 "열린 파일" 아이콘이 맨 아래에 보입니다. 늘 보이게 하려면 메뉴 편집에서 파일의 숨기기를 끕니다. **보고 있는 탭을 한 번 더 누르면 왼쪽 목록이 접히고, 또 누르면 펴집니다**(접어 둔 채 다른 탭을 누르면 그 화면으로 가면서 펴짐). 맨 아래의 **종**은 알림을 모아 둔 곳(채팅의 멘션·스레드·새 글, 다른 화면에 있을 때 끝난 AI 답, 나를 기다리거나 끝난 터미널, 일정 알림, 팀 AI 지침 변경). 새 알림 수가 종에 뜨고, 눌러서 연 창의 알림을 누르면 그곳으로 갑니다. 알림은 앱을 끄면 비워집니다. 그 아래 톱니바퀴가 설정 |
-| 왼쪽 목록 | 지금 화면의 목록(작업 화면은 AI가 보는 자료, 노트 트리, 파일 검색 결과, 채널 목록) |
-| 탭 줄 | 열어 둔 노트·파일. 고정한 탭은 왼쪽에 붙어 있고, 나머지는 넘치면 가로로 스크롤 |
-| 본문 | 작업 화면(AI와의 대화·결과, 아래에 맡기는 칸, 오른쪽에 오늘이나 옆 칸 플러그인), 노트 편집기, 파일 미리보기, 채팅 |
-| 아래(또는 오른쪽) 패널 | 터미널 |
+| Far-left icon strip | Pick the Work, Chat, Notes, Calendar or Plugins (settings, sign-in) screen. A plugin that has its own tab gets a separate tab below. When you start the app, you see the **Work** screen first. **Right-click** the icon strip for **Edit menu** (drag items or use the arrows to reorder, and check **Hide** for each menu. Hidden menus still work through their shortcuts) and **Show names** (show the name under each icon). The **Files** menu is hidden at first, so the "Open files" icon appears at the bottom only while you have a file open. To keep it visible, turn off Hide for Files in Edit menu. **Click the tab you are on once more to collapse the left list, and again to expand it** (if you click another tab while it is collapsed, you go to that screen and it expands). The **bell** at the bottom collects notifications (chat mentions, threads and new posts; AI replies that finished while you were on another screen; terminals waiting for you or finished; calendar reminders; team AI guideline changes). The count of new notifications shows on the bell, and clicking a notification in the window it opens takes you there. Notifications are cleared when you quit the app. The gear below it is Settings |
+| Left list | The list for the current screen (on the Work screen, the materials the AI sees; for Notes, the note tree; for Files, search results; for Chat, the channel list) |
+| Tab strip | Open notes and files. Pinned tabs stay on the left, and the rest scroll horizontally when they overflow |
+| Main area | The Work screen (the conversation with the AI and its results, the box for handing off jobs below, and Today or a side-panel plugin on the right), the note editor, file preview, chat |
+| Bottom (or right) panel | Terminal |
 
-아이콘에 마우스를 올리면 이름이 뜹니다. 왼쪽 목록과 본문 사이 경계를 끌어 너비를 바꾸고, 두 번 누르면 처음 너비로 돌아갑니다.
+Hover over an icon to see its name. Drag the border between the left list and the main area to change the width, and double-click it to restore the original width.
 
-**튜토리얼**: 작업 탭과 채팅 탭은 처음 열 때 화면을 어둡게 하고 단추를 하나씩 밝혀 무엇을 하는지 보여 줍니다. **다음**·**뒤로**(또는 → ←)으로 넘기고, **건너뛰기**나 Esc로 닫습니다. 다시 보려면 작업 탭 위 줄, 채팅의 채널 이름 줄에 있는 💡(전구) 단추를 누릅니다. 워크스페이스가 아직 없으면 채팅 탭은 워크스페이스가 무엇인지와 만들기·참여를 알려 주는 짧은 튜토리얼을 먼저 보여 주고, 워크스페이스가 생겨 채널이 보이면 채널·메시지·양식 등을 알려 주는 튜토리얼을 처음 한 번 따로 보여 줍니다.
+**Tutorial**: The first time you open the Work tab and the Chat tab, the screen dims and the buttons light up one at a time to show what each does. Move on with **Next** and **Back** (or → ←), and close with **Skip** or Esc. To see it again, click the 💡 (light bulb) button in the row above the Work tab, or in the channel name row in Chat. If you have no workspace yet, the Chat tab first shows a short tutorial on what a workspace is and how to create or join one. Once a workspace exists and channels appear, a separate one-time tutorial covers channels, messages, forms and so on.
 
-### #·@·/ 규칙(앱 어디서나 같음)
+### The #, @ and / rules (the same everywhere in the app)
 
-| 기호 | 뜻 | 예 |
+| Symbol | Meaning | Example |
 | --- | --- | --- |
-| **#** | 자료와 장소를 **가리킵니다**: 채널, 메시지, 양식, 노트, 공유 노트, 파일, 일정, 플러그인 데이터, 업무 대화 | `#배포 › 양식 › 배포 승인서`, `#배포 › 메시지 › 어젯밤 그 글` |
-| **@** | 사람을 **가리킵니다** | 채팅의 `@민수`(알림이 감), AI에게 "이 사람에 대한 일" |
-| **/** | 무엇을 **합니다** | 노트 `/표`, 작업 탭 `/브리핑`, 채팅 `/양식` |
-| **:** | 이모지(채팅) | `:smile` |
+| **#** | **Points to** materials and places: channels, messages, forms, notes, shared notes, files, events, plugin data, project conversations | `#deploy › Forms › Deploy approval`, `#deploy › Messages › that post from last night` |
+| **@** | **Points to** a person | `@minsu` in chat (sends a notification), or "tasks about this person" for the AI |
+| **/** | **Does** something | `/table` in a note, `/briefing` in the Work tab, `/form` in chat |
+| **:** | Emoji (chat) | `:smile` |
 
-- **#** 고르기 창은 폴더를 열고 들어가듯 좁힙니다: `#`을 치고 `배포`를 쳐서 채널을 찾고 → 키로 안에 들어가 `양식` → `배포 승인서`에서 Enter. 칩 하나(`#배포 › 양식 › 배포 승인서`)가 붙습니다.
-- 키: ↑↓ 고르기 · → 들어가기 · Enter 붙이기 · ← 나 빈 칸에서 Backspace 위로 · Tab 기간 바꾸기 · Esc 닫기(친 기호는 글자로 남음).
-- AI에게 맡기는 칸(작업 탭, 빠른 질의, DB AI 칸)에서는 고른 것이 칩으로 붙고, AI는 칩에 적힌 범위만 읽습니다. 양식 칩을 붙이고 "이걸로 올려 줘"라고 하면 AI가 그 양식을 채워 올립니다(승인 후). 채팅 입력 칸에서는 `#`이 그곳으로 가는 링크가 되고, 직접 양식을 쓰려면 `/양식`입니다.
-- 입력 칸 옆의 **?** 단추(고르기 창 위의 ? 도)를 누르면 이 규칙이 보입니다.
-
----
-
-## 2. 마우스 없이 쓰기
-
-### 가장 중요한 키 세 개
-
-| 키 | 하는 일 |
-| --- | --- |
-| **⌘/Ctrl+K** | 명령 팔레트. 하고 싶은 일을 글로 쳐서 실행(예: "새 노트", "원문", "터미널 오른쪽", "설정"). 노트·파일·채팅도 여기서 찾음(목록은 동작·명령이 먼저, 검색 결과는 그 아래) |
-| **F6** / Shift+F6 | 칸 옮기기: 왼쪽 목록 → 탭 줄 → 본문 → 터미널 |
-| **⌘/Ctrl+F** | 지금 탭의 검색 칸으로 바로 가기(노트 탭이면 노트 찾기, 파일 보기면 파일 찾기) |
-
-단축키가 없는 기능도 대부분 명령 팔레트에 있고, 단축키가 있으면 줄 옆에 함께 보입니다.
-
-### 화면 고르기
-
-| 키 | 하는 일 |
-| --- | --- |
-| ⌘/Ctrl+1 | 작업 |
-| ⌘/Ctrl+2 | 채팅 |
-| ⌘/Ctrl+3 | 노트 |
-| ⌘/Ctrl+4 | 일정 |
-| ⌘/Ctrl+5 | 플러그인 |
-| ⌘/Ctrl+\\ | 왼쪽 목록 접기·펴기 |
-| ⌘/Ctrl+, | 설정 |
-
-### 찾기
-
-| 키 | 하는 일 |
-| --- | --- |
-| ⌘/Ctrl+F | 지금 탭에서 찾기 |
-| ⌘/Ctrl+Shift+F | 파일 찾기 창(앱이 뒤에 있어도 뜸) |
-| ⌘/Ctrl+P | 파일 보기 열기(앱 안에서 찾고 미리보기) |
-| ⌘/Ctrl+Shift+C | 채팅으로 |
-
-목록에서는 ↑↓로 고르고 Enter로 엽니다. 파일 목록에서 스페이스는 "잠깐 보기" 탭(기울임 글씨)으로 열어, 다음 파일을 고르면 그 탭이 바뀝니다.
-
-### 탭
-
-| 키 | 하는 일 |
-| --- | --- |
-| ⌘/Ctrl+Shift+] / [ | 다음·이전 탭(채팅에서는 다음·이전 채널) |
-| Ctrl+PageDown / PageUp | 다음·이전 탭 |
-| 맥 Ctrl+1~9, 윈도우 Alt+1~9 | 그 번호의 탭으로 |
-| ⌘/Ctrl+W | 탭 닫기 |
-| ⌘/Ctrl+N | 새 노트 |
-| ⌘/Ctrl+Shift+E | 빠른 일정 추가(한 줄로 적으면 날짜·시각을 알아들음. 앱이 뒤에 있어도 뜸) |
-
-탭을 오른쪽 클릭하면 "탭 고정", "다른 탭 닫기"가 있습니다. 고정한 탭은 가운데 단추로 닫히지 않고 탭 줄 왼쪽에 붙어 있습니다.
-
-### 터미널
-
-| 키 | 하는 일 |
-| --- | --- |
-| Ctrl+\` | 터미널 열기·닫기 |
-| Ctrl+Shift+\` | 새 터미널 |
-| Ctrl+Tab / Ctrl+Shift+Tab | 다음·이전 터미널 |
-| ⌘/Ctrl+Alt+D | 오른쪽으로 나누기 |
-| ⌘/Ctrl+Alt+Shift+D | 아래로 나누기 |
-| ⌘/Ctrl+Alt+→ / ← | 옆 칸 |
-| ⌘/Ctrl+Alt+N | 새 터미널 묶음 |
-| ⌘/Ctrl+Alt+↓ / ↑ | 옆 묶음 |
-
-### 그 밖
-
-빠른 AI 질문·빠른 파일 찾기·빠른 일정 추가·빠른 메모는 **도움말 > 빠른 기능 안내**에서 한 장씩 설명과 함께 바로 해 볼 수 있습니다(설정 > 단축키에도 있음).
-
-| 키 | 하는 일 |
-| --- | --- |
-| ⌘/Ctrl+Shift+Space | 빠른 메모(앱이 뒤에 있어도 뜸) |
-| ⌘/Ctrl+Shift+A | 작업 화면의 맡기는 칸으로(AI에게 맡기기) |
-| ⌘/Ctrl+Enter | 맡기는 칸의 글을 AI에게 보내기 |
-| Esc | 메뉴·창 닫기, 검색 칸 비우기 |
-
-### 아직 마우스가 필요한 곳
-
-채팅 메시지에 마우스를 올려 나오는 메뉴(답글, 반응, 할 일로), 오른쪽 클릭 메뉴, 일정 달력의 칸 고르기, 탭을 끌어 옮기기는 아직 키 하나로 여는 길이 없습니다.
-이런 일 가운데 일부(새 일정, 채널 만들기 등)는 명령 팔레트로 할 수 있습니다.
+- The **#** picker narrows down like opening folders: type `#`, type `deploy` to find the channel, press → to go inside and pick `Forms`, then press Enter on `Deploy approval`. One chip (`#deploy › Forms › Deploy approval`) is attached.
+- Keys: ↑↓ choose, → go in, Enter attach, ← or Backspace on an empty field go up, Tab change the period, Esc close (the symbol you typed stays as text).
+- In the boxes where you hand work to the AI (the Work tab, quick question, the DB AI box), what you pick is attached as a chip, and the AI reads only the scope the chip names. Attach a form chip and say "post it with this", and the AI fills in that form and posts it (after your approval). In the chat input box, `#` becomes a link to that place, and to write a form yourself, use `/form`.
+- The **?** button next to the input box (and the ? above the picker) shows these rules.
 
 ---
 
-## 3. 노트
+## 2. Using the app without a mouse
 
-- 노트는 **노트 폴더의 `.md` 파일**입니다. 기본 노트 폴더는 `문서/Krillspace/Notes`이고, **설정 > 일반**에서 바꿉니다. 다른 편집기나 AI가 파일을 고쳐도 앱에 바로 반영됩니다.
-- 입력을 멈추면 저장합니다. 저장 버튼은 없습니다.
-- **미리보기/원문**: 노트 오른쪽 위의 단추(눈 / `</>` 아이콘)로 바꿉니다. 미리보기에서는 커서가 없는 줄의 마크다운 기호를 숨기고 모양으로 보여 줍니다.
-- **빠른 넣기**: 줄 처음이나 빈칸 뒤에서 `/`를 치면 넣을 것을 고르는 메뉴가 뜹니다. 제목, 목록, 할 일, 표, 코드 블록, 오늘 날짜, 오늘 일정, 노트 링크, 파일·그림, 채팅 메시지 링크 등.
-- **자료 링크(#)**: 글 가운데(빈칸 뒤)에서 `#`을 치면 앱 전체에서 자료를 찾아 링크로 넣습니다(고르면 그 #이 링크로 바뀌고, Esc면 #이 글자로 남음). 줄 처음의 `#`은 마크다운 제목이라 찾기 창이 뜨지 않습니다. 노트 본문의 `@`는 글자 그대로입니다.
-- **코드 블록**: 코드 블록의 첫 줄 오른쪽에 **종류 고르기**와 **복사 단추**가 있습니다. 종류(Bash, PowerShell, SQL, C#, JavaScript, Python, JSON 등)를 고르면 첫 줄의 ``` 뒤에 그 이름이 적히고, 코드에 문법 색이 입혀집니다. 직접 ```sql처럼 적어도 같습니다(sh, cs, yml 같은 줄임 이름도 알아봅니다). 복사 단추는 코드만 복사합니다. 코드 안의 글자는 끌어서 골라 복사할 수 있습니다.
-- **mermaid 그림**: 코드 블록의 종류를 `mermaid`로 적으면(```mermaid) 미리보기에서 그 글을 순서도·시퀀스 같은 그림으로 그립니다. 그림을 누르거나 커서를 블록으로 옮기면 원문이 보여 고칠 수 있습니다. 문법이 틀리면 그림 자리에 까닭이 한 줄 보입니다. 공유 노트와 MD 파일 보기에서도 같습니다. 그림은 이 컴퓨터에서 그리고(인터넷 없이), 그림 안의 링크나 스크립트는 돌지 않습니다. PDF로 내보내면 그림이 아니라 코드로 들어갑니다.
-- **링크**: 링크에 마우스를 올리면 "노트 열기" 같은 단추가 뜹니다. ⌘/Ctrl+클릭으로도 엽니다. 노트 이름을 바꾸거나 옮겨도 링크는 유지됩니다.
-- **PDF로 내보내기**: 노트 머리의 PDF 단추.
-- **노트 안에서 찾기**: 노트 머리의 돋보기 단추를 누르면 본문 위에 찾기 창이 열립니다. 찾을 글을 적으면 맞는 곳이 모두 칠해지고, Enter(다음)·Shift+Enter(이전)로 옮겨 다닙니다. 대소문자 구분·정규식·단어 단위로 찾을 수 있고, 바꿀 글을 적어 하나씩 또는 모두 바꿉니다. 다시 누르거나 Esc로 닫습니다. 파일 탭에서 연 MD 파일에도 같은 단추가 있습니다(보기만 하므로 바꾸기는 없음). Cmd/Ctrl+F는 왼쪽의 노트 검색으로 갑니다.
-- 노트 목록에서 노트를 끌어 폴더에 놓으면 옮겨집니다.
+### The three most important keys
 
-## 4. 파일
+| Key | What it does |
+| --- | --- |
+| **⌘/Ctrl+K** | Command palette. Type what you want to do and run it (for example "new note", "source", "terminal right", "settings"). You can also find notes, files and chat here (actions and commands are listed first, search results below them) |
+| **F6** / Shift+F6 | Move between areas: left list → tab strip → main area → terminal |
+| **⌘/Ctrl+F** | Jump straight to the search box of the current tab (note search on a note tab, file search in the file view) |
 
-- **파일 찾기 창**(⌘/Ctrl+Shift+F): 앱이 뒤에 있어도 작은 찾기 창이 뜹니다. 이름을 치고 Enter면 앱의 파일 보기에서 열고, ⌘/Ctrl+Enter는 기본 앱으로, ⌘/Ctrl+Shift+Enter는 폴더에서 보기, ⌘/Ctrl+C는 링크 복사, ⌘/Ctrl+Shift+C는 경로 복사, 맥에서 ⌘Y는 훑어보기입니다. 줄을 노트나 채팅으로 끌어 놓으면 링크가 들어갑니다. Esc로 닫습니다.
-  - 검색 칸 아래의 **종류 단추**(전체·문서·그림·영상·소리·압축·폴더, Tab으로 바꿈)와 **고친 날**(오늘·최근 7일·최근 30일·올해), **차례**(맞는 순·최근 고친 순·이름·큰 것부터)로 좁히고 늘어놓습니다. 찾기 창에서 고른 것은 다음에 열 때도 남습니다.
-  - 이름에서 맞은 글자는 칠해 보입니다. 결과가 많으면 아래의 "더 보기"로 200개까지 봅니다.
-  - 검색 칸이 비어 있으면 **최근에 연 파일**과 **최근 검색**이 보입니다.
-  - 줄에서 **오른쪽 클릭**하면 열기·폴더에서 보기·링크 복사·경로 복사를 메뉴로 고릅니다. 아래 아이콘 단추도 마우스를 올리면 무슨 단추인지와 단축키가 보입니다. ? 단추는 검색어 도움말입니다.
-  - 다른 프로그램(예: 코드 편집기의 "파일에서 찾기")이 같은 키를 쓰면 이 키를 가져옵니다. **설정 > 단축키**에서 바꾸거나 끌 수 있습니다.
-- 파일 보기는 처음에 왼쪽 메뉴에서 숨겨져 있습니다. 파일을 열었을 때만 왼쪽 아이콘 줄에 "열린 파일"이 보이고, ⌘/Ctrl+P로 언제든 엽니다. 늘 보이게 하려면 아이콘 줄을 오른쪽 클릭 > **메뉴 편집**에서 파일의 숨기기를 끕니다(숨긴 채로도 파일을 열면 지금처럼 보입니다).
-- **파일 보기는 탐색기입니다**(Q-Dir처럼 칸을 나누고, Everything처럼 치는 대로 찾습니다).
-  - **왼쪽 목록**: 누르면 가운데 탐색기의 지금 칸이 그 폴더로 바로 갑니다.
-    - **즐겨찾기**: 경로 줄의 핀 단추로 직접 더한 폴더.
-    - **위치**: 홈, 바탕 화면, 문서, 다운로드, 설정 > 파일 검색에서 고른 폴더, 연결된 디스크(맥은 `/Volumes` 아래, 윈도우는 C:·D: 같은 드라이브).
-    - 그 아래 고정한 파일, 최근에 연 파일, 최근 검색어. 검색어를 치면 맞는 **노트**와 **채팅 첨부**도 여기에 따로 보입니다.
-    - 지금 칸이 보고 있는 폴더는 목록에서 밝게 보입니다.
-  - **칸 나누기**: 위 줄의 단추로 한 칸, 좌우 두 칸, 위아래 두 칸, 네 칸을 고릅니다. 누른 칸이 "지금 칸"(테두리가 파랗게)입니다.
-  - 다른 탭에 갔다 오거나 앱을 껐다 켜도 칸 나누기, 칸마다 열어 둔 폴더와 탭이 그대로 남습니다(그사이 지워진 폴더는 빠집니다).
-  - **칸마다**: 위에 탭(+로 새 탭, 폴더를 오른쪽 클릭 > 새 탭에서 열기), 그 아래 뒤로·앞으로·위로·새로 고침과 **경로 줄**(누르면 그 폴더로), 핀(즐겨찾기), 새 폴더 단추, 맨 끝에 **그 칸의 검색 칸**이 있습니다. 아래 줄에 항목 수와 고른 수·크기 합이 보입니다.
-    - **경로를 붙여 넣어 가기**: 경로 줄의 빈 곳(폴더 이름이 아닌 곳)을 누르거나 ⌘/Ctrl+L(윈도우는 Alt+D도)을 누르면 경로를 글로 고칠 수 있습니다. `D:\UCHEFD\source\tasks\REQ-20261218-01`, `/Users/나/문서`, `~/문서`, `\\서버\공유\폴더`처럼 쓰고 Enter를 누르면 그곳으로 갑니다. 경로 줄을 누르고 바로 붙여 넣어도 됩니다. 앞뒤 따옴표, 끝의 `\`·`/`, `file://` 주소도 받습니다. 파일 경로를 넣으면 그 파일이 든 폴더로 가서 그 파일을 고릅니다. Esc는 그만둡니다.
-  - **폴더 안 보기**: 폴더는 두 번 누르거나 Enter로 들어갑니다. 파일은 한 번 누르면 오른쪽 미리 보기에 잠깐, 두 번 누르거나 Enter면 탭으로 남깁니다. 숨김 파일은 아래 "숨김 파일 보기"로 봅니다.
-  - **찾기**: 칸마다 경로 줄 끝의 검색 칸(빈 칸에 "상자에서 찾기"처럼 지금 폴더 이름)에 치면, 그 칸의 지금 탭이 찾은 결과로 바뀝니다(폴더 열이 함께 보임). 칸이 좁으면 돋보기만 보이고(마우스를 올리면 "현재 폴더 검색"), 누르면 검색 칸이 펼쳐집니다. ⌘/Ctrl+F는 지금 칸의 검색 칸으로 갑니다. Esc나 경로 줄의 "…(으)로 돌아가기"는 원래 폴더로 돌아옵니다.
-    - 검색 칸을 누르면 경로 줄 아래에 **찾는 곳**과 걸러내기 줄이 열립니다. **이 폴더**(기본)는 지금 폴더 안에서, **하위 폴더 포함**(기본으로 켜짐)을 끄면 그 폴더 바로 안만 찾습니다. **모든 곳**은 설정의 찾는 곳 전체(아래 "파일 이름 찾는 곳")에서 찾습니다. 걸러내기(종류·고친 날·크기)는 종류만 골라도(예: 문서) 그 종류가 모두 나옵니다.
-    - 하위 폴더까지 찾을 때: 앱의 이름 색인이 그 폴더를 담고 있으면 색인에서 바로 찾고, 아니면 맥은 Spotlight, 윈도우는 Everything을 그 폴더로 좁혀 쓰고, 그것도 안 되면 폴더를 직접 훑습니다. 아주 큰 폴더를 직접 훑을 때는 일부만 찾고 그렇다고 알립니다.
-    - **찾기는 탭마다 따로**입니다. 다른 칸이나 다른 탭을 눌러도 앞 탭의 결과와 검색 칸은 그대로 남습니다(예: 왼쪽 칸의 첫 탭은 "견적", 둘째 탭은 "계약서", 오른쪽 칸은 폴더). 찾는 탭은 탭 이름 자리에 검색어와 돋보기가 보입니다. 찾는 곳·걸러내기도 탭마다 따로이고, 탭을 닫으면 그 검색도 사라집니다. + 로 연 새 탭은 빈 검색으로 시작합니다.
-    - 탭이 많으면 탭이 좁아지다가 옆으로 넘어갑니다(마우스 휠로도 넘김). + 단추는 늘 탭 줄 오른쪽 끝에 있습니다.
-  - **표**: 머리글을 누르면 그 열로 늘어놓고(다시 누르면 거꾸로, 한 번 더 누르면 처음 차례), 머리글 사이 경계를 끌면 열 너비가 바뀝니다. 칸이 좁으면 종류·고친 날·크기 열을 차례로 빼서 이름이 늘 보입니다.
-  - **파일 관리**
-    - 다른 칸(또는 폴더 줄, 경로 줄)으로 **끌어 놓으면 옮기고**, ⌥(윈도우 Ctrl)를 누른 채 놓으면 복사합니다.
-    - ⌘/Ctrl+C·X로 복사·잘라내고 넣을 폴더에서 ⌘/Ctrl+V. 오른쪽 클릭 메뉴의 "옆 칸으로 복사·옮기기"도 있습니다.
-    - F2 이름 바꾸기, ⌘/Ctrl+Shift+N 새 폴더, Delete(맥 ⌘⌫) **휴지통으로 보내기**. 완전히 지우는 기능은 없습니다.
-    - 같은 이름이 있으면 복사·옮기기는 "이름 (2)"로 피합니다. 앱에서 옮기거나 이름을 바꾼 파일은 노트의 링크가 그대로 따라갑니다.
-  - **오른쪽 미리 보기**: 파일을 열면 나타나고, 경계를 끌어 너비를 바꾸고, 위 줄 오른쪽 단추로 숨깁니다. 연 파일이 없으면 접혀 탐색기를 넓게 씁니다.
-  - **여러 개 고르기**: ⌘/Ctrl+클릭으로 하나씩, Shift+클릭이나 Shift+↑↓로 이어서, ⌘/Ctrl+A로 모두 고릅니다. 오른쪽 클릭 메뉴로 한꺼번에 열기·복사·옮기기·휴지통·링크 복사·경로 복사·고정을 합니다.
-  - 키: ↑↓ 옮기기, Page Up/Down·Home/End, 스페이스 잠깐 보기, Enter 들어가기·탭으로, ⌘↑(윈도우 Alt+↑) 위 폴더, ⌘[ ⌘](윈도우 Alt+← →) 뒤로·앞으로, ⌘/Ctrl+Enter 기본 앱, ⌘/Ctrl+Shift+Enter 폴더에서 보기, ⌘/Ctrl+Shift+C 경로 복사, 맥 ⌘Y 훑어보기, Esc 고른 것 풀기.
-- **파일 이름 찾는 곳**은 **설정 > 파일 검색**에서 고릅니다.
-  - **아래 폴더만**: 설정의 "훑을 폴더"에서만, 앱이 만들어 둔 이름 목록으로 찾습니다. 폴더를 직접 골라 두었으면 처음부터 이쪽입니다.
-  - **이 컴퓨터 전체**: 맥은 Spotlight, 윈도우는 Everything(설치되어 켜져 있으면)으로 컴퓨터 전체를 찾습니다.
-    - 윈도우에 Everything이 없거나 꺼져 있으면 **앱이 드라이브의 파일 이름을 직접 색인**합니다(로컬 디스크 전체. Windows 폴더, 휴지통, 시스템 폴더, 사용자마다의 AppData는 뺍니다). 처음 한 번은 몇 분 걸리고, 그동안은 훑을 폴더만 찾습니다. 다 만든 뒤에는 치는 대로 바로 찾고, 앱이 켜져 있는 동안 바뀐 파일은 곧바로 반영합니다.
-    - Everything이 있어도 앱의 색인을 쓰고 싶으면 설정 → 파일 검색에서 **Everything이 있어도 앱이 직접 색인**을 켭니다(찾는 곳이 "이 컴퓨터 전체"일 때 보입니다). 켜면 Everything은 쓰지 않습니다.
-    - 색인은 파일 하나에 수십 바이트만 씁니다(파일 100만 개에 50MB 안팎). 이 기기의 저장용 키로 잠가 두었다가 다시 켤 때 바로 쓰고, 꺼져 있던 동안 바뀐 것은 뒤에서 다시 훑어 맞춥니다.
-- **어디에서 찾는지**는 파일 보기 위 줄의 작은 표시에 보입니다("이 컴퓨터 전체" 또는 "폴더 N곳"). 표시를 누르면 그 설정이 열립니다.
-  - "모든 곳"으로 찾았는데 안 나오면 결과 자리에 어디를 찾았는지와 "찾을 폴더 정하기"가 함께 보입니다.
-  - 문서 **내용** 검색은 언제나 "훑을 폴더"의 문서에서만 찾습니다.
-- 검색어: 이름, `ext:pdf;docx`(확장자), `path:폴더`, `"띄어 쓴 이름"`, `type:doc`(종류: doc·image·media·zip·code), `folder:`(폴더만), `dm:today`·`dm:7days`·`dm:2026-11`·`dm:>2026-11-01`(고친 날), `size:>10mb`·`size:1mb..5mb`(크기). 날짜·크기·폴더 조건만으로는 찾지 않으니 이름이나 확장자를 함께 쓰세요.
-- 그림, PDF, 동영상, 소리, 글자 파일, Word, Excel, PowerPoint, 한글(hwp, hwpx)을 앱 안에서 미리 봅니다.
-- 미리보기의 "노트에 넣기"는 마지막에 본 노트에 그 파일의 링크를 넣습니다. 파일을 옮겨도 링크가 따라갑니다.
-- 채팅에 올라온 첨부와 노트도 파일 찾기에 함께 나옵니다.
+Most features without a shortcut are in the command palette, and when a command has a shortcut, it is shown next to the line.
 
-## 5. 터미널
+### Choosing a screen
 
-- 앱 안의 진짜 셸입니다(맥은 로그인 셸, 윈도우는 PowerShell. **설정 > 터미널**에서 바꿈).
-- 탭, 칸 나누기, 묶음(작업별로 탭을 묶기)을 씁니다. 앱을 다시 켜면 배치와 폴더가 돌아옵니다(돌던 프로그램은 다시 뜨지 않음).
-- 탭 앞의 점: 파란 점은 작업 중, 주황 점은 사용자를 기다림, 초록 점은 보지 않는 사이에 끝남입니다.
-- 터미널 글 속의 파일 경로를 ⌘/Ctrl+클릭하면 그 파일을 미리보기로 엽니다.
-  - 터미널 폭이 좁아 긴 경로가 두 줄로 잘려도 한 경로로 잡습니다.
-  - 경로가 온전하지 않아도(폴더 이름의 띄어쓰기에서 끊김, 다른 폴더 기준의 경로) 그 터미널의 폴더 아래에서 이름이 같은 파일을 찾아 엽니다. 같은 이름이 여럿이면 경로가 가장 많이 겹치는 것, 그다음 가장 최근에 고친 것입니다.
-- AI 탭의 대화와 빠른 AI 질의 창의 답에 나온 파일 경로도 누르면 같은 방식으로 엽니다(그 대화가 돈 작업 폴더 기준). 작업 탭 대화에서 AI가 `ui_show`로 보여 주는 파일·노트·표·보고서는 화면을 옮기지 않고 작업 탭 오른쪽 "미리 보기" 칸에 탭으로 쌓입니다. 탭을 눌러 오가고, 노트·파일은 그 자리에서 읽습니다. 노트는 "노트 탭에서 보기"(복사하지 않고 그 노트를 노트 탭에 탭으로 엶)와 "파일 탭에서 보기"(파일 탭이 그 노트 파일이 든 폴더로 가서 그 파일을 고름)로, 파일은 "파일 탭에서 보기"로 옮겨 봅니다. 채널·일정 같은 다른 링크는 "그 화면에서 열기"를 누릅니다. 마크다운 글은 노트로 저장할 수 있습니다. 탭은 8개까지 남고, 다 닫으면 위의 아이콘도 사라집니다. 터미널에서 띄운 AI가 보여 주는 것은 이전처럼 화면 오른쪽 미리보기 칸에 뜹니다.
-- 작업 탭에서 AI 답에 나온 **노트·파일 링크**는 그냥 누르면 화면을 옮기지 않고 오른쪽 "미리 보기" 칸에 띄웁니다. **⌘(윈도우는 Ctrl)+클릭**하면 노트 탭이나 파일 탭에서 엽니다.
-- 파일 미리보기 머리에는 찾기(마크다운), 전체 화면, 열기만 보이고, 나머지(노트 탭에서 보기, 파일 탭에서 보기, 노트에 링크 넣기, 노트로 복사, 링크 복사, 훑어보기, Finder·탐색기에서 보기)는 맨 오른쪽 ⋯ "더 보기" 메뉴에 있습니다.
-- **전체 화면으로 보기**: 노트, 파일 미리보기, AI가 보여 준 칸의 머리에 있는 전체 화면 단추(↗↙)를 누르면 그 칸이 앱 창 전체를 덮습니다. 다시 누르거나 Esc를 누르면 원래 자리로 돌아갑니다(쓰던 글과 스크롤은 그대로).
-- 파일 탭에서 노트 폴더 안의 노트 파일을 누르면 이제 노트 탭으로 넘어가지 않고 오른쪽 미리보기에서 봅니다. 고치려면 "노트 탭에서 보기"를 누릅니다. 노트 탭의 노트 머리에도 "파일 탭에서 보기" 단추가 있습니다.
-- **노트 폴더 밖의 MD 파일도 노트 탭에서 봅니다**: 파일 탭 목록에서 `.md` 파일을 오른쪽 클릭 > **노트 탭에서 보기**(미리보기의 ⋯ 메뉴에도 있음)를 누르면 복사하지 않고 그 자리의 파일을 노트 탭에 탭으로 엽니다(읽기 전용, 노트 폴더 안의 노트면 노트로 열려 고칠 수 있습니다). 노트로 만들어 고치려면 "노트로 복사"를 씁니다.
-- MD 파일 미리보기의 링크는 그냥 눌러도 갑니다. `[다음](다음%20문서.md)`, `../폴더/문서.md`처럼 상대 경로로 쓴 링크는 그 파일이 든 폴더를 기준으로 찾아 엽니다(노트 폴더의 노트면 노트로). 파일이 없으면 알려 줍니다.
+| Key | What it does |
+| --- | --- |
+| ⌘/Ctrl+1 | Work |
+| ⌘/Ctrl+2 | Chat |
+| ⌘/Ctrl+3 | Notes |
+| ⌘/Ctrl+4 | Calendar |
+| ⌘/Ctrl+5 | Plugins |
+| ⌘/Ctrl+\\ | Collapse or expand the left list |
+| ⌘/Ctrl+, | Settings |
 
-## 6. 채팅과 워크스페이스
+### Searching
 
-### 워크스페이스 만들기
+| Key | What it does |
+| --- | --- |
+| ⌘/Ctrl+F | Search in the current tab |
+| ⌘/Ctrl+Shift+F | File search window (appears even when the app is in the background) |
+| ⌘/Ctrl+P | Open the file view (search and preview inside the app) |
+| ⌘/Ctrl+Shift+C | Go to chat |
 
-1. **설정 > 계정·워크스페이스**에서 "워크스페이스 만들기"를 누릅니다.
-2. 이름과 **그룹 암호**(4자 이상)를 정합니다. 그룹 암호는 앱에 저장되지 않으니 따로 기억해 두세요.
-3. 만든 기기가 **관리자 기기**가 됩니다. 워크스페이스 설정 창의 "초대"에서 **초대 코드**를 복사해 참여할 사람에게 보냅니다. 그룹 암호는 초대 코드와 **다른 길로**(말로, 다른 메신저로) 알려 줍니다.
+In lists, choose with ↑↓ and open with Enter. In the file list, Space opens a "peek" tab (in italics), and choosing the next file replaces that tab.
 
-### 참여하기
+### Tabs
 
-1. **설정 > 계정·워크스페이스**에서 "워크스페이스 참여"를 누릅니다.
-2. 초대 코드와 그룹 암호를 넣습니다.
-3. 같은 네트워크면 "멤버 기기 주소"를 비워 둬도 저절로 찾습니다. 다른 네트워크면 시그널 서버나 공유 폴더로 연결됩니다(아래 7장).
+| Key | What it does |
+| --- | --- |
+| ⌘/Ctrl+Shift+] / [ | Next or previous tab (in chat, next or previous channel) |
+| Ctrl+PageDown / PageUp | Next or previous tab |
+| Mac Ctrl+1~9, Windows Alt+1~9 | Go to the tab with that number |
+| ⌘/Ctrl+W | Close tab |
+| ⌘/Ctrl+N | New note |
+| ⌘/Ctrl+Shift+E | Quick add event (write it in one line and the app understands the date and time. Appears even when the app is in the background) |
 
-### 채팅에서 할 수 있는 것
+Right-click a tab for "Pin tab" and "Close other tabs". A pinned tab is not closed by a middle click and stays at the left of the tab strip.
 
-- 채널(공개·비공개), DM, 스레드 답글, 반응, 멘션, 고정, 수정·삭제
-- **메시지 도구 줄**: 글에 마우스를 올리면 오른쪽 위에 작은 도구 줄이 뜹니다(반응, 답글, 고정, 더 보기). 편집·삭제·일정 만들기·할 일로·노트에 저장·링크 복사는 **더 보기(점 셋)** 나 오른쪽 클릭 메뉴에 있습니다. 스레드 칸을 좁혀도 도구 줄은 칸 안에 뜹니다.
-- **고정한 글**: 고정하면 글 바탕이 옅게 칠해지고 위에 "○○ 님이 고정"이 붙습니다. 채널 머리의 핀 단추를 누르면 고정 목록이 열리고, 목록의 글을 누르면 **그 글로 이동해 잠깐 강조**합니다(오래된 글이면 앞쪽을 더 읽어 찾아갑니다. 답글이면 스레드도 엽니다).
-- 같은 사람이 5분 안에 이어 쓴 글은 이름 없이 묶여 보이고(마우스를 올리면 왼쪽에 시각), 날짜가 바뀌면 구분선이 들어갑니다.
-- 파일 첨부, 채널의 **공유 노트**(여럿이 함께 고치는 노트)
-- 일정 공유(입력 칸의 일정 단추), 메시지에서 일정·할 일 만들기
-- 채팅에 올린 일정 카드에 참석·미정·불참으로 답하기. 누가 무엇을 골랐는지는 카드의 명단 단추를 눌러 창에서 봅니다
-- 섹션으로 채널 묶기, 채널을 오른쪽 클릭해 고정
-- **채널 나가기와 내 목록에서 지우기**: 채널을 오른쪽 클릭해 나가면 목록 아래의 "보관·나간 채널"로 갑니다(이 기기에서만 숨고 알리지 않음). 거기서 나간 채널을 오른쪽 클릭해 **내 목록에서 지우기**를 고르면 그 목록에서도 사라집니다.
-  - 나간 채널은 열어도(목록에서 눌렀든 #채널이나 글 링크로 왔든) 대화와 탭이 보이지 않고 "다시 참여" 안내만 보입니다. 다시 참여하면 그대로 읽고 씁니다.
-  - 지워지는 것은 **이 기기의 내 목록**뿐입니다. 채널과 메시지는 그대로이고 다른 사람에게도 그대로 보입니다. 채널 자체를 지우는 것은 채널 관리자만 채널 설정에서 할 수 있습니다.
-  - 되돌리려면 "보관·나간 채널" 줄 오른쪽의 단추로 **목록에서 지운 채널** 창을 열어, 내 목록에 다시 두거나 바로 다시 참여합니다.
-- **채널 탭**: 채널 위에 탭 줄이 있습니다. 맨 앞의 "메시지"가 지금의 대화이고, "+"로 탭을 더합니다.
-  - **노트**: 그 채널의 노트를 고릅니다. 하나면 탭을 누를 때 바로 열리고, 여럿이면 목록이 떠서 고른 노트가 그 탭에서 열립니다.
-  - **링크**: 사이트 주소를 적습니다(이름은 비워도 됨). 여럿이면 목록에서 고릅니다. **링크를 열 곳**을 고릅니다: **기본 브라우저**(평소 쓰는 브라우저) 또는 **앱 브라우저**(앱 안의 작은 브라우저 창. 로그인이 이 기기의 앱에 남아 그룹웨어·서비스데스크처럼 한 번 로그인해 두고 쓰는 사내 사이트에 알맞습니다). 모두에게 보이는 탭이면 고른 것이 채널의 다른 사람에게도 같이 적용됩니다(0.2.19 이하의 앱에서는 기본 브라우저로 열립니다).
-  - **플러그인**: 채널 탭 자리가 있는 플러그인의 화면을 그 탭에 띄웁니다. 그 플러그인이 없는 사람에게는 설치하라는 안내가 보입니다.
-  - 탭마다 **나만 보기**(이 기기에만 있고 다른 기기에는 생기지 않음)와 **채널의 모든 사람**을 고릅니다. 모두에게 보이는 탭은 그 채널에 글을 쓸 수 있는 사람이 더하고 고칩니다(관리자만 쓰는 채널은 관리자만). 탭에 눈 아이콘이 붙어 있으면 나만 보는 탭입니다.
-  - 탭에 마우스를 올리면 나오는 연필 단추로 고치거나 없앱니다. 종류마다 10개까지 둘 수 있습니다.
-- **양식 메시지**: 입력 칸의 양식 단추를 누르면 그 채널의 양식 목록이 뜹니다. 하나를 골라 칸을 채워 보내면 채널에 카드로 올라갑니다(답글에서도 됩니다).
-  - **새 양식**: 목록의 "새 양식"에서 이름과 항목을 정합니다. 항목은 한 줄 글, 긴 글, 날짜, 날짜와 시간, 체크(여럿 고르기), 하나 고르기 가운데 고르고, 꼭 채워야 하는 항목은 "필수"를 켭니다.
-  - 양식마다 **나만**(이 기기에만 있음)과 **이 채널의 모든 사람**을 고릅니다. 모두가 쓰는 양식은 그 채널에 글을 쓸 수 있는 사람이 만들고 고칩니다. 목록에서 양식에 마우스를 올리면 나오는 연필 단추로 고치거나 지웁니다.
-  - 보낸 양식 메시지는 고칠 수 없습니다(지우고 다시 보냅니다). 양식을 고치거나 지워도 이미 보낸 메시지는 그대로입니다.
-  - 양식 기능이 없는 예전 판의 앱에서는 같은 내용이 글로 보입니다.
-  - **사람 항목**: 항목 종류 "사람"은 그 채널의 사람을 골라 넣는 칸입니다(예: 승인자). 고른 사람은 그 메시지에서 멘션됩니다.
-- **워크플로(양식의 응답 단추)**: 양식을 만들 때 **워크플로**를 켜면, 그 양식으로 보낸 메시지에 응답 단추가 붙습니다(처음에는 승인·반려).
-  - **누가 응답하나**: 양식의 사람 항목(꼭 채워야 하는 것)을 "응답할 사람"으로 고르면 거기 적힌 사람만 누를 수 있습니다. 고르지 않으면 그 채널의 누구나 응답합니다.
-  - **단추마다 다음 일**: 스레드에 답글 달기, 다른 채널에 올리기(원래 요청의 카드와 함께), 링크 열기, 다른 양식 열기(같은 이름의 항목은 채워서 엶)를 5개까지 차례로 정합니다. 갈래를 나누려면 단추마다 다른 일을 달고, 단계를 잇려면 "다른 양식 열기"로 다음 양식(그 양식에도 워크플로를 답니다)을 엽니다.
-  - **올릴 채널**: 양식을 채운 곳과 다른 채널(예: #승인)에 올리도록 정할 수 있습니다.
-  - **응답은 한 번**: 누르기 전에 한 번 묻고, 응답하면 단추 자리에 누가 무엇으로 응답했는지 남습니다. 바꿀 수 없습니다. 두 사람이 거의 동시에 누르면 먼저 누른 것 하나만 남습니다.
-  - 서버가 없으므로 다음 일은 **단추를 누른 사람의 앱**이 그 사람 이름으로 합니다. 그래서 응답할 사람이 올릴 채널에 글을 쓸 수 있어야 합니다.
-- 채팅 입력 칸: Enter는 보내기, Shift+Enter는 줄 바꿈
+### Terminal
 
-### 역할
+| Key | What it does |
+| --- | --- |
+| Ctrl+\` | Open or close the terminal |
+| Ctrl+Shift+\` | New terminal |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next or previous terminal |
+| ⌘/Ctrl+Alt+D | Split right |
+| ⌘/Ctrl+Alt+Shift+D | Split down |
+| ⌘/Ctrl+Alt+→ / ← | Neighboring pane |
+| ⌘/Ctrl+Alt+N | New terminal group |
+| ⌘/Ctrl+Alt+↓ / ↑ | Neighboring group |
 
-관리자는 설정을 바꾸고 사람을 관리합니다. 멤버는 읽고 씁니다. 읽기 전용은 읽기만 합니다.
-역할 바꾸기, 멤버 내보내기, 기기 폐기, 그룹 암호 바꾸기는 관리자 기기에서만 됩니다.
+### Other
 
-### 워크스페이스 나가기
+You can try quick AI question, quick file search, quick add event and quick capture one at a time, with explanations, from **Help > Quick features guide** (they are also in Settings > Keyboard shortcuts).
 
-워크스페이스 설정 창 맨 아래의 **나가기**를 누릅니다. 한 번 묻고 나갑니다.
-- 나가면 멤버 목록에서 빠지고, 이 워크스페이스의 대화·공유 노트·파일이 **이 기기에서 지워집니다**. 공유 폴더에 있는 파일은 그대로 둡니다. 내가 쓴 글은 다른 사람에게 남습니다.
-- 관리자 기기가 켜져 있을 때 나를 멤버에서 빼고, 그때 이 기기의 데이터가 지워집니다. 관리자 기기가 일주일 넘게 보이지 않으면 그래도 지웁니다.
-- **관리자**는 먼저 멤버 목록의 "관리자 넘기기"로 다른 멤버에게 관리자를 넘긴 뒤에 나갑니다.
-- 혼자 남은 워크스페이스는 나가기가 곧 지우기입니다.
-- 다시 들어오려면 새 초대 코드가 필요합니다.
+| Key | What it does |
+| --- | --- |
+| ⌘/Ctrl+Shift+Space | Quick capture (appears even when the app is in the background) |
+| ⌘/Ctrl+Shift+A | Go to the hand-off box on the Work screen (hand a job to the AI) |
+| ⌘/Ctrl+Enter | Send the text in the hand-off box to the AI |
+| Esc | Close a menu or window, clear the search box |
+
+### Where you still need the mouse
+
+The menu that appears when you hover over a chat message (reply, react, make a task), right-click menus, picking a cell in the calendar, and dragging tabs to move them have no single-key way to open yet.
+Some of these (new event, create channel and so on) can be done from the command palette.
 
 ---
 
-## 7. 기기끼리 연결하는 세 가지 길
+## 3. Notes
 
-Krillspace에는 중앙 서버가 없습니다. 기기끼리 기록을 주고받아 맞추고, 그 길이 셋 있습니다.
-**하나를 고르는 것이 아니라 셋이 동시에 돌고**, 어느 길로 온 기록이든 서명과 번호로 확인해 한 번만 들어갑니다.
+- A note is a **`.md` file in the notes folder**. The default notes folder is `Documents/Krillspace/Notes`, and you change it in **Settings > General**. If another editor or an AI changes the file, the app reflects it right away.
+- Notes are saved when you stop typing. There is no save button.
+- **Preview/Source**: Switch with the button at the top right of the note (eye / `</>` icon). In preview, Markdown symbols are hidden on lines without the cursor and shown as formatting.
+- **Quick insert**: Type `/` at the start of a line or after a space to open a menu of things to insert: heading, list, task, table, code block, today's date, today's events, note link, file or image, chat message link, and more.
+- **Material links (#)**: Type `#` in the middle of text (after a space) to search materials across the whole app and insert one as a link (when you pick one, the # turns into the link. With Esc, the # stays as text). A `#` at the start of a line is a Markdown heading, so the search window does not open. In note text, `@` is just a character.
+- **Code blocks**: At the right of the first line of a code block there is a **type picker** and a **copy button**. When you pick a type (Bash, PowerShell, SQL, C#, JavaScript, Python, JSON and so on), its name is written after the ``` on the first line and the code gets syntax colors. Writing ```sql yourself does the same (short names such as sh, cs and yml are recognized too). The copy button copies only the code. You can also drag to select text in the code and copy it.
+- **mermaid diagrams**: If you set a code block's type to `mermaid` (```mermaid), the preview draws its text as a diagram such as a flowchart or sequence diagram. Click the diagram or move the cursor into the block to see the source and edit it. If the syntax is wrong, one line explaining why appears where the diagram would be. It works the same in shared notes and the MD file view. Diagrams are drawn on this computer (no internet needed), and links or scripts inside a diagram do not run. When you export to PDF, the diagram goes in as code, not as a picture.
+- **Links**: Hover over a link and a button such as "Open note" appears. ⌘/Ctrl+click also opens it. Links keep working when you rename or move a note.
+- **Export as PDF**: The PDF button in the note header.
+- **Find in a note**: The magnifier button in the note header opens a find window above the text. Type what you are looking for and every match is highlighted. Move between matches with Enter (next) and Shift+Enter (previous). You can search with case sensitivity, regular expressions or whole words, and type replacement text to replace one at a time or all at once. Click the button again or press Esc to close. MD files opened from the Files tab have the same button (they are view-only, so there is no replace). Cmd/Ctrl+F goes to the note search on the left.
+- Drag a note in the note list onto a folder to move it.
 
-| 길 | 어떻게 | 잘 맞는 때 | 두 기기가 동시에 켜져 있어야? |
+## 4. Files
+
+- **File search window** (⌘/Ctrl+Shift+F): A small search window appears even when the app is in the background. Type a name and press Enter to open it in the app's file view; ⌘/Ctrl+Enter opens it in the default app, ⌘/Ctrl+Shift+Enter shows it in its folder, ⌘/Ctrl+C copies the link, ⌘/Ctrl+Shift+C copies the path, and ⌘Y on Mac is Quick Look. Drag a row into a note or chat to insert a link. Esc closes it.
+  - Narrow and sort results with the **type buttons** under the search box (All, Documents, Images, Video, Audio, Archives, Folders; change with Tab), **Modified** (Today, Last 7 days, Last 30 days, This year) and **order** (Best match, Recently modified, Name, Largest first). What you pick in the search window is remembered the next time you open it.
+  - Matched characters in the name are highlighted. If there are many results, "Show more" at the bottom lets you see up to 200.
+  - When the search box is empty, **recently opened files** and **recent searches** appear.
+  - **Right-click** a row for a menu with Open, Show in folder, Copy link and Copy path. Hover over the icon buttons below to see what each does and its shortcut. The ? button is help for search terms.
+  - If another program (for example "Find in Files" in a code editor) uses the same key, this app takes it over. You can change or turn it off in **Settings > Keyboard shortcuts**.
+- The file view is hidden from the left menu at first. "Open files" appears in the left icon strip only while you have a file open, and ⌘/Ctrl+P opens it any time. To keep it visible, right-click the icon strip > **Edit menu** and turn off Hide for Files (even while hidden, opening a file shows it as it does now).
+- **The file view is an explorer** (it splits into panes like Q-Dir and finds as you type like Everything).
+  - **Left list**: Click an item and the current pane of the explorer in the middle goes straight to that folder.
+    - **Favorites**: Folders you add yourself with the pin button in the path bar.
+    - **Places**: Home, Desktop, Documents, Downloads, the folders chosen in Settings > File search, and connected disks (on Mac under `/Volumes`, on Windows drives such as C: and D:).
+    - Below that, pinned files, recently opened files and recent search terms. When you type a search term, matching **notes** and **chat attachments** also appear here, in their own sections.
+    - The folder the current pane is showing is highlighted in the list.
+  - **Splitting panes**: The buttons in the top row choose one pane, two side by side, two stacked, or four. The pane you click is the "current pane" (with a blue border).
+  - Switching to another tab and back, or quitting and restarting the app, keeps the pane layout and the folders and tabs open in each pane (folders deleted in the meantime are dropped).
+  - **In each pane**: tabs on top (+ for a new tab, or right-click a folder > Open in new tab), below them back, forward, up and refresh buttons and the **path bar** (click to go to that folder), a pin (favorites) button, a new folder button, and at the far end **that pane's search box**. The bottom row shows the number of items and the count and total size of the selection.
+    - **Pasting a path to go there**: Click an empty part of the path bar (not a folder name), or press ⌘/Ctrl+L (also Alt+D on Windows), to edit the path as text. Write something like `D:\UCHEFD\source\tasks\REQ-20261218-01`, `/Users/me/Documents`, `~/Documents`, or `\\server\share\folder` and press Enter to go there. You can also click the path bar and paste right away. Surrounding quotes, a trailing `\` or `/`, and `file://` addresses are accepted. If you enter a file path, it goes to the folder containing that file and selects the file. Esc cancels.
+  - **Browsing inside a folder**: Open a folder by double-clicking or pressing Enter. A single click on a file shows it briefly in the right preview, and a double click or Enter keeps it as a tab. View hidden files with "Show hidden files" below.
+  - **Search**: Type in the search box at the end of each pane's path bar (when empty it shows the current folder name, such as "Search in Box"), and the current tab of that pane changes to the results (with a folder column). When the pane is narrow, only the magnifier shows (hover to see "Search this folder"), and clicking it expands the search box. ⌘/Ctrl+F goes to the search box of the current pane. Esc or "Back to …" in the path bar returns you to the original folder.
+    - Clicking the search box opens the **Where to search** row and the filter row below the path bar. **This folder** (default) searches inside the current folder, and turning off **Include subfolders** (on by default) searches only directly inside that folder. **Everywhere** searches all the places set in settings (see "Where to find file names" below). For the filters (type, modified, size), picking only a type (for example Documents) lists everything of that type.
+    - When searching down into subfolders: if the app's name index contains that folder, it searches the index directly. If not, it narrows Spotlight on Mac, or Everything on Windows, to that folder, and if that is not possible, it scans the folder itself. When it scans a very large folder directly, it finds only part of it and tells you so.
+    - **Search is separate for each tab.** Even if you click another pane or another tab, the earlier tab's results and search box stay (for example, the first tab of the left pane shows "estimate", the second tab shows "contract", and the right pane shows a folder). A searching tab shows its search term and a magnifier where the tab name would be. Where to search and the filters are also separate per tab, and closing a tab discards its search. A new tab opened with + starts with an empty search.
+    - When there are many tabs, they get narrower and then scroll sideways (the mouse wheel scrolls too). The + button is always at the right end of the tab strip.
+  - **Table**: Click a header to sort by that column (click again to reverse, and once more for the original order), and drag the border between headers to change the column width. When a pane is narrow, the Kind, Modified and Size columns are dropped in turn so the name stays visible.
+  - **Managing files**
+    - **Drag** onto another pane (or a folder row, or the path bar) to **move**, and hold ⌥ (Ctrl on Windows) while dropping to copy.
+    - Copy or cut with ⌘/Ctrl+C and X, then paste in the target folder with ⌘/Ctrl+V. The right-click menu also has "Copy to / Move to the other pane".
+    - F2 renames, ⌘/Ctrl+Shift+N makes a new folder, and Delete (⌘⌫ on Mac) **moves to the trash**. There is no way to delete permanently.
+    - If the same name exists, copy and move avoid it with "name (2)". For files you moved or renamed in the app, links in notes follow along.
+  - **Right preview**: It appears when you open a file, you change its width by dragging the border, and you hide it with the button at the right of the top row. When no file is open, it collapses and the explorer uses the full width.
+  - **Selecting several**: ⌘/Ctrl+click for one at a time, Shift+click or Shift+↑↓ for a range, and ⌘/Ctrl+A for all. The right-click menu opens, copies, moves, trashes, copies links, copies paths or pins them all at once.
+  - Keys: ↑↓ move, Page Up/Down, Home/End, Space peek, Enter go in or open as a tab, ⌘↑ (Alt+↑ on Windows) parent folder, ⌘[ ⌘] (Alt+← → on Windows) back and forward, ⌘/Ctrl+Enter default app, ⌘/Ctrl+Shift+Enter show in folder, ⌘/Ctrl+Shift+C copy path, ⌘Y on Mac Quick Look, Esc clear the selection.
+- Choose **where file names are searched** in **Settings > File search**.
+  - **Only the folders below**: Searches only the "Folders to scan" in settings, using a list of names the app builds. If you picked folders yourself, this is the setting from the start.
+  - **All of this computer**: Searches the whole computer with Spotlight on Mac, or Everything on Windows (if it is installed and running).
+    - If Everything is missing or off on Windows, **the app indexes file names on the drives itself** (all local disks; it skips the Windows folder, the Recycle Bin, system folders and each user's AppData). The first time takes a few minutes, and until then only the folders to scan are searched. Once it is built, results appear as you type, and files that change while the app is running are reflected right away.
+    - If you want to use the app's index even when Everything is present, turn on **Use the app's own index even if Everything is installed** in Settings → File search (visible when where to search is "All of this computer"). When it is on, Everything is not used.
+    - The index uses only a few dozen bytes per file (around 50MB for a million files). It is locked with this device's storage key and used right away the next time you turn it on, and changes made while it was off are rescanned in the background and reconciled.
+- **Where it searches** is shown by a small label in the top row of the file view ("All of this computer" or "N folders"). Clicking the label opens that setting.
+  - If you searched "Everywhere" and nothing came up, the results area shows where it searched, along with "Choose folders to search".
+  - **Content** search in documents always searches only the documents in the "Folders to scan".
+- Search terms: a name, `ext:pdf;docx` (extensions), `path:folder`, `"a name with spaces"`, `type:doc` (kind: doc, image, media, zip, code), `folder:` (folders only), `dm:today`, `dm:7days`, `dm:2026-11`, `dm:>2026-11-01` (modified date), `size:>10mb`, `size:1mb..5mb` (size). A date, size or folder condition alone does not search, so add a name or an extension.
+- The app previews images, PDF, video, audio, text files, Word, Excel, PowerPoint and Hangul (hwp, hwpx) inside the app.
+- "Add to note" in the preview inserts a link to that file in the note you viewed last. The link follows the file if you move it.
+- Attachments and notes posted in chat also appear in file search.
+
+## 5. Terminal
+
+- It is a real shell inside the app (a login shell on Mac, PowerShell on Windows; change it in **Settings > Terminal**).
+- It has tabs, split panes and groups (grouping tabs by job). When you restart the app, the layout and folders come back (programs that were running do not restart).
+- The dot before a tab: a blue dot means working, an orange dot means waiting for you, and a green dot means it finished while you were not looking.
+- ⌘/Ctrl+click a file path in terminal text to open that file in the preview.
+  - Even when a narrow terminal splits a long path across two lines, it is treated as one path.
+  - Even when the path is incomplete (broken at a space in a folder name, or relative to a different folder), the app looks for a file with the same name under that terminal's folder and opens it. If several files share the name, it picks the one whose path overlaps the most, then the one modified most recently.
+- File paths in the AI tab conversation and in the quick AI question window answers are also opened by clicking, in the same way (relative to the work folder where that conversation ran). Files, notes, tables and reports the AI shows with `ui_show` in a Work tab conversation stack as tabs in the "Preview" panel on the right of the Work tab, without changing screens. Switch between them by clicking the tabs, and read notes and files right there. For a note, use "Show in the Notes tab" (opens that note as a tab in the Notes tab without copying it) and "Show in the Files tab" (the Files tab goes to the folder containing that note file and selects it); for a file, use "Show in the Files tab". For other links such as channels and events, click "Open in its tab". Markdown text can be saved as a note. Up to 8 tabs are kept, and when you close them all, the icon at the top disappears. What an AI started in the terminal shows still appears in the preview panel on the right of the screen, as before.
+- In the Work tab, a **note or file link** in an AI answer, when simply clicked, opens in the "Preview" panel on the right without changing screens. **⌘ (Ctrl on Windows) + click** opens it in the Notes tab or Files tab.
+- The file preview header shows only Find (Markdown), Full screen and Open. The rest (Show in the Notes tab, Show in the Files tab, Insert link in note, Copy into notes, Copy link, Quick Look, Show in Finder / Explorer) are in the ⋯ "More actions" menu at the far right.
+- **Full screen view**: Click the full screen button (↗↙) in the header of a note, a file preview or a panel the AI showed, and that panel covers the whole app window. Click it again or press Esc to return it to its place (the text you were writing and the scroll position are kept).
+- Clicking a note file inside the notes folder in the Files tab no longer switches to the Notes tab. It shows in the right preview. To edit it, click "Show in the Notes tab". The note header in the Notes tab also has a "Show in the Files tab" button.
+- **MD files outside the notes folder are also viewed in the Notes tab**: In the Files tab list, right-click a `.md` file > **Show in the Notes tab** (also in the ⋯ menu of the preview) to open the file in place, without copying, as a tab in the Notes tab (read-only; a note inside the notes folder opens as a note you can edit). To make it a note you can edit, use "Copy into notes".
+- Links in an MD file preview work with a simple click. A link written with a relative path, such as `[Next](next%20doc.md)` or `../folder/doc.md`, is looked up relative to the folder containing that file and opened (as a note if it is a note in the notes folder). If the file does not exist, you are told.
+
+## 6. Chat and workspaces
+
+### Creating a workspace
+
+1. In **Settings > Account & workspaces**, click "Create workspace".
+2. Choose a name and a **group password** (at least 4 characters). The group password is not stored in the app, so remember it separately.
+3. The device that created it becomes the **admin device**. In "Invite" in the workspace settings window, copy the **invite code** and send it to the people who will join. Tell them the group password **by a different route** from the invite code (by voice, or in another messenger).
+
+### Joining
+
+1. In **Settings > Account & workspaces**, click "Join with invite code".
+2. Enter the invite code and the group password.
+3. On the same network, you can leave "Member device address" empty and the app finds it by itself. On a different network, you connect through a signaling server or a shared folder (see chapter 7 below).
+
+### What you can do in chat
+
+- Channels (public and private), DMs, thread replies, reactions, mentions, pinning, editing and deleting
+- **Message tool row**: Hover over a message and a small tool row appears at its upper right (react, reply, pin, more). Edit, delete, create an event, make a task, save to notes and copy link are in **More (three dots)** or the right-click menu. Even if you narrow the thread panel, the tool row appears inside the panel.
+- **Pinned messages**: A pinned message gets a light background and "Pinned by ○○" above it. Click the pin button in the channel header to open the list of pinned messages, and click a message in the list to **jump to it and briefly highlight it** (for an old message, it loads earlier messages to reach it; for a reply, it also opens the thread).
+- Messages from the same person within 5 minutes are grouped without repeating the name (hover to see the time at the left), and a divider appears when the date changes.
+- File attachments, and the channel's **shared notes** (notes several people edit together)
+- Sharing events (the event button in the input box), and creating events and tasks from messages
+- Reply to an event card posted in chat with Going, Maybe or Not going. To see who chose what, click the list button on the card and view it in the window
+- Group channels into sections, and right-click a channel to pin it
+- **Leaving a channel and removing it from my list**: Right-click a channel and leave, and it moves to "Archived / left channels" under the list (it is hidden on this device only, and no one is notified). There, right-click the channel you left and choose **Remove from my list** to remove it from that list too.
+  - When you open a channel you left (whether from the list or through a #channel or message link), you do not see its conversation or tabs, only the "Rejoin" prompt. When you rejoin, you read and write as before.
+  - Only **my list on this device** is removed. The channel and its messages stay as they are and remain visible to others. Only a channel admin can delete the channel itself, in the channel settings.
+  - To undo it, use the button at the right of the "Archived / left channels" row to open the **Channels removed from my list** window, and either put the channel back in my list or rejoin it right away.
+- **Channel tabs**: There is a tab strip above the channel. The first one, "Messages", is the conversation as it is now, and "+" adds a tab.
+  - **Note**: Choose notes from that channel. With one, clicking the tab opens it right away; with several, a list appears and the note you pick opens in that tab.
+  - **Link**: Enter a site address (the name can be left empty). With several, you choose from a list. Choose **Open links in**: **Your browser** (the browser you normally use) or **App browser** (a small browser window inside the app. Logins stay in the app on this device, so it suits internal sites you log in to once and keep using, such as groupware or a service desk). For a tab visible to everyone, your choice applies to the other people in the channel too (apps version 0.2.19 and below open it in the default browser).
+  - **Plugin**: Shows the screen of a plugin that has a channel tab place in that tab. People who do not have that plugin see a prompt to install it.
+  - For each tab, choose **Only me** (it exists only on this device and does not appear on other devices) or **Everyone in this channel**. Tabs visible to everyone are added and edited by people who can post in that channel (only admins, in a channel only admins can post to). A tab with an eye icon is one only you see.
+  - Hover over a tab and a pencil button appears to edit or remove it. You can have up to 10 of each kind.
+- **Form messages**: The form button in the input box shows the list of forms for that channel. Pick one, fill in the fields and send, and it is posted to the channel as a card (this works in replies too).
+  - **New form**: Set the name and fields in "New form" in the list. For fields, choose from one-line text, long text, date, date and time, checkbox (choose several) and pick one, and turn on "Required" for fields that must be filled in.
+  - For each form, choose **Only me** (it exists only on this device) or **Everyone in this channel**. A form for everyone is created and edited by people who can post in that channel. Hover over a form in the list and a pencil button appears to edit or delete it.
+  - You cannot edit a form message you sent (delete it and send again). Editing or deleting a form does not change messages already sent.
+  - In an older version of the app without forms, the same content appears as text.
+  - **Person field**: The field type "Person" is a box where you pick people from that channel (for example, an approver). The people you pick are mentioned in that message.
+- **Workflow (response buttons on a form)**: If you turn on **Workflow** when making a form, messages sent with that form get response buttons (Approve and Decline at first).
+  - **Who responds**: If you choose a person field (one that must be filled in) as the "responders", only the people named there can click. If you do not choose one, anyone in that channel can respond.
+  - **Next step for each button**: Set up to 5 steps in order: reply in the thread, post to another channel (together with the card of the original request), open a link, or open another form (fields with the same name are filled in when it opens). To branch, give each button a different step; to chain stages, use "Open another form" to open the next form (which also gets a workflow).
+  - **Channel to post to**: You can have it post to a channel different from where the form was filled in (for example, #approvals).
+  - **One response**: It asks once before you click, and after someone responds, the button area records who responded with what. It cannot be changed. If two people click almost at the same time, only the first one is kept.
+  - Because there is no server, the next step is done by **the app of the person who clicked the button**, under that person's name. So the responder must be able to post in the channel it posts to.
+- Chat input box: Enter sends, Shift+Enter makes a new line
+
+### Roles
+
+Admins change settings and manage people. Members read and write. Read-only members can only read.
+Changing roles, removing members, revoking devices and changing the group password can be done only on the admin device.
+
+### Leaving a workspace
+
+Click **Leave** at the bottom of the workspace settings window. It asks once and then you leave.
+- When you leave, you are removed from the member list, and this workspace's conversations, shared notes and files are **deleted from this device**. Files in the shared folder are left as they are. Messages you wrote remain for other people.
+- It removes you from the members when the admin device is on, and at that point this device's data is deleted. If the admin device has not been seen for more than a week, the data is deleted anyway.
+- An **admin** must first hand over admin to another member with "Hand over admin" in the member list, and then leave.
+- In a workspace where you are the only one left, leaving is the same as deleting it.
+- To get back in, you need a new invite code.
+
+---
+
+## 7. Three ways devices connect
+
+Krillspace has no central server. Devices exchange records with each other to stay in sync, and there are three ways to do it.
+**You do not pick one. All three run at the same time**, and a record that arrives by any route is verified by its signature and sequence number and enters only once.
+
+| Route | How | Good for | Do both devices need to be on at the same time? |
 | --- | --- | --- | --- |
-| **직접 연결** | 상대 기기의 수신 포트(기본 47801)에 TLS로 바로 붙음. 같은 네트워크면 LAN 탐색으로 저절로 찾음 | 같은 사무실, 같은 와이파이 | 예 |
-| **WebRTC** | 시그널 서버로 연결 정보를 주고받은 뒤 NAT를 뚫고 붙음. 안 되면 TURN 서버가 중계 | 집과 회사처럼 다른 네트워크 | 예 |
-| **공유 폴더** | Google Drive·Dropbox·OneDrive·NAS 같은 폴더에 기기마다 기록을 덧붙여 쓰고, 다른 기기가 읽음 | 동시에 켜져 있지 않을 때, 포트·방화벽이 다 막혔을 때 | **아니요** |
+| **Direct connection** | Connects straight to the other device's listening port (default 47801) over TLS. On the same network, LAN discovery finds it by itself | The same office, the same Wi-Fi | Yes |
+| **WebRTC** | Exchanges connection info through a signaling server, then punches through NAT. If that fails, a TURN server relays | Different networks, such as home and office | Yes |
+| **Shared folder** | Each device appends its records to a folder such as Google Drive, Dropbox, OneDrive or a NAS, and the other devices read it | When they are not on at the same time, or when ports and firewalls are all blocked | **No** |
 
-### 직접 연결 설정
+### Direct connection setup
 
-- **설정 > 네트워크**: 수신 포트와 LAN 탐색을 정합니다(바꾸면 앱을 다시 켜야 함).
-- 같은 네트워크인데 못 찾으면, 워크스페이스 설정 창에서 상대 기기의 주소를 더합니다. 예: `192.168.0.12:47801`(상대 기기의 "초대"에 보이는 포트).
-- 윈도우는 처음 켤 때 방화벽이 수신을 허용할지 묻습니다. 허용해야 다른 기기가 붙을 수 있습니다.
+- **Settings > Network**: Set the listening port and LAN discovery (you must restart the app after changing them).
+- If they are on the same network and cannot find each other, add the other device's address in the workspace settings window. Example: `192.168.0.12:47801` (the port shown in "Invite" on the other device).
+- On Windows, the firewall asks the first time whether to allow incoming connections. You must allow it for other devices to connect.
 
-### WebRTC 설정(다른 네트워크끼리)
+### WebRTC setup (between different networks)
 
-워크스페이스 설정 창의 **연결 서버**에서 관리자가 정합니다. 정한 값은 모든 멤버에게 동기화됩니다.
+The admin sets this in **Connection servers** in the workspace settings window. The values are synced to all members.
 
-- **시그널 서버**: 두 기기가 서로를 찾도록 연결 정보만 전해 줍니다. 내용은 잠겨 있어 서버가 읽지 못합니다. 시그널 서버가 없으면 공유 폴더로 연결 정보를 주고받는데, 더 오래 걸립니다.
-- **STUN 서버**: 각 기기의 공인 IP 주소만 알려 줍니다. 메시지와 파일은 지나가지 않습니다. "공개 STUN 서버도 사용(Google, Cloudflare)"을 켤 수 있습니다.
-- **TURN 서버**: 회사 방화벽이 엄격해 직접 붙지 못할 때 연결을 대신 전달합니다. 암호화된 채로 지나가므로 TURN 서버도 내용을 읽지 못합니다.
-- 시그널 서버를 정한 뒤 만든 초대 코드에는 시그널 서버 주소도 들어 있어, 참여하는 사람이 따로 넣지 않아도 됩니다.
+- **Signaling server**: Only passes connection info so two devices can find each other. The content is encrypted, so the server cannot read it. Without a signaling server, connection info is exchanged through the shared folder, which takes longer.
+- **STUN server**: Only tells each device its public IP address. No messages or files pass through it. You can turn on "Also use public STUN servers (Google, Cloudflare)".
+- **TURN server**: Relays the connection when a strict company firewall prevents a direct connection. It passes traffic encrypted, so the TURN server cannot read the content either.
+- An invite code made after you set a signaling server also contains the signaling server address, so the person joining does not need to enter it separately.
 
-### 공유 폴더 설정
+### Shared folder setup
 
-1. 워크스페이스 멤버만 볼 수 있는 폴더를 Google Drive·Dropbox·OneDrive·NAS 등에 만들어 멤버에게 공유합니다.
-2. 각 기기에서 워크스페이스 설정 창의 **공유 폴더 > 폴더 고르기**로 그 폴더(이 컴퓨터에 동기화되는 자리)를 고릅니다.
-3. 이제 기기들이 서로 직접 연결되지 않아도 그 폴더로 기록을 주고받습니다.
+1. Create a folder that only workspace members can see in Google Drive, Dropbox, OneDrive, a NAS or similar, and share it with the members.
+2. On each device, in the workspace settings window, choose that folder (the location synced to this computer) with **Shared folder > Choose a folder**.
+3. Now devices exchange records through that folder even if they are not directly connected.
 
-공유 폴더에 대해 알아 둘 것:
+What to know about the shared folder:
 
-- **폴더만으로도** 채팅(글, 답글, 반응, 수정·삭제, 멘션), 첨부 파일, 공유 노트, 채널, 멤버 관리, 키 교체, 새 사람 참여(관리자 기기가 그 폴더를 보고 있을 때)가 됩니다.
-- **폴더만으로는 안 되는 것**: "입력 중…"·접속 중 표시, "일정 중" 표시(저장하지 않는 순간 신호), 내 기기 추가(두 기기가 직접 확인해야 함).
-- 드라이브 앱이 파일을 옮기는 속도만큼 늦습니다. 보통 몇 초에서 1분 안팎입니다. 안 오면 드라이브 앱의 동기화 상태를 보세요.
-- 폴더에 쓰는 것은 모두 잠가서 씁니다. 드라이브 회사나 폴더를 볼 수 있는 다른 사람도 내용을 못 읽고, 비공개 채널은 그 채널 멤버만 엽니다.
-- 워크스페이스에서 내보낸 사람은 폴더 공유에서도 빼 주세요.
-- 첨부가 많으면 드라이브 용량을 차지합니다.
+- **The folder alone** is enough for chat (messages, replies, reactions, edits and deletes, mentions), attachments, shared notes, channels, member management, key rotation, and new people joining (when the admin device is watching that folder).
+- **What the folder alone cannot do**: "typing…" and online indicators, the "Busy" indicator (signals for moments that are not stored), and adding my own device (the two devices must verify each other directly).
+- It is as slow as the drive app is at moving files. Usually a few seconds to about a minute. If something does not arrive, check the sync status in the drive app.
+- Everything written to the folder is encrypted. Neither the drive company nor anyone else who can see the folder can read the content, and a private channel can be opened only by that channel's members.
+- If you removed someone from the workspace, remove them from the folder sharing as well.
+- Many attachments take up drive space.
 
-### 어떤 조합을 쓸까
+### Which combination to use
 
-| 상황 | 추천 |
+| Situation | Recommendation |
 | --- | --- |
-| 한 사무실, 같은 와이파이 | 직접 연결만으로 충분(설정 없음) |
-| 집·회사 등 여러 곳 | 시그널 서버 + 공개 STUN. 회사 방화벽이 엄격하면 TURN 더하기 |
-| 서버를 두기 싫음, 켜 있는 시간이 서로 다름 | 공유 폴더 |
-| 가장 튼튼하게 | 셋 다. 회사에선 직접 연결, 밖에선 WebRTC, 꺼져 있던 동안의 것은 폴더로 |
+| One office, the same Wi-Fi | Direct connection alone is enough (no setup) |
+| Several places, such as home and office | Signaling server + public STUN. If the company firewall is strict, add TURN |
+| You do not want to run a server, or you are on at different times | Shared folder |
+| Most robust | All three. Direct connection at the office, WebRTC outside, and the shared folder for what happened while devices were off |
 
 ---
 
-## 8. 일정
+## 8. Calendar
 
-- **내 일정**: 플러그인 없이 앱 안에서 일정을 만듭니다(이 기기에만 저장).
-- **일정을 업무에 붙이기**: 내 일정이든 Google·Outlook 일정이든 업무에 붙일 수 있습니다. 일정 탭에서 일정을 누르면 칸 아래에 **업무** 줄이 있고, **+** 로 업무를 골라 붙이고 **×** 로 뗍니다. 한 일정을 여러 업무에 붙여도 됩니다.
-  - 작업 탭에서 업무 대화의 AI에게 일정을 만들어 달라고 하면 그 업무에 저절로 붙습니다(기본 업무의 대화에서 만든 것은 붙지 않습니다).
-  - 빠른 일정 추가와 일정 추가 폼에서도 **업무**를 고를 수 있습니다(고르지 않아도 됩니다).
-  - 서비스의 일정은 바꾸지 않고, 붙인 것은 노트 폴더 안(`.krillspace/calendar-projects.json`)에 적어 둡니다. 노트 폴더를 옮기거나 다른 기기와 함께 쓰면 따라갑니다. 일정 제목 같은 내용은 적지 않습니다.
-  - 어느 업무에도 붙지 않은 일정은 **기본 업무**의 일정·마감 위젯에 모여서, 거기서 업무를 골라 붙일 수 있습니다(아래 "일정·마감").
-- **빠른 일정 추가**(⌘/Ctrl+Shift+E 또는 명령 팔레트의 "빠른 일정 추가"): 한 줄로 적으면 날짜·시각·길이를 읽고 나머지를 제목으로 둡니다. 어떻게 읽었는지 바로 아래에 보이고, Enter로 넣습니다. ⌘/Ctrl+Enter는 그 값을 채운 추가 폼을 엽니다(장소·알림을 더 적을 때).
-  - 넣으면 화면 오른쪽 아래에 "일정을 넣었습니다"와 제목·때가 잠깐 뜹니다. **열기**를 누르면 그 일정이 열립니다. 넣지 못하면(제목이 없음, 서비스 오류 등) 창 안에 까닭이 빨간 글로 보이고 적은 글은 그대로 남습니다.
-  - 다른 프로그램을 쓰는 중에 ⌘/Ctrl+Shift+E를 누르면 작은 창이 떠서 바로 적을 수 있습니다. 넣으면 그 창에 "일정을 넣었습니다"가 잠깐 보이고 스스로 닫힙니다. 앱 창에서만 쓰고 싶으면 설정 > 단축키에서 그 줄의 지구본을 끄세요.
-  - 예: "내일 오후 3시 회의", "12/20 14:00-15:30 설계 검토", "금요일 10시 반 면접 1시간", "다음주 월요일 종일 워크숍", "3일 후 마감", "tomorrow 3pm sync for 30 min"
-  - 오전·오후가 없으면 1~6시는 오후로 봅니다(09:00처럼 0을 붙이면 적힌 그대로). 시각이 없으면 종일, 끝이 없으면 한 시간입니다. 날짜 없이 적은 시각이 이미 지났으면 내일로 넣습니다.
-  - 앱이 뒤에 있을 때는 빠른 메모(⌘/Ctrl+Shift+Space)에서 일정(⌘/Ctrl+3)을 고르고 같은 식으로 적으면 바로 들어갑니다.
-- **연결한 캘린더**: Google Calendar, Outlook 플러그인을 켜면 그 일정이 함께 보입니다.
-- **여러 날 일정**: 이틀 이상 걸친 일정(종일이든 시간 일정이든)은 날마다 끊어 보이지 않고 한 막대로 이어집니다. 주가 바뀌면 다음 주 줄에서 다시 이어지고, 막대를 누르면 그 일정이 열립니다.
-- **달 보기 높이**: 기본은 일정이 많은 주가 그만큼 길어지고(일정이 없는 주는 낮게) 넘치면 달력이 스크롤되어, 모든 일정이 생략 없이 보입니다. 위쪽 줄의 **간단히 보기**(줄이기 아이콘)를 켜면 달력을 화면 높이에 맞추고, 칸에 다 들어가지 않는 일정은 "+N개 더"로 보입니다. 고른 것은 기억합니다.
-- **알림**: 일정마다 알림 시각을 고릅니다(기본 10분 전).
-- **일정 중 알림 모으기**: 일정 시간 동안에는 채팅 알림을 띄우지 않고 모아 둡니다. 일정마다 "알림 막기"를 끌 수 있고, 막는 중에는 왼쪽 아이콘 줄의 일정 상태 단추(종에 빗금 아이콘)를 눌러 바로 풀거나 모아 둔 알림을 볼 수 있습니다.
-- 일정을 채팅에 공유하거나, 일정에서 노트(**일정 노트 만들기**)를 만들 수 있습니다.
+- **My calendar**: Create events inside the app without a plugin (stored on this device only).
+- **Attaching an event to a project**: You can attach any event to a project, whether it is in my calendar or in Google or Outlook. Click an event in the Calendar tab and a **Project** row appears under the cell; pick a project with **+** to attach it and remove it with **×**. You can attach one event to several projects.
+  - If you ask the AI in a project conversation in the Work tab to create an event, it is attached to that project automatically (events created in a conversation of the default project are not attached).
+  - You can also choose a **project** in Quick add event and in the add event form (you do not have to).
+  - The app does not change events in the service. What you attach is recorded inside the notes folder (`.krillspace/calendar-projects.json`), and it follows if you move the notes folder or share it with other devices. Content such as event titles is not recorded.
+  - Events not attached to any project collect in the events and deadlines widget of the **default project**, where you can pick a project and attach them (see "Events and deadlines" below).
+- **Quick add event** (⌘/Ctrl+Shift+E or "Quick add event" in the command palette): Write it in one line and the app reads the date, time and length and keeps the rest as the title. How it read your text is shown right below, and Enter adds it. ⌘/Ctrl+Enter opens the add form with those values filled in (when you want to add a place or reminder).
+  - After adding, "Event added" with the title and time appears briefly at the lower right of the screen. Click **Open** to open that event. If it cannot be added (no title, a service error and so on), the reason appears in red text inside the window and what you wrote stays.
+  - If you press ⌘/Ctrl+Shift+E while using another program, a small window appears where you can write right away. After you add, "Event added" shows briefly in that window and it closes by itself. If you want it only in the app window, turn off the globe on that row in Settings > Keyboard shortcuts.
+  - Examples (the Korean ones are input the app parses; glosses in parentheses): "내일 오후 3시 회의" (tomorrow 3 pm meeting), "12/20 14:00-15:30 설계 검토" (12/20 14:00-15:30 design review), "금요일 10시 반 면접 1시간" (Friday 10:30 interview, 1 hour), "다음주 월요일 종일 워크숍" (next Monday all-day workshop), "3일 후 마감" (deadline in 3 days), "tomorrow 3pm sync for 30 min"
+  - If there is no AM or PM, times from 1 to 6 are taken as PM (if you add a leading 0, as in 09:00, it is taken as written). With no time, it is all day, and with no end, it is one hour. If a time written without a date has already passed today, it is set for tomorrow.
+  - When the app is in the background, pick Event (⌘/Ctrl+3) in quick capture (⌘/Ctrl+Shift+Space) and write it the same way, and it is added right away.
+- **Connected calendars**: When you turn on the Google Calendar or Outlook plugin, those events appear too.
+- **Multi-day events**: An event spanning two or more days (all-day or timed) is not cut up by day but shown as one bar. When it crosses into a new week, it continues on the next week's row, and clicking the bar opens the event.
+- **Month view height**: By default, a week with many events gets taller to fit them (a week with none stays short), and the calendar scrolls if it overflows, so every event is shown without being cut off. If you turn on **Simple view** (the shrink icon) in the top row, the calendar fits the screen height, and events that do not fit in a cell show as "+N more". The app remembers your choice.
+- **Reminders**: Choose a reminder time for each event (default 10 minutes before).
+- **Hold notifications during an event**: During an event, chat notifications are held back instead of shown. You can turn off "hold notifications" for each event, and while they are being held, click the event status button in the left icon strip (a bell with a slash) to release them right away or to see the held notifications.
+- You can share an event to chat, or make a note from an event (**Create event note**).
 
-## 9. AI 연동
+## 9. AI integration
 
-Krillspace는 AI 모델을 직접 부르지 않습니다. **앱의 터미널에서 실행한 AI 에이전트**(예: Claude Code)가 앱에 연결해 노트·파일·채팅·일정을 다룹니다.
+Krillspace does not call AI models directly. **An AI agent that you run in the app's terminal** (for example Claude Code) connects to the app and works with your notes, files, chat and calendar.
 
-1. 터미널을 엽니다(Ctrl+\`).
-2. 터미널 패널의 "AI 연결 설정"(또는 명령 팔레트의 "AI 에이전트 연결 설정 파일 만들기")으로 노트 폴더에 `.mcp.json`을 만듭니다.
-3. 그 터미널에서 에이전트를 실행하면 앱의 도구(노트 찾기·읽기·쓰기, 파일 찾기·읽기, 채팅, 일정 등)가 보입니다.
+1. Open the terminal (Ctrl+\`).
+2. In the terminal panel, use "Set up AI connection" (or "Create the AI agent connection file" in the command palette) to create `.mcp.json` in your notes folder.
+3. Run the agent in that terminal. The app's tools (find, read and write notes; find and read files; chat; calendar and so on) now appear.
 
-- **에이전트 고르기와 설치 확인**: 앱의 AI 기능은 **Claude Code** 또는 **Codex**(OpenAI Codex CLI)에 일을 맡깁니다. **설정 > AI**의 "에이전트"에서 둘 중 하나를 고르고, 그 프로그램이 이 컴퓨터에 설치되어 있고 로그인되어 있어야 됩니다(노트·채팅·일정·할 일·검색은 없어도 됩니다). 고른 것의 설치 여부와 판, 로그인 여부가 그 아래에 보입니다.
-  - Codex는 Node.js(npm)로 설치하고(`npm install -g @openai/codex`), `codex login`으로 로그인합니다. 이 컴퓨터의 Codex 설정은 그대로 쓰고, 업무에 추가한 MCP 서버·스킬·서브에이전트·슬래시 명령·훅은 앱이 그 대화에만 넣어 줍니다(`~/.codex`는 고치지 않습니다). `codex app-server`가 없는 옛 판이면 넣지 못하니 새 판으로 올려 주세요.
-  - 맡긴 일이 "에이전트 로그인이 풀렸습니다"로 끝나면 다른 곳에서 다시 로그인하는 등으로 로그인 표가 바뀐 것입니다. 터미널에서 다시 로그인(Claude Code는 `claude` 실행 후 `/login`, Codex는 `codex login`)한 뒤 다시 보내세요. 이미 터미널에서 잘 된다면 그냥 다시 보내면 됩니다.
-  - 맡긴 일이 "이 계정에서는 정한 모델을 쓸 수 없습니다"로 끝나면, 업무 ✏️의 모델 칸이나(비우면 에이전트의 기본) 에이전트의 설정 파일에 적힌 모델이 내 계정에서 안 되는 것입니다. 업무의 모델을 비우거나 바꾸고, 업무에 모델이 없으면 Codex는 `~/.codex/config.toml`, Claude Code는 `~/.claude/settings.json`의 `model` 줄을 고치거나 지웁니다(앱은 그 파일을 바꾸지 않습니다).
-  설치되어 있지 않으면 이 컴퓨터(맥·윈도우)에 맞는 설치 명령이 보입니다. "터미널에서 설치"를 누르면 그 명령을 터미널 새 탭에 넣어 주고(Enter는 직접 누릅니다), 옆의 ↗ 단추는 공식 설치 안내를 브라우저에서 엽니다. 설치한 뒤 ↺로 다시 확인합니다. 작업 탭에도 같은 안내가 한 줄로 뜹니다.
-- **AI가 웹 사이트를 대신 조작하기**: "서비스데스크에서 오늘 접수된 것 정리해 줘", "이 내용으로 접수해 줘"처럼 시키면 AI가 **앱 브라우저**(로그인이 유지되는 앱 안의 브라우저 창)에서 페이지를 읽고, 누르고, 글을 넣습니다.
-  - 사이트마다 승인 창이 뜨고, 어느 사이트에서 무엇을 하려는지 단계로 보여 줍니다. **이번만 허용**은 그 한 번만이고, **이 작업 동안 이 사이트 허용**을 고르면 그 대화(또는 터미널)에서는 앱을 끌 때까지 그 사이트를 다시 묻지 않습니다. 다른 사이트로 넘어가면 멈추고 다시 묻습니다.
-  - 창은 쓰던 창 뒤에 열리고, 파란 화살표(가상 마우스)로 무엇을 누르는지 보입니다. 내 마우스와 키보드는 쓰지 않으니 다른 일을 하고 있어도 됩니다.
-  - 주소 줄 아래의 **멈춤**을 누르거나 창을 닫으면 바로 멈추고, 이 작업 동안의 허용도 취소됩니다.
-  - 로그인, 암호, 카드 번호, 인증 번호, 파일 고르기는 AI가 하지 않습니다. 그 창에서 직접 넣고 이어서 시키면 됩니다. 사이트가 띄우는 확인 창도 직접 눌러야 합니다.
-  - 화면을 찍어 보내는 대신 페이지의 글만 AI에게 주고, 누른 뒤에는 바뀐 부분만 줍니다. 그래서 토큰을 적게 씁니다. 무엇을 찾는지 함께 말하면("프린터 건만 봐 줘") 그 부분만 읽어 더 줄어듭니다.
-  - 아예 쓰지 못하게 하려면 업무 칸의 ⚙️(**업무 설정**) > **AI가 쓸 수 있는 기능**에서 **앱 브라우저**를 막기로 바꿉니다.
-- **승인**: 읽기는 바로 되고, 쓰기(노트 고치기, 메시지 보내기 등)는 앱에 승인 창이 떠서 허용해야 실행됩니다. 승인 창은 2분 동안 기다리고, 답이 없으면 실행하지 않습니다. 그 전에 AI를 멈추면 창도 사라집니다. "이 업무에서 항상 허용"을 고르면 그 업무에서만 다음부터 묻지 않고(다른 업무에서는 계속 묻습니다), 작업 탭의 그 업무 아래 **항상 허용한 동작**이나 **설정 > AI**에서 휴지통 단추로 거둡니다. 업무 설정을 바꾸는 일은 "항상 허용"이 없고 매번 묻습니다.
-  - 작업 탭의 AI(Claude Code)가 작업 폴더에서 하는 일(파일 읽기·고치기, 명령 실행)은 업무 ✏️의 **묻지 않고 할 일**에 고른 만큼은 묻지 않고 하고, 그 밖의 것은 같은 승인 창으로 묻습니다. 예: "앱 도구 + 폴더의 파일 읽기"인 업무에서 AI가 `plan.md`를 쓰려 하면 "파일 만들기·덮어쓰기" 승인 창에 파일 이름과 내용이 보입니다. 파일 쓰기·고치기는 "항상 허용"으로 기억할 수 있고, 명령 실행은 명령마다 다르므로 매번 묻습니다. Codex CLI는 이 승인 창을 쓰지 않고 고른 범위 밖의 일을 하지 않습니다.
-  - **대화마다 AI 고르기**: 새 대화의 시작 화면에서 **Claude Code**와 **Codex** 가운데 그 대화를 맡을 AI를 고릅니다. 처음에는 설정 > AI에서 고른 것이 골라져 있습니다. 첫 말을 보내면 정해지고, 그 뒤로는 바꿀 수 없습니다(앞에서 나눈 이야기는 그 AI만 기억합니다). 설정을 바꿔도 이미 있는 대화는 처음의 AI로 이어집니다. 두 AI를 섞어 쓰는 업무에서는 왼쪽 대화 목록에 어느 AI인지 보입니다. 폰의 **새 대화**에서도 고를 수 있습니다. 업무 ✏️에 적은 모델 이름은 설정에서 고른 AI에만 씁니다.
-  - **아티팩트**: 두고 보거나 계속 고칠 것을 만들어 달라고 하면(예: "이번 달 일정을 한눈에 보는 페이지로 만들어 줘", "이 흐름을 순서도로 그려 줘") AI가 아티팩트로 만들어 대화 옆 칸에 띄웁니다. 웹 페이지, 문서, 순서도, 그림, 코드가 됩니다.
-    - 고치고 싶으면 대화에서 말로 합니다. 고칠 때마다 새 판이 생기고, 위의 **‹ ›** 로 앞의 판을 보고 되돌릴 수 있습니다(최근 50판).
-    - 위 아이콘으로 원문 보기, 복사, 파일로 저장, 노트로 저장(문서와 순서도), 지우기를 합니다.
-    - 만든 차례 아래에 아티팩트 단추가 남고, 작업 탭 위의 상자 아이콘을 누르면 만든 것을 모아 봅니다. 처음에는 지금 업무에서 만든 것이 대화와 상관없이 모두 보이고, **모든 업무**를 켜면 다른 업무의 것도 보입니다. 터미널에서 시킨 것도 여기에 모입니다.
-    - 폰에서는 **업무** 탭 위의 겹친 종이 아이콘에서 모아 보고, 전체 화면으로 봅니다.
-    - 아티팩트 안의 프로그램은 앱의 자료와 인터넷에 닿지 못하게 따로 떼어 놓은 칸에서 돕니다. 그래서 바깥 사이트의 그림이나 실시간 정보는 불러오지 못하고, 안에서 입력한 것은 닫으면 지워집니다. 안의 링크를 누르면 주소를 보여 주고 브라우저에서 열지 묻습니다.
-  - **대화의 모드**: 맡기는 칸의 모드 단추(방패 아이콘)로 대화마다 고릅니다. 새 대화는 **보통**으로 시작하고, 고른 모드는 그 대화에 남습니다.
-    - **보통**: 위처럼 업무 설정에서 허락한 일은 스스로 하고, 그 밖의 일은 승인 창으로 묻습니다(Codex는 묻지 않고 하지 않습니다).
-    - **계획만**: 아무것도 바꾸지 않고 계획만 답합니다. 파일 고치기·명령 실행은 물론, 노트·채팅·일정을 바꾸는 앱 기능도 묻지 않고 막습니다. 답 아래 **이대로 진행**을 누르면 대화가 보통으로 바뀌고 "위 계획대로 진행해 줘"가 같은 대화로 가서 실행합니다. Codex는 계획 모드가 없어서 읽기만 되는 상태에서 계획을 세우게 합니다.
-    - **묻지 않고**: 파일 고치기와 명령 실행을 묻지 않고 합니다. 믿을 수 있는 폴더에서만 쓰세요. 채팅에 글 올리기·노트 고치기 같은 앱 기능은 이 모드에서도 승인 창이 뜹니다.
-    - 모드는 사람만 바꿉니다. AI가 스스로 모드를 바꾸지 못합니다. ✨로 맡겨 결과 카드로 가는 일은 늘 보통으로 돕니다. 예약은 예약마다 모드를 고릅니다(아래 **예약**).
-- **워크스페이스별 AI 접근**: **설정 > AI**에서 워크스페이스마다 AI가 채팅을 볼 수 있는지 정합니다.
-- **작업 화면**(⌘/Ctrl+1, 앱의 첫 화면): AI가 머무는 자리입니다.
-  - 맨 위 칸에 "내일 회의 준비해 줘"처럼 적어 보내면(⌘/Ctrl+Shift+A로 바로 들어감) 앱이 에이전트를 뒤에서 돌리고, 내 말과 답이 지금 업무의 **대화**로 쌓입니다. 이어서 보내면 AI가 앞 대화를 기억하고 이어 받습니다(Claude Code의 대화 이어 받기). 업무 프롬프트 단추도 같은 대화로 갑니다.
-  - 업무 하나에 대화를 여러 개 둡니다(요청마다 하나). 왼쪽 **업무** 목록에서 업무 아래에 그 업무의 대화들이 보이고, 누르면 그 대화로 넘어갑니다(다른 업무의 대화면 그 업무로 바뀝니다). 맨 위 **새 대화**(또는 입력 칸 아래 **+**)로 새로 시작합니다.
-  - **접고 펴기**: 업무 이름이나 오른쪽의 꺾쇠(›)로 그 업무를 접고 폅니다. 업무 이름과 그 아래 플러그인·MCP 서버·항상 허용한 동작은 눌러도 업무가 바뀌지 않으므로, 다른 업무를 펴서 살펴보기만 해도 보던 대화는 그대로입니다. 업무 아래 **플러그인**·**MCP 서버**·**대화**·**항상 허용한 동작**은 처음에 모두 접혀 있고, 줄에 든 것의 수가 보입니다(답하는 중이거나 읽지 않은 대화가 있으면 대화 줄에 점). 줄을 누르면 폅니다. 대화 줄의 **+** 로 접힌 채 새 대화를 엽니다. **업무** 제목 줄의 겹친 꺾쇠 단추로 **모두 펼치기**(나중에 만든 업무의 묶음도 펴 둠)·**모두 접기**를 합니다. 접은 상태는 이 기기에 기억합니다.
-  - 대화마다 따로 돕니다. 한 대화가 답하는 동안 다른 대화에서 시킬 수 있고, 답하는 중인 대화는 파란 점, 보지 않은 사이에 답이 끝난 대화는 초록 점으로 보입니다(다른 업무에 그런 대화가 있으면 업무 이름 옆에 점). 멈춤 단추로 멈출 수 있습니다.
-  - **일하는 도중에 말 더하기**: AI가 답하는 중에도 입력 칸에 적어 보내면, 새 차례를 만들지 않고 지금 하는 일에 그 말이 들어갑니다(예: "표로 정리해 줘", "남은 단계는 건너뛰어"). AI는 다음 단계에서 그 말을 읽고 반영해 이어 갑니다. 보낸 말은 대화에서 내 말 아래에 "일하는 중에 보냄"으로 작게 보입니다. 답이 막 끝나 전하지 못했으면 "전하지 못함"으로 보이니 다시 보내 주세요. 파일을 붙인 말은 답이 끝난 뒤에 보낼 수 있습니다. Claude Code와 Codex 둘 다 됩니다(Codex는 `codex app-server`가 있는 새 판이어야 하고, 옛 판이면 답이 끝난 뒤에 보내야 합니다).
-  - 대화 위 머리에서 ✏️로 이름을 바꾸고(예: "A사이트 / 김OO / 배치 지연"), ✓로 **완료**로 접습니다. 접은 대화는 지우지 않고 목록의 "완료 n개"에 남아, 열어서 다시 꺼내거나 그대로 이어 말할 수 있습니다. 휴지통은 그 대화를 지웁니다.
-  - **대화 고정**: 자주 보는 대화는 대화 위 머리의 핀 단추(또는 왼쪽 목록에서 마우스를 올리면 나오는 핀)로 고정합니다. 고정한 대화는 목록 맨 위에 핀과 함께 있고, 대화 수가 넘쳐 오래된 것을 지울 때도 지워지지 않습니다. 완료로 접으면 고정이 풀립니다.
-  - 대화는 앱을 다시 켜도 남습니다(이 기기에 잠가 둠). 업무의 작업 폴더를 바꾸면 다음 말부터 새로 시작합니다.
-  - 맡긴 일이 길어도 끊기지 않게 **설정 > AI > 긴 작업**에서 정합니다. 기본은 "에이전트가 멈췄을 때만 끊기"(20분)로, 맡긴 일 하나에 대한 타임아웃입니다. 에이전트가 읽고 쓰고 명령을 돌리는 동안은 얼마나 걸려도 두고, 에이전트 쪽에서 20분 동안 아무 출력이 없을 때만(명령이 멈춘 경우 등) 끊습니다. 사용자가 대화를 쉬는 것과는 상관없습니다. "정한 시간이 지나면 끊기"는 일이 시작된 뒤 그 분이 지나면 일하는 중이어도 끊고, "끊지 않기"는 끝날 때까지 둡니다(멈춘 것 같으면 중지 단추로). 끊기면 대화에 까닭이 보이고, 이어서 하라고 다시 말하면 됩니다.
-  - 에이전트(Claude Code·Codex)의 **사용 한도**에 닿으면 그 차례가 카드로 보입니다. 카드에는 한도가 풀리는 시각(에이전트가 알려 준 것)과 **한도가 풀리면 자동으로 이어서 하기** 체크 상자, 오른쪽 아래 **다시 시도** 단추가 있습니다. 체크해 두면 풀리는 시각이 지나고 1분 뒤에 앱이 같은 말을 같은 대화에 다시 보냅니다(앱이 켜져 있어야 합니다). 체크하지 않으면 그대로 두었다가, 나중에 다시 시도를 누르면 보냅니다. 앱을 다시 켜면 다시 보낼 내용을 잊으므로, 그때는 입력 칸에 다시 써서 보냅니다.
-  - 대화를 몇 개 둘지는 **설정 > AI > AI 대화**에서 정합니다. 기본은 업무마다 200개이고, 넘으면 새 대화를 시작할 때 오래된 것부터(완료로 접은 것 먼저) 지웁니다. **오래된 대화를 자동으로 지우기**를 끄면 직접 지울 때까지 모두 남습니다. 대화는 언제든 직접 지울 수 있습니다: 대화 머리의 휴지통, 또는 왼쪽 목록에서 대화에 마우스를 올리면 나오는 휴지통.
-  - **빠른 AI 질의**: 다른 프로그램을 쓰다가도 전역 단축키(윈도우 Ctrl+Alt+Space, 맥 ⌃⇧Space. 설정 > 단축키에서 바꿈)를 누르면 작은 창이 뜹니다. 질문을 적고 Enter를 누르면 지금 업무의 **새 대화**로 묻고, 답이 그 창에 바로 보입니다. 이어서 적으면 그 대화에 이어집니다.
-    - **Tab**: 업무 바꾸기(이름으로 걸러 고름). 앱의 지금 업무는 바뀌지 않습니다.
-    - **↑↓**: 그 업무의 진행 중인 대화 고르기. 적고 Enter면 그 대화에 이어 묻고, 빈 칸에서 Enter면 그 대화를 열어 봅니다.
-    - **⌘/Ctrl+Enter**: 그 대화를 앱의 AI 탭에서 열기. **⌘/Ctrl+N**: 새 질문. **Esc**: 한 단계 뒤로, 마지막에는 닫기.
-    - **파일·그림 붙이기**: 칸에 붙여 넣거나(캡처한 그림도) 창에 끌어다 놓습니다. 다른 프로그램에서 파일을 끌어오려면 먼저 아래의 **핀**을 켜 두세요. 핀을 켜면 다른 곳을 눌러도 창이 떠 있습니다.
-    - 핀을 켜지 않았으면 다른 곳을 누를 때 창은 숨지만 AI는 계속 답합니다. 다시 단축키를 누르면 보던 대화가 그대로 나오고, 앱도 이 창도 보고 있지 않을 때 답이 끝나면 시스템 알림이 옵니다(누르면 그 대화가 열림).
-    - AI가 무언가를 바꾸려 하면 앱 창에 승인 창이 뜨고, 빠른 질의 창에는 "AI가 앱에서 승인을 기다립니다"가 보입니다(누르면 앱 창으로).
-  - **화면 배치**: 스크롤은 가운데 하나뿐입니다. 위에는 지금 업무와 보기 고르기(**대화**·**단발 문답**)가, 아래에는 맡기는 칸이 늘 같은 자리에 있습니다. 대화가 길어져도 맡기는 칸은 움직이지 않고, 답이 길면 답 안에서 따로 스크롤하지 않고 화면이 길어집니다. 새 답이 오면 맨 아래로 내려가고, 위쪽을 읽는 중이면 그대로 둡니다. 맡기는 칸은 한 줄로 시작해 쓰는 만큼 자라고, 제안과 프롬프트 단추는 그 위에 한 줄로 놓입니다(많으면 옆으로 밉니다). 터미널을 크게 열어 자리가 낮아지면 제안 줄은 접혀 대화 자리를 남깁니다.
-  - **오늘 칸의 자리**: 오늘 칸(승인 대기, 오늘 일정, 할 일, 읽지 않은 대화)은 기본으로 오른쪽에 서고, 칸 머리의 네 단추로 **왼쪽·오른쪽·위·아래**로 옮깁니다. 위나 아래에 두면 카드가 옆으로 나란한 낮은 띠가 됩니다. 오늘 칸과 대화 사이의 경계를 끌면 크기가 바뀌고(옆에 둘 때의 너비와 위·아래에 둘 때의 높이를 따로 기억), 경계를 두 번 누르면 기본 크기로 돌아갑니다. 고른 자리·크기와 여닫은 것은 이 기기에 기억됩니다.
-  - **대화** 보기: 지금 업무의 지금 대화입니다. **단발 문답** 보기: 대화로 이어지지 않고 한 번 묻고 답을 받는 일입니다. 오늘 브리핑·일정 준비처럼 한 번 돌고 끝나는 것과 채팅·노트·일정의 ✨에서 맡긴 일이 카드로 쌓입니다(탭에 개수가 보이고, 새로 맡기면 이 보기로 넘어갑니다). 터미널은 "터미널에서 이어 하기"를 누를 때만 열립니다. 위 막대의 시계 단추는 **AI 기록**이고, 알람 시계 단추는 **예약**입니다.
-  - **답 보기**: AI의 답은 제목·목록·표·코드 블록을 갖춘 모양으로 보입니다. 표는 칸이 맞춰진 표로 보이고(넓으면 옆으로 밀어 봄), 코드 블록에는 종류(예: bash, sql)가 보이고 문법 색이 입혀지며, 마우스를 올리면 복사 단추가 뜹니다. 답 속의 노트·채널 링크와 파일 경로는 전처럼 누르면 열립니다.
-  - **맡길 때 자료 붙이기**: 파일이나 그림을 맡기는 칸이나 그 위의 대화 어디에든 끌어다 놓거나, 맡기는 칸에 붙여 넣으면(캡처한 그림도) 첨부로 올라갑니다. 클립 단추로 파일을 고를 수도 있습니다(한 번에 8개, 끌어다 놓거나 붙여 넣는 것은 하나에 10MB까지). **#** 을 치거나 # 단추를 누르면 자료·장소 고르기 창이 뜹니다("#·@·/ 규칙" 참고). 채널을 고르면 **채널과 기간**(오늘, 최근 3일·7일·30일·6개월·1년. Tab으로 바꿈)이 붙고 AI는 그 채널의 그 기간만 읽습니다. → 로 채널 안에 들어가 **메시지 하나**나 **양식**(예: `#배포 › 양식 › 배포 승인서`)을 붙일 수도 있습니다. 글자를 치면 노트·공유 노트·파일·일정·메시지·플러그인 데이터를 앱 전체에서 찾습니다. **@** 는 사람을 붙이고, **/** 는 제안·프롬프트를 골라 바로 맡깁니다. AI 접근이 꺼진 워크스페이스의 채널과 AI에게 숨긴 채널은 흐리게 보이고 고를 수 없습니다. 노트나 파일을 목록에서 끌어다 놓아도 됩니다. 붙인 것은 칸 위에 이름표로 보이고 ×로 뺍니다. AI는 붙인 파일을 직접 읽고, 붙인 자료는 앱의 도구로 읽습니다. 보낸 뒤에는 그 차례에 무엇을 붙였는지 남습니다.
-  - **AI가 바꾼 것 보고 되돌리기**: AI가 노트를 고치거나 만들고, 할 일·일정을 만들거나 고치고, 채팅에 글을 올리면 그 차례(결과 카드) 아래에 **바꾼 것** 줄이 생깁니다. 노트를 고친 것은 눈 단추로 전과 후를 줄 단위로 비교해 보고(빨강은 전에 있던 줄, 초록은 AI가 쓴 줄), ↺ 단추로 **되돌립니다**: 고친 노트는 전 내용으로, AI가 만든 노트·할 일·일정과 올린 글은 지웁니다(노트는 휴지통으로). AI가 바꾼 뒤에 내가 더 고친 것을 되돌리려 하면 먼저 묻습니다. **AI 기록**의 줄에도 같은 되돌리기 단추가 있습니다. 지우기·이름 바꾸기·옮기기와, 에이전트가 작업 폴더의 파일을 직접 고친 것은 되돌리기에 들지 않습니다. 최근 200건까지 이 기기에 잠가 두며, AI 기록을 비우면 함께 지워집니다.
-  - **예약**: 위 막대의 알람 시계 단추를 누르면 예약 목록이 열립니다. **+** 로 이름, 요청 내용, 업무, 시작하는 때를 적어 두면 앱이 켜져 있는 동안 그때 AI에게 요청하고, 답은 그 업무의 대화(예약마다 하나, 이름 앞에 ⏰)에 쌓이며 알림이 옵니다. 시작하는 때는 넷입니다.
-    - **정한 시간에**: 시각과 반복을 고릅니다. **매주**는 요일을 고르고(고르지 않으면 매일), **매달**은 날짜(1일~31일, 마지막 날)나 몇째 주 무슨 요일(첫째~넷째, 마지막 주)을 고릅니다. 그달에 없는 날(31일 등)은 그달 마지막 날에 돌고, 날짜로 고를 때 **주말이면 그 앞 금요일에**를 켜면 토·일에 걸린 날은 앞 금요일에 돕니다(예: 매달 마지막 평일에 월간 보고). 그 시각에 앱이 꺼져 있었으면 12시간 안에 켤 때 한 번 돕니다.
-    - **정한 간격마다**: 15분, 30분, 1·2·3·6·12시간 가운데 간격을 고릅니다. **이 시간에만**을 켜면 그 시간대 안에서만 돌고(예: 9:00~18:00이면 9:00, 9:30, …, 18:00), 요일을 고르면 그 요일에만 돕니다. 돌 때마다 AI를 쓰므로 15분보다 짧게는 둘 수 없습니다. 앞 차례가 아직 돌고 있으면 그 차례는 건너뛰고, 앱이 꺼져 있던 동안 지나간 차례는 몰아서 돌지 않고 다음 차례를 기다립니다.
-    - **모드**: 정한 시간·간격 예약은 예약마다 **보통**, **묻지 않고**, **계획만** 가운데 고릅니다. 예약은 자리에 없을 때 돌 수 있어서, 묻는 일이 있으면 2분 뒤 거절로 끝나고 AI는 하려던 것을 답에 적습니다. **묻지 않고**는 파일 고치기와 명령 실행을 묻지 않지만, 채팅에 글 올리기 같은 앱 기능은 승인 창에서 **항상 허용**을 고른 것만 묻지 않습니다. 모드를 고른 예약은 줄에 그 모드가 보입니다.
-    - **요청 내용에 #·@**: 작업 탭처럼 #으로 채널·메시지·양식·노트·파일을, @로 사람을 지정하면 칩으로 붙고 예약에 함께 저장됩니다. 채널의 기간(최근 7일, 이번 달, **지난달** 등)은 예약이 도는 날을 기준으로 잽니다. 매달 1일에 도는 예약에 "지난달"로 채널을 붙이면 늘 바로 전 달의 글을 읽습니다. 채널·메시지·양식·사람을 붙인 예약은 남이 쓴 글을 읽게 되므로 아래처럼 조심해서 돕니다.
-    - **일정 알림이 울릴 때**: 일정에 맞춰 둔 알림이 울리면 그 일정을 알려 주며 맡깁니다(예: 일정 10분 전에 준비 자료 모으기). 제목에 어떤 말이 들어간 일정만 고를 수 있습니다.
-    - **채널에 글이 올 때**: 고른 채널에 다른 사람의 새 글이 오면(나를 부른 글만, 또는 모든 글) 맡깁니다. 5분에 한 번까지만 돌고, AI가 채팅을 볼 수 있게 한 워크스페이스의 채널만 고를 수 있습니다.
-    - 일정 알림이나 채널 글로 시작한 일, 그리고 #·@로 채널·메시지·양식·사람을 붙인 예약은 남이 쓴 글을 읽고 돌기 때문에 조심해서 돕니다: 바꾸는 일은 "항상 허용"으로 해 둔 것도 그때마다 승인을 묻고, 파일은 읽기까지만 묻지 않고 그 밖(쓰기 등)은 그때마다 묻습니다. 고른 모드도 쓰지 않고 늘 보통으로 돕니다. 정한 시간·간격에 도는 일과 **지금 돌리기**는 작업 탭에서 직접 맡길 때와 같고, 고른 모드로 돕니다.
-    - **한 번만 돌기**: 만들 때 이것을 켜면 한 번 돈 뒤 스스로 꺼집니다(지우지는 않으니 다시 켜서 또 쓸 수 있습니다). 정한 시간 예약이면 요일 대신 **날짜**를 골라 그날 그 시각에 한 번 돕니다. 지난 때로는 저장할 수 없습니다. 그때 앱이 꺼져 있었고 12시간도 지났으면 돌지 않고 꺼 두며, 줄에 그 까닭(AGENT-0028)이 보입니다. **지금 돌리기**는 한 번으로 세지 않습니다.
-    - 줄마다 켬/끔, 결과 대화 열기, 지금 돌리기, 고치기, 지우기가 있습니다. 예약은 이 화면에서만 만들고 고칩니다(AI가 스스로 예약을 만들지 못합니다).
-  - **쓰던 글은 남습니다**: 맡기는 칸에 쓰다 만 글과 붙인 자료는 업무마다 남아, 다른 탭에 다녀오거나 업무를 바꿨다 돌아와도 그대로입니다(앱을 끄면 지워집니다).
-  - **채널의 양식으로 올리기**: "배포 승인서로 올려 줘"처럼 말하면 AI가 그 채널에 등록된 양식을 읽고, 글 대신 그 양식을 채워 올립니다(올리기 전에 승인 창이 뜹니다). 양식을 만들거나 고치는 것은 사람만 합니다.
-  - **제안**: 맡기는 칸 바로 위에, 오늘 상황에 맞춰 바로 맡길 만한 일이 단추로 보입니다(오늘 브리핑, 다음 일정 준비, 놓친 대화 정리, 기한 된 할 일 정리). 업무의 프롬프트도 같은 줄에 있습니다.
-  - **오늘**(오른쪽 칸): 나를 기다리는 승인, 오늘 일정, 남은 할 일, 읽지 않은 대화가 대화 옆에 따로 서 있어, 대화를 내려도 그대로 보입니다. 줄을 누르면 그곳으로 가고, 일정·채널 줄의 AI 단추로 일정 준비나 놓친 대화 요약을 맡깁니다. 할 일은 여기서 바로 끝냄 표시를 할 수 있습니다. 위 막대 오른쪽 끝의 단추로 닫고 엽니다(닫아 둔 것을 기억하고, 닫혀 있을 때 나를 기다리는 것이 있으면 단추에 빨간 점이 보입니다).
-  - 오늘 칸은 앱이 가진 자료를 모아 보일 뿐 AI를 부르지 않습니다. AI 요약은 "오늘 브리핑 받기"를 누를 때만 돕니다.
-  - 왼쪽 **AI가 보는 자료**에 AI가 읽을 수 있는 노트·대화(워크스페이스마다 AI 접근 켬/끔)·일정·할 일·파일·MCP 서버가 보입니다.
-- **업무**: AI에게 맡길 때 쓸 것(지침, 작업 폴더, 모델 등)을 일의 종류마다 묶은 것입니다.
-  - **만들기**: AI 탭 왼쪽 **업무** 옆의 +를 누르고 폴더를 고르면 끝입니다. 폴더 이름의 업무가 생기고, 기억 노트도 켜집니다.
-  - **고르기**: 작업 탭 왼쪽 업무 목록에서 그 업무의 대화를 고르거나 새 대화를 열면 그 업무로 일합니다. 앱이 기억하므로, 대화·노트·일정의 ✨ 메뉴에서 맡긴 일도 이 업무로 돕니다(✨ 메뉴 맨 위에 "업무: 이름"이 보입니다). 업무의 작업 폴더에서 연 터미널은 그 폴더의 업무로 일합니다.
-  - **두 자리**: 업무 칸에는 ✏️와 ⚙️ 두 단추가 있습니다. ✏️ **지침과 AI 설정**은 이 업무가 AI에게 주는 것(지침, CLAUDE.md·스킬·서브에이전트·슬래시 명령, 연결할 MCP 서버, 훅, 플러그인이 더한 것)을, ⚙️ **업무 설정**은 업무 자체(이름, 작업 폴더, 모델, 혼자 해도 되는 일, 쓸 기능, 기억 노트, 프롬프트, 업무 전체의 내보내기·가져오기·복사·지우기)를 정합니다. 지침은 ✏️에서만 고칩니다.
-  - **고치기**: AI 탭 위의 업무 칸에서 ✏️를 누르면 지침과 **이 업무의 AI 설정**(CLAUDE.md·스킬·서브에이전트·슬래시 명령, 연결할 MCP 서버, 훅)이 보입니다.
-    - **어디에 저장되나**: 여기서 만들거나 고친 것은 작업 폴더가 아니라 **노트 폴더 안의 이 업무 자리**(`.krillspace/ai/<업무>/`, 숨은 폴더)에 보관하고, 이 업무로 일을 맡길 때마다 에이전트에게 넣어 줍니다. **작업 폴더의 파일은 바꾸지 않습니다.** 노트 폴더를 옮기거나 백업하면 함께 갑니다.
-    - **작업 폴더에 이미 있는 것**은 "작업 폴더" 표시와 함께 보입니다. 그것은 Claude Code가 그 폴더에서 스스로 읽습니다. 작업 폴더의 스킬·서브에이전트·명령을 여기서 고쳐 저장하면 **이 업무의 사본**이 생기고("이 업무" 표시), 같은 이름이면 그 사본을 쓰게 합니다. 사본을 휴지통으로 보내면 다시 작업 폴더의 것이 쓰입니다.
-    - **CLAUDE.md**는 둘이 따로 보입니다. "작업 폴더"의 CLAUDE.md는 보기만 하고, "이 업무"의 CLAUDE.md에는 더하거나 달리할 것만 적습니다. 실행할 때 둘 다 읽히고, 다르면 이 업무의 것을 따르라고 알려 줍니다.
-    - **지침**은 앱 설정에 저장되고, 일을 맡길 때 붙여 보냅니다.
-    - **연결할 MCP 서버**: 이 업무로 실행할 때 함께 연결할 서버를 한자리에서 봅니다.
-      - **이 업무의 서버**: **+** 로 이름과 한 줄(서버를 띄우는 명령, 또는 원격 서버의 `https://` 주소)을 적어 더하고(키가 필요한 서버면 **키(필요할 때만)** 칸에 이름과 값도), 휴지통 단추로 뺍니다. 환경 변수나 헤더처럼 더 적을 것이 있으면 연필 단추로 목록을 글(JSON)로 고칩니다(틀린 JSON은 저장되지 않습니다). 여기 적은 키 같은 값은 노트 폴더에 글자 그대로 저장되니, 노트 폴더를 남과 함께 쓴다면 비밀 값을 넣지 마세요.
-      - **작업 폴더의 서버**: 작업 폴더의 `.mcp.json`과 내 Claude Code 설정에 적힌 서버입니다(보기만). 이 업무로 맡긴 일에서 에이전트가 그 도구를 묻지 않고 씁니다(앱의 승인 창을 거치지 않습니다). 직접 꾸리지 않은 폴더(남에게 받은 저장소 등)라면 **이 업무에서 이 서버들에 연결하기**를 끄세요. 끄면 이 업무의 서버와 앱의 서버에만 연결합니다.
-      - **직접 추가한 서버**: 설정 > MCP 서버에서 직접 추가한 서버입니다. 이 업무가 쓸 것에 체크합니다. 고르지 않으면 기본 업무를 따르고, 기본 업무도 고르지 않았으면 모두 씁니다.
-    - **훅**: 에이전트가 일하는 동안 정해 둔 때에 이 컴퓨터에서 저절로 도는 명령입니다. 예를 들어 "도구가 돈 뒤 + Edit|Write"에 `npx prettier --write .`를 걸면 에이전트가 파일을 고칠 때마다 모양을 정리하고, "도구가 돌기 전 + Bash"에 검사 명령을 걸어 코드 2로 끝나게 하면 그 명령을 막습니다.
-      - **이 업무의 훅**: **+** 로 언제(도구가 돌기 전·뒤, 요청을 보낼 때, 답을 마쳤을 때, 대화를 시작·끝낼 때 등), 어느 도구(도구 때에만. 비우면 모든 도구), 명령을 적어 더하고 휴지통 단추로 뺍니다. 시간 제한 같은 것은 연필 단추로 글(JSON, Claude Code의 `hooks` 모양)로 고칩니다. 틀린 모양은 저장되지 않고, 한 업무에 100개까지입니다. 노트 폴더 안 이 업무 자리의 `hooks/hooks.json`에 보관하고 작업 폴더의 설정은 바꾸지 않습니다.
-      - 이 업무로 맡긴 일(Claude Code와 Codex)과 업무 폴더 터미널의 `claude`에 들어갑니다. 터미널에서 직접 띄운 `codex`에는 들어가지 않습니다.
-      - Codex는 처음 보는 훅을 믿는지 사용자에게 묻는데, 이 업무에 넣은 훅은 앱이 그 대화에서만 믿는 것으로 알려 줍니다. Codex에는 "알림이 뜰 때"(`Notification`)가 없어 그 훅은 돌지 않습니다. 파일을 고치는 도구에 거는 `Edit|Write`는 Codex에서도 걸리지만, 명령이 받는 입력은 파일 경로 대신 고친 내용 묶음(`apply_patch`)입니다.
-      - 적은 명령은 무엇이든 내 권한으로 돕니다. 뜻을 아는 명령만 넣고, 남에게 받은 훅은 켜기 전에 꼭 살펴보세요.
-      - **작업 폴더의 훅**: 작업 폴더의 `.claude/settings.json`과 내 Claude Code 설정에 적힌 훅이 언제마다 몇 개인지 보입니다(보기만). Claude Code가 그 폴더에서 스스로 돌리며, 고치려면 그 파일에서 고칩니다.
-    - **플러그인이 더한 것**: 이 업무가 쓰는 플러그인이 AI에게 지침·스킬·서브에이전트·명령·MCP 서버·훅을 더하면 맨 아래 "플러그인이 더한 것"에 점선 표시와 함께 보입니다(보기만). 이 업무로 맡긴 일과 터미널의 `claude`에 함께 들어가고, 스킬 이름 앞에는 플러그인 ID가 붙습니다. 빼려면 업무의 플러그인 목록에서 그 플러그인을 뺍니다. 같은 이름의 MCP 서버가 이 업무에도 있으면 이 업무의 것을 씁니다.
-    - **기본 업무**의 ✏️에서 만든 것은 모든 업무에 함께 들어갑니다.
-    - **Codex로 맡길 때** 다른 점: 스킬과 서브에이전트가 앞머리 없이 이름만으로 보입니다. 서브에이전트에 적은 모델(`sonnet` 등)은 쓰지 않고, 도구에 고치기나 명령 실행이 하나도 없으면 읽기만 하게 합니다.
-    - 업무의 작업 폴더에서 연 **터미널**에서 `claude`를 직접 띄워도 이 업무의 스킬·서브에이전트·명령과 서버가 함께 들어갑니다(터미널을 연 뒤에 바꾼 서버 목록은 새 터미널부터).
-    - 연 뒤에 다른 곳에서 그 파일이 바뀌었으면 덮어쓰지 않고 알려 줍니다.
-    - 알아 둘 것: 작업 폴더의 설정은 Claude Code가 늘 스스로 읽으므로, 앱에서 빼거나 가릴 수는 없습니다(같은 이름의 사본을 쓰라고 알려 줄 뿐입니다). 작업 폴더의 훅과 권한 규칙은 앱에서 고치지 않습니다.
-  - 이름, 작업 폴더, 모델, 묻지 않고 할 수 있는 범위, 쓸 기능(노트·대화·일정 등마다 허용·읽기만·매번 묻기·막기), 기억 노트, 프롬프트는 업무 칸의 ⚙️를 눌러 뜨는 **업무 설정** 창에서 정합니다. 이 업무가 필요 없으면 같은 창에서 지웁니다(작업 폴더의 파일과 노트 폴더에 보관한 이 업무의 AI 설정은 남습니다).
-  - **다른 업무에서 복사**: 업무 설정 창 위의 복사 단추를 누르고, 복사해 올 업무와 항목(지침, 프롬프트, AI 설정 파일, 모델, 업무 위의 플러그인 탭, 연결할 MCP 서버, 훅, 스스로 할 수 있는 일, 쓸 기능, 직접 추가한 MCP 서버 가운데 쓸 것)을 고릅니다. AI 설정 파일은 CLAUDE.md와 스킬(딸린 파일까지)·서브에이전트·슬래시 명령입니다. 그 업무가 보관하는 것과 그 업무의 작업 폴더에 있는 것을 함께 가져와 **이 업무의 것으로 보관**하고(CLAUDE.md는 둘을 이어 붙여 하나로), 이 업무의 작업 폴더에는 쓰지 않습니다. 이름이 같은 프롬프트·파일·서버가 이미 있으면 그대로 두고 건너뜁니다. "복사해 온 것으로 바꾸기"를 고르면 복사해 온 것으로 바뀌고 지금 내용은 사라집니다(지침과 모델은 늘 바뀝니다). 훅은 그 업무의 것만 이 업무의 훅 옆에 더하고(같은 훅은 두 번 넣지 않음), 작업 폴더의 훅과 권한 규칙은 복사하지 않습니다. 연결할 MCP 서버, 훅, AI가 할 수 있는 일을 정하는 항목은 처음에 꺼져 있습니다.
-  - **파일로 내보내기·가져오기**: 업무 설정 창 위의 **이 업무를 파일로 내보내기** 단추를 누르면 내보내기 칸이 열립니다. **내보내기**를 누르면 이 업무 전체를 파일 하나(JSON)로 저장합니다. 에이전트가 이 업무로 돌 때 보는 그대로, 이름, 지침, 프롬프트, 모델, 스스로 할 수 있는 일, 쓸 기능과 CLAUDE.md·스킬·서브에이전트·슬래시 명령의 글이 들어갑니다(이 업무의 것과 작업 폴더의 것을 합쳐서. 같은 이름이면 이 업무의 것, CLAUDE.md는 둘을 이어 붙임). 이 업무의 훅도 들어갑니다. 플러그인이 더한 것, 작업 폴더의 훅과 settings.json의 권한 규칙, 내 `~/.claude`의 설정은 들어가지 않습니다. 받은 쪽은 **파일에서 업무 설정 가져오기** 단추로 넣고, 모두 그 업무의 것으로 앱이 보관합니다(작업 폴더에는 쓰지 않습니다). **연결할 MCP 서버도 넣기**에 체크하면 이 업무의 서버와 작업 폴더의 서버 설정도 들어갑니다. 이때 설정에 적힌 키 같은 값이 파일에 그대로 들어가니, 남에게 주기 전에 확인하세요. 폴더 경로, 기억 노트, 스킬에 딸린 파일, 직접 추가한 MCP 서버의 로그인은 들어가지 않습니다. **쓰는 플러그인**(이름과 판, 대화 위 위젯 포함)과 **설정 > MCP 서버에서 더해 쓰는 서버**(이름과 주소·명령)는 늘 적어 둡니다. 플러그인 파일과 거기 넣은 값, 서버의 키는 들어가지 않습니다. 받은 쪽은 업무를 만들고 그 업무의 설정 창에서 폴더 모양 단추로 파일을 고른 뒤, 가져올 항목을 골라 넣습니다. 가져온 것도 그 업무의 것으로 보관합니다. 복사와 마찬가지로 MCP 서버, 훅, AI가 할 수 있는 일을 정하는 항목은 꺼져 있으니, 남이 만든 파일이면 켜기 전에 확인하세요(MCP 서버와 훅은 이 컴퓨터에서 명령을 실행할 수 있습니다).
-  - **다른 컴퓨터에서 가져왔을 때 없는 것**: 가져온 업무가 쓰는 플러그인이 이 컴퓨터에 없거나 꺼져 있으면, 그리고 쓰는 MCP 서버를 이 컴퓨터에서 찾지 못하면(주소나 명령이 같은 서버를 찾습니다) 가져오기 결과에 모아 보여 주고 **설정 > 플러그인**·**설정 > MCP 서버**로 가는 단추를 답니다. 작업 탭의 업무 > 플러그인·MCP 서버 목록에도 흐린 줄로 "없음"·"꺼짐"·"쉬는 중"·"설정 필요"가 보입니다. 플러그인을 설치하거나 켜면 바로 쓰이고, 같은 MCP 서버를 더하면 그 업무에 저절로 붙습니다. 필요 없으면 줄에 마우스를 올려 ×로 뺍니다. 플러그인에 넣는 값(주소·토큰)은 파일에 없으니 빨간 점이 보이는 플러그인을 눌러 다시 넣습니다.
-  - **AI 설정 전체**: **설정 > AI > AI 설정 파일**에서 이 기기의 AI 설정 전체(모든 업무, 작업 폴더 목록, 기본 요청)를 파일로 내보내고 가져옵니다. 가져오면 파일의 업무가 더해지고(같은 업무는 파일의 것으로 바뀜) 지워지는 것은 없습니다. 이 컴퓨터에 없는 작업 폴더는 빼고 들어오고, 기본 업무의 "AI가 쓸 기능"은 바뀌지 않습니다. 업무가 쓰던 MCP 서버는 이름·주소로 이 컴퓨터의 서버와 맞추고, 없는 플러그인·서버는 업무 하나를 가져올 때처럼 모아 알립니다.
-  - **AI에게 시키기**: 대화나 터미널의 AI에게 "이 업무 지침을 저 업무에도 넣어 줘", "A 업무 설정을 B로 복사해 줘"처럼 말해도 됩니다. AI는 업무 목록과 설정(지침, 프롬프트, CLAUDE.md·스킬 등. 이 업무의 것과 작업 폴더의 것 모두)을 읽고, 이름·지침·모델·프롬프트·AI 설정 파일을 고치거나 다른 업무로 옮깁니다. AI가 고치거나 옮긴 파일도 그 업무의 것으로 노트 폴더에 보관하고, 작업 폴더의 파일은 바꾸지 않습니다. 고칠 때마다 승인 창이 뜹니다. 연결할 MCP 서버, 훅, 스스로 할 수 있는 일, 쓸 기능, 작업 폴더 위치는 AI가 바꾸거나 복사하지 못하므로 직접 합니다(MCP 서버와 훅은 업무 칸의 ✏️, 나머지는 업무 설정 창).
-  - **기본 업무**는 따로 만들지 않아도 있는 업무입니다. 기본 업무의 "내 지침"과 ✏️에서 만든 AI 설정은 모든 업무에 붙고, 쓸 기능과 직접 추가한 MCP 서버 고르기는 다른 업무가 따로 정하지 않은 것의 바탕이 됩니다.
-  - **기억 노트**: 에이전트가 이 업무에서 알게 된 것을 다음 대화에서도 기억하게 해 주는 노트입니다. 켜면 노트 탭의 "AI memory" 폴더에 노트("Memory - 업무 이름")가 생기고, 에이전트는 이 업무로 일을 시작할 때마다 그 노트를 먼저 읽습니다. 다음에도 알아야 할 것(정해 준 규칙, 자주 필요한 정보)이 생기면 노트에 덧붙이는데, 덧붙일 때마다 먼저 물어봅니다. 직접 읽고 고쳐도 되고, 끄면 더는 읽지 않을 뿐 노트는 남습니다.
-  - **스킬·서브에이전트·슬래시 명령**이 무엇인가:
-    - 스킬: 한 가지 일을 하는 방법을 적어 둔 설명서. 맡은 일이 "언제 쓸지"에 맞으면 에이전트가 스스로 읽고 따릅니다(예: 주간 보고서 쓰는 법).
-    - 서브에이전트: 한 가지 일만 맡는 보조 에이전트. 에이전트가 일하다가 그 부분만 떼어 맡깁니다(예: 코드 검토만 하는 검토자).
-    - 슬래시 명령: 자주 시키는 말을 이름을 붙여 저장해 둔 것. 터미널의 에이전트에게 `/이름`을 입력하면 저장해 둔 말이 그대로 요청으로 들어갑니다(예: "내가 바꾼 파일을 검토해 줘"를 review로 저장하면 `/review`).
-  - 결과 카드에 어느 업무로 돌았는지 보입니다.
-- **채널과 업무**: 채널을 보다가 작업 탭에 오면 맡기는 칸 위에 **#채널 붙이기** 제안이 뜹니다. 저절로 붙지 않으므로 채널과 상관없는 일에는 그 채널의 팀 지침이 끼지 않습니다. 누르거나 #으로 채널(또는 그 채널의 메시지·양식)을 붙이면 그 채널의 일이 되어 팀 지침과 팀 프롬프트가 붙습니다("#채널 팀 지침을 따릅니다"가 보임). AI는 이 지침을 그 대화의 모든 답과 그 채널에 올리는 글·양식에 따릅니다. 다른 곳에서 시작한 일이라도 AI가 어떤 채널을 읽거나 그 채널에 글을 올릴 때는 그 채널의 팀 지침을 함께 받습니다. 채널 설정의 AI 탭에서는 채널의 모든 사람에게 같은 팀 지침·프롬프트를 정합니다.
-- **지침이 붙는 순서**: 내 지침 → 업무 지침(과 기억 노트) → 워크스페이스 팀 지침 → 채널 팀 지침. 작업 폴더의 CLAUDE.md가 이 지침들보다 앞섭니다.
-- **지금 보는 것**: AI는 사용자가 지금 열어 둔 노트·파일·채널·스레드를 알 수 있어, "이 스레드 요약해 줘"처럼 물으면 됩니다.
-- **직접 추가한 MCP 서버**: **설정 > MCP 서버**에서 MCP 서버를 더하면 앱이 연결해 두고 그 도구를 에이전트에게 내줍니다(업무마다 쓸 것은 업무 칸의 ✏️에서 고릅니다).
-- **MCP 서버 고르기(플러그인처럼)**: 작업 탭 왼쪽 목록의 지금 업무 아래, **플러그인**과 **대화** 사이에 **MCP 서버**가 있습니다. 이 업무가 쓰는 서버가 보이고(점: 초록=연결됨, 노랑=잇는 중, 빨강=로그인 필요·실패), 톱니를 누르면 고르기 창이 뜹니다.
-  - **기본 제공**: 서비스가 직접 운영하는 서버입니다. 체크하면 앱에 켜지고 이 업무가 씁니다. 처음에는 설정 > MCP 서버에서 **로그인**을 누르고 브라우저에서 허락합니다(토큰은 이 기기에 잠가 둡니다).
-    - **Atlassian (Jira, Confluence)**: Atlassian이 만든 원격 서버(`https://mcp.atlassian.com/v1/mcp`). 내 Atlassian 권한 안에서만 쓰이고, 무언가를 바꾸는 도구는 승인을 받습니다.
-  - **직접 추가한 서버**: 설정 > MCP 서버에서 직접 더한 로컬 서버(명령으로 띄움)·원격 서버(주소로 붙음)입니다. 업무마다 체크로 고릅니다. 묶음 제목 옆 ＋ 단추(서버 직접 추가)를 누르면 설정 > MCP 서버가 열립니다.
-  - **플러그인이 붙인 서버**: 이 업무에서 쓰는 플러그인이 붙이는 서버입니다. 목록에서는 오른쪽에 플러그인 이름이 보입니다. 빼려면 업무 > 플러그인에서 그 플러그인을 뺍니다. 플러그인에 넣어야 할 값이 비어 있으면 빨간 점과 **값 필요**로 보이고, 누르면 그 플러그인의 창이 떠서 값을 넣을 수 있습니다.
-  - **이 업무만의 서버**: 업무 칸 ✏️에서 더한 것으로, 이 업무에서는 늘 씁니다.
-  - **대화마다 추리기**: 대화 위의 🔌 단추(🧩 옆)를 누르면 이 업무가 쓰는 서버가 보입니다. 이 대화에서 필요 없는 것은 체크를 풀면 이 대화에서만 빠집니다.
-  - 설정 > MCP 서버 맨 위에도 **기본 제공 MCP 서버** 목록이 있어 켜고 끌 수 있습니다. 기본 제공 서버는 이름·주소를 고치거나 지우지 못합니다(끄기만).
-  - Jira·Confluence **클라우드**(주소가 `회사.atlassian.net`)만 됩니다. 회사 서버에 직접 설치한 것(Data Center)은 되지 않습니다.
-  - Codex로 맡긴 일에도 **이 업무만의 서버**와 플러그인이 붙인 서버가 들어갑니다. 다만 SSE 방식 서버는 Codex가 잇지 못해 빠지고, 작업 폴더의 `.mcp.json`은 Codex가 읽지 않습니다. 브라우저로 로그인해야 하는 원격 서버는 **직접 추가한 서버**로 넣고 앱에서 로그인해 쓰세요.
-  - **AI에게 채워 달라고 하기**: 직접 적기 어려우면 대화나 터미널의 AI에게 "○○ MCP 서버를 앱에 추가해 줘"라고 하세요. AI가 설정 > MCP 서버의 추가 양식을 채워 열어 줍니다. 내용을 확인하고, 토큰 같은 비밀 값은 직접 넣은 뒤 **저장**을 눌러야 MCP 서버가 생깁니다. AI는 저장하거나 켜지 못하고, 비밀 값을 받지도 않습니다.
-- **MCP 서버가 처음이라면(찾고 더하는 방법)**: 같은 내용이 업무 칸 ✏️의 "연결할 MCP 서버"와 설정 > MCP 서버의 **MCP 서버가 처음이라면** 줄을 펼치면 보입니다.
-  - **무엇인가**: MCP 서버는 AI에게 도구를 더해 줍니다(디자인 도구, 이슈 트래커, 데이터베이스 등). 직접 만드는 일은 드뭅니다. 서비스가 만들어 둔 것이 있고, 앱에는 거기에 어떻게 붙는지만 적습니다.
-  - **두 종류**: **주소**(`https://…`)로 붙는 서버는 그 서비스 쪽에 이미 떠 있어서 이 컴퓨터에서 실행되는 것이 없습니다. **명령**(예: `npx -y 패키지-이름`)으로 적는 서버는 필요할 때마다 그 프로그램을 이 컴퓨터에 내려받아 띄우고 끝나면 내립니다(직접 띄워 둘 필요가 없습니다). `npx`는 Node.js가, `uvx`는 uv가 깔려 있어야 합니다. 터미널에 `node --version`을 쳐서 있는지 봅니다.
-  - **어디서 찾나**: 쓰려는 서비스의 도움말이 가장 정확합니다(웹에서 "(서비스 이름) MCP"). 옮겨 적을 주소나 명령이 나와 있습니다. 찾아볼 수 있는 목록은 공식 MCP 서버 목록(registry.modelcontextprotocol.io)과 GitHub의 MCP 서버 목록(github.com/mcp)이고, 안내 안의 단추로 브라우저에서 엽니다.
-  - **어떻게 더하나**: 업무 칸 ✏️에서는 "이 업무의 서버" 옆 **+** 를 눌러 이름을 붙이고 주소나 명령 전체를 붙여 넣습니다. 설정 > MCP 서버에서는 **MCP 서버 추가**를 눌러 주소면 "주소(HTTP)", 명령이면 "명령 실행"을 골라 적습니다.
-  - **키(API 키, 토큰)가 필요하면**: 서비스에서 받은 키를 함께 적습니다. 주소로 붙는 서버에는 헤더로 보내는데, 대부분 이름은 `Authorization`, 값은 `Bearer ` 뒤에 키를 붙인 것입니다(서비스 도움말에 나온 이름을 따르세요). 명령으로 띄우는 서버에는 도움말에 나온 이름의 환경 변수로 넘깁니다. 업무 칸 ✏️에서는 더할 때 **키(필요할 때만)** 칸에 이름과 값을 적고(노트 폴더에 글자 그대로 저장), 설정 > MCP 서버에서는 "헤더"나 "환경 변수"에 더합니다(이 기기에 잠가서 보관). 키를 잠가 두고 싶으면 설정 쪽에서 더하세요. 키 대신 로그인을 요구하는 서버는 설정 > MCP 서버에서 더한 뒤 **로그인**을 누릅니다.
-  - **가장 쉬운 길**: AI에게 "○○ MCP 서버 찾아서 앱에 추가해 줘"라고 하면 찾아서 양식을 채워 줍니다(바로 위 "AI에게 채워 달라고 하기").
-  - **조심할 것**: 명령 종류의 서버는 이 컴퓨터에서 내 권한으로 도는 프로그램입니다. 믿을 수 있는 곳에서 만든 것만 더하세요.
-- **폰에서 쓰기(설정 > 모바일)**: 폰 브라우저에서 이 PC의 Krillspace를 씁니다. 아래 탭 다섯 개가 있습니다. 일은 PC에서 돌아가므로 PC와 앱이 켜져 있어야 합니다.
-  - **업무**: 업무의 대화를 봅니다. 답을 읽고, 말을 보내고(AI가 일하는 중이면 그 일에 끼어듭니다), 멈춥니다. 📎로 사진·파일(10MB까지, 큰 사진은 줄여서)을 붙여 맡길 수 있습니다(일하는 중에 끼어드는 말에는 붙이지 못합니다).
-    - **예약**: 위쪽의 시계 아이콘을 누르면 예약 목록이 나옵니다. PC의 예약과 같은 목록입니다. **새 예약**으로 걸고, 예약을 눌러 고치거나 지우고, 스위치로 켜고 끄고, **지금 돌리기**로 바로 시킵니다. 요청 내용 칸에서 `#`을 치면(또는 **#** 단추) 채널·노트·파일·일정을, `@`를 치면 사람을 골라 붙입니다. 채널 오른쪽의 **›** 를 누르면 그 안의 양식과 메시지를 고를 수 있습니다.
-  - **채팅**: 워크스페이스의 채널과 DM을 봅니다. 읽지 않은 수가 보이고, 열면 읽음으로 표시됩니다. 글과 사진·파일을 올리고, 답글을 보고 씁니다. 그림은 눌러 크게 보고, 그림이 아닌 첨부는 PC에서 엽니다.
-    - **태그**: PC와 같습니다. `@`를 치면 사람과 그룹, `#`을 치면 채널과 공유 노트가 입력 칸 위에 뜨고, 눌러서 넣습니다. 보낸 글의 `#이름`을 누르면 그 채널이나 노트가 열립니다.
-    - **양식**: 입력 칸 옆의 양식 아이콘을 누르거나 글 맨 앞에 `/`를 치고 **양식 보내기**를 고릅니다. 항목을 채워 보내면 카드로 올라가고, 승인 같은 응답 단추도 폰에서 누릅니다. 양식을 만들고 고치는 것은 PC에서 합니다.
-  - **일정**: 오늘부터 2주의 일정을 날짜별로 봅니다(‹ ›로 한 주씩). 일정을 누르면 장소, 회의 링크, 참석자, 메모가 보입니다. 읽기만 합니다.
-  - **노트**: 내 노트(최근 고친 순, 찾기)와 워크스페이스의 공유 노트를 읽습니다. 노트 안의 링크를 누르면 그 노트나 채널로 갑니다. 고치기는 PC에서 합니다.
-  - **파일**: PC의 파일을 이름과 내용으로 찾습니다. 찾는 곳은 PC의 파일 탭과 같습니다(설정 > 파일). 아무것도 치지 않으면 최근 30일 안에 고친 문서와 사진이 보입니다. 사진·PDF·Word·Excel·PowerPoint는 바로 보이고, 한글(hwp) 문서는 글만 보입니다. **저장**은 폰에 내려받고(100MB까지), **AI에게 맡기기**는 그 파일을 새 대화에 붙입니다(50MB까지). 고치거나 지우는 것은 PC에서 합니다. 노트나 대화에 걸린 파일 링크를 누르면 찾는 곳 밖의 파일도 열립니다.
-  - AI의 승인 요청은 어느 탭에서든 맨 위에 떠서 허용·거부로 답합니다.
-  - **연결 방법**: 설정 > 모바일 맨 위에서 **Tailscale**과 **중계 서버** 가운데 하나를 고릅니다. 고른 하나만 씁니다. 바꾸면 다른 방법으로 이은 폰은 끊기고, 되돌리면 다시 붙습니다. 연결한 폰의 목록과 대수(방법마다 5대까지)도 따로라, 같은 폰도 방법마다 한 번씩 연결합니다.
-  - **Tailscale**: 이 PC와 폰에 **Tailscale**을 깔고 같은 계정으로 로그인해 켭니다(무료). 앱은 Tailscale 망 안에서만 폰의 연결을 받습니다. 가운데 서버가 없습니다.
-  - **중계 서버**: 폰에 Tailscale을 깔기 어려우면, 내 계정으로 작은 **중계 서버**를 띄우고 연결 방법에서 **중계 서버**를 골라 그 주소와 토큰을 넣습니다. Cloudflare 무료 요금제로 띄우는 법은 그 칸의 **중계 서버 만드는 법**(저장소의 `app/relay-cloudflare/README.md`)에 있습니다. 넣으면 QR이 중계 주소를 가리켜 폰에 Tailscale이 없어도 열립니다. 중계 서버는 잠긴 메시지를 나르기만 해서 대화 내용을 읽지 못하고, 토큰은 내 PC만 그 중계에 붙게 합니다. 점의 색으로 상태를 봅니다: 초록은 연결됨, 주황은 닿지 않음(계속 다시 시도) 또는 토큰이 틀림, 빈 점은 연결한 폰도 QR도 없어 아직 붙지 않음.
-  - **잇기**: 설정 > 모바일에서 **폰 연결하기**를 누르면 QR 코드가 뜹니다. 폰 카메라로 찍으면 폰 브라우저에 Krillspace가 열리고 연결됩니다. QR은 5분 동안, 한 번만 쓸 수 있습니다. 폰은 연결 방법마다 5대까지 이을 수 있습니다.
-  - **앱처럼 쓰기**: 폰 브라우저의 공유 메뉴에서 **홈 화면에 추가**를 누르면 아이콘으로 엽니다. 아이폰에서는 홈 화면 앱이 Safari와 따로 기억하므로, 처음 열면 "아직 PC에 연결되지 않았습니다"가 뜹니다. PC에서 **폰 연결하기**를 눌러 QR 아래에 뜬 **연결 코드**(XXXXX-XXXXX, 5분 동안 한 번)를 그 화면에 넣으면 연결됩니다. 다음부터는 코드 없이 바로 붙습니다(이 폰에 기억한 키로).
-  - **닫으면 끊깁니다**: 폰에서 앱이나 Safari를 닫거나 다른 앱으로 넘어가면 폰이 페이지를 멈춰 연결이 끊기고, PC 목록에서도 "연결 안 됨"이 됩니다. 다시 열면 바로 다시 붙고 보던 화면을 새로 읽습니다.
-  - **알림**: 폰의 **업무** 탭 위쪽 종 모양을 눌러 켭니다. AI가 일을 끝냈을 때, 승인을 기다릴 때, 채팅에서 나를 부르거나 내 스레드에 답했을 때(PC의 채널 알림 설정을 따름) 알림이 오고, 누르면 그 대화나 채널이 열립니다. PC에서 앱을 보고 있거나 그 폰으로 보고 있는 동안에는 보내지 않습니다. 켜면 확인 알림이 하나 옵니다. PC와 Krillspace가 켜져 있어야 옵니다.
-    - **https로 연 폰에서만** 됩니다. 중계 서버는 원래 https입니다. Tailscale은 설정 > 모바일의 **https도 사용**을 켜고 새 QR 코드로 폰을 다시 연결합니다. 처음이면 Tailscale 관리 화면의 DNS에서 MagicDNS와 HTTPS Certificates를 먼저 켭니다. 인증서를 받으면 이 PC의 Tailscale 이름이 공개 인증서 기록에 남습니다. http로 이은 폰도 그대로 쓸 수 있습니다(알림만 안 됨).
-    - 아이폰은 iOS 16.4부터, **홈 화면에 추가한 앱**에서만 켤 수 있습니다.
-    - 알림 글은 폰의 키로 잠가 폰 브라우저의 알림 서버(Apple, Google 등)를 거쳐 갑니다. 그 서버는 내용을 읽지 못합니다. 잠금 화면에는 글이 보이니, 보이지 않게 하려면 폰 설정에서 미리보기를 끄세요.
-  - **폰에서 연결 끊기**: 각 탭의 맨 위 오른쪽 끝에 있는 나가기 아이콘을 누르고 **연결 끊기**를 누릅니다. 폰에 저장된 연결이 지워지고 PC의 폰 목록에서도 사라집니다. 다시 쓰려면 PC에서 새 QR 코드나 연결 코드를 만듭니다. AI에게 맡긴 일은 PC에서 계속됩니다.
-    - PC가 꺼져 있을 때는 꺼져 있다는 화면이나 "다시 연결하는 중" 띠(5초 넘게 이어질 때)의 **연결 끊기**로도 끊을 수 있습니다. 이때는 PC의 폰 목록에 예전 폰이 남으니 설정 > 모바일에서 지우세요.
-  - **폰에서**: 맨 위에서 업무를 고르고, 대화를 누르거나 **새 대화**로 시작합니다. 폰에서 시작한 대화도 PC의 대화 목록에 그대로 남습니다. 승인을 기다리는 요청이 있으면 맨 위에 보이고, PC의 승인 창과 똑같이 **이번만 허용**, **항상 허용**, **이 작업 동안 이 사이트 허용**, **거부** 가운데 고릅니다(요청에 따라 보이는 것이 다릅니다). PC와 폰 어느 쪽에서 답해도 됩니다.
-  - **안전**: 폰과 PC 사이의 모든 내용은 QR 코드에 든 키로 종단간 암호화됩니다. 연결 키는 이 PC에 잠가 두고, 폰을 잃어버리면 설정 > 모바일의 목록에서 그 폰을 지우세요(바로 끊깁니다). 폰에서는 업무·채널 설정을 바꾸거나 노트를 고칠 수 없습니다.
-  - 백업 파일에는 연결한 폰이 들어가지 않습니다. 새 PC에서는 폰을 다시 잇습니다.
+- **Choosing an agent and checking the install**: The app's AI features hand work to **Claude Code** or **Codex** (the OpenAI Codex CLI). Choose one under **Settings > AI** in "Agent". That program must be installed and signed in on this computer (notes, chat, calendar, tasks and search work without it). Below the choice you see whether it is installed, its version, and whether it is signed in.
+  - Install Codex with Node.js (npm): `npm install -g @openai/codex`. Sign in with `codex login`. The app uses this computer's Codex settings as they are. The MCP servers, skills, subagents, slash commands and hooks you added to a project are passed in by the app for that conversation only (it does not change `~/.codex`). An old version without `codex app-server` cannot receive them, so update to a newer version.
+  - If a task ends with "The agent's sign-in has expired", the login token changed, for example because you signed in again somewhere else. Sign in again in the terminal (for Claude Code, run `claude` and then `/login`; for Codex, run `codex login`) and send the request again. If it already works in the terminal, just send it again.
+  - If a task ends with "This account cannot use the chosen model", the model set in the project's ✏️ model field (empty means the agent's default) or in the agent's own settings file is not available on your account. Clear or change the project's model. If the project has no model, edit or remove the `model` line in `~/.codex/config.toml` for Codex or `~/.claude/settings.json` for Claude Code (the app does not change those files).
+  If the agent is not installed, you see the install command for this computer (Mac or Windows). **Install in terminal** puts that command into a new terminal tab (you press Enter yourself), and the ↗ button next to it opens the official install guide in your browser. After installing, check again with ↺. The Work tab shows the same notice on one line.
+- **Letting the AI operate websites for you**: Ask something like "Sort out what came in today on the service desk" or "File this as a ticket with this content". The AI then reads pages, clicks and enters text in the **app browser** (a browser window inside the app that keeps your sign-ins).
+  - An approval window appears for each site and shows, step by step, what the AI wants to do on which site. **Allow once** covers that one step only. If you choose **Allow this site for this task**, this conversation (or terminal) is not asked about that site again until you quit the app. If the AI moves on to another site, it stops and asks again.
+  - The window opens behind the one you are using, and a blue arrow (a virtual mouse) shows what it clicks. It does not use your mouse or keyboard, so you can keep doing other work.
+  - Press **Stop** under the address bar, or close the window, and it stops at once. Any permission you gave for this task is cancelled too.
+  - The AI does not handle sign-in, passwords, card numbers, verification codes or file pickers. Enter them yourself in that window and then tell the AI to continue. You also have to click any confirmation dialog the site shows.
+  - Instead of sending screenshots, the app gives the AI only the text of the page, and after a click it gives only what changed. This uses fewer tokens. If you also say what you are looking for ("only the printer ticket"), the AI reads just that part and uses fewer still.
+  - To block this entirely, go to ⚙️ (**Project settings**) in the project panel > **What AI can use** and set **App browser** to blocked.
+- **Approval**: Reading happens right away. Writing (editing a note, sending a message and so on) runs only after you allow it in an approval window in the app. The approval window waits for 2 minutes, and if there is no answer the action does not run. If you stop the AI before that, the window disappears. If you choose "Always allow in this project", you are not asked again in that project only (other projects still ask). Take it back with the trash button under **Always allowed** below that project in the Work tab, or in **Settings > AI**. Changing project settings has no "Always allow" and asks every time.
+  - What the AI (Claude Code) in the Work tab does in the work folder (reading and editing files, running commands) runs without asking as far as you chose under **On its own** in the project's ✏️. Anything beyond that is asked in the same approval window. Example: in a project set to "App tools + read files in the folder", if the AI tries to write `plan.md`, the "Create or overwrite a file" approval window shows the file name and content. You can remember file writes and edits with "Always allow". Running commands differs from command to command, so it asks every time. Codex CLI does not use this approval window and does nothing outside the range you chose.
+  - **Choosing the AI per conversation**: On the start screen of a new conversation, choose **Claude Code** or **Codex** to handle that conversation. At first, the one chosen in Settings > AI is selected. It is fixed when you send the first message and cannot be changed afterwards (only that AI remembers what was said before). If you change the setting, existing conversations continue with their original AI. In a project that mixes both AIs, the conversation list on the left shows which AI each one uses. You can also choose it in **New conversation** on the phone. The model name you enter in the project's ✏️ applies only to the AI chosen in settings.
+  - **Artifacts**: If you ask for something to keep or keep editing (for example "Make a page that shows this month's schedule at a glance" or "Draw this flow as a flowchart"), the AI creates it as an artifact and shows it in the panel beside the conversation. It can be a web page, a document, a flowchart, a picture or code.
+    - To change it, ask in the conversation. Each change creates a new version, and the **‹ ›** buttons at the top let you view and restore earlier versions (the latest 50).
+    - The icons at the top let you view the source, copy, save as a file, save as a note (documents and flowcharts), and delete.
+    - An artifact button stays under the turn that created it. The box icon above the Work tab collects everything that was made. At first it shows everything made in the current project, regardless of conversation. Turn on **Every project** to see other projects' artifacts too. Things you ask for in the terminal are collected here as well.
+    - On the phone, collect and view them from the stacked-paper icon above the **Work** tab, in full screen.
+    - The program inside an artifact runs in a separate sandbox that cannot reach the app's data or the internet. So it cannot load pictures or live data from outside sites, and anything you type into it is erased when you close it. If you click a link inside, the app shows the address and asks whether to open it in the browser.
+  - **Conversation mode**: Choose it per conversation with the mode button (shield icon) in the input box. A new conversation starts in **Normal**, and the mode you choose stays with that conversation.
+    - **Normal**: As described above, the AI does by itself what the project settings allow and asks for anything else in an approval window (Codex does not ask and does not do it).
+    - **Plan only**: The AI changes nothing and only answers with a plan. It blocks, without asking, not only editing files and running commands but also app features that change notes, chat or the calendar. If you click **Go ahead with this plan** under the answer, the conversation switches to Normal and "Go ahead with the plan above" is sent in the same conversation to carry it out. Codex has no plan mode, so it is made to plan in a read-only state.
+    - **Without asking**: It edits files and runs commands without asking. Use it only in folders you trust. App features such as posting to chat or editing notes still show an approval window in this mode.
+    - Only a person changes the mode. The AI cannot change it by itself. Tasks you hand over with ✨ and that end up as a result card always run in Normal. For schedules, you choose the mode per schedule (see **Schedules** below).
+- **AI access per workspace**: In **Settings > AI**, you decide for each workspace whether the AI can see chat.
+- **Work screen** (⌘/Ctrl+1, the app's first screen): This is where the AI lives.
+  - Type a request in the top box, such as "Prepare for tomorrow's meeting" (⌘/Ctrl+Shift+A jumps straight there). The app runs the agent in the background, and your message and its answer pile up as a **conversation** of the current project. If you send a follow-up, the AI remembers the earlier conversation and carries on (Claude Code's conversation resume). The project's prompt buttons go to the same conversation.
+  - One project can have several conversations (one per request). In the **Work** list on the left, a project's conversations appear under it, and clicking one switches to it (if it belongs to another project, the current project changes too). Start a new one with **New conversation** at the top (or **+** below the input box).
+  - **Collapsing and expanding**: Use the project name or the chevron (›) on the right to collapse or expand a project. Clicking the project name or the plugins, MCP servers and always-allowed actions under it does not change the project, so you can expand another project just to look, and the conversation you were viewing stays as it is. Under a project, **Plugins**, **MCP servers**, **Conversations** and **Always allowed** are all collapsed at first, and each row shows how many items it holds (the conversations row shows a dot if one is answering or unread). Click a row to expand it. The **+** on the conversations row opens a new conversation while the row stays collapsed. The stacked-chevron button in the **Work** title row does **Expand all** (it also expands groups of projects you create later) and **Collapse all**. The collapsed state is remembered on this device.
+  - Each conversation runs separately. While one conversation is answering, you can give instructions in another. A conversation that is answering shows a blue dot, and one that finished while you were not looking shows a green dot (if another project has such a conversation, a dot appears next to that project's name). You can stop one with the stop button.
+  - **Adding instructions while it works**: If you send a message while the AI is answering, it does not start a new turn. The message goes into the work in progress (for example "Put it in a table" or "Skip the remaining steps"). The AI reads it at its next step, takes it into account and carries on. The message you sent appears small under your message in the conversation as "Sent while working". If the answer had just finished and the message could not be passed on, it appears as "Not passed on", so send it again. A message with a file attached can be sent only after the answer finishes. This works with both Claude Code and Codex (for Codex, you need a newer version with `codex app-server`; with an old version, send after the answer finishes).
+  - In the header above the conversation, rename it with ✏️ (for example "Site A / Kim / Batch delay") and fold it as **Done** with ✓. A folded conversation is not deleted. It stays in the list under "Done n" (where n is the count), and you can open it to bring it back or just keep talking in it. The trash button deletes the conversation.
+  - **Pinning conversations**: Pin a conversation you open often with the pin button in the header above the conversation (or the pin that appears when you hover over it in the list on the left). A pinned conversation sits at the top of the list with a pin, and it is not deleted when old conversations are cleared because there are too many. Folding it as done removes the pin.
+  - Conversations remain after you restart the app (they are locked to this device). If you change the project's work folder, the next message starts fresh.
+  - Set how long a task may run under **Settings > AI > Long tasks**, so long tasks are not cut off. The default is "Stop only if the agent hangs" (20 minutes), which is a timeout for one task you handed over. While the agent reads, writes and runs commands, it is left alone however long that takes. It is stopped only when the agent itself puts out nothing for 20 minutes (for example a command that hangs). Pausing the conversation yourself does not count. "Stop after a set time" stops the task once that many minutes have passed since it started, even if it is still working, and "Don't stop" leaves it until it finishes (use the stop button if it seems stuck). When a task is stopped, the conversation shows the reason, and you can tell it to continue.
+  - When an agent (Claude Code or Codex) hits its **usage limit**, that turn appears as a card. The card shows the time the limit resets (as reported by the agent), a **Continue automatically when the limit resets** checkbox, and a **Try again** button at the bottom right. If you check the box, the app sends the same message to the same conversation 1 minute after the reset time (the app must be running). If you leave it unchecked, nothing happens until you press Try again later. After you restart the app it forgets what to resend, so write it again in the input box and send it.
+  - Set how many conversations to keep under **Settings > AI > AI conversations**. The default is 200 per project. When you exceed it, starting a new conversation deletes the oldest ones first (folded ones first). If you turn off **Delete old conversations automatically**, all of them stay until you delete them yourself. You can always delete a conversation yourself: with the trash in the conversation header, or with the trash that appears when you hover over a conversation in the list on the left.
+  - **Ask the AI quickly**: While you use another program, press the global shortcut (Windows Ctrl+Alt+Space, Mac ⌃⇧Space; change it in Settings > Shortcuts) and a small window opens. Type a question and press Enter to ask it in a **new conversation** of the current project. The answer appears right in that window. If you type more, it continues that conversation.
+    - **Tab**: Switch project (filter by name). This does not change the app's current project.
+    - **↑↓**: Pick one of that project's conversations in progress. Type and press Enter to ask in that conversation. Press Enter on an empty box to open that conversation.
+    - **⌘/Ctrl+Enter**: Open that conversation in the app's AI tab. **⌘/Ctrl+N**: New question. **Esc**: Go back one step, and close at the last step.
+    - **Attaching files and pictures**: Paste into the box (screenshots too) or drag onto the window. To drag a file in from another program, first turn on the **pin** below. With the pin on, the window stays open even when you click elsewhere.
+    - If the pin is off, the window hides when you click elsewhere, but the AI keeps answering. Press the shortcut again and the conversation you were viewing comes back as it was. If an answer finishes while you are looking at neither the app nor this window, you get a system notification (clicking it opens that conversation).
+    - If the AI tries to change something, an approval window appears in the app window, and the quick question window shows "The AI is waiting for your approval in the app" (click it to go to the app window).
+  - **Screen layout**: There is only one scroll area, in the middle. At the top are the current project and the view picker (**Conversation**, **One-off Q&A**), and at the bottom is the input box, always in the same place. The input box does not move however long the conversation gets, and a long answer makes the screen longer instead of scrolling inside the answer. When a new answer arrives, the view moves to the bottom, unless you are reading further up, in which case it stays. The input box starts as one line and grows as you type. Suggestions and prompt buttons sit on one line above it (scroll sideways if there are many). If you open the terminal large and the space gets short, the suggestions line folds away to leave room for the conversation.
+  - **Where to put Today**: The Today panel (pending approvals, today's events, tasks, unread conversations) sits on the right by default. Move it **left, right, up or down** with the four buttons in its header. Placed above or below, the cards become a low strip side by side. Drag the border between the Today panel and the conversation to resize it (the width when it is at the side and the height when it is above or below are remembered separately), and double-click the border to go back to the default size. The position, size and open or closed state are remembered on this device.
+  - **Conversation** view: This is the current conversation of the current project. **One-off Q&A** view: This is for asking once and getting an answer, without it turning into a conversation. Things that run once and end, like today's briefing and event preparation, and tasks handed over with ✨ in chat, notes or the calendar, pile up here as cards (the tab shows the count, and handing over a new one switches to this view). The terminal opens only when you click "Continue in terminal". The clock button in the top bar is **AI activity**, and the alarm clock button is **Schedules**.
+  - **Reading answers**: AI answers appear with headings, lists, tables and code blocks. Tables are shown with aligned columns (scroll sideways if wide). Code blocks show their type (for example bash, sql) and syntax colors, and a copy button appears when you hover over them. Links to notes and channels and file paths in an answer open when you click them, as before.
+  - **Attaching material when you hand work over**: Drag files or pictures onto the input box or anywhere in the conversation above it, or paste into the input box (screenshots too), and they are attached. You can also pick files with the clip button (8 at a time, and up to 10MB each for dragged or pasted ones). Type **#** or click the # button to open the material and place picker (see "# @ / rules"). If you choose a channel, a **channel and period** (today, last 3 days, 7 days, 30 days, 6 months or 1 year; change it with Tab) is attached, and the AI reads only that channel for that period. With → you can go into a channel and attach a **single message** or a **form** (for example `#deploy › Forms › Deployment approval`). If you type text, it searches notes, shared notes, files, events, messages and plugin data across the whole app. **@** attaches a person, and **/** picks a suggestion or prompt and hands it over right away. Channels in workspaces where AI access is off, and channels hidden from the AI, appear dimmed and cannot be picked. You can also drag a note or file from a list and drop it in. What you attach shows as a tag above the box, and × removes it. The AI reads attached files directly and reads attached material with the app's tools. After sending, the turn keeps a record of what you attached.
+  - **Seeing and undoing what the AI changed**: When the AI edits or creates a note, creates or edits a task or event, or posts to chat, a **Changed** row appears under that turn (the result card). For an edited note, the eye button shows a line-by-line before and after comparison (red lines were there before, green lines are what the AI wrote), and the ↺ button **undoes** it: an edited note goes back to its previous content, and notes, tasks and events the AI created and messages it posted are deleted (notes go to the trash). If you edited further after the AI's change, it asks first before undoing. The rows in **AI activity** have the same undo button. Deleting, renaming and moving, and files the agent edited directly in the work folder, are not covered by undo. The latest 200 entries are locked to this device, and clearing AI activity clears them too.
+  - **Schedules**: Click the alarm clock button in the top bar to open the schedule list. With **+**, set a name, the request, the project and when to start. While the app is running, it makes that request to the AI at that time. The answer piles up in that project's conversation (one per schedule, with ⏰ before the name) and you get a notification. There are four ways to start.
+    - **At a set time**: Choose a time and a repeat. **Every week** lets you choose weekdays (if you choose none, it runs every day). **Every month** lets you choose a date (1st to 31st, last day) or a weekday of a week (first to fourth, last week). A day the month does not have (like the 31st) runs on the last day of that month. When choosing by date, turn on **On a weekend, the Friday before** and a date that falls on Saturday or Sunday runs on the Friday before (for example a monthly report on the last weekday of each month). If the app was closed at that time, it runs once when you open it within 12 hours.
+    - **At a set interval**: Choose an interval from 15 minutes, 30 minutes, and 1, 2, 3, 6 and 12 hours. If you turn on **Only between**, it runs only within that time range (for example 9:00 to 18:00 gives 9:00, 9:30, ..., 18:00), and if you choose weekdays it runs only on those days. Each run uses the AI, so the interval cannot be shorter than 15 minutes. If the previous run is still going, that turn is skipped. Turns missed while the app was closed are not made up; it waits for the next one.
+    - **Mode**: For schedules at a set time or interval, choose **Normal**, **Without asking** or **Plan only** per schedule. A schedule can run while you are away, so if it needs to ask, the request is denied after 2 minutes and the AI writes what it was about to do in its answer. **Without asking** does not ask about editing files and running commands, but app features such as posting to chat go without asking only if you chose **Always allow** in the approval window. A schedule with a chosen mode shows that mode in its row.
+    - **#, @ in the request**: As in the Work tab, specify channels, messages, forms, notes and files with # and people with @, and they are attached as chips and saved with the schedule. A channel's period (last 7 days, this month, **Last month** and so on) is measured from the day the schedule runs. If you attach a channel with "Last month" to a schedule that runs on the 1st of each month, it always reads the previous month's posts. A schedule with a channel, message, form or person attached reads what other people wrote, so it runs carefully as described below.
+    - **When an event reminder goes off**: When a reminder set on an event goes off, the app hands over a task and tells the AI about that event (for example gathering preparation material 10 minutes before an event). You can pick only events whose title contains a given word.
+    - **When a message arrives in a channel**: When someone else posts in a chosen channel (only posts that mention me, or all posts), the app hands over a task. It runs at most once every 5 minutes, and you can pick only channels in workspaces where you let the AI see chat.
+    - A task started by an event reminder or a channel post, and a schedule with a channel, message, form or person attached by # or @, runs carefully because it reads what other people wrote: even actions you set to "Always allow" ask for approval every time they make a change, and for files it does not ask only up to reading, and asks every time for anything else (such as writing). It also ignores the mode you chose and always runs in Normal. Tasks that run at a set time or interval, and **Run it now**, are the same as handing over directly in the Work tab, and run in the chosen mode.
+    - **Run only once**: If you turn this on when creating a schedule, it turns itself off after running once (it is not deleted, so you can turn it on and use it again). For a schedule at a set time, pick a **date** instead of weekdays and it runs once at that time on that day. You cannot save a time that has already passed. If the app was closed then and more than 12 hours have passed, it does not run and stays off, and the row shows the reason (AGENT-0028). **Run it now** does not count as the one run.
+    - Each row has on/off, open the result conversation, run it now, edit and delete. Schedules are created and edited only on this screen (the AI cannot create schedules by itself).
+  - **Unsent text stays**: What you were writing in the input box and the material you attached stay per project, so they are still there when you visit another tab or switch projects and come back (they are cleared when you quit the app).
+  - **Posting with a channel's form**: If you say something like "Post it as a deployment approval", the AI reads the form registered in that channel and posts that form filled in instead of a plain message (an approval window appears before it posts). Only people create and edit forms.
+  - **Suggestions**: Right above the input box, buttons show tasks you can hand over right away based on today's situation (today's briefing, prepare for the next event, sort out missed conversations, sort out overdue tasks). The project's prompts are on the same line.
+  - **Today** (the right panel): What is waiting for you (approvals), today's events, remaining tasks and unread conversations stand beside the conversation, so they stay visible even as you scroll the conversation down. Click a row to go there, and use the AI button on an event or channel row to hand over event preparation or a summary of missed conversations. You can mark a task done right here. Close and open the panel with the button at the right end of the top bar (it remembers that you closed it, and if something is waiting for you while it is closed, the button shows a red dot).
+  - The Today panel only gathers data the app already has and does not call the AI. The AI summary runs only when you click "Brief me on today".
+  - **What the AI can see** on the left shows the notes, conversations (AI access on or off per workspace), events, tasks, files and MCP servers the AI can read.
+- **Projects**: A project bundles what the AI uses when you hand it work (guidelines, work folder, model and so on) for one kind of work.
+  - **Creating**: Click the + next to **Work** on the left of the AI tab and choose a folder, and you are done. A project named after the folder is created, and the memory note is turned on too.
+  - **Choosing**: In the project list on the left of the Work tab, pick one of that project's conversations or open a new conversation, and you work in that project. The app remembers it, so tasks handed over from the ✨ menu in conversations, notes and the calendar also run in this project (the top of the ✨ menu shows "Project: name"). A terminal opened in a project's work folder works as that folder's project.
+  - **Two places**: The project panel has two buttons, ✏️ and ⚙️. ✏️ **Guidelines and AI settings** sets what this project gives the AI (guidelines, CLAUDE.md, skills, subagents, slash commands, the MCP servers to connect, hooks, and what plugins add). ⚙️ **Project settings** sets the project itself (name, work folder, model, what it may do on its own, which features it uses, memory note, prompts, and export, import, copy and delete of the whole project). You edit guidelines only in ✏️.
+  - **Editing**: Click ✏️ in the project panel above the AI tab to see the guidelines and **this project's AI settings** (CLAUDE.md, skills, subagents, slash commands, the MCP servers to connect, hooks).
+    - **Where it is stored**: What you create or edit here is kept not in the work folder but in **this project's place inside the notes folder** (`.krillspace/ai/<project>/`, a hidden folder), and is passed to the agent each time you hand work over in this project. **Files in the work folder are not changed.** If you move or back up the notes folder, they go with it.
+    - **What already exists in the work folder** is shown with a "Work folder" label. Claude Code reads that on its own in that folder. If you edit and save a skill, subagent or command from the work folder here, a **copy for this project** is created (labeled "This project"), and when the names match, that copy is used. If you send the copy to the trash, the work folder's one is used again.
+    - **CLAUDE.md** is shown as two separate files. The "Work folder" CLAUDE.md is view only, and in "This project" CLAUDE.md you write only what to add or change. Both are read at run time, and the agent is told to follow this project's if they differ.
+    - **Guidelines** are saved in the app settings and attached when you hand over work.
+    - **MCP servers to connect**: See in one place the servers to connect along with this project when it runs.
+      - **This project's servers**: Add one with **+** by entering a name and one line (the command that starts the server, or the `https://` address of a remote server; for a server that needs a key, also a name and value in the **Key (if needed)** field), and remove it with the trash button. If you need to enter more, such as environment variables or headers, edit the list as text (JSON) with the pencil button (invalid JSON is not saved). Values such as keys entered here are stored as plain text in the notes folder, so do not put secrets in it if you share the notes folder with others.
+      - **Servers of the work folder**: These are the servers written in the work folder's `.mcp.json` and in your Claude Code settings (view only). In tasks handed over in this project, the agent uses those tools without asking (the app's approval window is not involved). For a folder you did not set up yourself (such as a repository you got from someone else), turn off **Connect to these servers in this project**. When it is off, only this project's servers and the app's servers are connected.
+      - **Servers added to the app**: These are servers you added yourself in Settings > MCP servers. Check the ones this project uses. If you choose none, it follows the default project, and if the default project chose none either, it uses all of them.
+    - **Hooks**: Commands that run by themselves on this computer at set moments while the agent works. For example, if you attach `npx prettier --write .` to "After a tool runs + Edit|Write", the agent tidies the formatting each time it edits a file, and if you attach a check command to "Before a tool runs + Bash" and make it exit with code 2, that command is blocked.
+      - **This project's hooks**: Add one with **+** by entering when (before or after a tool runs, when a request is sent, when an answer is finished, when a conversation starts or ends and so on), which tool (only for tool events; empty means every tool) and the command, and remove it with the trash button. Things like a time limit are edited as text (JSON, in the shape of Claude Code's `hooks`) with the pencil button. A wrong shape is not saved, and a project can have up to 100. They are kept in `hooks/hooks.json` in this project's place in the notes folder, and the work folder's settings are not changed.
+      - They apply to tasks handed over in this project (Claude Code and Codex) and to `claude` in the project's work folder terminal. They do not apply to a `codex` you start yourself in a terminal.
+      - Codex asks the user whether to trust a hook it sees for the first time, but the app tells it that the hooks put into this project are trusted for that conversation only. Codex has no "When a notification appears" (`Notification`), so that hook does not run. `Edit|Write`, which hooks the tools that edit files, also fires in Codex, but the input the command receives is a bundle of the edited content (`apply_patch`) instead of a file path.
+      - Any command you enter runs with your permissions. Add only commands whose meaning you understand, and always look over hooks you got from someone else before you turn them on.
+      - **The work folder's hooks**: Shows how many hooks there are for each event, as written in the work folder's `.claude/settings.json` and in your Claude Code settings (view only). Claude Code runs them on its own in that folder, and to change them you edit those files.
+    - **What plugins add**: When a plugin this project uses adds guidelines, skills, subagents, commands, MCP servers or hooks for the AI, they appear at the very bottom under "Added by plugins" with a dotted marker (view only). They go together into tasks handed over in this project and into `claude` in the terminal, and the plugin ID is put before a skill's name. To remove them, remove that plugin from the project's plugin list. If an MCP server with the same name also exists in this project, this project's is used.
+    - What you create in the **default project**'s ✏️ goes into every project.
+    - **Differences when handing work to Codex**: Skills and subagents appear by name only, without the front matter. The model written in a subagent (such as `sonnet`) is not used, and if the tools include nothing that edits or runs commands, it is made read-only.
+    - If you start `claude` yourself in a **terminal** opened in the project's work folder, this project's skills, subagents, commands and servers are put in too (a server list you changed after opening the terminal applies from a new terminal).
+    - If that file was changed elsewhere after you opened it, it does not overwrite it and tells you.
+    - Things to know: Claude Code always reads the work folder's settings on its own, so you cannot remove or hide them in the app (it only tells it to use the copy with the same name). The work folder's hooks and permission rules are not edited in the app.
+  - Name, work folder, model, the range of what it can do without asking, the features it uses (allow, read only, ask every time or block for notes, conversations, calendar and so on), memory note and prompts are set in the **Project settings** window that opens with ⚙️ in the project panel. If you no longer need this project, delete it in the same window (the files in the work folder and this project's AI settings kept in the notes folder remain).
+  - **Copy from another project**: Click the copy button at the top of the project settings window, and choose the project to copy from and the items (guidelines, prompts, AI settings files, model, the plugin tab above the project, the MCP servers to connect, hooks, what it may do on its own, the features it uses, MCP servers you added yourself; choose the ones you want). AI settings files are CLAUDE.md, skills (including their attached files), subagents and slash commands. What that project keeps and what is in that project's work folder are both brought in and **kept as this project's** (CLAUDE.md files are joined into one), and nothing is written to this project's work folder. If a prompt, file or server with the same name already exists, it is left as it is and skipped. If you choose "Replace it with the copied one", it is replaced with what you copied and the current content is lost (guidelines and model are always replaced). For hooks, only that project's are added next to this project's hooks (the same hook is not added twice), and the work folder's hooks and permission rules are not copied. The MCP servers to connect, hooks and the item that sets what the AI can do are off at first.
+  - **Exporting and importing as a file**: Click the **Export this project to a file** button at the top of the project settings window and the export box opens. Click **Export** to save this whole project as one file (JSON). It contains the name, guidelines, prompts, model, what it may do on its own, the features it uses, and the text of CLAUDE.md, skills, subagents and slash commands, exactly as the agent sees them when running in this project (this project's and the work folder's combined; for the same name, this project's wins, and CLAUDE.md files are joined). This project's hooks are included too. What plugins add, the work folder's hooks, the permission rules in settings.json and your own `~/.claude` settings are not included. The receiving side uses the **Import project settings from a file** button, and the app keeps everything as that project's (nothing is written to the work folder). If you check **Include the MCP servers to connect**, the settings of this project's servers and the work folder's servers are included. In that case values written in the settings, such as keys, go into the file as they are, so check before giving it to someone. Folder paths, memory notes, files attached to skills and the sign-ins of MCP servers you added yourself are not included. The **plugins it uses** (name and version, including widgets above the conversation) and the **servers you added in Settings > MCP servers** (name and address or command) are always recorded. Plugin files, the values entered into them and the servers' keys are not included. The receiving side creates a project, picks the file with the folder-shaped button in that project's settings window, and then chooses the items to import. What is imported is also kept as that project's. As with copying, the MCP servers, hooks and the item that sets what the AI can do are off, so if the file was made by someone else, check it before you turn them on (MCP servers and hooks can run commands on this computer).
+  - **What is missing after importing from another computer**: If a plugin the imported project uses is not on this computer or is off, or if an MCP server it uses cannot be found on this computer (it looks for a server with the same address or command), the import result lists them together with buttons that go to **Settings > Plugins** and **Settings > MCP servers**. In the project's Plugins and MCP servers lists in the Work tab, dimmed rows also show "Missing", "Off", "Not running" and "Not set up". If you install or turn on the plugin, it is used at once, and if you add the same MCP server, it attaches to that project by itself. If you do not need one, hover over the row and remove it with ×. The values you enter into a plugin (addresses, tokens) are not in the file, so click a plugin that shows a red dot and enter them again.
+  - **All AI settings**: In **Settings > AI > AI settings file**, export and import all of this device's AI settings (every project, the list of work folders, the built-in requests) as a file. Importing adds the file's projects (a project that already exists is replaced by the one in the file), and nothing is deleted. Work folders that do not exist on this computer are left out, and the default project's "What AI can use" is not changed. The MCP servers a project used are matched to this computer's servers by name and address, and plugins and servers that are missing are reported together, as when you import a single project.
+  - **Asking the AI to do it**: You can also say to the AI in a conversation or terminal, "Put this project's guidelines into that project too" or "Copy A's project settings to B". The AI reads the project list and settings (guidelines, prompts, CLAUDE.md, skills and so on, both this project's and the work folder's) and edits the name, guidelines, model, prompts and AI settings files, or moves them to another project. Files the AI edits or moves are also kept as that project's in the notes folder, and files in the work folder are not changed. An approval window appears each time it edits. The AI cannot change or copy the MCP servers to connect, hooks, what it may do on its own, the features it uses or the work folder location, so you do those yourself (MCP servers and hooks in the project panel's ✏️, the rest in the project settings window).
+  - The **default project** is a project that exists without you creating it. The default project's "My instructions" and the AI settings you create in its ✏️ attach to every project, and its choice of features to use and of MCP servers you added yourself is the base for whatever other projects do not set themselves.
+  - **Memory note**: A note that lets the agent remember in the next conversation what it learned in this project. When you turn it on, a note ("Memory - project name") is created in the "AI memory" folder of the Notes tab, and the agent reads that note first each time it starts work in this project. When something comes up that it should know next time (rules you set, information it often needs), it appends to the note, and it asks first each time it appends. You can read and edit it yourself, and if you turn it off, it is just no longer read and the note stays.
+  - What **skills, subagents and slash commands** are:
+    - Skill: A written guide for how to do one kind of task. The agent reads and follows it by itself when the task matches "when to use" (for example, how to write a weekly report).
+    - Subagent: A helper agent that takes only one kind of task. While working, the agent hands that part off to it (for example, a reviewer that only reviews code).
+    - Slash command: A frequently used request saved under a name. If you type `/name` to the agent in the terminal, the saved text goes in as the request as it is (for example, if you save "Review the files I changed" as review, it is `/review`).
+  - The result card shows which project it ran in.
+- **Channels and projects**: If you come to the Work tab while looking at a channel, an **Attach #channel** suggestion appears above the input box. It is not attached automatically, so a channel's team guidelines do not get mixed into work unrelated to that channel. If you click it, or attach a channel (or one of its messages or forms) with #, the work becomes that channel's work and the team guidelines and team prompts are attached ("Following the #channel team guidelines" is shown). The AI follows these guidelines in every answer of that conversation and in the posts and forms it puts in that channel. Even for work started elsewhere, when the AI reads a channel or posts to it, it also receives that channel's team guidelines. In the AI tab of the channel settings, you set the same team guidelines and prompts for everyone in the channel.
+- **Order in which guidelines are attached**: My guidelines → project guidelines (and the memory note) → workspace team guidelines → channel team guidelines. The work folder's CLAUDE.md takes precedence over these guidelines.
+- **What you are looking at now**: The AI can know the note, file, channel and thread you have open, so you can ask something like "Summarize this thread".
+- **MCP servers you added yourself**: If you add an MCP server in **Settings > MCP servers**, the app connects to it and passes its tools to the agent (you choose which ones each project uses in the project panel's ✏️).
+- **Choosing MCP servers (like plugins)**: In the list on the left of the Work tab, under the current project, **MCP servers** sits between **Plugins** and **Conversations**. It shows the servers this project uses (dot: green = connected, yellow = connecting, red = sign-in needed or failed), and the gear opens the picker.
+  - **Built-in**: Servers run by the service itself. If you check one, it is turned on in the app and this project uses it. The first time, click **Sign in** in Settings > MCP servers and allow it in the browser (the token is locked to this device).
+    - **Atlassian (Jira, Confluence)**: A remote server made by Atlassian (`https://mcp.atlassian.com/v1/mcp`). It is used only within your own Atlassian permissions, and tools that change something go through approval.
+  - **Servers added to the app**: Local servers (started by a command) and remote servers (reached by an address) that you added yourself in Settings > MCP servers. You choose per project with a checkbox. The ＋ button next to the group title (add a server yourself) opens Settings > MCP servers.
+  - **Servers attached by plugins**: Servers that a plugin used in this project attaches. In the list, the plugin name is shown on the right. To remove one, remove that plugin under project > Plugins. If a value the plugin needs is empty, it is shown with a red dot and **Values needed**, and clicking it opens that plugin's window where you can enter the value.
+  - **Servers of this project only**: Servers added in the project panel's ✏️, which this project always uses.
+  - **Narrowing down per conversation**: Click the 🔌 button above the conversation (next to 🧩) to see the servers this project uses. Uncheck the ones you do not need in this conversation, and they drop out of this conversation only.
+  - At the top of Settings > MCP servers there is also a **Built-in MCP servers** list that you can turn on and off. For built-in servers you cannot edit the name or address or delete them (you can only turn them off).
+  - Only Jira and Confluence **Cloud** (addresses like `company.atlassian.net`) work. Products installed on your company's own servers (Data Center) do not.
+  - Tasks handed to Codex also receive **this project's own servers** and the servers attached by plugins. However, SSE-type servers are left out because Codex cannot connect to them, and Codex does not read the work folder's `.mcp.json`. For a remote server that needs a browser sign-in, add it as a **server you added yourself** and sign in from the app.
+  - **Asking the AI to fill it in**: If it is hard to write yourself, tell the AI in a conversation or terminal, "Add the ○○ MCP server to the app". The AI fills in the add form in Settings > MCP servers and opens it. You check the contents, enter secret values such as tokens yourself, and click **Save**, and only then is the MCP server created. The AI cannot save or turn it on, and it does not receive the secret values.
+- **If MCP servers are new to you (how to find and add one)**: The same content appears in the project panel's ✏️ under "MCP servers to connect", and by expanding the **If MCP servers are new to you** row in Settings > MCP servers.
+  - **What it is**: An MCP server adds tools to the AI (design tools, issue trackers, databases and so on). You rarely build one yourself. Services have already made them, and in the app you only write how to reach one.
+  - **Two kinds**: A server reached by an **address** (`https://…`) is already running on the service's side, so nothing runs on this computer. A server written as a **command** (for example `npx -y package-name`) is downloaded to this computer and started whenever it is needed, then shut down when it finishes (you do not have to start it yourself). `npx` needs Node.js and `uvx` needs uv installed. Type `node --version` in the terminal to check whether it is there.
+  - **Where to find one**: The help pages of the service you want to use are the most accurate (search the web for "(service name) MCP"). They list the address or command to copy. Lists you can browse are the official MCP server list (registry.modelcontextprotocol.io) and GitHub's MCP server list (github.com/mcp), and the buttons in the guide open them in your browser.
+  - **How to add one**: In the project panel's ✏️, click **+** next to "This project's servers", give it a name, and paste the whole address or command. In Settings > MCP servers, click **Add an MCP server** and choose "Address (HTTP)" for an address or "Run a command" for a command, and fill it in.
+  - **If you need a key (API key, token)**: Enter the key you got from the service along with it. For a server reached by an address, it is sent as a header, and in most cases the name is `Authorization` and the value is `Bearer ` followed by the key (follow the name given in the service's help). For a server started by a command, it is passed as an environment variable with the name given in the help. In the project panel's ✏️, you enter the name and value in the **Key (if needed)** field when adding (stored as plain text in the notes folder), and in Settings > MCP servers you add it under "Headers" or "Environment variables" (stored locked on this device). If you want the key locked, add the server in Settings. For a server that asks you to sign in instead of using a key, add it in Settings > MCP servers and then click **Sign in**.
+  - **The easiest way**: Tell the AI "Find the ○○ MCP server and add it to the app", and it finds it and fills in the form (see "Asking the AI to fill it in" just above).
+  - **Be careful**: A command-type server is a program that runs on this computer with your permissions. Add only ones made by sources you trust.
+- **Using it on a phone (Settings > Mobile)**: You use this PC's Krillspace in your phone's browser. There are five tabs at the bottom. The work runs on the PC, so the PC and the app must be on.
+  - **Work**: View a project's conversations. Read answers, send messages (if the AI is working, this adds instructions to that work) and stop it. With 📎 you can attach photos and files (up to 10MB, large photos are shrunk) when you hand work over (you cannot attach to a message that adds instructions while it works).
+    - **Schedules**: Tap the clock icon at the top to see the schedule list. It is the same list as on the PC. Create one with **New schedule**, tap a schedule to edit or delete it, turn it on and off with the switch, and run it right away with **Run it now**. In the request box, type `#` (or the **#** button) to pick and attach a channel, note, file or event, and type `@` to pick a person. Tap the **›** on the right of a channel to choose a form or message inside it.
+  - **Chat**: View the workspace's channels and DMs. Unread counts are shown, and opening one marks it read. Post text, photos and files, and view and write replies. Tap a picture to see it larger, and attachments that are not pictures open on the PC.
+    - **Tags**: Same as on the PC. Type `@` and people and groups show above the input box, type `#` and channels and shared notes show, and you tap to insert one. Tapping a `#name` in a sent post opens that channel or note.
+    - **Forms**: Tap the form icon next to the input box, or type `/` at the very start of the text and choose **Send a form**. Fill in the fields and send, and it is posted as a card, and response buttons such as approval can be tapped on the phone too. Creating and editing forms is done on the PC.
+  - **Calendar**: View the next 2 weeks of events from today by date (a week at a time with ‹ ›). Tap an event to see its place, meeting link, attendees and memo. It is read only.
+  - **Notes**: Read your own notes (in order of last edited, with search) and the workspace's shared notes. Tapping a link inside a note goes to that note or channel. Editing is done on the PC.
+  - **Files**: Find files on the PC by name and content. The places searched are the same as the PC's Files tab (Settings > Files). If you type nothing, documents and photos edited in the last 30 days show. Photos, PDF, Word, Excel and PowerPoint show directly, and for Hangul (hwp, hwpx) documents only the text shows. **Save** downloads to the phone (up to 100MB), and **Give to the AI** attaches that file to a new conversation (up to 50MB). Editing and deleting are done on the PC. Tapping a file link in a note or conversation opens files outside the searched places too.
+  - The AI's approval requests float at the top on any tab, and you answer with Allow or Deny.
+  - **How phones connect**: At the top of Settings > Mobile, choose **Tailscale** or **Relay server**. Only the one you choose is used. If you change it, phones connected the other way are disconnected, and if you change it back, they attach again. The list of connected phones and the count (up to 5 per method) are separate too, so the same phone is connected once per method.
+  - **Tailscale**: Install **Tailscale** on this PC and the phone, sign in with the same account and turn it on (free). The app accepts phone connections only inside the Tailscale network. There is no server in the middle.
+  - **Relay server**: If installing Tailscale on the phone is hard, run a small **relay server** under your own account, choose **Relay server** in How phones connect, and enter its address and token. How to run one on Cloudflare's free plan is in **How to set up a relay server** in that section (`app/relay-cloudflare/README.md` in the repository). Once entered, the QR code points to the relay address, so it opens even if the phone does not have Tailscale. The relay server only carries locked messages and cannot read the conversation, and the token lets only your PC attach to that relay. You see the status by the color of the dot: green is connected, orange is unreachable (it keeps retrying) or the token is wrong, and an empty dot means there is no connected phone or QR code, so it has not attached yet.
+  - **Connecting**: In Settings > Mobile, click **Connect a phone** and a QR code appears. Scan it with the phone camera and Krillspace opens in the phone browser and connects. The QR code works for 5 minutes and only once. You can connect up to 5 phones per connection method.
+  - **Using it like an app**: In the phone browser's share menu, tap **Add to Home Screen** and it opens from an icon. On an iPhone, the Home Screen app remembers things separately from Safari, so the first time you open it, "Not connected to the PC yet" appears. On the PC, click **Connect a phone** and enter the **connection code** shown under the QR code (XXXXX-XXXXX, one time for 5 minutes) on that screen, and it connects. After that it attaches right away without a code (with the key remembered on this phone).
+  - **Closing disconnects**: If you close the app or Safari on the phone or switch to another app, the phone pauses the page and the connection drops, and the PC's list shows "Not connected" too. When you open it again, it attaches right away and reloads the screen you were viewing.
+  - **Notifications**: Turn them on with the bell above the **Work** tab on the phone. You get a notification when the AI finishes work, when it waits for approval, and when someone mentions you in chat or replies to your thread (it follows the PC's channel notification settings), and tapping it opens that conversation or channel. It does not send them while you are looking at the app on the PC or looking at it on that phone. When you turn it on, one confirmation notification arrives. The PC and Krillspace must be on for notifications to arrive.
+    - It works **only on a phone opened over https**. The relay server is https by default. For Tailscale, turn on **Also use https** in Settings > Mobile and reconnect the phone with a new QR code. If it is your first time, first turn on MagicDNS and HTTPS Certificates under DNS in the Tailscale admin console. When you get a certificate, this PC's Tailscale name is left in the public certificate records. A phone connected over http can still be used as is (only notifications do not work).
+    - On an iPhone you can turn it on only from iOS 16.4 and only in an **app added to the Home Screen**.
+    - The notification text is locked with the phone's key and goes through the phone browser's notification server (Apple, Google and so on). That server cannot read the content. The text shows on the lock screen, so to hide it, turn off previews in the phone's settings.
+  - **Disconnecting from the phone**: Tap the exit icon at the far top right of each tab and then tap **Disconnect**. The connection saved on the phone is erased and the phone disappears from the PC's phone list. To use it again, create a new QR code or connection code on the PC. Work you handed to the AI continues on the PC.
+    - When the PC is off, you can also disconnect from the "off" screen or from **Disconnect** on the "Reconnecting" strip (when it lasts more than 5 seconds). In that case the old phone stays in the PC's phone list, so delete it in Settings > Mobile.
+  - **On the phone**: Choose a project at the top, then tap a conversation or start with **New conversation**. A conversation started on the phone also stays in the PC's conversation list. If a request is waiting for approval, it shows at the top, and just like the PC's approval window you choose among **Allow once**, **Always allow**, **Allow this site for this task** and **Deny** (what shows depends on the request). You can answer on either the PC or the phone.
+  - **Safety**: Everything between the phone and the PC is end-to-end encrypted with the key in the QR code. The connection key is locked on this PC, and if you lose a phone, delete that phone from the list in Settings > Mobile (it disconnects at once). On the phone you cannot change project or channel settings or edit notes.
+  - Backup files do not include connected phones. On a new PC, connect the phones again.
 
-## 10. 플러그인
+## 10. Plugins
 
-- **설정 > 플러그인**에서 폴더로 설치하고 켜고 끕니다. 설치 전에 플러그인이 나타나는 자리와 하려는 일(권한), 서명을 보여 줍니다.
-- 기본 제공 플러그인: Google Calendar, Outlook, GitHub, Atlassian(Jira·Confluence), Request Board(요청 현황판), Schedule & Deadlines(일정·마감), Databases(데이터베이스).
-- 플러그인은 종류에 따라 나타나는 자리가 다릅니다. 한 플러그인이 여러 자리를 함께 쓰기도 합니다.
+- In **Settings > Plugins** you install plugins from a folder and turn them on and off. Before installing, the app shows where the plugin appears, what it wants to do (permissions), and its signature.
+- Built-in plugins: Google Calendar, Outlook, GitHub, Atlassian (Jira, Confluence), Request Board, Schedule & Deadlines, Databases.
+- Where a plugin appears depends on its type. One plugin can use several places at once.
 
-| 자리 | 어디에 보이나 | 예 |
+| Place | Where you see it | Examples |
 | --- | --- | --- |
-| 설정 화면 | 왼쪽 아이콘 줄의 **플러그인**(⌘/Ctrl+5) → 그 플러그인. 연결 설정과 로그인만 여기서 합니다 | Google Calendar, Outlook, GitHub의 로그인 |
-| 앱 탭 | 왼쪽 아이콘 줄에 그 플러그인의 탭이 따로 생깁니다(6개까지) | GitHub(내 PR과 이슈 목록), Jira(Atlassian. 내 이슈와 페이지), Databases |
-| 채널 탭 | 채널 위의 탭 줄에서 "+"로 더합니다(아래 "채널 탭") | Request Board(그 채널의 요청 현황) |
-| 업무 탭 | **작업** 탭에서 업무 위의 탭 줄("대화"·"단발 문답" 옆). 그 업무가 플러그인을 쓰면 생깁니다(아래 "작업 탭의 플러그인") | 그 업무의 보드나 목록 |
-| 옆 칸 | **작업** 탭 위 줄의 아이콘을 누르면 대화 옆 칸("오늘" 칸의 자리)에 뜹니다 | 대화하면서 옆에 띄워 두는 참고 화면 |
-| 업무별 설정 | **작업** 탭 왼쪽 목록의 업무 > **플러그인**에서 그 플러그인을 누르면 창으로 뜹니다 | 그 업무에서만 쓰는 값. Databases(이 업무의 AI가 쓸 데이터 소스) |
-| 대화 위 위젯 | **작업** 탭 대화 위의 플러그인 단추에서 켜면 그 대화 위에 늘 보입니다 | 작업 현황판, 진행률 |
-| 입력 칸 확장 | 작업 탭의 맡기는 칸, 채팅 입력 칸, 노트 위 줄의 플러그인 단추(첨부 옆) | 양식·템플릿 넣기, 조회 결과 붙이기 |
-| 데이터 연동 | 화면이 따로 없고 일정 탭, 할 일 목록, 통합 검색에 섞여 보입니다 | Google Calendar·Outlook의 일정과 할 일, GitHub의 할 일 |
+| Settings screen | **Plugins** in the left icon bar (⌘/Ctrl+5), then the plugin. Connection settings and sign-in only | Sign-in for Google Calendar, Outlook, GitHub |
+| App tab | The plugin gets its own tab in the left icon bar (up to 6) | GitHub (your PRs and issues), Jira (Atlassian: your issues and pages), Databases |
+| Channel tab | Add it with "+" in the tab row above a channel (see "Channel tabs" below) | Request Board (the requests in that channel) |
+| Project tab | In the **Work** tab, in the tab row above the project (next to "Conversation" and "One-off Q&A"). It appears when the project uses the plugin (see "Plugins in the Work tab" below) | A board or list for that project |
+| Side panel | Click the icon in the top row of the **Work** tab and it opens beside the conversation (where the "Today" panel goes) | A reference screen you keep open next to the conversation |
+| Project settings | In the **Work** tab, project in the left list > **Plugins**, click the plugin and a window opens | Values used only in that project. Databases (the data sources this project's AI can use) |
+| Widget above the conversation | Turn it on with the plugin button above the conversation in the **Work** tab, and it always shows above that conversation | Work status board, progress |
+| Input box extension | The plugin button next to Attach in the Work tab's delegate box, the chat input box, and the row above a note | Insert a form or template, paste a query result |
+| Data integration | No screen of its own. It is mixed into the Calendar tab, the task list and global search | Events and tasks from Google Calendar and Outlook, tasks from GitHub |
 
-- **일정·마감(Schedule & Deadlines)**: 작업 탭의 대화 위에 그 업무의 오늘·이번 주 일정과 마감(D-day)을 띄웁니다.
-  - 켜기: 설정 > 플러그인의 기본 제공 목록에서 **Schedule & Deadlines**를 켭니다. 그 업무가 이 플러그인을 쓰면(업무 아래 플러그인 목록), 대화 위의 플러그인 단추 → **대화 위 위젯**에서 체크합니다(그 업무의 모든 대화에 보입니다).
-  - 업무의 대화에서는 그 업무에 붙은 일정만 보입니다. **+** 를 누르면 앞으로 2주 동안 어느 업무에도 안 붙은 일정이 보이고, **이 업무에 붙이기**로 붙입니다.
-  - **마감**: 일정 옆 깃발(⚑)을 누르면 마감으로 표시되고 위 줄에 D-n으로 보입니다. 제목에 "마감"·"deadline"·"due"가 든 종일 일정은 저절로 마감으로 봅니다. 깃발 표시는 이 기기에만 남습니다.
-  - **기본 업무**의 대화에서는 이번 주의 "아직 업무에 안 붙은 일정"이 보이고, 줄마다 업무를 골라 붙입니다.
-  - **가능한 회의 시간**: 작업 탭·채팅·노트의 입력 칸 옆 플러그인 단추에서 고르면 창이 뜹니다. 앞으로 평일 5일 동안 정한 시간대(기본 9~18시)에서 회의 길이만큼 비는 시간이 보이고, 제안할 시간을 체크해 **넣기**를 누르면 입력 칸에 "가능한 회의 시간:" 목록으로 들어갑니다(보내기는 직접 누릅니다). 일정 제목은 넣지 않습니다.
-- **요청 현황판(Request Board)**: 채널의 요청(응답 단추가 달린 양식 메시지)을 채널 탭 하나에 모아 봅니다.
-  - 켜기: 설정 > 플러그인의 기본 제공 목록에서 **Request Board**를 켜고, "허용한 워크스페이스"에서 볼 워크스페이스를 체크합니다(한 번만).
-  - 더하기: 채널 위의 "+" → **플러그인** → **요청 현황**. 나만 보게 더할 수도, 채널의 모든 사람에게 보이게 더할 수도 있습니다(다른 사람도 자기 앱에서 켜야 내용이 보입니다).
-  - 보기: 위의 단추로 **나를 기다림**·**대기**·**끝남**·**모두**를 고릅니다. 나를 기다리는 요청이 있으면 그것부터 보입니다. 줄마다 상태(대기, 또는 누른 응답), 양식 이름, 내용 한 줄, 누가 누구에게 요청했는지, 대기한 시간이나 응답한 사람과 때가 보입니다.
-  - 요청을 누르면 그 메시지로 갑니다. 응답은 메시지의 단추로 합니다(현황판은 보기만 합니다). 누가 응답하면 현황판이 스스로 다시 읽습니다.
-  - AI에게 "이 채널에 내가 승인할 요청이 있어?"처럼 물어도 같은 내용을 읽어 답합니다.
-- **GitHub**: 연결 설정과 로그인은 플러그인 탭에서 하고, PR과 이슈 목록은 왼쪽 줄의 GitHub 탭에서 봅니다.
-- **Atlassian(Jira·Confluence)**: 이메일과 API 토큰으로 회사의 Jira·Confluence 클라우드에 붙습니다(위의 MCP 서버와 따로 씁니다. 둘 다 써도 됩니다).
-  - 켜기: 설정 > 플러그인의 기본 제공 목록에서 **Atlassian for Krillspace**를 켭니다.
-  - 연결: 플러그인 탭의 Atlassian 화면에서 회사 주소(예: `회사.atlassian.net`)를 넣고 저장합니다. id.atlassian.com → 계정 설정 → 보안 → **API 토큰 만들기 및 관리**에서 "API 토큰 만들기"로 토큰을 만들고, 화면 맨 위 **Atlassian API 키** 줄에 Atlassian 이메일과 그 토큰을 넣습니다. 토큰은 이 기기의 키체인에 잠가 두고 회사 주소로만 보냅니다. 바꾸기·지우기도 같은 자리에서 합니다.
-  - 보기: 왼쪽 줄의 **Jira** 탭에 나에게 맡긴 끝나지 않은 이슈와 내가 손댄 Confluence 페이지가 보입니다. **노트**를 누르면 그 내용으로 노트를 만듭니다. 내 이슈는 앱의 할 일 목록에도 나오고(끝냄은 Jira에서), Confluence 페이지는 통합 검색(`CmdOrCtrl+K`)에 나옵니다.
-  - AI: 이슈 찾기(JQL)·읽기, Confluence 찾기·읽기를 쓰고, 댓글 달기와 이슈 만들기는 할 때마다 승인을 받습니다.
-- **데이터베이스(Databases)**: MSSQL, MySQL/MariaDB, PostgreSQL, InfluxDB(1.x·2.x)를 둘러보고 조회하는 앱 탭입니다. 설정 > 플러그인에서 **Databases**를 켜면 왼쪽 줄에 탭이 생깁니다.
-  - **데이터 소스 추가**: 왼쪽 위 + 를 누르고 이름, 종류, 호스트, 포트(비우면 기본), 사용자, 비밀번호, 데이터베이스를 넣고 **연결 시험** 뒤 저장합니다.
-    - **데이터베이스는 꼭 넣습니다.** 이름을 모르면 접속 정보를 넣은 뒤 데이터베이스 칸 옆 **목록 불러오기**를 누르세요. 그 계정으로 열 수 있는 데이터베이스가 목록으로 나오고, 고르면 칸에 들어갑니다.
-    - **폴더**: 넣어 둘 폴더를 고릅니다(맨 위도 됩니다).
-    - 암호화: "암호화(인증서는 확인 안 함)"가 기본이고, "암호화하고 인증서 확인"을 고르면 회사 CA 인증서(PEM)를 넣을 수 있습니다.
-    - **SSH 터널**: 체크하면 SSH 서버(개인 키 파일 또는 비밀번호)를 거쳐 연결합니다. 처음 연결한 SSH 서버의 키를 기억하고, 나중에 키가 바뀌면 연결하지 않고 알립니다.
-    - 비밀번호는 이 컴퓨터의 키 저장소에 잠가 둡니다. 조회만 할 데이터 소스라면 **읽기만 되는 계정**을 쓰세요. 연결 시험에서 데이터를 바꿀 수 있는 계정이면 알려 줍니다.
-    - **InfluxDB**: 종류에서 **InfluxDB 1.x (InfluxQL)** 이나 **InfluxDB 2.x (Flux)** 를 고릅니다. 포트는 비우면 8086이고, 암호화는 처음에 꺼져 있습니다(InfluxDB는 http가 기본). 데이터베이스(버킷)는 비워도 되고, 비우면 그 계정으로 볼 수 있는 것을 모두 보여 줍니다.
-      - 1.x: 사용자와 비밀번호를 넣습니다(인증을 끈 서버면 비워도 됩니다). AI와 플러그인의 질의는 `SELECT`·`SHOW`·`EXPLAIN`만 되고 `SELECT … INTO`와 바꾸는 문장은 막습니다. 게다가 이 질의는 서버가 쓰기를 거절하는 방식(GET)으로 보내므로 두 겹으로 지켜집니다.
-      - 2.x: 사용자 칸에 **조직(org)**, 비밀번호 칸에 **API 토큰**을 넣습니다. **버킷 읽기 권한만 있는 토큰**을 쓰세요. 2.x는 서버 쪽에서 질의를 읽기 전용으로 묶을 수 없어서, 앱이 쓰는 Flux(`to()`, `wideTo()`)와 밖으로 나가는 Flux(`http`·`sql`·`csv`·`secrets`·알림 패키지 import, 다른 서버를 가리키는 `host`·`token` 인자)를 막는 것에 기댑니다. 열 이름이 `to`이면 `r["to"]`로 읽으세요.
-      - 트리에서 데이터베이스(버킷)는 스키마 자리에, measurement는 테이블 자리에 보입니다. measurement를 고르면 tag·field 목록과 최근 1시간 100행을 볼 수 있습니다. 임시 테이블·프로시저는 없습니다.
-      - 쿼리 탭에서 직접 쓴 질의는 SQL처럼 무엇이든 실행됩니다. 1.x의 `DROP`·`DELETE`, 2.x의 `to()`는 실행 전에 한 번 묻습니다.
-  - **직접 쓰는 쿼리는 무엇이든 실행됩니다**: 쿼리 탭에서는 SELECT뿐 아니라 INSERT·UPDATE·DELETE, 테이블 만들기·열 추가, 프로시저·함수 고치기와 삭제까지 실행합니다(문장마다 바로 반영, 자동 커밋).
-    - **되돌릴 수 없는 문장은 한 번 묻습니다**: DROP, TRUNCATE, WHERE 없는 DELETE·UPDATE가 있으면 실행 전에 그 SQL을 보여 주고 확인을 받습니다. 취소하면 실행하지 않습니다.
-    - 바꿀 수 있는지는 결국 **데이터 소스에 넣은 계정의 권한**을 따릅니다. 조회만 할 데이터 소스는 읽기만 되는 계정을 쓰세요.
-  - **AI는 조회만 됩니다**: AI 칸·작업 탭·터미널의 AI가 쓰는 SQL은 바꾸는 문장(INSERT, UPDATE, DELETE, TRUNCATE, DROP, CREATE 등)을 실행 전에 막고 까닭을 알려 줍니다. 예외는 셋입니다.
-    - **임시 테이블**: MSSQL의 `#이름`·표 변수, PostgreSQL·MySQL의 임시 테이블은 만들고 채우고 지울 수 있습니다. MSSQL의 `##전역 임시 테이블`(다른 연결의 것), `#`으로 시작하는 별칭·CTE 이름은 막습니다(진짜 표를 임시 테이블처럼 고칠 수 있어서).
-    - AI의 쿼리에서는 이것도 막습니다: 서버 파일을 읽거나 다른 연결로 쓰는 함수(스키마를 붙이거나 따옴표로 감싸도 같음), 잠금 함수와 표 잠금 힌트, MSSQL의 다른 데이터베이스·연결 서버 이름(`db.schema.table`), MySQL에서 이 데이터 소스 밖의 데이터베이스를 가리키는 이름(`다른db.표`, `SHOW TABLES FROM 다른db`, `mysql`·`sys` 같은 시스템 데이터베이스 포함. `information_schema`는 됩니다), 묵시적 트랜잭션, PostgreSQL의 `SET search_path`. 프로시저의 인자는 값(문자열·숫자·변수 등)만 받습니다. 연결에 실패해도 서버의 글(주소·계정 이름)은 화면에만 보이고 AI에게는 오류 코드만 갑니다.
-    - **체크한 프로시저**: AI가 실행해도 되는 프로시저만 실행합니다. 실행할 때마다 먼저 묻습니다.
-    - **체크한 함수**: 데이터베이스에 만든 함수(사용자 정의 함수)는 체크한 것만 AI의 쿼리에 쓸 수 있습니다. UPPER, COUNT 같은 내장 함수는 상관없습니다. 스키마 없이 이름만 쓰면 같은 이름의 함수가 어느 스키마에 있든 그 모두를 체크했어야 쓸 수 있습니다(어느 것이 불릴지는 서버가 정하므로).
-    - **체크하는 곳**: 데이터 소스 줄의 ✓ 단추(또는 오른쪽 클릭 > AI가 실행할 수 있는 프로시저·함수)를 누르면 창이 뜹니다. 스키마별로 프로시저·함수가 묶여 보이고, 스키마나 "프로시저"·"함수" 묶음을 체크하면 그 안이 한꺼번에 체크됩니다. **보이는 것 모두 선택**과 이름 거르기를 함께 쓰면 "usp_Report로 시작하는 것만"처럼 골라 체크할 수 있습니다. 트리에서 하나만 바꿀 때는 오른쪽 클릭 > AI 실행 허용, 또는 정의 탭 위의 **AI 실행 허용** 체크를 씁니다(체크해도 트리는 펼친 그대로입니다).
-  - **데이터 소스 탐색기**: 왼쪽에 폴더와 데이터 소스가 탐색기처럼 보입니다.
-    - 폴더 단추로 새 폴더를 만들고, 데이터 소스나 폴더를 끌어서 다른 폴더에 넣습니다. 빈 곳에 놓으면 맨 위로 나옵니다.
-    - 폴더에 마우스를 올리면 **여기에 데이터 소스 추가**, **안에 새 폴더**, **이름 바꾸기**, **폴더 삭제** 단추가 나옵니다. 폴더를 지우면 안의 데이터 소스는 위 폴더로 올라갑니다(데이터 소스는 지워지지 않습니다).
-    - 데이터 소스를 누르면 그 아래에 객체 트리가 펼쳐집니다. 한 번 더 누르면 접힙니다. 마우스를 올리면 **설정**, **AI가 실행할 수 있는 프로시저·함수**, **새로 고침** 단추가 나옵니다(두 번 눌러도 설정이 열립니다).
-  - **둘러보기**: 데이터 소스 아래 트리에 스키마마다 테이블·뷰·프로시저·함수·트리거가 보입니다. 테이블을 누르면 열이, 프로시저 등을 누르면 정의가 새 탭에 열립니다. 줄에 마우스를 올리면 "처음 100행 보기", "쿼리 창에 이름 붙여 넣기"(지금 쿼리 탭의 커서 자리에 그 이름을 넣습니다), "정의 보기" 단추가 나옵니다.
-  - **오른쪽 클릭 메뉴**: 트리의 줄을 오른쪽 클릭하면 그 객체로 할 일이 나옵니다.
-    - 테이블: 처음 100행 보기, 행 수 세기, 정의 보기, **열 추가…**, INSERT 문 쓰기, 이름 바꾸기…, 이름 넣기·복사, **테이블 비우기…**, **삭제…**
-    - 프로시저·함수: **정의 고치기**, 실행 문 쓰기(인자 자리를 채워 새 탭에), AI 실행 허용, 이름 넣기·복사, 삭제…
-    - 스키마나 "테이블"·"프로시저" 같은 묶음: **새 테이블·뷰·프로시저·함수…**, 체크 창, 새로 고침. 데이터 소스 줄: 새 쿼리 탭, 새 테이블, 체크 창, 새로 고침, 설정.
-    - 열 추가·새 테이블·이름 바꾸기는 바로 실행하지 않고, 고쳐 쓸 SQL을 새 탭에 열어 줍니다. 이름·형식을 고친 뒤 실행하세요. 비우기·삭제는 확인 창을 거쳐 바로 실행합니다.
-  - **정의 고치기**: 프로시저·함수·뷰·트리거를 열면 정의를 바로 고칠 수 있게 열립니다(MSSQL은 `ALTER`, MySQL은 `DROP … IF EXISTS` + `CREATE`, PostgreSQL은 `CREATE OR REPLACE`로 바꿔서 보여 줍니다). 고친 뒤 ▶(⌘/Ctrl+Enter)를 누르면 적용되고 결과가 아래에 나옵니다.
-  - **찾기**: 왼쪽 위 찾기 칸에 두 글자 이상 넣으면 이름, 본문(프로시저·함수·트리거·뷰의 내용), 열 이름에서 찾습니다. 본문에서 찾으면 그 줄이 함께 보입니다.
-  - **쿼리 탭**: + 로 탭을 더합니다. ⌘/Ctrl+Enter는 커서가 있는 문장(빈 줄로 나뉜 덩어리)을, ⌘/Ctrl+Shift+Enter는 탭의 글 전체를 실행합니다. 고른 부분이 있으면 그것만 실행합니다. 결과는 1000행까지 보이고, 칸을 누른 뒤 ⌘/Ctrl+C로 복사하거나 아래 단추로 전체를 복사합니다.
-    - 탭을 오른쪽 클릭하면 **새 쿼리 탭, 복제, 이름 바꾸기, 고정, 닫기, 다른 탭 닫기, 오른쪽 탭 닫기, 모든 탭 닫기**가 나옵니다. 탭 이름을 두 번 눌러도 이름을 바꿉니다. 가운데 단추로 누르면 닫힙니다.
-    - **고정한 탭**은 맨 앞에 핀과 함께 보이고, 다른 탭 닫기·모든 탭 닫기에서 남습니다. 쿼리 탭의 글·이름·고정은 앱을 다시 열어도 남습니다.
-  - **옆의 AI 칸**: DB 탭 오른쪽에서 고른 데이터 소스에 대해 AI에게 묻습니다("주문을 취소하는 프로시저 찾아서 설명해 줘", "지난달 매출 쿼리 써 줘").
-    - AI는 그 데이터 소스 하나만, 데이터베이스 도구만 씁니다(노트·파일 등 다른 도구는 이 대화에서 쓰지 않습니다). 조회만 하고, 체크한 프로시저를 실행할 때는 매번 먼저 묻습니다. 체크하지 않은 사용자 정의 함수도 쓰지 못합니다.
-    - AI가 받는 결과는 데이터 소스 설정의 "AI에 보내는 행 수"(기본 200)까지입니다.
-    - 답에 SQL이 있으면 **SQL을 새 쿼리 탭에 넣기** 단추가 생깁니다. 넣기만 하고, 실행은 직접 누릅니다.
-    - **업무 대화 가져오기**: 입력 칸에서 **#** 을 치거나 # 단추를 누르면 **업무 대화 › 업무 › 대화** 순서로 고릅니다. 먼저 업무가 나오고(업무마다 대화 수), 업무를 누르면 그 업무의 대화만 나옵니다. 다음 물음과 함께 그 대화(최근 30차례까지)가 넘어가 하던 일을 이어서 묻습니다.
-  - **업무에서 쓰기**: 작업 탭과 터미널의 AI가 데이터베이스를 쓰려면, 그 업무에서 **Databases** 플러그인을 골라야 합니다.
-    - 작업 탭 왼쪽 목록의 업무 > **플러그인** 톱니에서 **Databases**를 체크합니다. 고르지 않은 업무의 AI에게는 데이터베이스 도구가 아예 주어지지 않습니다.
-    - 업무 > 플러그인 > **Databases**를 누르면 이 업무의 AI가 쓸 데이터 소스를 고르는 창이 뜹니다. "모든 데이터 소스(나중에 더한 것도)" 또는 "체크한 데이터 소스만"을 고릅니다. 체크하지 않은 데이터 소스를 AI가 쓰려 하면 막힙니다.
-    - 그 위에 업무 권한(설정 > AI의 도구 권한)의 "데이터베이스" 칸이 그대로 걸립니다.
-    - DB 탭 옆 AI 칸은 이것과 따로, 늘 그 탭에서 고른 데이터 소스 하나만 씁니다.
-- **작업 탭의 플러그인**: 업무마다 **쓸 플러그인**을 고릅니다. 고른 플러그인의 AI 도구만 그 업무의 AI에게 주어집니다. 기본 제공 플러그인 가운데는 Databases가 이 자리(업무별 설정)를 씁니다.
-  - **고르기**: 작업 탭 왼쪽 목록의 지금 업무 아래에 **플러그인**과 **대화**가 있습니다. 플러그인 옆 ⚙︎를 누르면 고르는 창이 뜹니다.
-    - **기본 업무에서 고른 것은 모든 업무에 쓰입니다.** 다른 업무는 그 위에 더 고릅니다(기본 업무에서 고른 것은 체크된 채 잠겨 있습니다). "기본 업무와 같게"로 되돌립니다.
-    - 설정에서 플러그인을 설치하거나 켜도 업무에 저절로 붙지 않습니다. 쓸 업무에서 ⚙︎로 골라야 그 업무에 보이고 AI가 씁니다. 모든 업무에 쓰려면 기본 업무에서 고릅니다.
-    - 쓰는 플러그인만 업무 탭·옆 칸·위젯·입력 칸 단추에 보이고, **그 업무의 AI도 쓰는 플러그인의 도구만 씁니다.** 플러그인이 AI에게 주는 스킬·지침·MCP 서버도 그 플러그인을 쓰는 업무에만 들어갑니다(설치 창과 설정 > 플러그인의 목록에 무엇을 더하는지 보입니다. MCP 서버를 더하는 플러그인은 이 컴퓨터에서 프로그램을 띄울 수 있으니 믿는 것만 설치하세요).
-    - 목록의 플러그인을 누르면 **그 플러그인이 이 업무에 더하는 것**이 한 창에 보입니다: 넣을 값, 붙이는 MCP 서버, 더하는 AI 설정, 함께 쓰는 플러그인, 그 플러그인의 업무별 설정.
-    - **넣을 값**: 주소·토큰처럼 플러그인이 받는 값입니다. 기본 업무에 넣으면 모든 업무에 쓰이고, 다른 업무는 "기본 업무의 값 쓰기"를 풀고 따로 넣습니다. 비밀 값은 키체인에 두고 다시 보여 주지 않습니다(바꾸려면 새 값을 넣고 저장). 꼭 넣어야 할 값이 비어 있으면 목록의 플러그인 옆에 빨간 점이 보이고, 그 값을 쓰는 MCP 서버는 붙지 않습니다.
-    - **함께 쓰는 플러그인**: 어떤 플러그인은 다른 플러그인(예: 지라, 데이터베이스)이 있어야 돕니다. 고르기 창에서 그 플러그인을 체크하면 필요한 플러그인도 함께 체크됩니다("○○에 필요"). 필요한 것이 없거나 꺼져 있으면 플러그인은 쉬고, 이유가 설정 > 플러그인과 이 창에 보입니다.
-  - **업무 탭**: 업무가 그 플러그인을 쓰면 업무 위의 탭 줄에 생깁니다. 탭을 고르면 가운데(대화 자리)를 그 플러그인이 다 쓰고, **대화**를 누르면 돌아옵니다.
-  - **옆 칸**: 작업 탭 위 줄(오늘 아이콘 옆)에 플러그인의 아이콘이 생깁니다. 누르면 대화 옆 칸에 뜨고, 다시 누르면 닫힙니다. 옆 칸은 한 번에 하나만 보입니다: 오늘을 누르면 오늘로, 플러그인 아이콘을 누르면 그 플러그인으로 바뀝니다. 자리 옮기기와 크기 바꾸기는 오늘 칸과 같습니다.
-  - **대화마다**: 대화 보기 위 줄의 플러그인 단추를 누르면 메뉴가 두 묶음으로 나뉩니다. **이 대화의 플러그인**에서는 이 대화에서만 플러그인을 더하거나 뺍니다(Google Calendar처럼 AI 도구만 있는 플러그인도 여기서 고르며, AI는 고른 플러그인의 도구만 씁니다). **대화 위 위젯**에는 이 대화가 쓰는 플러그인 가운데 위젯이 있는 것만 나오고, 체크한 것만 대화 위에 보입니다. 이 체크는 **업무 단위로 기억**해 그 업무의 모든 대화(새 대화 포함)에 같게 보입니다. 너저분하면 체크를 풀어 숨깁니다. 위젯 머리 줄의 꺾쇠(또는 이름)를 누르면 접혀서 머리 줄만 남고 대화 칸이 넓어집니다. 다시 누르면 펴집니다. 접은 것은 이 기기의 모든 대화에 그대로 남습니다. 새 대화에서 고른 것은 첫 말을 보내면 그 대화의 것이 됩니다.
-  - **AI에게 맡길 글 채우기**: 작업 탭의 플러그인은 맡기는 칸에 글을 채워 줄 수 있습니다. 채우기만 하고 보내지는 않습니다. 읽어 보고 직접 보내기를 눌러야 갑니다.
-- **입력 칸 플러그인**: 입력 칸 확장이 있는 플러그인은 입력 칸의 첨부 옆에 플러그인 단추가 생깁니다. 누르고 플러그인을 고르면 창이 뜨고, 플러그인이 넣은 글이 입력 칸에 들어갑니다(보내기는 직접 누릅니다).
-  - **작업 탭**: 그 대화가 쓰는 플러그인이 보입니다.
-  - **채팅**: 워크스페이스 설정의 **입력 칸 플러그인**에서 쓸 것을 고르고, 채널마다 채널 오른쪽 클릭 메뉴의 **입력 칸 플러그인…** 에서 그 가운데 다시 고릅니다. 이 기기에만 적용됩니다.
-  - **노트**: 노트 위 줄에 단추가 있고, 글은 커서 자리에 들어갑니다.
-- **다른 플러그인의 도구를 쓰는 플러그인**: 플러그인이 데이터베이스 같은 다른 플러그인의 도구를 쓰려면 설치할 때 "'db' 플러그인의 도구를 AI와 같은 방식으로 쓰기" 같은 권한을 허락받습니다.
-  - AI가 쓸 때와 같은 규칙입니다. 조회는 그대로 돌고, 바꾸는 일(예: 체크한 프로시저 실행)은 부를 때마다 "플러그인 '이름'이(가) 실행하려 합니다" 창으로 묻습니다.
-  - 데이터베이스의 막기(조회만, 체크한 프로시저만, AI에 보내는 행 수)는 그대로 걸리고, 연결 주소·계정은 플러그인에 주지 않습니다.
-  - 다른 플러그인의 도구와 바깥 주소에 보내는 권한을 함께 달라는 플러그인은 설치 창에 경고가 보입니다. 보내는 곳을 믿을 때만 설치하세요.
-- **연결 정보**: 서비스에 로그인하는 플러그인은 설정 화면 맨 위에 "연결 정보" 줄이 있습니다.
-  - 플러그인에 값(클라이언트 ID)이 담겨 왔으면 넣을 것이 없습니다. 바로 로그인합니다.
-  - 담겨 오지 않았으면 넣는 칸이 보입니다. 화면의 안내대로 그 서비스에서 만든 클라이언트 ID(서비스에 따라 보안 비밀도)를 넣고 저장합니다. 기본 제공 플러그인(Google Calendar, Outlook, GitHub)이 지금 이 경우입니다.
-  - 담겨 왔더라도 ✏️ 단추로 내 것을 넣어 바꿀 수 있고, ↺ 단추로 담겨 온 값으로 되돌립니다. 바꾸면 그 서비스의 로그인이 풀리니 다시 로그인합니다.
-  - 넣은 값은 이 기기에만 잠가 두고 플러그인 화면에는 보여 주지 않습니다.
-- **플러그인이 내놓는 데이터**: 플러그인이 자기 데이터(예: 이슈, 고객 목록)를 앱에 내놓으면 앱의 다른 곳에서 찾아 씁니다.
-  - 작업 탭에서 AI에게 맡길 때 **#** 으로 찾아 붙이고, 노트의 링크 넣기와 빠른 찾기(⌘/Ctrl+K)에도 "플러그인"으로 함께 나옵니다.
-  - 그 링크를 누르면 내용이 작은 창에 글자로 보이고, 원본 주소가 있으면 **원본 열기** 단추가 있습니다.
-  - 플러그인끼리도 데이터를 주고받습니다. 내놓는 플러그인이 허용한 플러그인만, 그리고 읽는 플러그인이 설치할 때 "플러그인 ○○이 내놓은 데이터 읽기" 권한을 허락받았을 때만 읽습니다.
-- **플러그인과 AI 예약·업무**: 권한을 받은 플러그인은 일정·할 일·업무 목록·AI 예약을 읽고, AI 예약을 만들 수 있습니다(설치 창에 그 권한이 보입니다).
-  - 플러그인이 만든 예약은 예약 목록에 **플러그인 ○○** 표시가 붙습니다. 맡길 글을 플러그인이 썼기 때문에 **늘 조심해서** 돕니다: 바꾸는 일은 그때마다 승인을 묻고, 파일은 읽기만 합니다.
-  - 플러그인은 자기가 만든 예약만 고치고 지웁니다. 내가 만든 예약은 건드리지 못합니다. 플러그인을 지우면 그 플러그인이 만든 예약은 꺼집니다.
-- **사이트 로그인(웹 페이지 읽기)**: API가 없는 사내 사이트(그룹웨어로 들어가는 서비스데스크 등)를 읽는 플러그인은 설치 창에 "로그인이 유지되는 앱의 브라우저로 ○○의 웹 페이지 글 읽기" 권한이 보입니다.
-  - 설정 > 플러그인의 그 플러그인 아래 **사이트 로그인**에 사이트가 보입니다. 지구본 단추를 누르면 **앱 브라우저**(주소 줄과 뒤로·앞으로·새로 고침이 있는 작은 브라우저 창)에 그 사이트가 열립니다. 거기서 로그인한 뒤 창을 닫으면, 앱이 이 기기에 로그인 상태를 기억합니다. 주소 줄에 다른 주소를 넣어 옮겨 갈 수도 있습니다. 플러그인이 로그인을 청할 때도 앱이 먼저 묻고 앱 브라우저를 엽니다. 창의 제목에는 늘 지금 열린 주소가 보이니 어디에 입력하는지 확인하세요.
-  - 플러그인은 허락받은 사이트의 페이지 글만 읽습니다. 입력·클릭·제출은 하지 못하고, 암호와 쿠키는 받지 않습니다. 내 Chrome이 켜져 있지 않아도 되어 예약으로 도는 일에서도 읽힙니다.
-  - 로그인이 끝났거나 회사 SSO가 다시 로그인을 요구하면 플러그인이 "로그인이 필요합니다"(PLUGIN-0050)를 알리고, 앱이 그 페이지를 앱 브라우저로 열어 둡니다(쓰던 창을 가리지 않게 뒤에). 거기서 로그인한 뒤 다시 시키세요. 페이지를 시간 안에 읽지 못했을 때도 무엇이 보이는지 확인할 수 있게 앱 브라우저로 열어 둡니다. AI에게 "그 주소 앱 브라우저로 열어 줘"라고 해도 엽니다(페이지를 여는 것뿐이고 로그인은 직접 합니다). 2차 인증은 그때마다 직접 합니다.
-  - 로그아웃 단추를 누르면 이 기기에 남은 그 사이트의 로그인을 지웁니다.
-- **플러그인 만들기**: 설정 > 플러그인 맨 아래 "폴더에서 설치…" 옆의 **개발 문서** 단추(또는 명령 팔레트의 "플러그인 개발 문서 열기")를 누르면 **플러그인 개발 문서**가 노트로 열립니다.
-  형식, 권한, 예제가 모두 들어 있어서, 이 문서를 AI에게 보여 주고 만들고 싶은 것을 말하면 플러그인 폴더를 만들어 줍니다. 만든 폴더는 개발자 모드를 켜고 "폴더에서 설치…"로 넣습니다.
-  설명서(plugin.json)가 틀리면 설치 창 아래에 고칠 곳이 나옵니다.
-  - 플러그인은 권한 **업무의 작업 폴더 읽기**(`work.read`, 0.2.23부터)를 받으면, 그 플러그인을 쓰는 업무의 작업 폴더 안 파일을 읽을 수 있습니다(읽기만, 작업 폴더 밖과 노트 폴더는 안 됨). 진행 현황 화면처럼 작업 폴더의 문서를 모아 보여 주는 플러그인이 씁니다. 설치 창에 이 권한이 보입니다.
+- **Schedule & Deadlines**: Shows that project's events and deadlines (D-day) for today and this week above the conversation in the Work tab.
+  - Turn on: In the built-in list in Settings > Plugins, turn on **Schedule & Deadlines**. If the project uses this plugin (in the project's plugin list), check it under the plugin button above the conversation > **Widgets above the conversation** (it then shows in all of that project's conversations).
+  - In a project's conversation you see only the events attached to that project. Click **+** to see events from the next 2 weeks that are not attached to any project, and attach one with **Add to this project**.
+  - **Deadline**: Click the flag (⚑) next to an event to mark it as a deadline. It then shows in the top row as D-n. All-day events with "마감" (Korean for deadline), "deadline" or "due" in the title count as deadlines automatically. The flag is kept on this device only.
+  - In the **Default project** conversation you see this week's events that are not attached to a project yet, and you pick a project for each row.
+  - **Possible meeting times**: Pick it from the plugin button next to the input box in the Work tab, chat or notes, and a window opens. It shows the free slots as long as the meeting, over the next 5 weekdays within the hours you set (9 to 18 by default). Check the times you want to suggest and click **Insert**, and they go into the input box as an "Possible meeting times:" list (you press send yourself). Event titles are not included.
+- **Request Board**: Collects a channel's requests (form messages with response buttons) into one channel tab.
+  - Turn on: In the built-in list in Settings > Plugins, turn on **Request Board**, and in "Allowed workspaces" check the workspaces to read (once).
+  - Add: "+" above the channel > **Plugin** > **Workflow requests**. You can add it for yourself only or for everyone in the channel (others also need to turn it on in their own app to see the content).
+  - View: Use the buttons at the top to pick **My turn**, **Waiting**, **Done** or **All**. Requests waiting for you come first. Each row shows its state (pending, or the response that was given), the form name, a one-line summary, who asked whom, and how long it has been waiting or who responded and when.
+  - Click a request to go to its message. You respond with the message's buttons (the board is view only). When someone responds, the board reloads by itself.
+  - You can also ask the AI, "Are there requests in this channel for me to approve?", and it reads the same data to answer.
+- **GitHub**: Connection settings and sign-in are in the Plugins tab. The PR and issue lists are in the GitHub tab in the left bar.
+- **Atlassian (Jira, Confluence)**: Connects to your company's Jira and Confluence Cloud with an email and an API token (this is separate from the MCP server above. You can use both).
+  - Turn on: In the built-in list in Settings > Plugins, turn on **Atlassian for Krillspace**.
+  - Connect: On the Atlassian screen in the Plugins tab, enter your company address (for example `company.atlassian.net`) and save. At id.atlassian.com go to Account settings > Security > **Create and manage API tokens**, create a token with "Create API token", and enter your Atlassian email and that token in the **Atlassian API key** row at the top of the screen. The token is locked in this device's keychain and sent only to your company address. You change or delete it in the same place.
+  - View: The **Jira** tab in the left bar shows your unfinished assigned issues and the Confluence pages you touched. Click **Note** to make a note from the content. Your issues also appear in the app's task list (mark them done in Jira), and Confluence pages appear in global search (`CmdOrCtrl+K`).
+  - AI: It can search (JQL) and read issues, and search and read Confluence. Adding comments and creating issues ask for your approval every time.
+- **Databases**: An app tab for browsing and querying MSSQL, MySQL/MariaDB, PostgreSQL and InfluxDB (1.x, 2.x). Turn on **Databases** in Settings > Plugins and a tab appears in the left bar.
+  - **Add a data source**: Click + at the top left, enter the name, type, host, port (default if empty), user, password and database, run **Test connection**, then save.
+    - **Always enter the database.** If you don't know the name, enter the connection details and click **Show databases** next to the Database field. The databases that account can open are listed, and the one you pick goes into the field.
+    - **Folder**: Pick the folder to put it in (the top level is allowed).
+    - Encryption: "Encrypt (don't verify the certificate)" is the default. If you pick "Encrypt and verify the certificate", you can enter your company's CA certificate (PEM).
+    - **SSH tunnel**: When checked, it connects through an SSH server (private key file or password). It remembers the key of the SSH server from the first connection, and if the key changes later, it does not connect and tells you.
+    - The password is locked in this computer's key store. For a data source you only query, use a **read-only account**. The connection test tells you if the account can change data.
+    - **InfluxDB**: Under type, pick **InfluxDB 1.x (InfluxQL)** or **InfluxDB 2.x (Flux)**. If you leave the port empty it is 8086, and encryption is off at first (InfluxDB uses http by default). The database (bucket) can be left empty, and then it shows everything that account can see.
+      - 1.x: Enter the user and password (you can leave them empty if the server has authentication off). Queries from the AI and plugins allow only `SELECT`, `SHOW` and `EXPLAIN`, and block `SELECT … INTO` and statements that change data. These queries are also sent in a way the server refuses writes (GET), so there are two layers of protection.
+      - 2.x: Enter the **organization (org)** in the user field and the **API token** in the password field. Use a **token with read access to the bucket only**. In 2.x the server cannot make a query read-only, so the app relies on blocking Flux that writes (`to()`, `wideTo()`) and Flux that sends data out (imports of the `http`, `sql`, `csv`, `secrets` and notification packages, and `host` or `token` arguments that point to another server). If a column is named `to`, read it as `r["to"]`.
+      - In the tree, the database (bucket) shows where schemas go, and measurements show where tables go. When you pick a measurement you can see its tag and field list and the last 1 hour of data, 100 rows. There are no temporary tables or procedures.
+      - A query you write yourself in a query tab runs as is, like SQL. Before it runs, 1.x `DROP` and `DELETE`, and 2.x `to()`, ask once.
+  - **Queries you write yourself run as written**: In a query tab, not only SELECT but also INSERT, UPDATE, DELETE, creating tables, adding columns, and editing or deleting procedures and functions all run (each statement applies immediately, with auto-commit).
+    - **Statements that cannot be undone ask once**: If there is a DROP, TRUNCATE, or a DELETE or UPDATE without WHERE, the app shows that SQL and asks you to confirm before running. If you cancel, it does not run.
+    - Whether you can change something depends in the end on the **permissions of the account you entered in the data source**. For a data source you only query, use a read-only account.
+  - **The AI can only query**: SQL used by the AI in the AI panel, the Work tab and the terminal is checked before it runs, and statements that change data (INSERT, UPDATE, DELETE, TRUNCATE, DROP, CREATE and so on) are blocked with a reason. There are three exceptions.
+    - **Temporary tables**: MSSQL `#name` and table variables, and PostgreSQL and MySQL temporary tables, can be created, filled and dropped. MSSQL `##global temporary tables` (those of other connections), and aliases or CTE names that start with `#`, are blocked (because they could be used to edit a real table as if it were temporary).
+    - These are also blocked in AI queries: functions that read server files or write over another connection (the same with a schema prefix or quotes), lock functions and table lock hints, MSSQL names in other databases or linked servers (`db.schema.table`), MySQL names that point to a database outside this data source (`otherdb.table`, `SHOW TABLES FROM otherdb`, including system databases such as `mysql` and `sys`. `information_schema` is allowed), implicit transactions, and PostgreSQL `SET search_path`. Procedure arguments accept values only (strings, numbers, variables and so on). If a connection fails, the server's message (address, account name) is shown on screen only, and the AI gets only an error code.
+    - **Checked procedures**: The AI runs only procedures that are allowed for it. It asks first every time it runs one.
+    - **Checked functions**: Of the functions you created in the database (user-defined functions), only the checked ones can be used in the AI's queries. Built-in functions such as UPPER and COUNT do not matter. If you write only the name without a schema, functions with that name must be checked in every schema where they exist (because the server decides which one is called).
+    - **Where to check them**: Click the ✓ button on the data source row (or right-click > Procedures and functions the AI may run) and a window opens. Procedures and functions are grouped by schema, and checking a schema or a "Procedures" or "Functions" group checks everything inside it. Combine **Select all shown** with the name filter to check only, for example, "those starting with usp_Report". To change just one in the tree, use right-click > Let the AI run it, or the **Let the AI run it** checkbox above the definition tab (checking does not collapse the tree).
+  - **Data source explorer**: Folders and data sources appear on the left like an explorer.
+    - Use the folder button to make a new folder, and drag data sources or folders into other folders. Drop on an empty area to move to the top level.
+    - When you hover over a folder, the buttons **Add a data source here**, **New folder inside**, **Rename** and **Delete folder** appear. If you delete a folder, the data sources inside move up to the parent folder (data sources are not deleted).
+    - Click a data source and its object tree opens below it. Click again to collapse. On hover, the buttons **Settings**, **Procedures and functions the AI may run** and **Refresh** appear (a double click also opens settings).
+  - **Browsing**: In the tree under a data source, each schema shows its tables, views, procedures, functions and triggers. Click a table to open its columns, or click a procedure or similar to open its definition, in a new tab. When you hover over a row, the buttons "Show the first 100 rows", "Paste the name into the query window" (inserts the name at the cursor in the current query tab) and "Show the definition" appear.
+  - **Right-click menu**: Right-click a row in the tree to see what you can do with that object.
+    - Table: Show the first 100 rows, Count rows, Show the definition, **Add a column…**, Write INSERT statement, Rename…, Insert or copy name, **Empty the table…**, **Delete…**
+    - Procedure or function: **Edit the definition**, Write execute statement (opens a new tab with the argument slots filled in), Let the AI run it, Insert or copy name, Delete…
+    - Schema or a group such as "Tables" or "Procedures": **New table, view, procedure or function…**, the check window, Refresh. Data source row: New query tab, New table, the check window, Refresh, Settings.
+    - Add column, New table and Rename do not run right away. They open the SQL to edit in a new tab. Fix the names and types, then run it. Truncate and Delete run right away after a confirmation window.
+  - **Editing definitions**: When you open a procedure, function, view or trigger, its definition opens ready to edit (it is shown rewritten as `ALTER` for MSSQL, `DROP … IF EXISTS` + `CREATE` for MySQL, and `CREATE OR REPLACE` for PostgreSQL). After editing, press ▶ (⌘/Ctrl+Enter) to apply it, and the result shows below.
+  - **Search**: Enter two or more characters in the search box at the top left to search names, bodies (the contents of procedures, functions, triggers and views) and column names. A body match also shows the matching line.
+  - **Query tabs**: Add a tab with +. ⌘/Ctrl+Enter runs the statement at the cursor (a block separated by blank lines), and ⌘/Ctrl+Shift+Enter runs the whole tab. If you have a selection, only that runs. Results show up to 1000 rows. Click a cell and press ⌘/Ctrl+C to copy it, or copy everything with the button below.
+    - Right-click a tab to see **New query tab, Duplicate, Rename, Pin, Close, Close other tabs, Close tabs to the right, Close all tabs**. Double-clicking the tab name also renames it. A middle click closes it.
+    - **Pinned tabs** show first with a pin, and stay when you use Close other tabs or Close all tabs. A query tab's text, name and pin are kept when you reopen the app.
+  - **AI panel on the side**: To the right of the DB tab, you ask the AI about the data source you picked ("Find the procedure that cancels an order and explain it", "Write a query for last month's sales").
+    - The AI uses only that one data source and only the database tools (it does not use other tools such as notes or files in this conversation). It only queries, and it asks first every time it runs a checked procedure. It also cannot use user-defined functions that are not checked.
+    - The results it receives are limited to "Rows sent to the AI" in the data source settings (200 by default).
+    - If an answer contains SQL, a **Put the SQL in a new query tab** button appears. It only puts it there. You press run yourself.
+    - **Bring in a project conversation**: Type **#** in the input box or click the # button, then pick in the order **Work conversations › project › conversation**. Projects come first (with the number of conversations for each), and when you click a project only its conversations show. That conversation (up to the last 30 turns) is sent with your next question so you can continue the work.
+  - **Using it in a project**: For the AI in the Work tab and terminal to use databases, you must pick the **Databases** plugin in that project.
+    - In the **Work** tab, project in the left list > **Plugins** gear, check **Databases**. The AI of a project that has not picked it gets no database tools at all.
+    - Click project > Plugins > **Databases** and a window opens for choosing the data sources this project's AI can use. Pick "All data sources (including ones added later)" or "Only the checked data sources". If the AI tries to use a data source that is not checked, it is blocked.
+    - On top of that, the project permissions (Settings > AI tool permissions) "Database" row still applies.
+    - The AI panel next to the DB tab is separate from this, and always uses only the one data source picked in that tab.
+- **Plugins in the Work tab**: For each project you pick the **plugins to use**. Only the AI tools of the picked plugins are given to that project's AI. Of the built-in plugins, Databases uses this place (project settings).
+  - **Picking**: In the Work tab's left list, under the current project, there are **Plugins** and **Conversations**. Click the ⚙︎ next to Plugins and a window for picking opens.
+    - **What you pick in the Default project is used in all projects.** Other projects pick more on top of that (what was picked in the Default project is checked and locked). Use "Same as the Default project" to go back.
+    - Installing or turning on a plugin in Settings does not attach it to a project by itself. Pick it with ⚙︎ in the project where you will use it, and then it shows in that project and the AI uses it. To use it in all projects, pick it in the Default project.
+    - Only the plugins you use show in the project tab, side panel, widgets and input box buttons, and **the project's AI also uses only the tools of the plugins in use.** The skills, guidelines and MCP servers a plugin gives the AI also go only into projects that use that plugin (the install window and the list in Settings > Plugins show what it adds. A plugin that adds an MCP server can start a program on this computer, so install only ones you trust).
+    - Click a plugin in the list and a single window shows **what that plugin adds to this project**: the values to enter, the MCP servers it attaches, the AI settings it adds, the plugins it works with, and the plugin's project settings.
+    - **Values to enter**: Values the plugin takes, such as an address or token. If you enter them in the Default project they are used in all projects. Other projects clear "Use the value of the Default project" and enter their own. Secret values are kept in the keychain and are not shown again (to change one, enter a new value and save). If a required value is empty, a red dot shows next to the plugin in the list, and MCP servers that use that value are not attached.
+    - **Plugins it works with**: Some plugins only run when another plugin (for example Jira or Databases) is present. If you check such a plugin in the picking window, the plugins it needs are checked too ("Needed by ○○"). If a needed plugin is missing or off, the plugin stays idle, and the reason shows in Settings > Plugins and in this window.
+  - **Project tab**: If the project uses the plugin, a tab appears in the tab row above the project. When you pick the tab, the plugin takes the whole center (where the conversation goes), and **Conversation** takes you back.
+  - **Side panel**: The plugin's icon appears in the top row of the Work tab (next to the Today icon). Click it to open it beside the conversation, and click again to close. Only one side panel shows at a time: click Today to switch to Today, or click a plugin icon to switch to that plugin. Moving it and resizing it work the same as the Today panel.
+  - **Per conversation**: The plugin button in the row above the conversation view opens a menu with two groups. In **Plugins in this conversation** you add or remove plugins for this conversation only (plugins that only have AI tools, such as Google Calendar, are also picked here, and the AI uses only the tools of the picked plugins). **Widgets above the conversation** lists only the plugins this conversation uses that have a widget, and only the checked ones show above the conversation. This check is **remembered per project**, so it looks the same in all conversations of that project (including new ones). If it gets cluttered, clear the check to hide it. Click the chevron (or the name) in a widget's header row to collapse it so only the header row is left and the conversation area gets wider. Click again to expand. What you collapse stays collapsed in all conversations on this device. What you pick in a new conversation becomes that conversation's when you send the first message.
+  - **Filling the text to delegate to the AI**: A plugin in the Work tab can fill text into the delegate box. It only fills it in and does not send. You read it and click send yourself.
+- **Input box plugins**: A plugin with an input box extension gets a plugin button next to Attach in the input box. Click it and pick a plugin, a window opens, and the text the plugin produces goes into the input box (you press send yourself).
+  - **Work tab**: It shows the plugins that conversation uses.
+  - **Chat**: Pick which to use in the workspace settings under **Input box plugins**, then for each channel pick again from those in the channel's right-click menu under **Input box plugins…**. This applies to this device only.
+  - **Notes**: There is a button in the row above the note, and the text goes in at the cursor.
+- **Plugins that use another plugin's tools**: For a plugin to use the tools of another plugin such as the database plugin, you grant a permission at install time such as "Use the 'db' plugin's tools the same way as the AI".
+  - The rules are the same as when the AI uses them. Queries run as they are, and anything that changes data (for example running a checked procedure) asks every time in a "Plugin 'name' wants to run this" window.
+  - The database blocks (query only, checked procedures only, rows sent to AI) still apply, and the connection address and account are not given to the plugin.
+  - If a plugin asks for the tools of another plugin together with the permission to send to outside addresses, the install window shows a warning. Install it only if you trust where it sends.
+- **Connection info**: A plugin that signs in to a service has a "Connection info" row at the top of its settings screen.
+  - If the plugin came with the value (client ID), there is nothing to enter. You sign in right away.
+  - If it did not, an input field shows. Follow the instructions on the screen, and enter the client ID you made in that service (and the secret too, depending on the service) and save. The built-in plugins (Google Calendar, Outlook, GitHub) are in this case now.
+  - Even if it came with a value, you can replace it with your own using the ✏️ button, and the ↺ button returns it to the value it came with. Changing it signs you out of that service, so sign in again.
+  - The values you enter are locked on this device only and are not shown on the plugin screen.
+- **Data a plugin provides**: When a plugin offers its own data (for example issues or a customer list) to the app, you can find and use it in other parts of the app.
+  - When you delegate to the AI in the Work tab, find and attach it with **#**. It also shows up as "Plugin" in note link insertion and quick search (⌘/Ctrl+K).
+  - Click that link and the content shows as text in a small window. If there is an original address, there is an **Open the original** button.
+  - Plugins also exchange data with each other. A plugin reads data only if the plugin that provides it allows that plugin, and only if the reading plugin was granted the "Read data provided by plugin ○○" permission at install time.
+- **Plugins and AI schedules, projects**: A plugin that was granted the permission can read events, tasks, the project list and AI schedules, and can create AI schedules (the install window shows that permission).
+  - A schedule made by a plugin gets a **Plugin ○○** label in the schedule list. Because the plugin wrote the text it delegates, it always runs **with extra care**: it asks for approval each time it changes something, and it only reads files.
+  - A plugin edits and deletes only the schedules it made. It cannot touch schedules you made. If you delete the plugin, the schedules it made are turned off.
+- **Site sign-in (reading web pages)**: A plugin that reads an internal site that has no API (such as a service desk reached through groupware) shows the permission "Read web page text of ○○ in the app's browser, which keeps you signed in" in the install window.
+  - The sites show under **Site sign-in** below that plugin in Settings > Plugins. Click the globe button and the site opens in the **App browser** (a small browser window with an address bar and back, forward and reload). Sign in there and close the window, and the app remembers the sign-in on this device. You can also go elsewhere by typing another address in the address bar. When a plugin asks for a sign-in, the app asks first and then opens the App browser. The window title always shows the address that is open now, so check where you are typing.
+  - A plugin reads only the page text of the sites it was allowed. It cannot type, click or submit, and it does not receive passwords or cookies. Your Chrome does not need to be running, so it can also read in jobs that run on a schedule.
+  - If the sign-in has ended, or your company SSO asks you to sign in again, the plugin reports "Sign-in required" (PLUGIN-0050), and the app opens that page in the App browser (behind your current window so it does not cover what you were using). Sign in there, then ask again. The app also leaves the page open in the App browser when it could not read it in time, so you can check what it shows. You can also tell the AI, "Open that address in the App browser", and it opens it (it only opens the page, and you sign in yourself). You do two-factor authentication yourself each time.
+  - The logout button deletes the sign-in for that site left on this device.
+- **Making a plugin**: At the bottom of Settings > Plugins, click the **Development guide** button next to "Install from folder…" (or "Open the plugin development guide" in the command palette) and the **plugin development guide** opens as a note.
+  It contains the format, permissions and examples, so if you show this document to the AI and say what you want to build, it makes the plugin folder for you. Turn on developer mode and add the folder you made with "Install from folder…".
+  If the manifest (plugin.json) is wrong, the install window shows what to fix below it.
+  - If a plugin is granted the permission **Read the project's work folder** (`work.read`, since 0.2.23), it can read files inside the work folder of a project that uses it (read only, and not outside the work folder or the notes folder). Plugins that collect work folder documents on a screen, such as a progress screen, use it. The install window shows this permission.
 
-## 11. 계정과 안전
+## 11. Account and safety
 
-- **복구 키**: 처음 실행할 때 한 번 보여 줍니다. 이 기기에는 저장하지 않으니 안전한 곳에 적어 두세요. 기기를 잃었을 때 내 계정을 되찾는 데 씁니다.
-- 모든 기록은 서명되고, 채팅과 공유 노트는 워크스페이스 키(비공개 채널은 채널 키)로 잠겨 오갑니다.
-- 설정은 기기마다 따로이고 다른 기기와 맞추지 않습니다.
+- **Recovery key**: Shown once, the first time you run the app. It is not stored on this device, so write it down in a safe place. You use it to get your account back if you lose the device.
+- Every record is signed, and chat and shared notes are locked with the workspace key (the channel key for private channels) as they travel.
+- Settings are separate on each device and are not synced with other devices.
 
-## 12. 백업과 PC 옮기기
+## 12. Backup and moving to another PC
 
-**설정 > 일반 > 백업과 복구**에서 이 PC의 Krillspace를 **파일 하나**로 백업하고, 새 PC(또는 초기화한 PC)에서 그 파일과 **복구 키**로 그대로 되살립니다. 차례대로 따라 하려면 **PC 옮기기 안내**(같은 자리의 단추, 도움말 메뉴, 명령 팔레트)를 여세요.
+In **Settings > General > Backup and restore** you back up this PC's Krillspace into **one file**, and on a new (or reset) PC you restore everything as it was with that file and your **recovery key**. To follow the steps in order, open the **Moving to another PC** guide (the button in the same place, the Help menu, or the command palette).
 
-| 백업에 들어가는 것 | 들어가지 않는 것 |
+| What goes in the backup | What does not |
 | --- | --- |
-| 설정, 단축키, 일정과 할 일, 맨 위 고정 | 로그, 진단 묶음 |
-| **노트 폴더**와 더한 노트 폴더(첨부 포함) | 검색 색인(새 PC에서 다시 만듦) |
-| **워크스페이스**: 채팅, 채널, 공유 노트, 첨부, 키 | 자동 백업 폴더 설정(PC마다 따로) |
-| AI 업무와 대화, 아티팩트, 예약 작업, "항상 허용" | 데이터 자리 설정(새 PC의 기본 자리를 씀) |
-| 설치한 플러그인과 그 값, MCP 서버와 그 키·로그인 | 예전 백업 파일 |
-| 이 기기의 키와 복구 키 묶음(새 PC가 같은 기기로 이어 감) | |
+| Settings, shortcuts, events and tasks, pins | Logs, diagnostics bundles |
+| The **notes folder** and added notes folders (including attachments) | The search index (rebuilt on the new PC) |
+| **Workspaces**: chat, channels, shared notes, attachments, keys | The auto-backup folder setting (separate for each PC) |
+| AI projects and conversations, artifacts, scheduled jobs, "Always allow" | The data location setting (the new PC uses its default location) |
+| Installed plugins and their values, MCP servers and their keys and sign-ins | Old backup files |
+| This device's keys and the recovery key bundle (so the new PC continues as the same device) | |
 
-- **잠금**: 백업 파일은 통째로 **복구 키로 잠깁니다.** 팀 저장소에 올려 두어도 복구 키 없이는 아무도 열 수 없습니다. 그래서 복구 키가 있어야 백업을 만들 수 있고, 복구 키를 백업 파일과 같은 곳에 두면 안 됩니다.
-- **혼자 써도 됩니다**: 채팅과 채널을 다른 기기에서 받아 오지 않고 백업 파일에서 그대로 되살리므로, 워크스페이스에 나 혼자 있어도 모두 돌아옵니다.
+- **Lock**: The whole backup file is **locked with the recovery key.** Even if you put it in a team drive, nobody can open it without the recovery key. So you need the recovery key to make a backup, and you must not keep the recovery key in the same place as the backup file.
+- **It works for one person too**: Chat and channels are restored from the backup file as they are, not fetched from other devices, so everything comes back even if you are alone in the workspace.
 
-### PC를 옮기거나 초기화할 때
+### When you move or reset a PC
 
-1. **옛 PC**: 복구 키를 적어 둔 곳을 확인합니다. 없으면 먼저 만드세요. 복구 키는 처음 켰을 때 "복구 키를 보관하세요" 창에 한 번만 보여 준 긴 글자줄(`WA1-XXXX-…`)입니다.
-2. **옛 PC**: **PC 옮기기 안내 > 백업 파일 만들기**에서 **백업하고 이 PC 멈추기**를 누릅니다.
-   - 백업을 다 만들면 앱이 다시 켜지고, 이 PC에서는 워크스페이스를 열지 않습니다. 새 PC와 옛 PC가 같은 기기로 함께 기록을 쓰면 채팅이 엉키기 때문입니다.
-   - 새 PC에서 복구하지 않기로 했다면 잠금 화면의 **이 PC에서 다시 쓰기**로 되돌립니다.
-3. 만든 파일(`.krillbackup`)을 팀 저장소(구글 드라이브, 드롭박스, 원드라이브, NAS)에 올리거나 USB에 복사합니다. **드라이브 앱이 다 올렸는지 확인한 뒤에** PC를 초기화하세요.
-4. **새 PC**: Krillspace를 설치하고 켭니다. 처음 뜨는 복구 키 창에서 **백업 파일에서 복구**를 누릅니다(닫았다면 설정 > 일반 > 백업과 복구 > 복구 단추).
-5. 내려받은 백업 파일을 고르고 복구 키를 넣은 뒤 **복구하고 다시 시작**을 누릅니다. 앱이 다시 켜지며 그대로 돌아옵니다.
-   - 노트는 새 PC의 노트 폴더(문서 > Krillspace > Notes)가 비어 있으면 그 자리에, 아니면 그 옆 새 폴더에 풉니다.
-   - 새 PC에 있던 설정과 데이터는 지우지 않고 앱 데이터 폴더의 `before-restore-…` 폴더로 비켜 둡니다.
-6. 자동 백업은 PC마다 따로 켭니다. MCP 서버나 플러그인이 다시 로그인하라고 하면 한 번 더 로그인합니다.
+1. **Old PC**: Check where you wrote down the recovery key. If you don't have it, make one first. The recovery key is the long string (`WA1-XXXX-…`) shown only once, in the "Store your recovery key" window the first time you started the app.
+2. **Old PC**: In **Moving to another PC > Make the backup file**, click **Back up and stop this PC**.
+   - When the backup is done, the app restarts, and on this PC it does not open the workspace. This is because chat gets tangled if the new PC and the old PC both write records as the same device.
+   - If you decide not to restore on the new PC, go back with **Use this PC again** on the lock screen.
+3. Put the file you made (`.krillbackup`) in your team drive (Google Drive, Dropbox, OneDrive, NAS) or copy it to a USB drive. **Check that the drive app has finished uploading before** you reset the PC.
+4. **New PC**: Install and start Krillspace. In the recovery key window that appears first, click **Restore from a backup file** (if you closed it, use the restore button in Settings > General > Backup and restore).
+5. Pick the backup file you downloaded, enter the recovery key, and click **Restore and restart**. The app restarts and everything is back as it was.
+   - Notes are unpacked into the new PC's notes folder (Documents > Krillspace > Notes) if it is empty, and otherwise into a new folder next to it.
+   - Settings and data already on the new PC are not deleted. They are moved aside into a `before-restore-…` folder in the app data folder.
+6. Turn on auto-backup separately on each PC. If an MCP server or plugin asks you to sign in again, sign in once more.
 
-### 복구 키를 잃어버렸을 때
+### If you lose the recovery key
 
-앱은 복구 키를 보관하지 않아 다시 보여 줄 수 없습니다. 대신 **설정 > 일반 > 백업과 복구**의 **복구 키 새로 만들기**(또는 PC 옮기기 안내 1단계의 **잃어버렸으면 새로 만들기**)로 새 키를 만듭니다.
+The app does not keep the recovery key, so it cannot show it again. Instead, make a new key with **Create a new recovery key** in **Settings > General > Backup and restore** (or **Lost it? Create a new one** in step 1 of the Moving to another PC guide).
 
-- 새 키를 적어 두고 마지막 네 글자를 넣으면 바뀝니다. 그 전에 닫으면 아무것도 바뀌지 않습니다.
-- 앞으로 만드는 백업은 새 키로 잠깁니다. **이전에 만든 백업 파일은 예전 키로만 열리니**, 새로 만든 뒤 바로 백업을 다시 만드세요.
-- 이미 들어간 워크스페이스는 이 PC에서 그대로 씁니다. 예전 키는 이 PC에 더 이상 넣을 수 없고, 예전 키로 묶어 둔 다른 PC는 그대로 남습니다.
+- Write down the new key and enter its last four characters, and then it changes. If you close before that, nothing changes.
+- Backups you make from now on are locked with the new key. **Backup files made earlier open only with the old key**, so make a new backup right after you create the new key.
+- Workspaces you have already joined keep working on this PC. The old key can no longer be entered on this PC, and other PCs that were tied to the old key stay as they are.
 
-### 평소 백업
+### Regular backups
 
-- **백업 파일 만들기**(다운로드 아이콘)는 이 PC를 계속 쓰면서 지금 상태를 파일로 남깁니다.
-- **매일 자동 백업**을 켜고 구글 드라이브 같은 폴더를 고르면 하루에 한 번 그 폴더에 백업합니다. 최근 3개만 남기고, 앞선 것은 휴지통으로 보냅니다. PC가 갑자기 고장 나도 그 폴더의 가장 최근 파일로 되살릴 수 있습니다.
-- 백업한 뒤에 쓴 채팅과 노트는 그 백업에 없습니다. 옛 PC가 살아 있는데 예전 백업으로 새 PC를 되살리면, 두 PC가 같은 기기로 기록을 따로 쓰게 되니 옛 PC에서는 Krillspace를 쓰지 마세요.
+- **Make the backup file** (the download icon) saves the current state to a file while you keep using this PC.
+- If you turn on **Back up automatically every day** and pick a folder such as Google Drive, it backs up to that folder once a day. It keeps only the latest 3 and sends older ones to the trash. Even if the PC suddenly breaks, you can restore from the newest file in that folder.
+- Chat and notes written after a backup are not in that backup. If the old PC is still alive and you restore a new PC from an old backup, the two PCs will write records separately as the same device, so do not use Krillspace on the old PC.
 
-## 13. 앱 업데이트
+## 13. App updates
 
-**설정 > 일반 > 앱 업데이트**에 지금 버전과 새 버전이 있는지가 보입니다.
+**Settings > General > App update** shows the current version and whether there is a new one.
 
-- **자동 업데이트**(기본으로 켜짐): 앱을 켠 뒤 잠깐 있다가, 그 뒤로는 하루에 한 번 새 버전이 나왔는지 알아봅니다.
-  - **윈도우(설치 파일로 설치한 앱)**: 새 버전을 내려받아 두고 창 아래에 알립니다. **다시 시작해 업데이트**를 누르면 바로, 누르지 않으면 앱을 끌 때 설치됩니다.
-  - **맥**, 그리고 **압축을 풀어 쓰는 앱**: 새 버전이 나왔다고 알리고 **내려받는 곳 열기**로 브라우저에서 받게 합니다(맥은 앱에 서명이 없어 스스로 바꿔 넣지 못합니다).
-- 자동 업데이트를 **끄면** 스스로는 아무것도 알아보지 않습니다. 버전 옆의 **확인 단추**(둥근 화살표)를 누를 때만 알아보고, 윈도우 설치판은 **내려받기 단추**를 눌러야 받습니다.
-- 업데이트를 알아볼 때 앱이 보내는 것은 "새 버전 정보 파일을 달라"는 요청뿐입니다. 노트나 계정 정보는 보내지 않습니다.
-- "새 버전이 올라오는 곳이 정해지지 않은 빌드"라고 나오면 직접 만든 설치 파일이거나 배포 저장소가 아직 정해지지 않은 판입니다. 이때는 릴리스 페이지에서 직접 받습니다.
+- **Update automatically** (on by default): It checks whether a new version is out shortly after you start the app, and then once a day.
+  - **Windows (app installed with the installer)**: It downloads the new version and tells you at the bottom of the window. Click **Restart to update** to install right away, or if you don't, it installs when you quit the app.
+  - **Mac**, and **apps run from an unzipped folder**: It tells you a new version is out, and **Open the download page** lets you download it in the browser (on a Mac the app is not signed, so it cannot replace itself).
+- If you **turn off** automatic updates, it checks nothing by itself. It checks only when you click the **check button** (the round arrow) next to the version, and on the Windows installer version you must click the **download button** to get it.
+- When it checks for updates, the only thing the app sends is a request for the "new version info file". It does not send notes or account information.
+- If it says "a build with no place set for new versions", it is an installer you built yourself or a version whose release repository is not set yet. In that case, download from the Releases page yourself.
 
-**컴퓨터를 켤 때 자동으로 시작**: **설정 > 일반 > 시작**의 "컴퓨터에 로그인하면 Krillspace 시작"을 켜면 로그인할 때 앱이 뜹니다. 이 값은 앱이 아니라 컴퓨터(OS)에 기록됩니다.
+**Start automatically when the computer starts**: Turn on "Start Krillspace when I log in to this computer" under **Settings > General > Startup** and the app launches when you log in. This value is recorded on the computer (OS), not in the app.
 
-- 맥: 앱에 서명이 없어서, 처음 켤 때 **시스템 설정 > 일반 > 로그인 항목**에서 Krillspace를 허용해야 할 수 있습니다. 허용이 필요하면 설정 화면에 그렇게 알립니다.
-- 윈도우: 창을 닫아도 알림 영역(트레이)에 남아 뒤에서 돕니다.
+- Mac: Because the app is not signed, the first time you may have to allow Krillspace in **System Settings > General > Login Items**. If permission is needed, the settings screen tells you so.
+- Windows: Even if you close the window, it stays in the notification area (tray) and runs in the background.
 
-## 14. 문제가 생겼을 때
+## 14. When something goes wrong
 
-- **설정 > 진단**: 버전, 진단 정보 복사, 진단 묶음 만들기. 진단 묶음에는 노트 본문, 키, 절대 경로가 들어가지 않습니다.
-- 다른 기기가 안 보이면: 같은 워크스페이스인지, 윈도우 방화벽에서 허용했는지, 다른 네트워크라면 시그널 서버나 공유 폴더가 있는지 보세요.
-- 공유 폴더로 안 오면: 드라이브 앱이 그 폴더를 동기화하고 있는지, 두 기기가 같은 폴더를 골랐는지 보세요.
+- **Settings > Diagnostics**: Version, copy diagnostics, make a diagnostics bundle. A diagnostics bundle does not include note contents, keys or absolute paths.
+- If you can't see another device: Check that it is the same workspace, that the Windows firewall allows the app, and, if it is on a different network, whether there is a signaling server or a shared folder.
+- If things don't arrive through the shared folder: Check that the drive app is syncing that folder, and that both devices picked the same folder.

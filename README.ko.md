@@ -16,7 +16,7 @@
 ![Claude Code · Codex](https://img.shields.io/badge/AI-Claude%20Code%20%C2%B7%20Codex-d97757)
 [![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-[**내려받기**](https://github.com/hwRyu/krillspace/releases/latest) · [특징](#특징) · [폰에서 쓰기](#폰에서-쓰기) · [AI 기능](#ai-기능) · [함께 쓰는 도구](#함께-쓰는-도구) · [처음 쓰기](#처음-쓰기) · [자주 묻는 것](#자주-묻는-것) · [사용 안내](app/resources/guide/Krillspace%20Guide.md)
+[**내려받기**](https://github.com/hwRyu/krillspace/releases/latest) · [특징](#특징) · [폰에서 쓰기](#폰에서-쓰기) · [AI 기능](#ai-기능) · [함께 쓰는 도구](#함께-쓰는-도구) · [처음 쓰기](#처음-쓰기) · [자주 묻는 것](#자주-묻는-것) · [사용 안내](app/resources/guide/Krillspace%20Guide.ko.md)
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
@@ -85,7 +85,7 @@ AI가 일을 마쳤을 때, 승인을 기다릴 때, 채팅에서 멘션을 받�
 | --- | --- | --- |
 | 폰에 깔 것 | Tailscale 앱 | 없음 |
 | PC에 깔 것 | Tailscale | 서버를 올릴 때 쓸 Node.js |
-| 준비 | 같은 계정으로 로그인 | 내 Cloudflare 계정에 한 번 배포([만드는 법](app/relay-cloudflare/README.md)) |
+| 준비 | 같은 계정으로 로그인 | 내 Cloudflare 계정에 한 번 배포([만드는 법](app/relay-cloudflare/README.ko.md)) |
 | 연결 | 내 기기끼리 만든 사설망 | 내가 띄운 서버를 거침 |
 | 주소 | http, https | https |
 
@@ -319,7 +319,7 @@ AI 없이 노트, 채팅, 파일, 일정, 터미널만 써도 됩니다.
 | Request Board | 채널의 요청 현황판 |
 | Schedule & Deadlines | 일정과 마감 |
 
-직접 만들 수도 있습니다. 플러그인 하나로 앱 탭, 채널 탭, 업무 화면, AI가 부를 도구, AI 지침을 추가할 수 있습니다. 쓰는 권한은 설치하기 전에 표시됩니다. 만드는 법은 [플러그인 개발 문서](app/resources/guide/Krillspace%20Plugin%20Guide.md)에 있고, 이 문서를 AI에게 주고 만들게 해도 됩니다.
+직접 만들 수도 있습니다. 플러그인 하나로 앱 탭, 채널 탭, 업무 화면, AI가 부를 도구, AI 지침을 추가할 수 있습니다. 쓰는 권한은 설치하기 전에 표시됩니다. 만드는 법은 [플러그인 개발 문서](app/resources/guide/Krillspace%20Plugin%20Guide.ko.md)에 있고, 이 문서를 AI에게 주고 만들게 해도 됩니다.
 
 ### 그 밖에
 
@@ -376,10 +376,10 @@ AI에게 시킨 내용은 그 서비스(Anthropic, OpenAI)로 갑니다. 연결�
 
 | 문서 | 내용 |
 | --- | --- |
-| [사용 안내](app/resources/guide/Krillspace%20Guide.md) | 화면, 단축키, 기능별 사용법, 백업, 문제 해결 |
-| [플러그인 개발 문서](app/resources/guide/Krillspace%20Plugin%20Guide.md) | 플러그인 만드는 법 |
-| [폰 중계 서버 만들기](app/relay-cloudflare/README.md) | Tailscale 없이 폰을 연결하는 법 |
-| [개발 안내](app/README.md) | 실행·시험·배포 방법, 구조, 데이터 형식 |
+| [사용 안내](app/resources/guide/Krillspace%20Guide.ko.md) | 화면, 단축키, 기능별 사용법, 백업, 문제 해결 |
+| [플러그인 개발 문서](app/resources/guide/Krillspace%20Plugin%20Guide.ko.md) | 플러그인 만드는 법 |
+| [폰 중계 서버 만들기](app/relay-cloudflare/README.ko.md) | Tailscale 없이 폰을 연결하는 법 |
+| [개발 안내](app/README.ko.md) | 실행·시험·배포 방법, 구조, 데이터 형식 |
 | [AI 유지보수 안내](app/AGENTS.md) | 오류 코드와 로그로 원인 찾기, 코드 위치 |
 | [바뀐 점](app/release-notes/) | 버전별 변경 내용 |
 
@@ -396,7 +396,7 @@ npm run e2e        # 빌드한 앱을 임시 폴더로 띄워 확인
 npm run dist       # 이 OS의 설치 파일을 app/dist에 만듦
 ```
 
-자세한 것은 [개발 안내](app/README.md)에 있습니다. 화면 사진은 지어낸 예시 자료이고, `npx tsx scripts/readme-shots.ts`로 다시 찍습니다.
+자세한 것은 [개발 안내](app/README.ko.md)에 있습니다. 화면 사진은 지어낸 예시 자료이고, `npx tsx scripts/readme-shots.ts`로 다시 찍습니다.
 
 ## 라이선스
 

@@ -44,6 +44,15 @@ describe('plugin-ref', () => {
     expect(md.indexOf('### `notes.read`')).toBeLessThan(md.indexOf('### `tools:db`'))
   })
 
+  it('영어 부록: 틀의 글은 영어이고, 영어가 없는 설명은 무엇이 빠졌는지 알리며 멈춘다', () => {
+    const one = (help: string) => [{ id: 'note.search', permission: 'notes.read', readOnly: true, title: 'Search notes', help, schema: schema(z.object({ query: z.string().max(200) })) }]
+    const md = renderRef(one('노트의 제목과 본문에서 찾는다. 결과의 meta.id를 note_read에 넘긴다.'), [], 'en')
+    expect(md).toContain('#### `note.search` (read)')
+    expect(md).toContain('- `query` — string (up to 200 characters)')
+    expect(md).not.toMatch(/[가-힣]/)
+    expect(() => renderRef(one('대조표에 없는 설명'), [], 'en')).toThrow('대조표에 없는 설명')
+  })
+
   it('표지 사이만 바꾸고, 없으면 끝에 붙인다', () => {
     const first = applyRef('# 문서\n\n본문\n', 'A')
     expect(first).toMatch(/본문\n\n---\n\n<!-- 명령 부록.*-->\n\nA\n\n<!-- 명령 부록 끝 -->\n$/s)

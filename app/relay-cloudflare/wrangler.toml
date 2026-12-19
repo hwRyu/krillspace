@@ -1,4 +1,4 @@
-# Krillspace 폰 중계 서버(Cloudflare). 안내: 같은 폴더의 README.md
+# Krillspace 폰 중계 서버(Cloudflare). 안내: 같은 폴더의 README.md(한국어는 README.ko.md)
 # 이 폴더에서: npx wrangler login → npx wrangler deploy → npx wrangler secret put RELAY_TOKEN
 name = "krillspace-relay"
 main = "../src/relay/worker.ts"

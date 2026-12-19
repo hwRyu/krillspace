@@ -65,7 +65,7 @@ import { ENV_TOKEN, ENV_URL, McpServer } from './mcp/server'
 import { pluginCommandRef } from './plugins/reference'
 import { indexLinks, registerNotes } from './notes/module'
 import { checkNewRoot, NoteStore, overlaps, type NoteRoot } from './notes/vault'
-import { ensureGuide, MEMORY_FOLDER, memoryTitle, pluginGuideTitle, readGuide, readPluginGuide, renameLegacy } from './core/guide'
+import { ensureGuide, guideToLang, MEMORY_FOLDER, memoryTitle, pluginGuideTitle, readGuide, readPluginGuide, renameLegacy } from './core/guide'
 import { PLUGIN_SPEC, threadPlugins } from '../shared/plugins'
 import { mergeById, mergePins, mergeSettings, PENDING_FILE, readTransfer, type PathCheck, type TransferFile } from './core/transfer'
 import { TermManager, type SavedTerms } from './term/manager'
@@ -1295,7 +1295,16 @@ async function main() {
     },
     apply: (keys) => {
       if (keys.includes('theme')) nativeTheme.themeSource = settings.theme ?? 'system'
-      if (keys.includes('language')) setLang(languageOf(settings, process.env))
+      if (keys.includes('language')) {
+        setLang(languageOf(settings, process.env))
+        // 고치지 않은 안내 노트는 새 언어의 글로 바꾼다
+        try {
+          const count = guideToLang(store, join(__dirname, '../../resources'), PLUGIN_SPEC)
+          if (count) log.info('app.guide.lang', { count })
+        } catch (e) {
+          log.warn('app.guide.lang', { code: e instanceof AppError ? e.code : undefined })
+        }
+      }
       if (keys.includes('language') || keys.includes('shortcuts') || keys.includes('globalKeys')) buildMenu(shortcutsOf(settings.keys, process.platform === 'darwin'), globalsOf(settings.globalKeys))
       if (keys.includes('pluginDev')) plugins.devChanged()
       if (keys.includes('autoUpdate')) {

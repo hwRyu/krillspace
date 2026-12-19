@@ -1,9 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import type { NoteMeta } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
-import { ensureGuide, GUIDE_TITLE, renameLegacy, MEMORY_FOLDER, guideFile, PLUGIN_GUIDE_FILE, pluginGuideFile, pluginGuideHeading, pluginGuideTitle } from '../src/main/core/guide'
+import { getLang, setLang } from '../src/shared/i18n'
+import { ensureGuide, GUIDE_TITLE, renameLegacy, MEMORY_FOLDER, guideFile, PLUGIN_GUIDE_FILE, pluginGuideFile, pluginGuideHeading, pluginGuideTitle, readGuide, readPluginGuide, guideToLang } from '../src/main/core/guide'
 import { readManifest } from '../src/main/plugins/manager'
 import { placesOf } from '../src/main/plugins/manifest'
 import { EVENT_PERMISSIONS, PERMISSIONS, PLUGIN_ICONS, PLUGIN_PLACES, PLUGIN_SPEC } from '../src/shared/plugins'
@@ -50,16 +52,87 @@ describe('사용 안내 노트', () => {
   })
 
   it('배포 묶음에 안내 글이 있고, 단축키·연결 방법을 담는다', () => {
-    const text = readFileSync(guideFile(join(__dirname, '..', 'resources')), 'utf8')
-    expect(text.startsWith('# Krillspace 사용 안내')).toBe(true)
-    for (const word of ['⌘/Ctrl+K', 'F6', '공유 폴더', 'WebRTC', '직접 연결']) expect(text).toContain(word)
+    const res = join(__dirname, '..', 'resources')
+    const ko = readFileSync(guideFile(res, 'ko'), 'utf8')
+    expect(ko.startsWith('# Krillspace 사용 안내')).toBe(true)
+    for (const word of ['⌘/Ctrl+K', 'F6', '공유 폴더', 'WebRTC', '직접 연결']) expect(ko).toContain(word)
+    const en = readFileSync(guideFile(res, 'en'), 'utf8')
+    expect(en.startsWith('# Krillspace User Guide')).toBe(true)
+    for (const word of ['⌘/Ctrl+K', 'F6', 'shared folder', 'WebRTC']) expect(en).toContain(word)
     expect(readFileSync(join(__dirname, '..', 'electron-builder.yml'), 'utf8')).toContain('resources/guide/**')
   })
 })
 
-describe('플러그인 개발 문서', () => {
+describe('문서의 두 언어', () => {
   const root = join(__dirname, '..')
-  const text = readFileSync(pluginGuideFile(join(root, 'resources')), 'utf8')
+  const shape = (path: string) => {
+    let code = false
+    const out: string[] = []
+    for (const line of readFileSync(join(root, path), 'utf8').split('\n')) {
+      if (/^\s*```/.test(line)) code = !code
+      else if (!code && /^#+ /.test(line)) out.push(line.match(/^#+/)![0])
+      else if (!code && /^\|/.test(line)) out.push(`|${line.replace(/\\\|/g, '').split('|').length}`)
+    }
+    return out
+  }
+
+  it('영어와 한국어 글의 제목과 표가 같은 차례로 있다(한쪽만 고치지 않게)', () => {
+    for (const name of ['README', 'relay-cloudflare/README', 'resources/guide/Krillspace Guide', 'resources/guide/Krillspace Plugin Guide']) expect(shape(`${name}.md`), name).toEqual(shape(`${name}.ko.md`))
+  })
+
+  it('노트로 만들 때는 화면 언어의 글을 쓰고, 다른 언어로 가는 링크 줄은 뺀다', () => {
+    const was = getLang()
+    try {
+      for (const [lang, title] of [['en', '# Krillspace User Guide'], ['ko', '# Krillspace 사용 안내']] as const) {
+        setLang(lang)
+        for (const read of [readGuide, readPluginGuide]) {
+          const text = read(join(root, 'resources'))()
+          expect(text).not.toMatch(/^\[(한국어|English)\]/m)
+          expect(text).toMatch(/^# .+\n\n\S/)
+        }
+        expect(readGuide(join(root, 'resources'))().startsWith(title)).toBe(true)
+      }
+    } finally {
+      setLang(was)
+    }
+  })
+})
+
+describe('화면 언어를 바꾸면 안내 노트도', () => {
+  const res = join(__dirname, '..', 'resources')
+  const dir = mkdtempSync(join(tmpdir(), 'krillspace-guide-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  let n = 0
+  const store = (content: string) => {
+    const path = join(dir, `${++n}.md`)
+    writeFileSync(path, content)
+    const m = meta('g', `${GUIDE_TITLE}.md`)
+    const text = () => readFileSync(path, 'utf8')
+    return { text, list: () => [m], read: () => ({ meta: m, content: text() }), absPath: () => path }
+  }
+
+  it('고치지 않은 노트는 새 언어의 글로 바꾸고, 고친 노트는 그대로 둔다', () => {
+    const was = getLang()
+    try {
+      setLang('en')
+      const en = readGuide(res)()
+      const same = store(en)
+      const edited = store(`${en}내 메모\n`)
+      expect(guideToLang(same, res, PLUGIN_SPEC)).toBe(0)
+      setLang('ko')
+      expect(guideToLang(same, res, PLUGIN_SPEC)).toBe(1)
+      expect(same.text()).toBe(readGuide(res)())
+      expect(guideToLang(edited, res, PLUGIN_SPEC)).toBe(0)
+      expect(edited.text()).toBe(`${en}내 메모\n`)
+    } finally {
+      setLang(was)
+    }
+  })
+})
+
+describe.each(['ko', 'en'] as const)('플러그인 개발 문서(%s)', (docLang) => {
+  const root = join(__dirname, '..')
+  const text = readFileSync(pluginGuideFile(join(root, 'resources'), docLang), 'utf8')
 
   it('형식의 판마다 다른 이름의 노트로 만든다(판이 오르면 새 문서가 생긴다)', () => {
     const notes = fakeNotes()
@@ -67,7 +140,7 @@ describe('플러그인 개발 문서', () => {
     expect(notes.made[0].title).toBe(`${PLUGIN_GUIDE_FILE} (spec ${PLUGIN_SPEC})`)
     expect(ensureGuide(notes, () => text, pluginGuideTitle(PLUGIN_SPEC))).toBe(id)
     expect(ensureGuide(notes, () => text, pluginGuideTitle(PLUGIN_SPEC + 1))).not.toBe(id)
-    expect(text.startsWith(pluginGuideHeading(PLUGIN_SPEC))).toBe(true)
+    expect(text.startsWith(pluginGuideHeading(PLUGIN_SPEC, docLang))).toBe(true)
   })
 
   it('문서가 코드와 맞는다: 권한, 이벤트, 아이콘 이름, 자리, 메시지 표시', () => {
