@@ -1,411 +1,404 @@
 <div align="center">
 
-<img src="app/resources/icon/icon.png" width="112" alt="Krillspace 아이콘">
+<img src="app/resources/icon/icon.png" width="112" alt="Krillspace icon">
 
 # Krillspace
 
-**노트, 팀 채팅, 일정, 파일, 터미널을 한곳에 두고 그 자리에서 AI에게 일을 맡기는 데스크톱 앱입니다.**
+**A desktop app with notes, team chat, calendar, a file explorer and a terminal in one window, where Claude Code or Codex can read all of it and do the work.**
 
-PC에서 시킨 일은 폰 웹에서 이어서 볼 수 있습니다.
+It runs on your PC with no server behind it. On your phone, you open it in a browser.
 
-[![최신 판](https://img.shields.io/github/v/release/hwRyu/krillspace?label=%EC%B5%9C%EC%8B%A0%20%ED%8C%90&color=2f6fde)](https://github.com/hwRyu/krillspace/releases/latest)
+English · [한국어](README.ko.md)
+
+[![Latest release](https://img.shields.io/github/v/release/hwRyu/krillspace?label=release&color=2f6fde)](https://github.com/hwRyu/krillspace/releases/latest)
 ![macOS · Windows](https://img.shields.io/badge/PC-macOS%20%C2%B7%20Windows-555)
-![폰은 웹 앱(PWA)](https://img.shields.io/badge/%ED%8F%B0-%EC%9B%B9%20%EC%95%B1(PWA)-2f9e62)
+![Phone: web app (PWA)](https://img.shields.io/badge/phone-web%20app%20(PWA)-2f9e62)
 ![Claude Code · Codex](https://img.shields.io/badge/AI-Claude%20Code%20%C2%B7%20Codex-d97757)
+[![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-[**내려받기**](https://github.com/hwRyu/krillspace/releases/latest) · [좋은 점](#좋은-점) · [폰에서 쓰기](#폰에서-쓰기) · [AI에게 맡기기](#ai에게-맡기기) · [함께 쓰는 도구](#함께-쓰는-도구) · [처음 쓰기](#처음-쓰기) · [자주 묻는 것](#자주-묻는-것) · [사용 안내](app/resources/guide/Krillspace%20Guide.md)
+[**Download**](https://github.com/hwRyu/krillspace/releases/latest) · [Highlights](#highlights) · [On your phone](#on-your-phone) · [AI features](#ai-features) · [Built-in tools](#built-in-tools) · [Getting started](#getting-started) · [FAQ](#faq)
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-<img src="docs/images/hero.png" width="880" alt="PC의 작업 화면과 폰 화면. AI가 회의록과 채널 글, 할 일을 보고 내일 설계 검토를 준비한 답이 양쪽에 똑같이 보인다">
+<img src="docs/images/hero.png" width="880" alt="The Work screen on a PC with the phone screen beside it. Both show the AI's answer after it read the meeting notes, the channel and the to-dos to prepare for a design review">
 </picture>
 
 </div>
 
-AI에게 회의 준비 하나를 시키려 해도 손이 많이 갑니다. 지난 회의록을 찾아 복사하고, 메신저에서 오간 얘기를 긁어 붙이고, 일정은 캘린더를 열어 다시 적어 줍니다. 이럴 바엔 직접 하는 게 빠르겠다 싶을 때가 많습니다.
+To get an AI to prepare for a meeting, you usually have to paste in the last meeting notes, copy the chat, and type out the schedule. In Krillspace you write "Prepare for the design review tomorrow". The notes, chat and calendar are in the same app, so the AI looks up what it needs.
 
-Krillspace에서는 "내일 설계 검토 준비해 줘"라고만 쓰면 됩니다. 회의록도 채널에서 나눈 얘기도 일정도 모두 앱 안에 있으니 AI가 알아서 찾아 읽습니다. AI는 **Claude Code**나 **Codex**를 씁니다. 이미 쓰고 있다면 새로 가입하거나 결제할 것이 없습니다.
+It uses the **Claude Code** or **Codex** installed on your PC. The interface is available in English and Korean.
 
-*A desktop workspace for macOS and Windows that brings notes, team chat, files, calendar, a terminal and AI agents (Claude Code, Codex) into one window, with a phone web app (PWA) over Tailscale or your own relay. Your data stays on your own computer; there is no central server.*
+## What you can ask for
 
-## 이렇게 씁니다
-
-| 이렇게 쓰면 | AI가 하는 일 |
+| You write | You get |
 | --- | --- |
-| "내일 설계 검토 준비해 줘" | 회의록과 채널, 할 일을 뒤져 안건과 내일 정할 것을 표로 정리합니다 |
-| "배포 준비 현황을 한 페이지로 만들어 줘" | 진행률과 점검 목록이 담긴 웹 페이지를 만들어 대화 옆에 띄웁니다 |
-| "서비스데스크에 권한 요청 접수해 줘" | 앱 안의 브라우저에서 양식을 채우고 접수 단추까지 누릅니다 |
-| "배포 승인서로 올려 줘" | 채널에 승인서를 올립니다. 승인자는 단추만 누르면 됩니다 |
-| 평일 8시 50분에 "밤사이 올라온 글 정리해 줘" 예약 | 출근 전에 정리를 끝내 둡니다 |
+| "Prepare for the design review tomorrow" | A table of topics and open decisions, taken from the meeting notes, channel and to-dos |
+| "Make a one-page deploy status board" | A web page with progress bars and a checklist, opened next to the conversation |
+| "File a service desk request for account access" | The form filled in and submitted in the app browser |
+| "Post this as a deploy approval" | A form with approval buttons posted to the channel |
+| "Sum up what was posted overnight", scheduled for 8:50 on weekdays | A summary and a notification every weekday at that time |
 
-## 좋은 점
+## Highlights
 
-### 자료를 일일이 챙겨 주지 않아도 됩니다
+- The AI searches your notes, chat, calendar, to-dos and the files on your PC. You don't paste material into each conversation.
+- There is no phone app to install. Scan a QR code to open Krillspace in the browser, and add it to the home screen to use it like an app (PWA). It connects through Tailscale or a relay server in your own account.
+- Krillspace runs no servers. Notes are `.md` files in your folder, and team chat is encrypted and sent between your teammates' PCs. There is no per-seat fee.
+- The AI asks for approval before it edits a note, posts a message or clicks a button on a website. You can undo its note edits and the events it creates.
+- It runs on the Claude Code or Codex subscription you already have, without an API key. If you hit a usage limit, it can continue automatically once the limit resets.
+- Schedules start the AI at a set time, on a meeting reminder or when someone mentions you in a channel.
+- Plugins add screens and AI tools. You can also add MCP servers, skills and hooks from inside the app.
 
-AI는 노트, 채널, 일정, 할 일, PC의 파일을 직접 검색해서 읽습니다. 꼭 봐야 할 것이 있으면 `#`을 치고 골라 주면 됩니다. 프로젝트마다 지침과 기억 노트를 따로 둘 수 있어서, 매번 "우리 팀은 이렇게 한다"부터 설명할 필요도 없습니다.
+## On your phone
 
-### 폰에서는 웹으로 바로 씁니다
-
-PC 화면의 QR 코드를 폰으로 찍으면 브라우저에서 바로 열립니다. 홈 화면에 추가해 두면 보통 앱처럼 쓸 수 있습니다(PWA). 지하철에서 일을 시키고, AI가 허락을 구하면 그 자리에서 답해 줄 수 있습니다. 채널에 올라온 승인서도 폰에서 처리됩니다. 연결은 **Tailscale**로 해도 되고, 내 Cloudflare 계정에 띄운 **중계 서버**로 해도 됩니다.
-
-### 자료는 내 컴퓨터에 있습니다
-
-Krillspace에는 자료를 모아 두는 서버가 없습니다. 노트는 내 폴더에 평범한 `.md` 파일로 쌓이니, 나중에 Krillspace를 그만 쓰더라도 그대로 열어 볼 수 있습니다. 팀 채팅도 중앙 서버를 두지 않고 팀원끼리 암호화해서 주고받습니다. 채팅 서버를 따로 세우거나 사람 수대로 요금을 낼 일이 없습니다.
-
-### AI가 멋대로 바꾸지 못합니다
-
-읽는 일은 그냥 하지만 노트를 고치거나 글을 올리기 전에는 허락을 구합니다. 사이트를 조작할 때도 어느 칸에 무엇을 적고 어떤 단추를 누를지 먼저 보여 줍니다. 매번 묻는 게 번거로운 일은 업무별로 허용해 두면 됩니다. 허락한 뒤에 마음에 안 들면 AI가 고친 노트나 만든 일정은 되돌릴 수 있습니다.
-
-### AI 요금이 더 들지 않습니다
-
-이미 쓰고 있는 Claude Code나 Codex 구독을 그대로 씁니다. API 키를 발급받을 필요가 없습니다. 쓰다가 사용 한도에 걸려도 체크 하나 해 두면 한도가 풀릴 때 하던 일을 이어서 합니다.
-
-### 자리에 없어도 일을 합니다
-
-매일 아침 8시 50분처럼 시간을 정해 둘 수도 있고, 회의 알림이 울릴 때나 채널에서 누가 나를 부를 때 시작하게 할 수도 있습니다. PC와 앱만 켜 두면 됩니다.
-
-## 폰에서 쓰기
-
-PC의 설정 > 모바일에서 연결 방법을 고르고, 나오는 QR 코드를 폰 카메라로 찍으면 열립니다. 폰 화면은 PC에 있는 앱을 보여 주는 창이라, 일은 모두 PC에서 돌아갑니다. 그래서 PC와 Krillspace가 켜져 있어야 합니다.
+On your PC, open Settings > Mobile, choose how to connect, and scan the QR code with your phone's camera. The phone connects to the app on your PC, so the PC and Krillspace have to be running.
 
 <p align="center">
-<img src="docs/images/phone-work.png" width="208" alt="폰의 업무 탭: PC의 AI와 나눈 대화">
-<img src="docs/images/phone-approval.png" width="208" alt="폰에서 AI의 승인 요청에 답하기: 사이트와 할 일이 차례로 보인다">
-<img src="docs/images/phone-schedules.png" width="208" alt="폰의 예약 목록: 아침 브리핑, 주간 보고 초안, 회의 준비, 요청 정리">
-<img src="docs/images/phone-artifact.png" width="208" alt="폰에서 본 아티팩트: 배포 준비 현황 페이지">
+<img src="docs/images/phone-work.png" width="208" alt="Work tab on the phone: a conversation with the AI on the PC">
+<img src="docs/images/phone-approval.png" width="208" alt="Answering an approval request on the phone: the site and each step are listed">
+<img src="docs/images/phone-schedules.png" width="208" alt="Schedules on the phone: morning briefing, weekly report draft, meeting prep, reply drafts">
+<img src="docs/images/phone-artifact.png" width="208" alt="An artifact on the phone: the deploy status page">
 </p>
 <p align="center">
-<img src="docs/images/phone-chat.png" width="208" alt="폰의 채팅 탭: 승인, 반려 단추가 달린 배포 승인서">
-<img src="docs/images/phone-form.png" width="208" alt="폰에서 배포 승인서 양식 채우기">
-<img src="docs/images/phone-calendar.png" width="208" alt="폰의 일정 탭: 두 주 일정">
-<img src="docs/images/phone-files.png" width="208" alt="폰의 파일 탭: PC에서 최근에 고친 문서">
+<img src="docs/images/phone-chat.png" width="208" alt="Chat tab on the phone: a deploy approval with Approve and Reject buttons">
+<img src="docs/images/phone-form.png" width="208" alt="Filling in the deploy approval form on the phone">
+<img src="docs/images/phone-calendar.png" width="208" alt="Calendar tab on the phone: two weeks of events">
+<img src="docs/images/phone-files.png" width="208" alt="Files tab on the phone: documents recently changed on the PC">
 </p>
 
-- **업무**: PC에서 하던 대화를 이어서 하거나 새로 시킵니다. 일하는 도중에 말을 더하거나 멈출 수 있고, 사진을 찍어 붙일 수도 있습니다. AI가 허락을 구하면 어느 탭을 보고 있든 화면 맨 위에 뜹니다.
-- **예약**: 새로 걸고 고치고, 켜고 끄고, 기다리지 않고 바로 돌려 볼 수도 있습니다.
-- **채팅**: 글과 사진을 올리고 `@`로 사람을, `#`으로 채널과 노트를 부릅니다. 양식을 채워 보내고 승인 단추도 누릅니다.
-- **파일**: PC에 있는 파일을 찾아 폰에서 봅니다. 사진, PDF, Word, Excel, PowerPoint가 바로 열립니다. 폰에 저장하거나 AI에게 넘겨도 됩니다.
-- **일정, 노트, 아티팩트**: 밖에서 확인할 때 씁니다.
-- **알림**: AI가 일을 마쳤을 때, 허락을 기다릴 때, 채팅에서 누가 나를 불렀을 때 울립니다. https로 연결해야 하고, 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱만 됩니다.
+| Tab | What you can do |
+| --- | --- |
+| Work | Continue conversations from the PC, start new ones, add instructions or stop the AI midway, attach photos, approve requests, add and edit schedules |
+| Chat | Post messages and photos, mention people with `@`, link channels and notes with `#`, send and approve forms |
+| Files | Find files on the PC, view photos, PDF, Word, Excel and PowerPoint, save them to the phone, hand them to the AI |
+| Calendar, Notes | Read two weeks of events and your notes |
 
-노트와 파일을 고치거나 설정을 바꾸고 양식을 만드는 일은 아직 PC에서만 됩니다.
+Your phone gets a notification when the AI finishes, when it is waiting for approval, and when someone mentions you. Notifications need an https connection. On iPhone they also need iOS 16.4 or later and the app added to the home screen.
 
-### Tailscale과 중계 서버
+Editing notes and files, changing settings and designing forms are still PC only.
 
-<img src="docs/images/phone-connect.png" width="640" alt="설정의 모바일 화면: Tailscale과 중계 서버 가운데 고르고, QR 코드와 연결 코드가 보인다">
+### Tailscale or a relay server
 
-두 방법 가운데 편한 쪽을 설정에서 고르면 됩니다. 나중에 바꿔도 됩니다.
+<img src="docs/images/phone-connect.png" width="640" alt="Mobile settings: a choice between Tailscale and a relay server, with a QR code and a connection code">
 
-| | Tailscale | 중계 서버 |
+| | Tailscale | Relay server |
 | --- | --- | --- |
-| 폰에 깔 것 | Tailscale 앱 | 없음 |
-| PC에 깔 것 | Tailscale | 서버를 올릴 때 쓸 Node.js |
-| 준비 | 같은 계정으로 로그인 | 내 Cloudflare 계정에 작은 서버를 한 번 올림([만드는 법](app/relay-cloudflare/README.md)) |
-| 연결 | 내 기기끼리 만든 사설망 | 내가 띄운 서버를 거침 |
-| 주소 | http, https 모두 | https |
-| 잘 맞는 때 | 이미 Tailscale을 쓸 때 | 폰에 아무것도 깔고 싶지 않을 때 |
+| On the phone | Tailscale app | Nothing |
+| On the PC | Tailscale | Node.js, to deploy the server |
+| Setup | Sign in with the same account | Deploy once to your own Cloudflare account ([how to, in Korean](app/relay-cloudflare/README.md)) |
+| Connection | A private network between your devices | Through the server you deployed |
+| Address | http, https | https |
 
-어느 쪽이든 폰과 PC가 주고받는 내용은 QR 코드에 담긴 키로 **종단간 암호화**(ChaCha20-Poly1305)합니다. 중계 서버는 잠긴 내용을 전달할 뿐 읽지 못합니다. 폰을 잃어버렸다면 PC의 폰 목록에서 지우세요. 바로 끊깁니다.
+The relay is serverless and runs on Cloudflare Workers, so there is no machine to look after. It is designed so that one person's use fits in the free plan.
 
-## AI에게 맡기기
+Both ways are end-to-end encrypted (ChaCha20-Poly1305) with a key carried in the QR code. The relay can't read the contents. If you lose your phone, remove it from the list on your PC to cut it off.
 
-[아티팩트](#아티팩트) · [사이트 조작](#사이트-조작) · [승인과 되돌리기](#승인과-되돌리기) · [예약](#예약) · [업무](#업무) · [자료 붙이기](#자료-붙이기) · [빠른 질의](#빠른-질의) · [Claude Code와 Codex](#claude-code와-codex)
+## AI features
 
-작업 화면의 입력 칸에 시킬 일을 적으면 AI가 뒤에서 일을 하고 답을 남깁니다. 대화를 여러 개 열어 동시에 시켜도 되고, 일하는 도중에 "아, 표로 정리해 줘"라고 끼어들면 다음 단계부터 반영합니다. 앱을 껐다 켜도 대화가 남아 있어 어제 하던 얘기를 이어서 할 수 있습니다.
+[Adding instructions midway](#adding-instructions-midway) · [Artifacts](#artifacts) · [Operating websites](#operating-websites) · [Approvals and undo](#approvals-and-undo) · [Schedules](#schedules) · [Projects](#projects) · [Attaching material](#attaching-material) · [Quick questions](#quick-questions) · [Claude Code and Codex](#claude-code-and-codex)
 
-### 아티팩트
+Type a task on the Work screen. The AI works in the background and leaves its answer there. You can run several conversations at once and continue them after restarting the app.
 
-"배포 준비 현황을 한 페이지로 만들어 줘"라고 하면 답이 글로 끝나지 않고, 눌러 볼 수 있는 페이지가 대화 옆에 열립니다. 이렇게 AI가 만들어 두고 계속 고쳐 쓰는 것을 아티팩트라고 부릅니다. 웹 페이지, 문서, 순서도, 그림, 코드를 만들 수 있습니다.
+### Adding instructions midway
 
-<img src="docs/images/artifact.png" width="880" alt="왼쪽 대화에서 알림 문구를 70%로 고쳐 달라고 하자, 오른쪽의 배포 준비 현황 페이지가 두 번째 판으로 바뀐 화면">
-
-고칠 때도 말로 하면 됩니다. 위 화면은 "알림 문구는 70%까지 왔어. 반영해 줘"라고 한 뒤의 모습입니다. 고칠 때마다 새 판이 생기고 최근 50판까지 남으니, 이것저것 바꿔 보다가 앞의 판으로 돌아가도 됩니다.
-
-<img src="docs/images/artifact-flow.png" width="880" alt="대화 옆 칸에 AI가 그린 배포와 되돌리기 순서도">
-
-만든 것은 업무별로 모입니다. 지난주에 다른 대화에서 만든 현황판도 여기서 찾아 열 수 있고, 새 대화에서 "지난번 현황판에 이번 주 것도 넣어 줘"라고 하면 AI가 찾아서 고칩니다.
+You can keep typing while the AI is working. What you send is added to the task in progress, so you don't have to stop it and start over.
 
 <p align="center">
-<img src="docs/images/artifact-list.png" width="720" alt="아티팩트 모아 보기: SQL, 안내문, 순서도, 현황 페이지가 목록으로 보인다">
+<img src="docs/images/steer.png" width="720" alt="While the AI was drafting a weekly report, the user asked for a table with next week added, and the answer reflects that">
 </p>
 
-- 파일로 저장하거나 내용을 복사합니다. 문서와 순서도는 노트로도 저장됩니다.
-- 폰에서는 화면 전체로 봅니다.
-- 아티팩트는 앱의 자료나 인터넷에 닿지 못하는 칸에서 따로 돕니다. 안에 든 스크립트가 노트나 채팅을 읽을 수 없는 대신, 실시간 주가처럼 바깥에서 받아 와야 하는 정보는 보여 주지 못합니다.
+In this conversation, "Make it a table, and add next week too" was sent while the AI was drafting a weekly report. The AI reads the message at its next step and takes it into account. You can also use this to cut work short, for example "skip the remaining steps".
 
-### 사이트 조작
+It works with both Claude Code and Codex, and from your phone. Files can be attached once the answer is finished.
 
-API가 없는 사내 사이트 일도 맡길 수 있습니다. "서비스데스크에 권한 요청 접수해 줘"라고 하면 AI가 앱 안의 브라우저를 열어 칸을 채우고 단추를 누릅니다.
+### Artifacts
 
-<img src="docs/images/web-control.png" width="880" alt="앱 브라우저에서 AI가 서비스데스크 양식을 채우고 접수 단추를 누른 모습">
+Ask the AI for a web page, document, flowchart, drawing or piece of code and it opens next to the conversation. Web pages are interactive right there.
 
-단추 위의 화살표가 AI의 마우스입니다. 내 마우스와 키보드는 쓰지 않고 창도 뒤에 열리니 그동안 다른 일을 해도 됩니다. 한 번 로그인해 둔 사이트는 로그인이 유지됩니다.
+<img src="docs/images/artifact.png" width="880" alt="Asked in the conversation on the left to set alert wording to 70%, the AI has updated the deploy status page on the right to its second version">
 
-- 사이트마다 먼저 허락을 받습니다. 이번 한 번만 허용할 수도 있고, 이 작업을 하는 동안 허용할 수도 있습니다. 다른 사이트로 넘어가면 다시 묻습니다.
-- 로그인, 암호, 카드 번호, 인증 번호는 AI가 넣지 않습니다. 그 칸만 직접 채우고 이어서 시키면 됩니다.
-- **중지**를 누르거나 창을 닫으면 바로 멈춥니다.
-- 화면을 사진으로 찍어 보내지 않습니다. 페이지의 글만 읽고, 누른 뒤에는 바뀐 부분만 읽어서 토큰을 덜 씁니다.
-- 쓰고 싶지 않은 업무에서는 아예 막아 둘 수 있습니다.
+Say "Alert wording is at 70% now. Update it" and the AI saves the change as a new version. The last 50 versions are kept, so you can go back.
 
-### 승인과 되돌리기
+<img src="docs/images/artifact-flow.png" width="880" alt="A deploy and rollback flowchart drawn by the AI, next to the conversation">
 
-노트를 고치거나 채팅에 글을 올리는 것처럼 무언가를 바꾸는 일은 AI가 먼저 물어봅니다. 무엇을 하려는지 순서대로 적혀 있으니 읽고 고르면 됩니다. 2분 안에 답하지 않으면 하지 않고 넘어갑니다. 폰으로도 같은 요청이 가니 자리를 비웠을 때는 폰에서 답해도 됩니다.
+Each project has a list of its artifacts. If you say "add this week to that status board" in a different conversation, the AI finds the old one and edits it.
 
 <p align="center">
-<img src="docs/images/approval.png" width="620" alt="승인 창: AI가 사이트에서 할 일을 차례로 보여 주고 거부, 이 작업 동안 허용, 이번만 허용을 고르게 한다">
+<img src="docs/images/artifact-list.png" width="720" alt="The artifact list: an SQL query, a customer notice, a flowchart and a status page">
 </p>
 
-매번 묻는 게 번거로운 일은 **항상 허용**으로 바꿔 둡니다. 그 업무에서만 통하고 언제든 거둘 수 있습니다.
+- Save an artifact as a file or copy its contents. Documents and flowcharts can also be saved as notes.
+- Artifacts run in a frame with no access to your data or the internet, so they can't show information fetched from outside, such as live stock prices.
 
-허락한 뒤에 보니 마음에 안 드는 경우도 있습니다. AI가 고친 노트는 전과 후를 줄 단위로 비교해 보고, 단추 하나로 되돌립니다. AI가 만든 할 일과 일정, 채널에 올린 글도 되돌릴 수 있습니다. 다만 프로젝트 폴더의 파일을 직접 고친 것은 여기서 되돌리지 못하니 git으로 관리하세요.
+### Operating websites
+
+The AI can use internal sites that have no API through the app's own browser. Sites you have signed in to stay signed in.
+
+<img src="docs/images/web-control.png" width="880" alt="In the app browser, the AI has filled in a service desk form and pressed Submit">
+
+The arrow on the button is the AI's virtual pointer. Your own mouse and keyboard are left alone and the window opens in the background, so you can keep working.
+
+- For each site it asks whether to allow this once or for the whole task, and it asks again when it moves to another site.
+- The AI does not enter logins, passwords, card numbers or verification codes. Enter those yourself, then tell it to continue.
+- Press **Stop** or close the window to stop it.
+- It reads the page text instead of taking screenshots, and after a click it reads only what changed, which saves tokens.
+- You can turn this off in the project settings.
+
+### Approvals and undo
+
+When the AI wants to edit a note or post in chat, an approval dialog lists the steps it will take. The same request appears on your phone. If nobody answers within two minutes, the action is not carried out.
 
 <p align="center">
-<img src="docs/images/diff.png" width="720" alt="AI가 회의록에서 바꾼 줄: 빨간 줄은 전에 있던 글, 초록 줄은 AI가 쓴 글">
+<img src="docs/images/approval.png" width="620" alt="The approval dialog lists what the AI will do on the site, with Deny, Allow this site for this task, and Allow once">
 </p>
 
-얼마나 맡길지는 대화마다 정합니다.
+Choose **Always allow** for things you approve often. It applies only to that project, and you can cancel it later.
 
-| 모드 | 어떻게 하나 |
+You can review the lines the AI changed in a note and revert them. To-dos and events it created and messages it posted can be undone too. Files it edited directly in a project folder can't be reverted here, so keep those in git.
+
+<p align="center">
+<img src="docs/images/diff.png" width="720" alt="Lines the AI changed in the meeting notes: red lines were there before, green lines are what the AI wrote">
+</p>
+
+Each conversation has a mode.
+
+| Mode | Behavior |
 | --- | --- |
-| 보통 | 업무에서 허락해 둔 일은 알아서 하고 나머지는 물어봅니다 |
-| 계획만 | 아무것도 바꾸지 않고 계획만 세웁니다. 괜찮으면 **이대로 진행**을 누릅니다 |
-| 묻지 않고 | 파일 고치기와 명령 실행을 묻지 않고 합니다. 채팅에 글을 올리거나 노트를 고치는 일은 이때도 묻습니다 |
+| Normal | Does what the project allows and asks about the rest |
+| Plan only | Answers with a plan and changes nothing. Press **Go ahead with this plan** to run it |
+| Without asking | Edits files and runs commands without asking. Posting in chat and editing notes still need approval |
 
-### 예약
-
-매일 하는 정리나 주마다 쓰는 보고는 예약해 둡니다. 결과는 예약마다 하나씩 있는 대화에 쌓이고, 끝나면 알림이 옵니다.
+### Schedules
 
 <p align="center">
-<img src="docs/images/schedules.png" width="720" alt="예약 목록: 평일 아침 브리핑, 금요일 주간 보고, 검토 일정 알림, 채널에서 나를 부를 때">
+<img src="docs/images/schedules.png" width="720" alt="Schedules: a weekday morning briefing, a Friday report, an event reminder, and mentions in a channel">
 </p>
 
-| 시작하는 때 | 예 |
+| Starts | Example |
 | --- | --- |
-| 정한 시간 | 평일 8시 50분에 밤사이 올라온 글 정리, 매달 마지막 날에 월간 보고(주말이면 앞 금요일로 당기기) |
-| 정한 간격 | 근무 시간에만 30분마다 새 요청 확인 |
-| 일정 알림 | 제목에 "검토"가 든 회의 10분 전에 자료 모으기 |
-| 채널 글 | 누가 나를 부르면 답할 초안 쓰기 |
+| At a set time | Sum up overnight messages at 8:50 on weekdays. Write the monthly report on the last day of the month, or the Friday before if that is a weekend |
+| At an interval | Check for new requests every 30 minutes during working hours |
+| On an event reminder | Gather material 10 minutes before a meeting with "review" in its title |
+| On a chat message | Draft a reply to a message that mentions you |
 
-`#`으로 채널을 붙이고 기간을 "지난달"로 정해 두면, 매달 돌 때마다 그때 기준으로 바로 앞 달의 글을 읽습니다. 예약은 폰에서도 걸고 고칩니다. 앱이 꺼져 있어서 놓친 시간 예약은 12시간 안에 켜면 그때 한 번 돕니다.
+Results collect in one conversation per schedule, and you get a notification when a run finishes. If you attach a channel with `#` and set the period to "Last month", each run reads the month before that run. If the app was off at the scheduled time, the job runs once when you open the app within 12 hours.
 
-남이 쓴 글을 읽고 시작하는 예약은 더 조심해서 돕니다. 항상 허용해 둔 일이라도 바꾸기 전에 다시 묻습니다.
+Schedules that start from something another person wrote, such as a chat message, ask again before changing anything, even if you always allow that action.
 
-### 업무
+### Projects
 
-프로젝트 폴더를 하나 고르면 **업무**가 됩니다. 대화, 아티팩트, 예약이 업무별로 나뉘고, AI에게 주는 설정도 업무마다 따로 둡니다.
-
-<p align="center">
-<img src="docs/images/project.png" width="620" alt="예약 서비스 업무의 설정: 지침, 스킬, 서브에이전트, 슬래시 명령, MCP 서버, 훅이 한 화면에 보인다">
-</p>
-
-- **지침**에는 "결론부터 쓴다"처럼 늘 지킬 것을 적습니다. 채널에도 팀 지침을 둘 수 있어서 그 채널에 올리는 글은 팀의 방식을 따릅니다.
-- **기억 노트**를 켜면 AI가 일하면서 알게 된 규칙을 적어 두고 다음 대화에서 먼저 읽습니다. 평범한 노트라서 직접 읽고 고칠 수 있습니다.
-- **스킬, 서브에이전트, 슬래시 명령, MCP 서버, 훅, 플러그인**을 화면에서 추가합니다. 프로젝트 폴더의 파일은 바꾸지 않고 노트 폴더에 따로 보관했다가, 일을 시킬 때 넣어 줍니다. 저장소에 개인 설정이 섞일 일이 없습니다.
-- 잘 만든 설정은 다른 업무로 복사하거나, 파일 하나로 내보내 동료에게 줍니다.
-
-### 자료 붙이기
-
-AI가 알아서 찾게 두어도 되지만, 꼭 봐야 할 것이 있으면 `#`을 치고 고릅니다. 채널 전체를 기간으로 잘라 붙일 수도 있고, 채널 안으로 들어가 메시지 하나나 양식 하나만 집을 수도 있습니다.
+Projects keep different pieces of work apart. Create one by choosing the folder you work in, and its conversations, artifacts, schedules and AI settings are stored separately.
 
 <p align="center">
-<img src="docs/images/attach.png" width="620" alt="# 고르기 창: 예약-개발 채널 안으로 들어가 기간, 메시지, 양식 가운데 고르는 화면">
+<img src="docs/images/project.png" width="620" alt="Project settings: guidelines, skills, subagents, slash commands, MCP servers and hooks on one screen">
 </p>
 
-- 노트, 파일, 일정, 플러그인의 데이터도 같은 창에서 찾습니다. 사람을 가리킬 때는 `@`를 씁니다.
-- 파일이나 캡처한 그림은 대화 칸에 끌어다 놓거나 붙여 넣습니다.
-- 양식을 붙이고 "이걸로 올려 줘"라고 하면 AI가 칸을 채워 채널에 올립니다. 물론 올리기 전에 물어봅니다.
+| Setting | What it is |
+| --- | --- |
+| Guidelines | Rules the AI always follows, such as "start with the conclusion". Channels can have team guidelines too |
+| Memory note | A note where the AI writes down rules it learns and reads them in the next conversation. You can edit it |
+| Skills, subagents, slash commands | Create and edit them on screen |
+| MCP servers, hooks, plugins | Choose or add the ones this project uses |
 
-### 빠른 질의
+Settings you add here are stored in your notes folder and passed to the AI when it runs. Nothing is written to the project folder, so your personal settings stay out of the repository. You can copy them to another project or export them to a file.
 
-다른 프로그램을 쓰다가 단축키(맥 ⌃⇧Space, 윈도우 Ctrl+Alt+Space)를 누르면 작은 창이 뜹니다. 묻고 답을 본 뒤 Esc로 닫으면 하던 일로 돌아갑니다. 물어본 것은 업무의 대화로 남아서 나중에 앱에서 이어 갈 수 있습니다.
+### Attaching material
+
+Press `#` to choose something the AI must read. Attach a whole channel for a period, or go into the channel and pick a single message or form.
 
 <p align="center">
-<img src="docs/images/quick-ask.png" width="620" alt="빠른 질의 창: 이번 주에 정해야 할 것을 묻고 두 가지로 답을 받은 모습">
+<img src="docs/images/attach.png" width="620" alt="The # picker inside a channel, choosing between a period, messages and forms">
 </p>
 
-### Claude Code와 Codex
+Notes, files, events and plugin data are in the same picker. Files and screenshots can be dragged in or pasted. Attach a form and say "post it with this", and the AI fills in the fields and posts it to the channel after you approve.
 
-대화를 시작할 때 둘 중 하나를 고릅니다. 어느 쪽을 골라도 할 수 있는 일은 거의 같습니다.
+### Quick questions
+
+From any program, press ⌃⇧Space on a Mac or Ctrl+Alt+Space on Windows to open a small question window. Esc closes it. Your questions are kept as conversations in the project.
+
+<p align="center">
+<img src="docs/images/quick-ask.png" width="620" alt="The quick question window: asked what still needs deciding this week, the AI answers with two items">
+</p>
+
+### Claude Code and Codex
+
+You choose one when you start a conversation.
 
 | | Claude Code | Codex |
 | --- | :---: | :---: |
-| 대화로 일 시키기, 도중에 끼어들기 | ✅ | ✅ |
-| 노트·채팅·일정·파일 읽고 쓰기 | ✅ | ✅ |
-| 아티팩트, 사이트 조작, 예약 | ✅ | ✅ |
-| 업무별 지침, 파일과 그림 붙이기 | ✅ | ✅ |
-| 업무에 추가한 MCP 서버·스킬·서브에이전트·훅 | ✅ | ✅ |
-| 프로젝트 폴더에서 허용하지 않은 일을 하려 할 때 | 승인 창으로 물어봄 | 묻지 않고 건너뜀 |
+| Conversations, adding instructions midway | ✅ | ✅ |
+| Reading and writing notes, chat, calendar and files | ✅ | ✅ |
+| Artifacts, operating websites, schedules | ✅ | ✅ |
+| Project guidelines, attached files and images | ✅ | ✅ |
+| MCP servers, skills, subagents and hooks added to a project | ✅ | ✅ |
+| Actions in the project folder that aren't allowed yet | Asks you | Skipped without asking |
 
-마지막 줄은 프로젝트 폴더의 파일을 고치거나 명령을 실행하는 일에만 해당합니다. Codex에게 그런 일까지 시키려면 업무 설정의 **묻지 않고 할 일**에서 미리 허용해 두세요. 노트를 고치거나 채팅에 글을 올리는 일은 Codex도 승인 창으로 물어봅니다.
+The last row applies to editing files and running commands in the project folder. To let Codex do that, allow it beforehand under **On its own** in the project settings. Codex does ask for approval before editing notes or posting in chat.
 
-MCP 서버는 업무 설정에서 추가하면 양쪽에 다 들어갑니다. 프로젝트 폴더의 `.mcp.json`은 Claude Code만 읽고, SSE 방식 서버는 Codex가 지원하지 않습니다.
+A `.mcp.json` in the project folder is read only by Claude Code. Codex does not support SSE MCP servers.
 
-AI를 쓰지 않아도 노트, 채팅, 파일, 일정, 터미널은 그대로 쓸 수 있습니다.
+Notes, chat, files, the calendar and the terminal also work without an AI.
 
-## 함께 쓰는 도구
+## Built-in tools
 
-### 팀 채팅
+### File explorer
 
-회원 가입 없이 초대 코드와 암호만으로 들어옵니다. 채널과 비공개 채널, 다이렉트 메시지, 스레드, 반응, 멘션, 파일 첨부처럼 메신저에서 쓰던 것은 대부분 있습니다.
+<img src="docs/images/files.png" width="880" alt="Files: the Quotes folder with a preview of an Excel quote">
 
-<img src="docs/images/chat.png" width="880" alt="채팅 화면: 개발 채널의 대화와, 승인·반려 단추가 달린 배포 승인서 양식">
+- Find files across your PC from a few letters of the name, and narrow by kind, date and size. Search inside documents as well.
+- Preview images, PDF, video, audio, Word, Excel, PowerPoint and Hangul documents (hwp, hwpx) in the app.
+- Split the screen into two or four panes and drag files between them. Deleted files go to the trash.
+- Press ⌘/Ctrl+Shift+F to open search even when the app is in the background.
 
-- **공유 노트**: 채널에서 같은 노트를 함께 고칩니다.
-- **채널 탭**: 자주 보는 노트, 사이트, 플러그인 화면을 채널 위에 둡니다.
-- **놓친 대화 정리**: 휴가 다녀온 뒤 쌓인 글을 AI가 요약해 줍니다. AI에게 채팅을 보여 줄지는 워크스페이스마다 정합니다.
-- **일정 카드**: 채널에 일정을 올리고 참석 여부를 답합니다.
+### Team chat
 
-팀원의 PC끼리는 아래 세 가지 방법으로 연결됩니다. 셋을 함께 켜 두면 되는 쪽으로 주고받고, 내용은 모두 암호화합니다.
+There is no sign-up. People join a workspace with an invite code and a password.
 
-| 방법 | 잘 맞는 때 | 준비할 것 |
+<img src="docs/images/chat.png" width="880" alt="Chat: the conversation in a development channel, and a deploy approval form with Approve and Reject buttons">
+
+- Channels, private channels, direct messages, threads, reactions, mentions and attachments
+- Shared notes that several people edit in a channel
+- Channel tabs for the notes, sites and plugin screens you use often
+- Event cards that collect replies
+- AI summaries of messages you missed. Each workspace decides whether the AI may read its chat
+
+Messages are encrypted and go between teammates' PCs, with no central server. Turn on all three ways below and the app uses whichever connects.
+
+| Way | Used for | What you need |
 | --- | --- | --- |
-| 직접 연결 | 같은 사무실, 같은 와이파이 | 없음(저절로 찾음) |
-| WebRTC | 집과 회사처럼 다른 네트워크 | 연결을 이어 줄 시그널 서버 주소. 방화벽이 엄격하면 TURN 서버도 |
-| 공유 폴더 | 켜 있는 시간이 서로 다를 때 | Google Drive, Dropbox, OneDrive, NAS 같은 폴더 |
+| Direct | Same office, same Wi-Fi | Nothing, devices find each other |
+| WebRTC | Different networks, such as home and office | The address of a signaling server. Behind a strict firewall, a TURN server as well |
+| Shared folder | People online at different times | A folder in Google Drive, Dropbox, OneDrive or on a NAS |
 
-### 양식과 워크플로
+### Forms and workflows
 
-배포 승인, 휴가 신청, 장애 보고처럼 늘 같은 칸을 채우는 글은 양식으로 만들어 둡니다. 보낸 양식은 채널에 카드로 올라오고, 워크플로를 켜면 승인이나 반려 같은 단추가 붙습니다.
+Make forms for messages with fixed fields, such as deploy approvals, time-off requests and incident reports. With a workflow, a form posted to a channel gets buttons such as Approve and Reject.
 
 <p align="center">
-<img src="docs/images/form-edit.png" width="520" alt="배포 승인서의 워크플로: 승인을 누르면 스레드에 답글을 달고 배포 채널에 글을 올리게 정한 화면">
+<img src="docs/images/form-edit.png" width="520" alt="The workflow of the deploy approval form: pressing Approve replies in the thread and posts to the deploy channel">
 </p>
 
-- 단추를 누르면 이어질 일을 정합니다. 스레드에 답글을 달고, 다른 채널에 알리고, 링크를 열고, 다음 양식으로 넘어가는 일을 다섯 가지까지 이어 붙입니다.
-- 양식에 적힌 승인자만 단추를 누르게 할 수 있습니다. 누가 무엇을 눌렀는지는 카드에 남고 나중에 바꿀 수 없습니다.
-- 항목은 한 줄 글, 긴 글, 날짜, 체크, 하나 고르기, 사람 중에서 고릅니다.
-- 양식을 채우는 일은 AI에게 맡겨도 되고, 폰에서 채우거나 승인해도 됩니다.
+- Each button can run up to five steps: reply in the thread, post to another channel, open a link or open the next form.
+- You can let only the approver named in the form press the buttons. The card records who pressed what, and that can't be changed later.
+- Fields can be short text, long text, a date, a checkbox, a choice or a person.
 
-### 노트
+### Notes
 
-내 폴더에 있는 `.md` 파일을 그대로 엽니다. 다른 편집기에서 고치거나 AI가 고쳐도 화면에 바로 반영됩니다.
+Krillspace opens the `.md` files in your folder as they are. Changes made by another editor or by the AI show up right away.
 
-<img src="docs/images/notes.png" width="880" alt="노트 화면: 회의록에 표와 mermaid 흐름도가 그려진 모습">
+<img src="docs/images/notes.png" width="880" alt="Notes: meeting notes with a table and a mermaid flowchart">
 
-- 편집 화면과 미리 보기가 나뉘어 있지 않습니다. 표, 체크 상자, 코드, mermaid 그림이 쓰는 자리에서 바로 모양을 갖춥니다.
-- `/`로 표·날짜·오늘 일정을 넣고, `#`으로 다른 노트와 파일, 채널 글을 잇습니다. 노트 이름을 바꿔도 링크는 이어집니다.
-- 노트 안에서 찾아 바꾸고, PDF로 내보냅니다.
+- Tables, checkboxes, code and mermaid diagrams are drawn in the editor itself.
+- Insert tables, dates and today's events with `/`, and link other notes, files and messages with `#`. Links survive renaming.
+- Find and replace inside a note, and export to PDF.
 
-### 파일
+### Calendar and to-dos
 
-파일 이름 몇 글자만 치면 찾아 줍니다. 한글 문서도 앱 안에서 바로 열립니다.
+<img src="docs/images/calendar.png" width="880" alt="Calendar: a month with multi-day bars and meetings, and to-dos at the lower left">
 
-<img src="docs/images/files.png" width="880" alt="파일 화면: 견적 폴더의 목록과 엑셀 견적서 미리보기">
+- See Google Calendar and Outlook events together with the app's own calendar.
+- Press ⌘/Ctrl+Shift+E and type "Meeting tomorrow at 3pm" to add an event.
+- Link an event to a project and the AI treats it as part of that project.
+- Notifications that arrive during an event are held and shown afterwards.
 
-- **미리보기**: 그림, PDF, 동영상, 소리, Word, Excel, PowerPoint, 한글(hwp, hwpx)
-- **찾기**: 종류, 날짜, 크기로 좁히고 문서 내용에서도 찾습니다. ⌘/Ctrl+Shift+F를 누르면 앱이 뒤에 있어도 찾기 창이 뜹니다.
-- **탐색기**: 화면을 두 칸이나 네 칸으로 나눠 끌어 옮깁니다. 지운 것은 휴지통으로만 갑니다.
+### Terminal
 
-### 일정과 할 일
+<img src="docs/images/terminal.png" width="880" alt="Two terminal panes under the meeting notes, with test results on the left and a folder listing on the right">
 
-<img src="docs/images/calendar.png" width="880" alt="일정 화면: 한 달 달력에 여러 날 이어진 막대와 회의, 왼쪽 아래에 할 일">
+- Open it below or beside your notes and chat, with tabs and split panes. It uses your own shell.
+- Run Claude Code here and it can use the app's notes and chat as tools. A colored dot shows whether it is working or waiting for you.
+- ⌘/Ctrl+click a file path in the output to open it in the app.
 
-- 앱의 내 일정에 Google Calendar와 Outlook 일정을 함께 봅니다.
-- ⌘/Ctrl+Shift+E를 누르고 "내일 오후 3시 회의"처럼 한 줄로 적어 일정을 더합니다.
-- 일정을 업무에 붙여 두면 AI가 그 업무의 일정으로 봅니다.
-- 일정이 진행되는 동안 온 알림은 모아 두었다가 끝나면 보여 줍니다.
+### Plugins
 
-### 터미널
-
-노트나 채팅을 보면서 아래나 오른쪽에 터미널을 띄워 둘 수 있습니다.
-
-<img src="docs/images/terminal.png" width="880" alt="회의록 노트 아래에 터미널 두 칸이 열려, 왼쪽에서는 시험 결과를 보고 오른쪽에서는 폴더를 보는 화면">
-
-- PC의 셸이 그대로 돌아갑니다. 탭을 여러 개 열고 칸을 나누고 묶어 둘 수 있습니다.
-- 여기서 Claude Code를 실행하면 앱의 노트와 채팅을 바로 쓸 수 있습니다. 일하는 중인지 내 답을 기다리는지는 점 색으로 알 수 있습니다.
-- 출력에 나온 파일 경로를 ⌘/Ctrl+클릭하면 앱에서 열립니다.
-
-### 플러그인
-
-아래 플러그인이 들어 있습니다. 필요한 것만 켜서 쓰세요.
-
-| 플러그인 | 하는 일 |
+| Included | What it does |
 | --- | --- |
-| Google Calendar, Outlook | 일정 보기와 만들기 |
-| GitHub, Atlassian(Jira·Confluence) | 이슈, 풀 리퀘스트, 문서 |
-| Databases | MSSQL, MySQL/MariaDB, PostgreSQL, InfluxDB 1.x·2.x. AI는 조회만 합니다 |
-| Request Board, Schedule & Deadlines | 채널의 요청 현황판, 일정과 마감 |
+| Google Calendar, Outlook | View and create events |
+| GitHub, Atlassian (Jira, Confluence) | Issues, pull requests and documents |
+| Databases | MSSQL, MySQL/MariaDB, PostgreSQL, InfluxDB 1.x and 2.x. The AI can only run queries that read |
+| Request Board | A board of requests from a channel |
+| Schedule & Deadlines | Schedules and deadlines |
 
-직접 만들 수도 있습니다. 플러그인은 앱 탭, 채널 탭, 업무 화면, AI 도구와 지침을 더하고, 어떤 권한을 쓰는지는 설치하기 전에 보입니다. [플러그인 개발 문서](app/resources/guide/Krillspace%20Plugin%20Guide.md)를 AI에게 통째로 보여 주고 만들게 해도 됩니다.
+You can write your own. One plugin can add app tabs, channel tabs, project screens, tools the AI can call, and guidelines for the AI. The permissions it uses are shown before you install it. The [plugin guide](app/resources/guide/Krillspace%20Plugin%20Guide.md) (in Korean) explains how, and you can also hand it to an AI and have it write the plugin.
 
-### 어디서나
+### Also
 
-- `@`는 사람, `#`은 자료와 장소, `/`는 할 일입니다.
-- ⌘/Ctrl+K 명령 팔레트로 마우스 없이도 거의 모든 일을 합니다. 단축키는 바꿀 수 있습니다.
-- 화면은 영어와 한국어, 밝은 화면과 어두운 화면이 있습니다.
-- 노트, 채팅, 업무, 설정을 파일 하나로 백업해 새 PC로 옮깁니다. 이때 처음 켤 때 받은 **복구 키**가 필요합니다.
+- The ⌘/Ctrl+K command palette runs most features. Shortcuts can be changed.
+- Light and dark themes.
+- Back up notes, chat, projects and settings to one file and move to a new PC. You need the **recovery key** shown when you first opened the app.
 
-## 설치
+## Install
 
-[Releases](https://github.com/hwRyu/krillspace/releases/latest)에서 받습니다.
+Download it from [Releases](https://github.com/hwRyu/krillspace/releases/latest).
 
-| 컴퓨터 | 설치 파일 | 설치 없이 쓰기 | 새 판 |
+| Computer | Installer | Without installing | Updates |
 | --- | --- | --- | --- |
-| 맥(Apple 실리콘) | `.dmg` | `mac-arm64.zip` | 앱이 알리고 받는 곳을 열어 줌 |
-| 윈도우(x64) | `.exe` | `win-x64.zip` | 설치판은 앱이 받아서 설치 |
+| Mac (Apple silicon) | `.dmg` | `mac-arm64.zip` | The app tells you and opens the download page |
+| Windows (x64) | `.exe` | `win-x64.zip` | The installed version downloads and installs them |
 
-인텔 맥과 리눅스용은 아직 없습니다.
+There is no build for Intel Macs or Linux yet.
 
-서명하지 않은 앱이라 처음 열 때 경고가 뜹니다.
+The app isn't signed, so you'll see a warning the first time.
 
-- 맥: 앱을 오른쪽 클릭해 **열기**를 누릅니다. macOS 15부터는 한 번 열어 본 뒤 **시스템 설정 > 개인정보 보호 및 보안**에서 **그래도 열기**를 누릅니다.
-- 윈도우: SmartScreen 창에서 **추가 정보 → 실행**을 누릅니다.
+- Mac: right-click the app and choose **Open**. On macOS 15 and later, try to open it once, then press **Open Anyway** under **System Settings > Privacy & Security**.
+- Windows: in the SmartScreen window, choose **More info**, then **Run anyway**.
 
-## 처음 쓰기
+## Getting started
 
-1. **복구 키**: 처음 켜면 한 번만 보여 줍니다. 안전한 곳에 적어 둡니다.
-2. **언어**: 화면은 영어가 기본입니다. 설정(톱니바퀴) > 화면 > Language에서 한국어로 바꿉니다.
-3. **노트 폴더**: `문서/Krillspace/Notes`를 씁니다. 설정 > 일반에서 옮길 수 있습니다. 이 폴더에 사용 안내가 노트로 들어갑니다.
-4. **AI 연결**: [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 또는 [Codex CLI](https://github.com/openai/codex)를 설치하고 로그인한 뒤, 설정 > AI에서 고릅니다. 없으면 앱이 설치 명령을 보여 줍니다.
-5. **일 맡기기**: 작업 화면(⌘/Ctrl+1) 아래 칸에 "내일 회의 준비해 줘"라고 적어 보냅니다. 작업 폴더가 있으면 왼쪽 **업무**의 +로 더합니다.
-6. **폰 잇기**: 설정 > 모바일에서 Tailscale이나 중계 서버를 고르고 **폰 연결하기**를 누른 뒤 QR 코드를 찍습니다.
-7. **팀과 쓰기**: 채팅 화면에서 워크스페이스를 만들고 초대 코드와 암호를 나눕니다.
+1. The recovery key is shown once, the first time you open the app. Write it down somewhere safe.
+2. Your notes folder is `Documents/Krillspace/Notes`. You can move it in Settings > General.
+3. Install [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or the [Codex CLI](https://github.com/openai/codex), sign in, and choose it in Settings > AI. If neither is installed, the app shows you the command.
+4. Type a task on the Work screen (⌘/Ctrl+1). If you have a working folder, add it with the + next to **Projects** on the left.
+5. For your phone, choose a connection in Settings > Mobile, press **Connect a phone** and scan the QR code.
+6. For your team, create a workspace on the Chat screen and share the invite code and password.
 
-작업 화면과 채팅 화면은 처음 열 때 튜토리얼이 나옵니다. 다시 보려면 위 줄의 💡 단추를 누릅니다.
+The Work and Chat screens show a short tutorial the first time. The 💡 button at the top shows it again.
 
-## 자주 묻는 것
+## FAQ
 
-**서버가 필요한가요?**
-아니요. 노트, 일정, AI 대화는 내 컴퓨터에 있고, 팀 채팅은 팀원의 기기끼리 주고받습니다. 다른 네트워크에 있는 팀원과 WebRTC로 이을 때만 시그널 서버 주소가 필요하고, 공유 폴더로 이으면 그것도 필요 없습니다.
+**Do I need a server?**
+No. Notes, events and AI conversations are stored on your PC, and team chat goes between your teammates' PCs. You need a signaling server address only to connect teammates on other networks over WebRTC. With a shared folder you don't need that either.
 
-**내 자료가 밖으로 나가나요?**
-AI에게 맡긴 일의 내용은 그 에이전트의 서비스(Anthropic, OpenAI)로 갑니다. 연결한 캘린더나 플러그인은 그 서비스와 주고받습니다. Krillspace가 모으는 자료는 없습니다.
+**Does my data leave my PC?**
+What you give the AI goes to its provider (Anthropic or OpenAI). Calendars and plugins you connect talk to their own services. Krillspace collects nothing.
 
-**AI를 쓰는 데 돈이 더 드나요?**
-이미 쓰는 Claude Code나 Codex의 구독과 한도를 그대로 씁니다. 한도에 닿으면 언제 풀리는지 보여 줍니다.
+**Does the AI cost extra?**
+It uses the subscription and limits of the Claude Code or Codex you already have.
 
-**밖에서 폰으로 쓰려면 PC를 켜 두어야 하나요?**
-네. 일은 PC에서 돌아가기 때문에 PC가 꺼지거나 잠들면 폰에서 연결할 수 없습니다. 다시 켜면 이어집니다.
+**Does my PC have to stay on to use it from my phone?**
+Yes. If the PC is off or asleep the connection drops, and it comes back when the PC does.
 
-**Tailscale과 중계 서버 가운데 무엇을 고를까요?**
-폰에 Tailscale 앱을 깔아도 괜찮으면 Tailscale이 간단합니다. 폰에 아무것도 깔고 싶지 않으면 중계 서버를 씁니다. 혼자 쓰는 정도는 Cloudflare 무료 요금제 안에서 쓸 수 있게 만들었습니다. 나중에 설정에서 바꿔도 됩니다.
+**Tailscale or a relay server?**
+If you can install the Tailscale app on your phone, Tailscale is simpler. If you don't want to install anything there, use a relay server. You can switch later in Settings.
 
-## 문서
+## Documentation
 
-| 문서 | 내용 |
+The guides are in Korean for now.
+
+| Document | Contents |
 | --- | --- |
-| [사용 안내](app/resources/guide/Krillspace%20Guide.md) | 화면, 단축키, 기능별 자세한 사용법, 백업, 문제가 생겼을 때 |
-| [플러그인 개발 문서](app/resources/guide/Krillspace%20Plugin%20Guide.md) | 플러그인을 만드는 법 전부 |
-| [폰 중계 서버 만들기](app/relay-cloudflare/README.md) | Tailscale 없이 폰을 잇는 법 |
-| [개발 안내](app/README.md) | 실행·시험·배포 방법, 구조, 데이터 형식 |
-| [AI 유지보수 안내](app/AGENTS.md) | 오류 코드와 로그로 원인 찾기, 코드 위치 |
-| [바뀐 점](app/release-notes/) | 판마다 바뀐 것 |
+| [User guide](app/resources/guide/Krillspace%20Guide.md) | Screens, shortcuts, how to use each feature, backup and troubleshooting |
+| [Plugin guide](app/resources/guide/Krillspace%20Plugin%20Guide.md) | How to write plugins |
+| [Phone relay server](app/relay-cloudflare/README.md) | Connecting a phone without Tailscale |
+| [Development](app/README.md) | Running, testing and releasing, the structure and data formats |
+| [Maintenance notes for AI](app/AGENTS.md) | Tracing problems by error code and log, and where the code is |
+| [Release notes](app/release-notes/) | Changes in each version |
 
-## 직접 빌드하기
+## Building from source
 
-Node.js 20이 필요합니다.
+You need Node.js 20.
 
 ```bash
 cd app
 npm install
-npm run dev        # 개발 모드로 실행
-npm test           # 단위 시험
-npm run e2e        # 빌드한 앱을 임시 폴더로 띄워 확인
-npm run dist       # 이 OS의 설치 파일을 app/dist에 만듦
+npm run dev        # run in development mode
+npm test           # unit tests
+npm run e2e        # launch the built app in a temporary folder and check it
+npm run dist       # build the installer for this OS into app/dist
 ```
 
-자세한 것은 [개발 안내](app/README.md)에 있습니다. 이 문서의 화면 사진은 지어낸 예시 자료로 찍었고, `npx tsx scripts/readme-shots.ts`로 다시 찍습니다.
+See [Development](app/README.md) for more. The screenshots use made-up sample data. Run `npx tsx scripts/readme-shots.ts` to take them again.
 
-## 라이선스
+## License
 
-아직 라이선스를 정하지 않았습니다. 소스를 볼 수는 있지만, 복사·수정·재배포 권리는 주지 않습니다.
+[GPL-3.0](LICENSE). You may use, modify and distribute it. If you distribute a modified version, you must release its source under the same license.

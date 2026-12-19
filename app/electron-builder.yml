@@ -19,6 +19,10 @@ files:
   # DB 플러그인의 SSH 터널(ssh2)이 있으면 쓰는 네이티브 가속. Node용으로 컴파일되어 Electron에서는 못 쓰고, 없으면 자바스크립트로 돈다
   - '!node_modules/cpu-features/**'
   - '!node_modules/ssh2/lib/protocol/crypto/build/**'
+# 설치한 앱에도 라이선스 글을 넣는다(GPL-3.0)
+extraResources:
+  - from: ../LICENSE
+    to: LICENSE.txt
 asarUnpack:
   - node_modules/node-pty/**
   - node_modules/@node-datachannel/**
