@@ -9,7 +9,7 @@ import { getDragLink, hasDragLink } from './dragLink'
 import type { ChannelInfo, ChannelTabInfo, ChatActivity, ChatGroup, ChatMessage, ChatNotifyMode, ChatPage, ChatPin, ChatRef, ChatSection, MemberInfo, StagedFile, WorkspaceInfo, WorkspacePhase, WsNoteFolder, WsNoteInfo } from '../../shared/api'
 import { splitTags } from '../../shared/tags'
 import { getLang, t } from '../../shared/i18n'
-import { bridge, cmd } from './api'
+import { CommandError, bridge, cmd } from './api'
 import { Help, Icon, IconButton } from './Icon'
 import { usePins } from './pins'
 import { ChannelDialog, type ChannelTab } from './ChannelDialog'
@@ -159,6 +159,8 @@ export function useChat(active: boolean, onError: (e: unknown) => void): Chat {
   cur.current = { ws: ws?.id, channel: channel?.id, threadId, limit, active, activityOpen }
 
   const guard = useCallback(<T,>(p: Promise<T>): Promise<T | undefined> => p.catch((e) => (onError(e), undefined)), [onError])
+  /** 화면이 스스로 다시 읽을 때: 방금 나간 워크스페이스를 읽다 없다고 하면(SYNC-0401) 알리지 않는다. ws.changed를 받아 목록이 곧 바뀐다 */
+  const reread = useCallback(<T,>(p: Promise<T>): Promise<T | undefined> => p.catch((e: unknown) => (e instanceof CommandError && e.error.code === 'SYNC-0401' ? undefined : onError(e), undefined)), [onError])
 
   const reloadCounts = useCallback(async () => {
     const counts = await guard(cmd('chat.unread', {}))
@@ -184,21 +186,21 @@ export function useChat(active: boolean, onError: (e: unknown) => void): Chat {
   const reloadChannels = useCallback(async () => {
     const id = cur.current.ws
     if (!id) return (setChannels([]), setSections([]))
-    const [list, secs] = await Promise.all([guard(cmd('chat.channels', { ws: id })), guard(cmd('chat.sections', { ws: id }))])
+    const [list, secs] = await Promise.all([reread(cmd('chat.channels', { ws: id })), reread(cmd('chat.sections', { ws: id }))])
     if (cur.current.ws !== id) return
     if (list) setChannels(list)
     if (secs) setSections(secs)
-  }, [guard])
+  }, [reread])
 
   /** 멘션 후보로 쓰는 멤버와 그룹 */
   const reloadPeople = useCallback(async () => {
     const id = cur.current.ws
     if (!id) return (setMembers([]), setGroups([]))
-    const [m, g] = await Promise.all([guard(cmd('ws.members', { ws: id })), guard(cmd('chat.groups', { ws: id }))])
+    const [m, g] = await Promise.all([reread(cmd('ws.members', { ws: id })), reread(cmd('chat.groups', { ws: id }))])
     if (cur.current.ws !== id) return
     if (m) setMembers(m)
     if (g) setGroups(g)
-  }, [guard])
+  }, [reread])
 
   const reloadTyping = useCallback(async () => {
     const { ws: id, channel: ch } = cur.current
@@ -211,18 +213,18 @@ export function useChat(active: boolean, onError: (e: unknown) => void): Chat {
   const reloadActivity = useCallback(async () => {
     const id = cur.current.ws
     if (!id || !cur.current.activityOpen) return setActivity(null)
-    const a = await guard(cmd('chat.activity', { ws: id }))
+    const a = await reread(cmd('chat.activity', { ws: id }))
     if (a && cur.current.ws === id) setActivity(a)
-  }, [guard])
+  }, [reread])
 
   const reloadNotes = useCallback(async () => {
     const id = cur.current.ws
     if (!id) return (setNotes([]), setNoteFolders([]))
-    const [list, folders] = await Promise.all([guard(cmd('wsnote.list', { ws: id })), guard(cmd('wsnote.folders', { ws: id }))])
+    const [list, folders] = await Promise.all([reread(cmd('wsnote.list', { ws: id })), reread(cmd('wsnote.folders', { ws: id }))])
     if (cur.current.ws !== id) return
     if (list) setNotes(list)
     if (folders) setNoteFolders(folders)
-  }, [guard])
+  }, [reread])
 
   const reloadMessages = useCallback(async () => {
     const { ws: w, channel: c, limit: n } = cur.current
@@ -231,7 +233,7 @@ export function useChat(active: boolean, onError: (e: unknown) => void): Chat {
     let list: ChatMessage[] = []
     let page: ChatPage | undefined
     for (let before: string | undefined; list.length < n; before = page.messages[0].id) {
-      page = await guard(cmd('chat.messages', { ws: w, channel: c, limit: Math.min(200, n - list.length), before }))
+      page = await reread(cmd('chat.messages', { ws: w, channel: c, limit: Math.min(200, n - list.length), before }))
       if (!page) return
       list = [...page.messages, ...list]
       if (!page.more || page.messages.length === 0) break
@@ -244,14 +246,14 @@ export function useChat(active: boolean, onError: (e: unknown) => void): Chat {
     setFetchingOlder((f) => (f && f === `${c}:${page.older}` ? f : undefined))
     // 보고 있는 채널은 읽은 것으로 한다
     if (cur.current.active && document.hasFocus()) void cmd('chat.markRead', { ws: w, channel: c }).catch(onError)
-  }, [guard, onError])
+  }, [reread, onError])
 
   const reloadThread = useCallback(async () => {
     const { ws: w, threadId: t } = cur.current
     if (!w || !t) return setThread(null)
-    const list = await guard(cmd('chat.thread', { ws: w, message: t }))
+    const list = await reread(cmd('chat.thread', { ws: w, message: t }))
     if (list && cur.current.threadId === t) setThread(list)
-  }, [guard])
+  }, [reread])
 
   useEffect(() => void reloadWorkspaces(), [reloadWorkspaces])
   useEffect(() => void reloadChannels(), [reloadChannels, ws?.id])

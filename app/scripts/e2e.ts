@@ -4324,7 +4324,7 @@ async function main() {
   await pickFolder(join(vault))
   await page.click('[data-testid=note-root-add]')
   await page.waitForSelector('.toast.error:has-text("노트 폴더로 추가할 수 없습니다")')
-  await page.click('.toast.error button:has-text("닫기")')
+  await page.click('.toast.error:has-text("노트 폴더로 추가할 수 없습니다") button:has-text("닫기")')
   await pickFolder(extraNotes)
   await page.click('[data-testid=note-root-add]')
   await page.waitForSelector('[data-testid=note-roots] [data-testid=note-root][data-key^="r"]')
@@ -4914,6 +4914,9 @@ async function main() {
   await phoneTab.locator('.m-back').click()
   await phone.click('[data-testid=m-tab-chat]')
   assert.equal((await value<{ result: string }>(page, 'ws.leave', { ws: phoneWs })).result, 'left')
+  // 나간 워크스페이스를 채팅 화면이 다시 읽다가 "찾을 수 없습니다"를 띄우지 않는다
+  await page.waitForTimeout(700)
+  assert.equal(await page.locator('.toast.error:has-text("SYNC-0401")').count(), 0, '워크스페이스에서 나가도 오류 알림이 뜨지 않는다')
   // 연결을 끊으면 폰은 새 QR을 기다린다
   await page.click('[data-testid=mobile-device-remove]')
   await page.waitForSelector('[data-testid=mobile-devices-empty]')
@@ -5242,6 +5245,8 @@ async function main() {
   await until('칸 하나로', async () => (await page.locator('.term-pane').count()) === 1 && (await page.locator('.term-pane-head').count()) === 0)
 
   step('터미널 묶음: 탭을 작업별로 묶고 목록에서 오간다. 폴더 묶음의 터미널은 그 폴더에서 뜬다')
+  // 앞의 시험이 일부러 낸 오류의 알림이 쌓여 있으면 작은 창에서 터미널을 가린다
+  while (await page.locator('.toast.error').count()) await page.locator('.toast.error button:has-text("닫기")').first().click()
   type Grouped = { sessions: { id: string; group: string; title: string }[]; groups: { id: string; title: string; folder: boolean }[] }
   const grouped = () => value<Grouped>(page, 'term.tabs')
   const groupCount = (name: string) => page.locator(`.term-group:has-text("${name}") .term-count`).textContent()
