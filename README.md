@@ -4,9 +4,11 @@
 
 # Krillspace
 
-**A desktop app with notes, team chat, calendar, a file explorer and a terminal in one window, where Claude Code or Codex can read all of it and do the work.**
+**An all-in-one workspace for getting work done with Claude Code and Codex**
 
-It runs on your PC with no server behind it. On your phone, you open it in a browser.
+Notes, team chat, calendar, a file explorer and a terminal are in one app, and the AI looks things up in them as it works.<br>
+Folders, guidelines, conversations and schedules are kept separate for each project, and plugins add more screens and AI tools.<br>
+It runs on your PC with no server behind it, and you can pick up the same conversations on your phone.
 
 English · [한국어](README.ko.md)
 
