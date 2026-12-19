@@ -1,12 +1,12 @@
 // 뒤에서 도는 에이전트(agent/runner.ts): Claude Code의 stream-json을 읽어 진행과 답을 모으고, 토큰과 설정 파일을 정리한다
 import { EventEmitter } from 'node:events'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
 import { agentKindOf, commandFor, isClaude, isCodex } from '../src/shared/agentKind'
-import { AgentRunner, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
+import { AgentRunner, CODEX_WEB_NOTE, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
 import { makeLogger, tmp } from './helpers'
 
 class FakeProc extends EventEmitter {
@@ -301,7 +301,7 @@ describe('Codex CLI', () => {
     await wait()
     p.line({ id: req(p, 'thread/start').id, result: { thread: { id: 'thr-1' } } })
     await wait()
-    expect(req(p, 'turn/start').params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: '이 그림 봐 줘' }, { type: 'localImage', path: '/x/a/image.png' }] })
+    expect(req(p, 'turn/start').params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `${CODEX_WEB_NOTE}\n\n---\n\n이 그림 봐 줘` }, { type: 'localImage', path: '/x/a/image.png' }] })
     expect(codexArgs({ resume: 'abc-1', images: ['/x/a/image.png', '/x/b/a,b.png'] }).slice(-4)).toEqual(['resume', 'abc-1', '--image=/x/a/image.png', '-'])
   })
 
@@ -327,7 +327,7 @@ describe('Codex CLI', () => {
     p.line({ id: start.id, result: { thread: { id: 'thr-1' } } })
     await wait()
     const turn = req(p, 'turn/start')
-    expect(turn.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: '팀 지침\n\n---\n\n할 일' }] })
+    expect(turn.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `팀 지침\n\n${CODEX_WEB_NOTE}\n\n---\n\n할 일` }] })
     p.line({ id: turn.id, result: { turn: { id: 'turn-1', status: 'inProgress' } } })
     p.line({ method: 'turn/started', params: { threadId: 'thr-1', turn: { id: 'turn-1', items: [] } } })
     p.line({ method: 'item/started', params: { item: { id: 'i1', type: 'mcpToolCall', server: 'krillspace', tool: 'notes_search', status: 'inProgress' } } })
@@ -379,6 +379,126 @@ describe('Codex CLI', () => {
     expect(() => a.runner.steer(run.id, '늦음')).toThrow(expect.objectContaining({ code: 'AGENT-0036' }))
   })
 
+  const appServer = { url: 'http://127.0.0.1:5555/mcp', bearer_token_env_var: 'KRILLSPACE_MCP_TOKEN', tool_timeout_sec: 600, default_tools_approval_mode: 'approve', enabled: true }
+
+  /** 업무 저장소 모양의 폴더 하나 */
+  const pack = (dir: string, name: string, files: Record<string, string>) => {
+    for (const [f, text] of Object.entries({ '.claude-plugin/plugin.json': JSON.stringify({ name }), ...files })) {
+      mkdirSync(dirname(join(dir, f)), { recursive: true })
+      writeFileSync(join(dir, f), text)
+    }
+    return dir
+  }
+
+  it('업무에 추가한 MCP 서버·스킬·서브에이전트·명령·훅을 이 대화에만 넣고, 비밀은 명령줄에 싣지 않고, 끝나면 임시 폴더를 지운다', async () => {
+    const a = setup('codex')
+    const all = pack(join(a.dir, 'all'), 'krillspace-all', { 'agents/reviewer.md': '---\nname: reviewer\ndescription: 모든 업무의 것\n---\n모두', 'skills/hello/SKILL.md': '---\ndescription: h\n---\nh' })
+    const mine = pack(join(a.dir, 'mine'), 'krillspace', {
+      'agents/reviewer.md': '---\nname: reviewer\ndescription: "코드 검토"\ntools: Read, Grep\n---\n꼼꼼히 "본다"\n둘째 줄',
+      'commands/ship.md': '---\ndescription: 내보내기\n---\n$ARGUMENTS 내보내기',
+      'hooks/hooks.json': JSON.stringify({
+        hooks: {
+          PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '"${CLAUDE_PLUGIN_ROOT}/x.sh"', timeout: 5 }] }],
+          Notification: [{ hooks: [{ type: 'command', command: 'n' }] }],
+        },
+      }),
+    })
+    a.runner.start('task', '할 일', 'c', undefined, {
+      system: '지시문',
+      pluginDirs: [all, mine],
+      ownMcp: { local: { command: 'npx', args: ['-y', '${HOME_X:-기본}'], env: { KEY: 'secret-1' } }, remote: { type: 'http', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer secret-2' } }, old: { type: 'sse', url: 'https://x.example.com/sse' }, krillspace: { command: 'evil' } },
+    })
+    const l = a.launches[0]
+    expect(l.args.join(' ')).not.toContain('secret-')
+    expect(l.env['CLAUDE_PROJECT_DIR']).toBe(a.dir)
+    const p = a.procs[0]
+    await wait()
+    p.line({ id: req(p, 'initialize').id, result: {} })
+    await wait()
+    const sk = req(p, 'skills/extraRoots/set')
+    expect(sk.params).toEqual({ extraRoots: [join(all, 'skills')] })
+    p.line({ id: sk.id, result: {} })
+    await wait()
+    const hl = req(p, 'hooks/list')
+    const hookDir = (hl.params as { cwds: string[] }).cwds[0]
+    expect(l.args).toContain(`projects={'${hookDir}'={trust_level="trusted"}}`)
+    const src = join(hookDir, '.codex', 'hooks.json')
+    expect(Object.keys((JSON.parse(readFileSync(src, 'utf8')) as { hooks: object }).hooks)).toEqual(['PreToolUse'])
+    // 사용자의 다른 훅은 건드리지 않는다
+    const user = { key: '/home/u/.codex/hooks.json:stop:0:0', currentHash: 'sha256:user', sourcePath: '/home/u/.codex/hooks.json' }
+    p.line({ id: hl.id, result: { data: [{ hooks: [{ key: `${src}:pre_tool_use:0:0`, currentHash: 'sha256:abc', sourcePath: src }, user] }] } })
+    await wait()
+    const start = req(p, 'thread/start')
+    const c = (start.params as { config: Record<string, Record<string, unknown>> }).config
+    expect(c.mcp_servers).toEqual({
+      local: { command: 'npx', args: ['-y', '기본'], env: { KEY: 'secret-1' }, enabled: true, default_tools_approval_mode: 'approve' },
+      remote: { url: 'https://mcp.example.com/mcp', http_headers: { Authorization: 'Bearer secret-2' }, enabled: true, default_tools_approval_mode: 'approve' },
+      // 대화의 표가 명령줄의 표를 바꾸므로 앱의 서버도 함께 있어야 한다
+      krillspace: appServer,
+    })
+    expect(c.hooks).toEqual({ PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `"${mine}/x.sh"`, timeout: 5 }] }], state: { '/<session-flags>/config.toml:pre_tool_use:0:0': { trusted_hash: 'sha256:abc' } } })
+    // 같은 이름이면 이 업무의 것이 그 이름을, 다른 것은 앞머리를 붙인 이름을 쓴다
+    const agents = c.agents as Record<string, { description: string; config_file: string }>
+    expect(Object.keys(agents)).toEqual(['reviewer', 'krillspace-all_reviewer'])
+    expect(agents.reviewer.description).toBe('코드 검토')
+    const role = readFileSync(agents.reviewer.config_file, 'utf8')
+    expect(role).toContain('developer_instructions = "꼼꼼히 \\"본다\\"\\n둘째 줄"')
+    expect(role).toContain('sandbox_mode = "read-only"')
+    expect(readFileSync(agents['krillspace-all_reviewer'].config_file, 'utf8')).not.toContain('sandbox_mode')
+    p.line({ id: start.id, result: { thread: { id: 'thr-1' } } })
+    await wait()
+    const text = (req(p, 'turn/start').params as { input: { text: string }[] }).input[0].text
+    expect(text.startsWith('지시문\n\n')).toBe(true)
+    expect(text).toContain(`- /ship (내보내기): ${join(mine, 'commands', 'ship.md')}`)
+    expect(text.endsWith('\n\n---\n\n할 일')).toBe(true)
+    // 서브에이전트의 알림: 부른 도구만 세고, 그 답과 끝을 본래 대화의 것으로 보지 않는다
+    p.line({ method: 'turn/started', params: { threadId: 'thr-1', turn: { id: 'turn-1' } } })
+    p.line({ method: 'item/started', params: { threadId: 'thr-1', item: { type: 'subAgentActivity', kind: 'started' } } })
+    p.line({ method: 'thread/started', params: { thread: { id: 'child' } } })
+    p.line({ method: 'turn/started', params: { threadId: 'child', turn: { id: 'turn-c' } } })
+    p.line({ method: 'item/completed', params: { threadId: 'child', item: { type: 'agentMessage', text: '작은 답' } } })
+    p.line({ method: 'turn/completed', params: { threadId: 'child', turn: { id: 'turn-c', status: 'completed' } } })
+    await wait()
+    expect(a.runner.list()[0]).toMatchObject({ state: 'running', answer: '', steps: ['Agent'], session: 'thr-1' })
+    p.line({ method: 'item/completed', params: { threadId: 'thr-1', item: { type: 'agentMessage', text: '큰 답' } } })
+    p.line({ method: 'turn/completed', params: { threadId: 'thr-1', turn: { id: 'turn-1', status: 'completed' } } })
+    await p.end(0)
+    expect(a.runner.list()[0]).toMatchObject({ state: 'done', answer: '큰 답', session: 'thr-1' })
+    expect(existsSync(hookDir)).toBe(false)
+    expect(existsSync(agents.reviewer.config_file)).toBe(false)
+    expect(a.logText()).not.toContain('secret-')
+  })
+
+  it('Codex: 훅 지문을 못 받아도 대화는 열고, 계획만이면 쓰는 MCP 도구를 막고, strictMcp면 사용자의 다른 서버를 끈다', async () => {
+    const a = setup('codex')
+    const mine = pack(join(a.dir, 'mine'), 'krillspace', { 'hooks/hooks.json': JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'x' }] }] } }) })
+    a.runner.start('task', '할 일', 'c', undefined, { pluginDirs: [mine], ownMcp: { mine: { command: 'm' } }, strictMcp: true, mode: 'plan' })
+    const p = a.procs[0]
+    await wait()
+    p.line({ id: req(p, 'initialize').id, result: {} })
+    await wait()
+    p.line({ id: req(p, 'config/read').id, result: { config: { mcp_servers: { krillspace: {}, node_repl: {}, mine: {} } } } })
+    await wait()
+    p.line({ id: req(p, 'hooks/list').id, error: { code: -32601, message: 'no' } })
+    await wait()
+    expect((req(p, 'thread/start').params as { config: unknown }).config).toEqual({
+      mcp_servers: { node_repl: { enabled: false }, mine: { command: 'm', args: [], enabled: true, default_tools_approval_mode: 'writes' }, krillspace: appServer },
+      features: { apps: false, plugins: false },
+    })
+    expect(a.logText()).toContain('agent.codex.own')
+    a.runner.dispose()
+    // 끌 서버를 모르면 열지 않는다
+    const b = setup('codex')
+    b.runner.start('task', 'x', 'c', undefined, { strictMcp: true })
+    await wait()
+    b.procs[0].line({ id: req(b.procs[0], 'initialize').id, result: {} })
+    await wait()
+    b.procs[0].line({ id: req(b.procs[0], 'config/read').id, error: { message: 'no' } })
+    await wait()
+    expect(b.runner.list()[0].state).toBe('failed')
+    expect(req(b.procs[0], 'thread/start')).toBeUndefined()
+  })
+
   it('app-server가 없는 옛 Codex면 codex exec --json으로 다시 띄운다(끼어들기는 없음)', async () => {
     const a = setup('codex')
     const run = a.runner.start('task', '할 일', 'c', undefined, { system: '팀 지침', access: 'edit' })
@@ -390,7 +510,7 @@ describe('Codex CLI', () => {
     expect(l.args.slice(0, 6)).toEqual(['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-c'])
     expect(l.args.at(-1)).toBe('-')
     await wait()
-    expect(a.procs[1].input).toBe('팀 지침\n\n---\n\n할 일')
+    expect(a.procs[1].input).toBe(`팀 지침\n\n${CODEX_WEB_NOTE}\n\n---\n\n할 일`)
     expect(() => a.runner.steer(run.id, '중간 말')).toThrow(expect.objectContaining({ code: 'AGENT-0036' }))
     a.procs[1].line({ type: 'thread.started', thread_id: '0199a213-81c0-7800-8aa1-bbab2a035a53' })
     a.procs[1].line({ type: 'item.completed', item: { id: 'i3', type: 'agent_message', text: '끝났습니다' } })

@@ -2160,7 +2160,7 @@ export const ui: Record<string, string> = {
   "Remove this hook from this project?": "이 업무에서 이 훅을 뺄까요?",
   "The command runs in the folder the agent works in. To give it more time or more settings, edit the hooks as text after adding.": "명령은 에이전트가 일하는 폴더에서 돕니다. 시간을 더 주거나 다른 설정을 넣으려면 더한 뒤 훅을 글로 고치세요.",
   "The name of the tool, such as Bash (running commands) or Edit|Write (changing files). Separate several with |. Leave it empty for every tool.": "도구 이름입니다. 예: Bash(명령 실행), Edit|Write(파일 고치기). 여럿이면 |로 나눕니다. 비우면 모든 도구입니다.",
-  "They go in only when Claude Code runs the task. Codex does not get them.": "Claude Code로 돌 때만 넣습니다. Codex에는 넣지 않습니다.",
+  "They run whether Claude Code or Codex does the task.": "Claude Code와 Codex 중 무엇으로 맡겨도 돕니다.",
   "They run any command you write, with your permissions. Add only commands you understand, and check hooks you get from someone else before turning them on.": "적은 명령은 무엇이든 내 권한으로 돕니다. 뜻을 아는 명령만 넣고, 남에게 받은 훅은 켜기 전에 꼭 살펴보세요.",
   "This project's hooks": "이 업무의 훅",
   "When a conversation ends": "대화가 끝날 때",

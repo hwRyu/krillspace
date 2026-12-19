@@ -631,7 +631,7 @@ function ProjectFiles({ project, config, onError }: { project: AiProject; config
           {t('Hooks')}{' '}
           <Help
             testid="project-hooks-help"
-            text={`${t('A hook is a command that runs on this computer by itself at a set moment while the agent works: for example, tidy a file after the agent edits it, or stop a command you never want run. The command gets the details of the moment as JSON on its input; before a tool runs, a command that ends with code 2 stops that tool.')} ${t('They go in only when Claude Code runs the task. Codex does not get them.')}`}
+            text={`${t('A hook is a command that runs on this computer by itself at a set moment while the agent works: for example, tidy a file after the agent edits it, or stop a command you never want run. The command gets the details of the moment as JSON on its input; before a tool runs, a command that ends with code 2 stops that tool.')} ${t('They run whether Claude Code or Codex does the task.')}`}
           />
         </h4>
         <div className="project-group">

@@ -67,7 +67,8 @@ export function registerArtifacts(commands: CommandRegistry, links: LinkRegistry
     readOnly: true,
     help:
       '아티팩트를 고쳐 새 판을 만든다(앞의 판은 남고 사용자가 되돌릴 수 있다). 조금 고칠 때는 edits(find는 지금 내용에 꼭 한 번 나오는 글, 앞에서부터 차례로 바꿈), 크게 바꿀 때는 content(전체). 이름만 바꾸려면 title만. ' + // i18n-ok
-      '지금 내용을 모르면 먼저 artifact_read로 읽는다(사용자가 앞의 판으로 되돌렸을 수 있다).', // i18n-ok
+      '지금 내용을 모르면 먼저 artifact_read로 읽는다(사용자가 앞의 판으로 되돌렸을 수 있다). ' + // i18n-ok
+      'ARTIFACT-0002가 오면 아무것도 저장되지 않은 것이다. 포기하지 말고 artifact_read로 본 글을 글자 그대로(빈칸·줄 바꿈까지) 짧게 옮겨 다시 하거나, content로 전체를 준다(context의 edit이 걸린 번째, missing은 없음, many는 여러 번 나옴).', // i18n-ok
     args: z
       .object({ id, content: content.optional(), edits: z.array(z.object({ find: z.string().min(1).max(100_000), replace: z.string().max(ARTIFACT_MAX_CHARS) })).min(1).max(50).optional(), title: title.optional() })
       .refine((a) => !(a.content !== undefined && a.edits) && (a.content !== undefined || a.edits || a.title), { message: 'Give content or edits (not both), or title' }),

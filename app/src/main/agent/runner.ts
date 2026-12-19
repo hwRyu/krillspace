@@ -4,7 +4,7 @@
 //   도는 중에 사용자가 보낸 말(끼어들기)을 다음 줄로 준다(Claude Code는 다음 쉬는 지점에서 읽어 그 차례에 반영한다). 답(result)이 오면 입력을 닫는다.
 // - Codex CLI면 codex app-server(JSON-RPC, 줄마다 JSON)로 띄워 thread/start·turn/start로 맡기고, 끼어들기는 turn/steer로 보낸다.
 //   샌드박스·승인·앱의 MCP 서버는 -c로 주고 토큰은 환경 변수로 준다(명령줄에 싣지 않음). app-server가 뜨지 않으면(옛 판) codex exec --json으로 다시 띄운다(끼어들기 없음).
-//   지시문은 맡길 글 앞에 붙인다. 업무가 보관하는 MCP 서버·스킬은 Codex에는 아직 넣지 않는다.
+//   지시문은 맡길 글 앞에 붙인다. 업무에 추가한 MCP 서버·스킬·서브에이전트·명령·훅은 JSON-RPC로 이 대화에만 넣는다(codexown.ts. exec로 물러나면 넣지 못한다).
 //   그 밖의 프로그램은 맡길 글을 마지막 인자로 주고 표준 출력을 그대로 답으로 본다.
 // - 앱의 도구는 이 실행에만 주는 MCP 토큰으로 연다(끝나면 무효). 쓰기 도구는 터미널에서와 같이 앱의 승인 창을 거친다.
 // - 로그에는 실행 ID, 종류, 걸린 시간, 도구 수, 코드만 남긴다(맡긴 글, 답, 에이전트의 출력은 남기지 않음).
@@ -17,6 +17,7 @@ import type { AgentKind, AgentMode, AgentRun, AiAccess } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
+import { codexHookConfig, codexOwn, type CodexOwn } from './codexown'
 
 /**
  * 언제 멈추는가(설정 > AI의 "긴 작업", limit이 없으면 이것).
@@ -90,7 +91,7 @@ export interface RunOptions {
   strictMcp?: boolean
   /** 업무가 앱에 보관하는 MCP 서버(이름 → 설정). 이 실행의 연결 설정에 합쳐 넣고 미리 허락한다(strictMcp여도 들어간다) */
   ownMcp?: Record<string, unknown>
-  /** 업무가 앱에 보관하는 스킬·서브에이전트·명령이 든 폴더(Claude Code 플러그인 모양). --plugin-dir로 넣는다 */
+  /** 업무가 앱에 보관하는 스킬·서브에이전트·명령·훅이 든 폴더(Claude Code 플러그인 모양). --plugin-dir로 넣고, Codex에는 codexown.ts가 바꿔 넣는다 */
   pluginDirs?: string[]
   /** 에이전트가 읽을 수 있게 더하는 폴더(맡길 때 붙인 파일이 든 곳) */
   addDirs?: string[]
@@ -138,6 +139,13 @@ export interface AgentRunnerDeps {
   now?: () => number
 }
 
+/**
+ * Codex에 늘 붙이는 안내. Codex에는 스스로 가진 브라우저 도구(cua_repl 등)가 있어, 말해 주지 않으면 그쪽을 고른다.
+ * 앱의 도구라야 사용자가 보는 앱 브라우저에서 사이트마다 승인을 받고 움직인다
+ */
+export const CODEX_WEB_NOTE =
+  'To open, read or operate a website, use the krillspace tools web_view and web_act: they work in the Krillspace app browser the user can see and ask the user for each site. If they are not in your tool list, look them up first. Do not use any other browser or computer control tool (such as cua_repl) unless the user names it.'
+
 /** Codex에 앱 MCP 토큰을 줄 환경 변수 이름 */
 export const CODEX_TOKEN_ENV = 'KRILLSPACE_MCP_TOKEN'
 
@@ -146,6 +154,8 @@ export const CODEX_SANDBOX: Record<AiAccess, string> = { app: 'read-only', read:
 
 /** Codex는 도구의 답을 60초만 기다린다(설정하지 않으면). 앱의 승인 창은 2분을 기다리므로 넉넉히 둔다 */
 const CODEX_TOOL_WAIT = 'mcp_servers.krillspace.tool_timeout_sec=600'
+/** 앱의 MCP 서버가 이 기기의 주소인가 */
+const LOCAL_MCP = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/
 
 /** Codex CLI(codex exec)에 줄 인자. 맡길 글은 표준 입력(-)으로 준다 */
 export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: string; resume?: string; addDirs?: string[]; images?: string[]; mode?: AgentMode } = {}): string[] {
@@ -153,7 +163,7 @@ export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: strin
   const guard = o.mode === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app'], '-c', 'approval_policy="never"']
   const args = ['exec', '--json', '--skip-git-repo-check', ...guard]
   // 앱의 MCP 서버. 주소는 이 기기의 127.0.0.1이라 따옴표 밖 글자가 없다. 토큰은 환경 변수로
-  if (o.mcpUrl && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/.test(o.mcpUrl)) {
+  if (o.mcpUrl && LOCAL_MCP.test(o.mcpUrl)) {
     args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', CODEX_TOOL_WAIT)
   }
   if (o.model && /^[\w.:-]{1,80}$/.test(o.model)) args.push('--model', o.model)
@@ -169,23 +179,30 @@ export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: strin
  * Codex app-server를 띄울 인자. 샌드박스·승인·앱 MCP 서버는 -c로(app-server 앞에), 모델·폴더·맡길 글은 JSON-RPC로 준다.
  * 묻지 않고: 승인을 묻지 않고 샌드박스 없이. 계획만: 읽기만. 보통: 업무의 허락 범위. 승인은 늘 묻지 않는다(앱 도구의 쓰기는 앱이 따로 묻는다)
  */
-export function codexServerArgs(o: { access?: AiAccess; mcpUrl?: string; addDirs?: string[]; mode?: AgentMode } = {}): string[] {
+export function codexServerArgs(o: { access?: AiAccess; mcpUrl?: string; addDirs?: string[]; mode?: AgentMode; hookDir?: string } = {}): string[] {
   const sandbox = o.mode === 'bypass' ? 'danger-full-access' : o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app']
   const args = ['-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"']
-  if (o.mcpUrl && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/.test(o.mcpUrl)) {
+  if (o.mcpUrl && LOCAL_MCP.test(o.mcpUrl)) {
     // 앱의 도구는 Codex가 묻지 않게 한다: 쓰기는 앱이 승인 창으로 묻는다(Codex가 물으면 approval_policy never라 모두 거절됨)
     args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', CODEX_TOOL_WAIT, '-c', 'mcp_servers.krillspace.default_tools_approval_mode="approve"')
   }
   // 붙인 파일이 든 폴더(앱이 만든 경로): 쓰기 샌드박스면 그 폴더도 쓸 수 있게(읽기는 어디든 된다). TOML의 작은따옴표 글은 \를 풀지 않는다
   const dirs = (o.addDirs ?? []).filter((d) => !/['\n\r]/.test(d))
   if (sandbox === 'workspace-write' && dirs.length) args.push('-c', `sandbox_workspace_write.writable_roots=[${dirs.map((d) => `'${d}'`).join(',')}]`)
+  // 업무의 훅을 둔 이 실행의 임시 폴더: 믿는 폴더로 주어야 Codex가 훅의 지문을 알려 준다(codexown.ts)
+  if (o.hookDir && !/['\n\r]/.test(o.hookDir)) args.push('-c', `projects={'${o.hookDir}'={trust_level="trusted"}}`)
   args.push('app-server')
   return args
 }
 
-/** Codex app-server가 보내는 알림 하나를 실행에 반영한다. changed: 화면에 알릴 것이 있음, turn: 지금 차례의 ID, end: 차례가 끝남 */
-export function applyCodexEvent(run: AgentRun, msg: { method?: unknown; params?: unknown }): { changed: boolean; turn?: string; end?: boolean } {
+/**
+ * Codex app-server가 보내는 알림 하나를 실행에 반영한다. changed: 화면에 알릴 것이 있음, turn: 지금 차례의 ID, end: 차례가 끝남.
+ * thread는 이 실행의 대화 ID: 서브에이전트도 제 대화 ID로 같은 알림을 보내므로, 그것은 부른 도구만 세고 답과 끝은 보지 않는다
+ */
+export function applyCodexEvent(run: AgentRun, msg: { method?: unknown; params?: unknown }, thread?: string): { changed: boolean; turn?: string; end?: boolean } {
   const p = (msg.params && typeof msg.params === 'object' ? msg.params : {}) as Record<string, unknown>
+  const from = typeof p.threadId === 'string' ? p.threadId : msg.method === 'thread/started' ? (p.thread as { id?: unknown } | undefined)?.id : undefined
+  if (thread && typeof from === 'string' && from !== thread && msg.method !== 'item/started') return { changed: false }
   const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined)
   const idOf = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(v) ? v : undefined)
   switch (msg.method) {
@@ -204,7 +221,7 @@ export function applyCodexEvent(run: AgentRun, msg: { method?: unknown; params?:
         run.steps.push(it.server === 'krillspace' ? tool : `${typeof it.server === 'string' ? it.server : 'mcp'}__${tool}`.slice(0, 80))
         return { changed: true }
       }
-      const step = it.type === 'commandExecution' ? 'Bash' : it.type === 'fileChange' ? 'Edit' : it.type === 'webSearch' ? 'WebSearch' : undefined
+      const step = it.type === 'commandExecution' ? 'Bash' : it.type === 'fileChange' ? 'Edit' : it.type === 'webSearch' ? 'WebSearch' : it.type === 'subAgentActivity' && it.kind === 'started' ? 'Agent' : undefined
       if (step) run.steps.push(step)
       return { changed: !!step }
     }
@@ -405,6 +422,9 @@ interface Live {
   timer?: NodeJS.Timeout
   config?: string
   system?: string
+  /** Codex: 이 실행에만 쓰는 폴더(서브에이전트와 훅)와 app-server가 뜨지 않을 때의 exec 인자 */
+  codexDir?: string
+  codexExec?: string[]
   projectId?: string
   dbSource?: string
   /** 이 실행이 도는 폴더(ui.show가 상대 경로를 풀 때) */
@@ -486,7 +506,12 @@ export class AgentRunner {
     const env: Record<string, string> = { ...this.d.env(), KRILLSPACE_AGENT_RUN: id }
     live.cwd = o.cwd ?? this.d.cwd()
     // Codex에 줄 글: 지시문을 앞에 붙인다
-    const codexText = o.system?.trim() ? `${o.system.trim()}\n\n---\n\n${prompt}` : prompt
+    const codexText = (note = ''): string => {
+      const head = [o.system?.trim(), appMcp && !o.dbSource && CODEX_WEB_NOTE, note].filter(Boolean).join('\n\n')
+      return head ? `${head}\n\n---\n\n${prompt}` : prompt
+    }
+    let own: CodexOwn | undefined
+    let appMcp: string | undefined
     let args: string[]
     let input: string | undefined
     let server = false
@@ -509,10 +534,18 @@ export class AgentRunner {
     } else if (codex) {
       const mcp = this.d.mcp(id)
       if (mcp) env[CODEX_TOKEN_ENV] = mcp.token
+      if (mcp && LOCAL_MCP.test(mcp.url)) appMcp = mcp.url
       if (o.resume) run.resumed = true
       server = true
-      args = codexServerArgs({ access: o.access, mcpUrl: mcp?.url, addDirs: o.addDirs, mode: run.mode })
-      ;(live as Live & { codexExec?: string[] }).codexExec = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs, images: o.images, mode: run.mode })
+      if (o.pluginDirs?.length || Object.keys(o.ownMcp ?? {}).length) {
+        live.codexDir = join(this.d.tmpDir, id)
+        mkdirSync(live.codexDir, { recursive: true, mode: 0o700 })
+        own = codexOwn({ ownMcp: o.ownMcp, pluginDirs: o.pluginDirs, env, dir: live.codexDir, plan: run.mode === 'plan' })
+        // 훅이 작업 폴더를 찾을 때 쓰는 이름(Claude Code와 같음)
+        if (own.hookDir) env['CLAUDE_PROJECT_DIR'] = live.cwd
+      }
+      args = codexServerArgs({ access: o.access, mcpUrl: mcp?.url, addDirs: o.addDirs, mode: run.mode, hookDir: own?.hookDir })
+      live.codexExec = codexArgs({ access: o.access, model: o.model, mcpUrl: mcp?.url, resume: o.resume, addDirs: o.addDirs, images: o.images, mode: run.mode })
     } else args = [o.system?.trim() ? `${o.system.trim()}\n\n${prompt}` : prompt]
     this.d.log.info('agent.started', { opId, run: id, kind, claude, codex, access: o.access ?? 'app', model: !!o.model, folder: !!o.cwd, mcp: (o.strictMcp ? 0 : (o.mcpServers?.length ?? 0)) + Object.keys(o.ownMcp ?? {}).length, own: o.pluginDirs?.length ?? 0, system: !!o.system?.trim(), thread: !!o.thread, mode: run.mode ?? 'default', resumed: !!run.resumed, attach: o.attach?.length ?? 0 })
 
@@ -593,7 +626,7 @@ export class AgentRunner {
           write(`${JSON.stringify(approval ? { id: msg.id, result: { decision: 'decline' } } : { id: msg.id, error: { code: -32601, message: 'not supported' } })}\n`)
           return false
         }
-        const r = applyCodexEvent(run, msg)
+        const r = applyCodexEvent(run, msg, threadId)
         if (r.turn && !r.end) ((turnId = r.turn), flushQueued())
         if (r.end) {
           turnId = undefined
@@ -608,26 +641,65 @@ export class AgentRunner {
           if (r.error) return fallback()
           ready = true
           write(`${JSON.stringify({ method: 'initialized', params: {} })}\n`)
-          const params = { cwd: live.cwd, ...(o.model && /^[\w.:-]{1,80}$/.test(o.model) ? { model: o.model } : {}) }
-          const resume = o.resume && /^[A-Za-z0-9-]{1,100}$/.test(o.resume) ? o.resume : undefined
-          request(resume ? 'thread/resume' : 'thread/start', resume ? { threadId: resume, ...params } : params, (t) => {
-            const tid = (t.result?.thread as { id?: unknown } | undefined)?.id
-            if (t.error || typeof tid !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(tid)) {
-              if (t.error?.message && !run.answer) run.answer = t.error.message.slice(0, MAX_ANSWER)
-              return this.fail(live, new AppError(failCode(t.error?.message), { run: id, sub: resume ? 'thread.resume' : 'thread.start' }))
+          prepareOwn((config) => openThread(config))
+        })
+      }
+      // 업무에 추가한 것을 이 대화의 설정으로 모은다. 하나를 못 넣어도 대화는 연다
+      const prepareOwn = (done: (config: Record<string, unknown> | undefined) => void) => {
+        const config: Record<string, unknown> = { ...own?.config }
+        const finish = () => {
+          // 대화의 mcp_servers는 명령줄(-c)의 것을 통째로 바꾼다. 앱의 서버도 같은 표에 넣어야 남는다(토큰은 여전히 환경 변수로)
+          if (config.mcp_servers && appMcp) config.mcp_servers = { ...(config.mcp_servers as Record<string, unknown>), krillspace: { url: appMcp, bearer_token_env_var: CODEX_TOKEN_ENV, tool_timeout_sec: 600, default_tools_approval_mode: 'approve', enabled: true } }
+          done(Object.keys(config).length ? config : undefined)
+        }
+        const hooks = () => {
+          if (!own?.hookDir) return finish()
+          const { hookDir } = own
+          request('hooks/list', { cwds: [hookDir] }, (r) => {
+            const h = r.error ? undefined : codexHookConfig(own!.hooks, hookDir, r.result)
+            if (h) config.hooks = h
+            else this.d.log.warn('agent.codex.own', { run: id, part: 'hooks' })
+            finish()
+          })
+        }
+        const skills = () => {
+          if (!own?.skillRoots.length) return hooks()
+          request('skills/extraRoots/set', { extraRoots: own.skillRoots }, (r) => {
+            if (r.error) this.d.log.warn('agent.codex.own', { run: id, part: 'skills' })
+            hooks()
+          })
+        }
+        if (!o.strictMcp) return skills()
+        // 앱과 업무의 MCP 서버만: 사용자의 Codex 설정에 있는 서버와 Codex의 앱·플러그인은 이 대화에서만 끈다
+        request('config/read', { cwd: live.cwd, includeLayers: false }, (r) => {
+          const all = (r.result?.config as { mcp_servers?: unknown } | undefined)?.mcp_servers
+          const off = Object.fromEntries(Object.keys(all && typeof all === 'object' ? all : {}).filter((n) => n !== 'krillspace').map((n) => [n, { enabled: false }]))
+          config.mcp_servers = { ...off, ...(config.mcp_servers as Record<string, unknown> | undefined) }
+          config.features = { apps: false, plugins: false }
+          if (r.error) return this.fail(live, new AppError('AGENT-0001', { run: id, sub: 'config.read' }))
+          skills()
+        })
+      }
+      const openThread = (config: Record<string, unknown> | undefined) => {
+        const params = { cwd: live.cwd, ...(o.model && /^[\w.:-]{1,80}$/.test(o.model) ? { model: o.model } : {}), ...(config ? { config } : {}) }
+        const resume = o.resume && /^[A-Za-z0-9-]{1,100}$/.test(o.resume) ? o.resume : undefined
+        request(resume ? 'thread/resume' : 'thread/start', resume ? { threadId: resume, ...params } : params, (t) => {
+          const tid = (t.result?.thread as { id?: unknown } | undefined)?.id
+          if (t.error || typeof tid !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(tid)) {
+            if (t.error?.message && !run.answer) run.answer = t.error.message.slice(0, MAX_ANSWER)
+            return this.fail(live, new AppError(failCode(t.error?.message), { run: id, sub: resume ? 'thread.resume' : 'thread.start' }))
+          }
+          threadId = tid
+          run.session = tid
+          request('turn/start', { threadId: tid, input: [{ type: 'text', text: codexText(own?.note) }, ...(o.images ?? []).map((path) => ({ type: 'localImage', path }))] }, (u) => {
+            if (u.error) {
+              if (u.error.message && !run.answer) run.answer = u.error.message.slice(0, MAX_ANSWER)
+              const limit = limitHit(u.error.message)
+              if (limit) run.limit = limit
+              return this.fail(live, new AppError(failCode(u.error.message, limit), { run: id, sub: 'turn.start' }))
             }
-            threadId = tid
-            run.session = tid
-            request('turn/start', { threadId: tid, input: [{ type: 'text', text: codexText }, ...(o.images ?? []).map((path) => ({ type: 'localImage', path }))] }, (u) => {
-              if (u.error) {
-                if (u.error.message && !run.answer) run.answer = u.error.message.slice(0, MAX_ANSWER)
-                const limit = limitHit(u.error.message)
-                if (limit) run.limit = limit
-                return this.fail(live, new AppError(failCode(u.error.message, limit), { run: id, sub: 'turn.start' }))
-              }
-              const uid = (u.result?.turn as { id?: unknown } | undefined)?.id
-              if (!turnId && typeof uid === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(uid)) ((turnId = uid), flushQueued())
-            })
+            const uid = (u.result?.turn as { id?: unknown } | undefined)?.id
+            if (!turnId && typeof uid === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(uid)) ((turnId = uid), flushQueued())
           })
         })
       }
@@ -642,7 +714,7 @@ export class AgentRunner {
         } catch {
           // 이미 끝남
         }
-        launch((live as Live & { codexExec?: string[] }).codexExec ?? [], 'exec', codexText)
+        launch(live.codexExec ?? [], 'exec', codexText())
         return true
       }
       proc.stdout.on('data', (chunk: Buffer | string) => {
@@ -810,6 +882,8 @@ export class AgentRunner {
     this.d.revoke(run.id)
     if (live.config) rmSync(live.config, { force: true })
     if (live.system) rmSync(live.system, { force: true })
+    if (live.codexDir) rmSync(live.codexDir, { recursive: true, force: true })
+    live.codexDir = undefined
     live.config = undefined
     live.system = undefined
     const base = { run: run.id, kind: run.kind, ms: run.endedAt - run.startedAt, steps: run.steps.length }
