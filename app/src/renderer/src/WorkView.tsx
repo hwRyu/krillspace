@@ -332,6 +332,7 @@ function ConvHead({ thread, onError }: { thread: AgentThread; onError(e: unknown
         />
       )}
       <span className="spacer" />
+      {thread.agent && <AgentName agent={thread.agent} runs={thread.runs} />}
       <IconButton
         icon="pin"
         className={thread.pinned ? 'on' : ''}
@@ -1235,7 +1236,6 @@ export function WorkMain({
                 }}
               />
               <div className="agent-ask-actions">
-                {turns > 0 && agent && <AgentName agent={agent} />}
                 {project && <AgentModeButton project={project} thread={thread?.id ?? 'new'} mode={mode} onError={onError} />}
                 <IconButton icon="attach" label={t('Attach files (you can also drag or paste)')} data-testid="agent-ask-attach" disabled={attach.busy > 0} onClick={attach.pick} />
                 {project && <ComposerPluginButton plugins={threadUsed} where="work" context={{ project, ...(thread ? { thread: thread.id } : {}) }} onDraft={draftIn} testid="agent-ask" onOpenLink={onOpenLink} />}

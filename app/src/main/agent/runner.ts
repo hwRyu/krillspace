@@ -341,6 +341,13 @@ export function claudeArgs(config: string, o: { access?: AiAccess; model?: strin
 /** Claude Code의 stream-json 입력 한 줄(사용자의 말) */
 export const claudeInput = (text: string): string => `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`
 
+/** 에이전트가 알린 모델의 ID를 적는다(화면에 이름으로 보인다) */
+function setModel(run: AgentRun, v: unknown): boolean {
+  if (typeof v !== 'string' || !/^[\w.:/@[\]-]{1,100}$/.test(v)) return false
+  run.model = v
+  return true
+}
+
 /** stream-json 한 줄을 실행에 반영한다. 반영하면 true */
 export function applyLine(run: AgentRun, line: string): boolean {
   let ev: unknown
@@ -350,8 +357,9 @@ export function applyLine(run: AgentRun, line: string): boolean {
     return false // 형식 밖의 줄(경고 등)은 건너뛴다
   }
   if (!ev || typeof ev !== 'object') return false
-  const e = ev as { type?: unknown; subtype?: unknown; session_id?: unknown; parent_tool_use_id?: unknown; message?: { content?: unknown }; result?: unknown; is_error?: unknown }
+  const e = ev as { type?: unknown; subtype?: unknown; session_id?: unknown; model?: unknown; parent_tool_use_id?: unknown; message?: { content?: unknown }; result?: unknown; is_error?: unknown }
   if (typeof e.session_id === 'string' && /^[A-Za-z0-9-]{1,100}$/.test(e.session_id)) run.session = e.session_id
+  if (e.type === 'system' && e.subtype === 'init') setModel(run, e.model)
   if (e.type === 'assistant' && Array.isArray(e.message?.content)) {
     let changed = false
     for (const c of e.message!.content as { type?: unknown; name?: unknown; text?: unknown; id?: unknown; input?: unknown }[]) {
@@ -716,6 +724,7 @@ export class AgentRunner {
           }
           threadId = tid
           run.session = tid
+          if (setModel(run, t.result?.model)) this.d.changed({ ...run, steps: [...run.steps] })
           request('turn/start', { threadId: tid, input: [{ type: 'text', text: codexText(own?.note) }, ...(o.images ?? []).map((path) => ({ type: 'localImage', path }))] }, (u) => {
             if (u.error) {
               if (u.error.message && !run.answer) run.answer = u.error.message.slice(0, MAX_ANSWER)

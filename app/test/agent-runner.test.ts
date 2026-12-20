@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
-import { agentKindOf, commandFor, isClaude, isCodex } from '../src/shared/agentKind'
+import { agentKindOf, agentLabel, commandFor, isClaude, isCodex, modelName } from '../src/shared/agentKind'
 import { AgentRunner, CODEX_WEB_NOTE, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
 import { TODO_NOTE } from '../src/main/agent/todos'
 import { makeLogger, tmp } from './helpers'
@@ -283,6 +283,17 @@ describe('뒤에서 도는 에이전트', () => {
     expect(applyLine(run, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '   ' }] } }))).toBe(false)
   })
 
+  it('쓴 모델: 에이전트가 시작할 때 알린 것을 적고, 화면에는 읽기 쉬운 이름으로 보인다', () => {
+    const run: AgentRun = { id: 'x', kind: 'question', title: 't', state: 'running', startedAt: 0, steps: [], answer: '' }
+    expect(applyLine(run, JSON.stringify({ type: 'system', subtype: 'init', session_id: 's', model: 'claude-opus-5-5' }))).toBe(true)
+    expect(run.model).toBe('claude-opus-5-5')
+    applyLine(run, JSON.stringify({ type: 'system', subtype: 'init', model: '<b>이상한 값' }))
+    expect(run.model).toBe('claude-opus-5-5')
+    expect(['claude-opus-5-5', 'claude-haiku-4-5-20251001', 'claude-sonnet-5', 'claude-opus-4-6[1m]', 'gpt-6-luna'].map(modelName)).toEqual(['Opus 5.5', 'Haiku 4.5', 'Sonnet 5', 'Opus 4.6', 'gpt-6-luna'])
+    expect(agentLabel('Claude', [{ model: 'claude-sonnet-5' }, { model: 'claude-opus-5-5' }, {}])).toBe('Claude · Opus 5.5')
+    expect(agentLabel('Codex', [{}])).toBe('Codex')
+  })
+
   describe('AI가 세운 단계 목록', () => {
     const fresh = (): AgentRun => ({ id: 'x', kind: 'task', title: 't', state: 'running', startedAt: 0, steps: [], answer: '' })
     const use = (name: string, input: unknown, id = 'toolu_1', parent: string | null = null) => JSON.stringify({ type: 'assistant', parent_tool_use_id: parent, message: { content: [{ type: 'tool_use', id, name, input }] } })
@@ -381,7 +392,9 @@ describe('Codex CLI', () => {
     expect(rpc(p).some((m) => m.method === 'initialized' && m.id === undefined)).toBe(true)
     const start = req(p, 'thread/start')
     expect(start.params).toMatchObject({ model: 'gpt-5-codex', cwd: a.dir })
-    p.line({ id: start.id, result: { thread: { id: 'thr-1' } } })
+    p.line({ id: start.id, result: { thread: { id: 'thr-1' }, model: 'gpt-6-luna' } })
+    await wait()
+    expect(a.runner.list()[0].model).toBe('gpt-6-luna')
     await wait()
     const turn = req(p, 'turn/start')
     expect(turn.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `팀 지침\n\n${CODEX_WEB_NOTE}\n\n${TODO_NOTE}\n\n---\n\n할 일` }] })

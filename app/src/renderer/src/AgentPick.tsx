@@ -1,7 +1,8 @@
 // 대화를 맡을 AI(Claude Code·Codex) 고르기. 새 대화에서만 고르고, 첫 말을 보내면 그 대화의 것으로 정해진다
 // (앞 대화의 기억은 그 프로그램만 갖고 있어 도중에 바꾸면 이어지지 않는다: 메인의 AgentThreads.begin).
 import { useEffect, useState } from 'react'
-import { AGENT_KINDS, AGENT_NAMES, type AgentKind } from '../../shared/api'
+import { agentLabel } from '../../shared/agentKind'
+import { AGENT_KINDS, AGENT_NAMES, type AgentKind, type AgentRun } from '../../shared/api'
 import { t } from '../../shared/i18n'
 import { bridge, cmd } from './api'
 
@@ -40,11 +41,11 @@ export function AgentPicker({ project, agent, onError }: { project: string; agen
   )
 }
 
-/** 맡기는 칸에 보이는, 이 대화를 맡은 AI의 이름 */
-export function AgentName({ agent }: { agent: AgentKind }) {
+/** 대화의 제목 줄에 보이는, 이 대화를 맡은 AI와 모델의 이름 */
+export function AgentName({ agent, runs }: { agent: AgentKind; runs: AgentRun[] }) {
   return (
-    <span className="agent-name" data-testid="agent-name" data-agent={agent} data-tip={t('{name} handles this conversation. To use the other AI, start a new conversation.', { name: AGENT_NAMES[agent] })}>
-      {AGENT_SHORT[agent]}
+    <span className="agent-conv-ai" data-testid="agent-name" data-agent={agent} data-tip={t('{name} handles this conversation. To use the other AI, start a new conversation.', { name: AGENT_NAMES[agent] })}>
+      {agentLabel(AGENT_SHORT[agent], runs)}
     </span>
   )
 }

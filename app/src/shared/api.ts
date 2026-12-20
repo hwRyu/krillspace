@@ -296,6 +296,8 @@ export interface AgentRun {
   mode?: Exclude<AgentMode, 'default'>
   /** 이 차례를 돌린 AI(둘 다 아닌 명령이면 없음) */
   agent?: AgentKind
+  /** 에이전트가 알려 준, 이 차례에 쓴 모델의 ID. 알리지 않으면 없음 */
+  model?: string
   /** AI가 세운 단계 목록(차례로). 일하는 동안 바뀐다. 간단한 일이면 없음 */
   todos?: AgentTodo[]
   /** 에이전트가 일하는 도중에 사용자가 보낸 말(끼어들기, agent.steer). failed: 에이전트에 전하지 못함(차례가 막 끝남 등) */

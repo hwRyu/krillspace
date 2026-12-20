@@ -2701,7 +2701,7 @@ async function main() {
       'n=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d \'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\' | grep -o \'"inputSchema"\' | wc -l | tr -d \' \')',
       'home=$(printf "%s" "$q" | grep -c "it\'s \\$HOME")',
       'nid=$(printf "%s" "$q" | sed -n \'s/.*note_read(id: \\([0-9a-z]*\\)).*/\\1/p\' | head -n 1)',
-      'printf \'%s\\n\' \'{"type":"system","subtype":"init","session_id":"e2e-session-1"}\'',
+      'printf \'%s\\n\' \'{"type":"system","subtype":"init","session_id":"e2e-session-1","model":"claude-opus-5-5"}\'',
       // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
       String.raw`if printf "%s" "$q" | grep -q "e2e-steer"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'; IFS= read -r more; m=$(printf '%s' "$more" | grep -o 'e2e-more-[a-z]*' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-steered got=%s"}\n' "$m"; exit 0; fi`,
       // 답을 마크다운으로: 표, 할 일 목록, 코드 블록
@@ -3613,7 +3613,9 @@ async function main() {
   await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-run]:has([data-testid=agent-answer]:has-text("e2e-todos-done")) [data-testid=agent-todos][open][data-done="3"]')
 
   // 대화마다 AI 고르기: 시작한 대화의 것은 이름만 보이고, 새 대화에서 Codex를 고르면 그 대화는 Codex로 이어진다
-  await page.waitForSelector('[data-testid=agent-name][data-agent=claude]')
+  // 이름은 대화의 제목 줄에 모델과 함께 보이고, 입력 칸의 너비를 차지하지 않는다
+  await page.waitForSelector('[data-testid=agent-conv-head] [data-testid=agent-name][data-agent=claude]:text-is("Claude · Opus 5.5")')
+  assert.equal(await page.locator('.agent-ask-actions [data-testid=agent-name]').count(), 0)
   const beforeCodex = (await value<{ id: string; current: boolean }[]>(page, 'agent.threads')).find((x) => x.current)!
   await page.click('[data-testid=agent-conv-new]')
   // 설정의 AI가 기본이다. 골라 두고 다시 새 대화를 시작하면 설정의 것으로 돌아온다
@@ -4665,13 +4667,14 @@ async function main() {
   await phone.fill('.m-input textarea', 'e2e-phone-codex')
   await phone.click('.m-send')
   await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-codex-answer")', { timeout: 20_000 })
-  await phone.waitForSelector('.m-agent-of:has-text("Codex")')
+  await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:has-text("Codex")')
   await phone.click('.m-tab:not([hidden]) .m-back')
   // 폰에서도 단계 목록이 체크되며 보인다
   await phone.click('.m-new')
   await phone.fill('.m-input textarea', 'e2e-todos 폰에서 시킴')
   await phone.click('.m-send')
   await phone.waitForSelector('[data-testid=m-todos][data-done="1"] li.doing:has-text("정한 것 표로 만들기")', { timeout: 20_000 })
+  await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:text-is("Claude Code · Opus 5.5")')
   await phone.screenshot({ path: join(shots, '17n8-phone-todos.png') })
   await phone.waitForSelector('.m-turn.done:has-text("e2e-todos-done") [data-testid=m-todos][data-done="3"]', { timeout: 20_000 })
   await phone.click('.m-tab:not([hidden]) .m-back')

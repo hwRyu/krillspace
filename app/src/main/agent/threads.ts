@@ -99,6 +99,7 @@ const runShape = z
     limit: z.object({ resetAt: z.number().optional(), auto: z.boolean().optional(), retried: z.boolean().optional() }).strict().optional(),
     mode: modeShape.optional(),
     agent: agentShape.optional(),
+    model: z.string().max(100).optional(),
     todos: z.array(z.object({ text: z.string().max(MAX_TODO_TEXT), state: z.enum(['todo', 'doing', 'done']) }).strict()).max(MAX_TODOS).optional(),
     steers: z.array(z.object({ text: z.string().max(MAX_ASK), at: z.number().int().min(0), failed: z.boolean().optional() }).strict()).max(20).optional(),
   })

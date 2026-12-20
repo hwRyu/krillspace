@@ -1,5 +1,6 @@
 // 폰의 작업 탭: 업무 고르기 → 대화 목록 → 대화(말 보내기·파일 붙이기·일하는 중 끼어들기·멈추기)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { agentLabel } from '../shared/agentKind'
 import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentMode, type AgentRun, type AgentThread, type AgentThreadInfo, type ArtifactInfo, type NewThreadAgent } from '../shared/api'
 import { t } from '../shared/i18n'
 import { ArtifactList, TurnArtifacts, useArtifacts } from './Artifacts'
@@ -45,6 +46,8 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
     setOpen(target.thread)
   }, [target])
   const show = (id: string | null) => (setGive(undefined), setOpen(id))
+  /** 연 대화를 맡은 AI와 모델의 이름 */
+  const [label, setLabel] = useState('')
 
   const loadThreads = useCallback(() => void client.call<AgentThreadInfo[]>({ m: 'threads', project }).then((l) => setThreads(l.filter((x) => !x.done)), fail), [client, project, fail])
   useEffect(() => {
@@ -71,8 +74,8 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   if (open !== null)
     return (
       <>
-        <Head back={() => (show(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? (project === 'default' ? t('Default project') : projects.find((p) => p.id === project)?.name)} />
-        <Conversation key={open} project={project} id={open} given={give} onOpen={show} />
+        <Head back={() => (show(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? (project === 'default' ? t('Default project') : projects.find((p) => p.id === project)?.name)} sub={label} />
+        <Conversation key={open} project={project} id={open} given={give} onOpen={show} onLabel={setLabel} />
       </>
     )
   return (
@@ -122,7 +125,7 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   )
 }
 
-function Conversation({ project, id, given, onOpen }: { project: string; id: string; given?: Given; onOpen(id: string): void }) {
+function Conversation({ project, id, given, onOpen, onLabel }: { project: string; id: string; given?: Given; onOpen(id: string): void; onLabel(label: string): void }) {
   const { client, state, fail } = useApp()
   const [thread, setThread] = useState<AgentThread | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
@@ -160,6 +163,9 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
   }, [client, state, project, id, fail])
   const made = useArtifacts(project)
   const runs = thread?.runs ?? []
+  // 대화를 맡은 AI와 모델의 이름은 머리 줄에 보인다
+  const label = thread?.agent ? agentLabel(AGENT_NAMES[thread.agent], runs) : ''
+  useEffect(() => onLabel(label), [label, onLabel])
   const running = runs.find((r) => r.state === 'running')
   const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
   useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.steers?.length])
@@ -195,7 +201,6 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
             ))}
           </div>
         )}
-        {thread?.agent && <p className="m-faint m-agent-of">{AGENT_NAMES[thread.agent]}</p>}
         {runs.map((r, i) => (
           <Turn key={r.id} run={r} artifacts={made} last={i === runs.length - 1} onProceed={i === runs.length - 1 && !going ? proceed : undefined} />
         ))}
