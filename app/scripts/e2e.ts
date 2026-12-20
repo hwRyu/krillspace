@@ -397,8 +397,10 @@ async function main() {
   step('켜기 전에 있던 파일이 목록에 보인다')
   await page.waitForSelector('.notes li:visible:has-text("기존 노트")')
 
-  step('연 노트가 없을 때 파일 보기의 본문은 파일 안내를 보인다(노트 안내가 아님). 파일 보기는 상시 탭이 아니다')
-  assert.equal(await page.locator('[data-testid=tab-files]').count(), 0, '열린 파일이 없으면 파일 탭이 없다')
+  step('연 노트가 없을 때 파일 보기의 본문은 파일 안내를 보인다(노트 안내가 아님). 왼쪽 메뉴에 처음부터 파일과 이름이 보인다')
+  // 메뉴의 기본: 파일도 보이고, 아이콘 아래에 이름이 보인다
+  assert.equal((await page.textContent('[data-testid=tab-work] .rail-label'))!.trim(), '작업')
+  await page.waitForSelector('[data-testid=tab-files][aria-selected=false] .rail-label:has-text("파일")')
   await openFiles(app, page)
   // 연 파일이 없으면 미리 보기 칸을 접어 탐색기를 넓게 쓴다
   await page.waitForSelector('[data-testid=files-preview-pane][hidden] [data-testid=files-blank]', { state: 'attached' })
@@ -831,13 +833,16 @@ async function main() {
   await page.waitForSelector('[data-testid=settings-search-now-tool]:has-text("앱 색인(아래 폴더만)")')
   assert.equal(await page.locator('[data-testid=settings-everything-state]').count(), 0)
   await page.locator('[data-testid=settings]').screenshot({ path: join(shots, '04c-settings-search-now.png') })
-  // 파일 탭을 메뉴에 늘 보이게 하는 것은 설정이 아니라 메뉴 편집에서: 처음에는 숨김이고, 숨김을 풀면 다른 탭으로 가도 남는다
+  // 파일 탭을 메뉴에 보일지는 설정이 아니라 메뉴 편집에서: 처음에는 보이고, 숨기면 파일을 열었을 때만 "열린 파일"로 보인다
   assert.equal(await page.locator('[data-testid=settings-files-tab]').count(), 0, '설정에는 파일 탭 표시가 없다')
   await page.keyboard.press('Escape')
   await page.waitForSelector('[data-testid=settings]', { state: 'detached' })
   await page.click('[data-testid=tab-files]', { button: 'right' })
   await page.click('[data-testid=rail-menu-edit]')
-  await page.waitForSelector('[data-testid=rail-edit-row][data-id=files][data-hidden=yes]:has-text("파일")')
+  await page.waitForSelector('[data-testid=rail-edit-row][data-id=files][data-hidden=no]:has-text("파일")')
+  await page.locator('[data-testid=rail-edit-row][data-id=files] [data-testid=rail-edit-hide]').check()
+  await page.waitForSelector('[data-testid=rail-edit-row][data-id=files][data-hidden=yes]')
+  await page.waitForSelector('[data-testid=tab-files]:has-text("열린 파일")')
   await page.locator('[data-testid=rail-edit-row][data-id=files] [data-testid=rail-edit-hide]').uncheck()
   await page.waitForSelector('[data-testid=rail-edit-row][data-id=files][data-hidden=no]')
   await page.screenshot({ path: join(shots, '04d-files-tab-menu.png') })
@@ -1551,8 +1556,11 @@ async function main() {
   await page.dblclick('[data-testid=side-grip]')
   await until('처음 너비', async () => Math.abs((await page.locator('[data-testid=sidebar]').boundingBox())!.width - sideBox.width) < 4)
 
-  step('왼쪽 아이콘 줄: 오른쪽 클릭 → 이름 표시로 아이콘 아래에 이름이 보이고, 메뉴 편집에서 차례를 바꾼다')
+  step('왼쪽 아이콘 줄: 아이콘 아래에 이름이 보이고 오른쪽 클릭 → 이름 표시로 끄고 켜며, 메뉴 편집에서 차례를 바꾼다')
   const railOrder = () => page.$$eval('[data-testid=rail] .rail-tabs [role=tab]', (els) => els.map((e) => e.getAttribute('data-testid')))
+  await page.click('[data-testid=tab-notes]', { button: 'right' })
+  await page.click('[data-testid=rail-menu-labels]')
+  await until('이름을 끔', async () => (await page.locator('.rail-label').count()) === 0)
   await page.click('[data-testid=tab-notes]', { button: 'right' })
   await page.click('[data-testid=rail-menu-labels]')
   await page.waitForSelector('[data-testid=tab-notes] .rail-label:has-text("노트")')
@@ -1570,13 +1578,13 @@ async function main() {
   await page.locator('[data-testid=rail-edit-row][data-id=calendar] [data-testid=rail-edit-hide]').uncheck()
   await until('일정이 다시 보임', async () => (await railOrder()).includes('tab-calendar'))
   await page.locator('[data-testid=rail-edit-row][data-id=calendar] [data-testid=rail-edit-hide]').check()
+  await page.locator('[data-testid=rail-edit-row][data-id=files] [data-testid=rail-edit-hide]').check()
+  await page.uncheck('[data-testid=rail-edit-labels]')
   await page.click('[data-testid=rail-edit-reset]')
   await until('기본 차례로', async () => (await railOrder()).slice(0, 3).join() === 'tab-work,tab-chat,tab-notes')
   assert.ok((await railOrder()).includes('tab-calendar'), '기본으로 되돌리면 숨긴 메뉴도 다시 보인다')
-  assert.equal(await page.locator('.rail-label').count(), 0, '기본으로 되돌리면 이름도 숨는다')
-  // 기본에서 파일은 숨김(파일을 열었을 때만 보임). 앞 단계처럼 다시 보이게 둔다
-  assert.equal(await page.getAttribute('[data-testid=rail-edit-row][data-id=files]', 'data-hidden'), 'yes', '기본으로 되돌리면 파일은 숨김')
-  await page.locator('[data-testid=rail-edit-row][data-id=files] [data-testid=rail-edit-hide]').uncheck()
+  assert.ok((await page.locator('.rail-label').count()) > 0, '기본으로 되돌리면 이름도 다시 보인다')
+  assert.equal(await page.getAttribute('[data-testid=rail-edit-row][data-id=files]', 'data-hidden'), 'no', '기본으로 되돌리면 파일도 보인다')
   await page.click('[data-testid=rail-edit-done]')
   await page.waitForSelector('[data-testid=rail-edit]', { state: 'detached' })
 

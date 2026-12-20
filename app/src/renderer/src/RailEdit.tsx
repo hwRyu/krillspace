@@ -1,14 +1,12 @@
-// 왼쪽 아이콘 줄(레일) 꾸미기: 오른쪽 클릭 메뉴 → "메뉴 편집"에서 순서를 바꾸고 쓰지 않는 메뉴를 숨기며, "이름 표시"를 켜면 아이콘 아래에 이름이 보인다.
+// 왼쪽 아이콘 줄(레일) 꾸미기: 오른쪽 클릭 메뉴 → "메뉴 편집"에서 순서를 바꾸고 쓰지 않는 메뉴를 숨기며, "이름 표시"를 끄면 아이콘만 보인다.
 // 이 기기에만 저장한다(localStorage). 단축키(⌘/Ctrl+1~5)는 순서와 상관없이 그 화면으로 간다.
 import { useEffect, useState } from 'react'
 import { t } from '../../shared/i18n'
 import { Icon, IconButton } from './Icon'
 
 const KEY = 'krillspace.rail'
-/** 파일 탭을 메뉴 편집으로 옮긴 표시(예전 설정 "메뉴에 파일 탭 표시"를 한 번 옮겨 온 뒤에 남긴다) */
-export const FILES_MOVED_KEY = 'krillspace.rail.files'
-/** 처음과 "기본으로"에서 숨긴 메뉴: 파일 탭은 파일을 열었을 때만 보인다 */
-export const DEFAULT_HIDDEN = ['files']
+/** 저장값의 판. 2(0.2.33)부터 기본이 "파일도 보이고 아이콘 아래에 이름도 보임"이다 */
+const VERSION = 2
 
 export interface RailPrefs {
   /** 탭 ID의 차례(work, chat, notes, calendar, plugins, app:<플러그인 ID>). 없는 것은 기본 자리 */
@@ -27,21 +25,26 @@ export interface RailItem {
   letter?: string
 }
 
+/** 처음과 "기본으로": 모든 메뉴를 이름과 함께 보인다 */
+export const defaultRail = (): RailPrefs => ({ order: [], labels: true, hidden: [] })
+
 export function loadRail(): RailPrefs {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<RailPrefs>
+    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as (Partial<RailPrefs> & { v?: number }) | null
+    if (!v) return defaultRail()
     const ids = (a: unknown) => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string').slice(0, 100) : [])
     const hidden = ids(v.hidden)
-    // 파일 탭을 메뉴 편집에 넣기 전의 저장값에는 파일 탭이 없다: 예전처럼 숨긴 채로 시작한다(예전 설정을 켰으면 App이 설정을 읽고 다시 보인다)
-    if (!localStorage.getItem(FILES_MOVED_KEY) && !hidden.includes('files')) hidden.push('files')
-    return { order: ids(v.order), labels: v.labels === true, hidden }
+    const order = ids(v.order)
+    // 예전 기본값(파일 숨김, 이름 없음) 그대로 저장된 것은 고른 적이 없는 것이다: 새 기본으로. 하나라도 바꾼 것은 그대로 둔다
+    if (v.v === undefined && !order.length && v.labels !== true && hidden.every((x) => x === 'files') && hidden.length === 1) return defaultRail()
+    return { order, labels: v.labels === true, hidden }
   } catch {
-    return { order: [], labels: false, hidden: [...DEFAULT_HIDDEN] }
+    return defaultRail()
   }
 }
 
 export function saveRail(p: RailPrefs): void {
-  localStorage.setItem(KEY, JSON.stringify(p))
+  localStorage.setItem(KEY, JSON.stringify({ v: VERSION, ...p }))
 }
 
 /** 정한 차례대로 늘어놓는다. 차례에 없는 탭(새로 깐 플러그인 등)은 기본 자리 차례대로 뒤에 붙는다 */
@@ -147,7 +150,7 @@ export function RailEditDialog({ items, prefs, onPrefs, onClose }: { items: Rail
           {t('Show names under the icons')}
         </label>
         <div className="dialog-actions">
-          <button type="button" data-testid="rail-edit-reset" onClick={() => onPrefs({ order: [], labels: false, hidden: [...DEFAULT_HIDDEN] })}>
+          <button type="button" data-testid="rail-edit-reset" onClick={() => onPrefs(defaultRail())}>
             {t('Back to default')}
           </button>
           <button type="button" className="primary" data-testid="rail-edit-done" autoFocus onClick={onClose}>

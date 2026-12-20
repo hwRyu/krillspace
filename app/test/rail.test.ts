@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FILES_MOVED_KEY, loadRail, orderRail } from '../src/renderer/src/RailEdit'
+import { loadRail, orderRail, saveRail } from '../src/renderer/src/RailEdit'
 
 describe('왼쪽 아이콘 줄의 차례', () => {
   const items = ['work', 'chat', 'notes', 'calendar', 'app:db'].map((id) => ({ id }))
@@ -11,18 +11,30 @@ describe('왼쪽 아이콘 줄의 차례', () => {
   })
 })
 
-describe('파일 메뉴(메뉴 편집에서 숨김이 기본)', () => {
+describe('메뉴의 기본값(파일도 보이고 아이콘 아래에 이름도 보임)', () => {
   const store = new Map<string, string>()
   const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) }
+  const fresh = { order: [], labels: true, hidden: [] }
   afterEach(() => (store.clear(), vi.unstubAllGlobals()))
-  it('처음과 예전 저장값에서는 파일을 숨기고, 옮겨 온 뒤에는 고른 대로 둔다', () => {
+  it('처음과, 예전 기본값 그대로 저장된 것은 새 기본값으로 연다', () => {
     vi.stubGlobal('localStorage', fake)
-    expect(loadRail().hidden).toEqual(['files'])
-    // 파일 메뉴가 생기기 전에 저장한 값: 예전처럼 숨긴 채로
-    store.set('krillspace.rail', JSON.stringify({ order: ['notes'], labels: true, hidden: ['calendar'] }))
-    expect(loadRail()).toEqual({ order: ['notes'], labels: true, hidden: ['calendar', 'files'] })
-    // 옮겨 온 뒤 사용자가 숨김을 풀었으면 그대로 보인다
-    store.set(FILES_MOVED_KEY, '1')
-    expect(loadRail().hidden).toEqual(['calendar'])
+    expect(loadRail()).toEqual(fresh)
+    store.set('krillspace.rail', JSON.stringify({ order: [], labels: false, hidden: ['files'] }))
+    expect(loadRail()).toEqual(fresh)
+    store.set('krillspace.rail', '깨진 값')
+    expect(loadRail()).toEqual(fresh)
+  })
+  it('예전에 하나라도 바꿔 둔 것은 그대로 둔다', () => {
+    vi.stubGlobal('localStorage', fake)
+    for (const v of [{ order: ['notes'], labels: false, hidden: ['files'] }, { order: [], labels: true, hidden: ['files'] }, { order: [], labels: false, hidden: ['calendar', 'files'] }, { order: [], labels: false, hidden: [] }]) {
+      store.set('krillspace.rail', JSON.stringify(v))
+      expect(loadRail()).toEqual(v)
+    }
+  })
+  it('새 판에서 파일을 숨기고 이름을 끄면 다음에도 그대로다', () => {
+    vi.stubGlobal('localStorage', fake)
+    const mine = { order: [], labels: false, hidden: ['files'] }
+    saveRail(mine)
+    expect(loadRail()).toEqual(mine)
   })
 })

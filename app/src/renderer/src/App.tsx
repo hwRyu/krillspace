@@ -23,7 +23,7 @@ import { SettingsDialog } from './SettingsDialog'
 import { UpdateToast } from './UpdateSettings'
 import { PluginPanel } from './PluginPanel'
 import { DbChat } from './DbChat'
-import { FILES_MOVED_KEY, loadRail, RailEditDialog, RailMenu, saveRail, visibleRail, type RailItem, type RailPrefs } from './RailEdit'
+import { loadRail, RailEditDialog, RailMenu, saveRail, visibleRail, type RailItem, type RailPrefs } from './RailEdit'
 import { Icon, IconButton, Tooltip } from './Icon'
 import { FolderTree, type TreeFolder } from './FolderTree'
 import { NoteRootsDialog, useNoteRoots } from './NoteRoots'
@@ -931,15 +931,6 @@ export function App() {
       setTermFont(s.term.fontSize)
       setTermDock(s.term.dock)
       setTermSize(s.term.size)
-      // 예전 설정 "메뉴에 파일 탭 표시"를 켜 두었으면 메뉴 편집에서 파일을 보이게 옮겨 온다(한 번만)
-      if (!localStorage.getItem(FILES_MOVED_KEY)) {
-        localStorage.setItem(FILES_MOVED_KEY, '1')
-        setRailState((r) => {
-          const next = { ...r, hidden: s.scan.tab ? r.hidden.filter((x) => x !== 'files') : r.hidden }
-          saveRail(next)
-          return next
-        })
-      }
     })
     // 끌 때 패널이 열려 있었고 되살릴 탭이 있으면 패널을 연다(패널이 탭을 되살린다)
     void cmd('term.saved', {})
@@ -1410,17 +1401,19 @@ export function App() {
   const tabTip = (name: string, on: boolean) => (on ? `${name} · ${side.hidden ? t('Show sidebar') : t('Hide sidebar')}` : name)
 
   // 왼쪽 아이콘 줄의 대표 탭(차례를 바꿀 수 있다)
+  // 영어의 아이콘 이름은 다른 메뉴처럼 한 낱말로(Work). t('Work')는 한국어로 "업무"라 쓰지 않는다
+  const workName = t('Work tab').replace(/ tab$/, '')
   const railLabel = (name: string) => (rail.labels ? <span className="rail-label">{name}</span> : null)
   const railTabs: (RailItem & { node: ReactNode })[] = [
     {
       id: 'work',
-      name: t('Work tab'),
+      name: workName,
       icon: 'agent',
       node: (
         <button key="work" role="tab" data-testid="tab-work" data-tip={tabTip(agentWaiting ? `${t('Work tab')} · ${t('An agent is waiting for you')}` : t('Work tab'), mode === 'work')} aria-label={t('Work tab')} aria-selected={mode === 'work'} className={`rail-agent${mode === 'work' ? ' on' : ''}${agentWaiting ? ' waiting' : ''}`} onClick={(e) => pickTab(e, 'work')}>
           <Icon name="agent" />
           {agentWaiting && <span className="dot" />}
-          {railLabel(t('Work tab'))}
+          {railLabel(workName)}
         </button>
       ),
     },
@@ -1496,7 +1489,7 @@ export function App() {
         ),
       }
     }),
-    // 파일 보기: 메뉴 편집에서 숨김이 기본. 숨겨도 파일을 열어 두었거나 파일 화면에 있으면 맨 아래에 "열린 파일"로 보인다
+    // 파일 보기: 메뉴 편집에서 숨겨도 파일을 열어 두었거나 파일 화면에 있으면 맨 아래에 "열린 파일"로 보인다
     {
       id: 'files',
       name: t('Files'),
@@ -1536,7 +1529,7 @@ export function App() {
           }}
         >
           {/* 대표 탭: 기본 차례는 작업 · 채팅 · 노트 · 일정 · 플러그인 · 앱형 플러그인. 오른쪽 클릭 → 메뉴 편집으로 차례를 바꾼다(⌘/Ctrl+1~5는 차례와 상관없이 그 화면).
-              파일 보기는 메뉴 편집에서 숨김이 기본: 숨긴 채로는 파일을 열었을 때(찾기 창 ⌘/Ctrl+Shift+F, 링크, ⌘/Ctrl+P)만 맨 아래에 보이고, 열린 파일이 없으면 다른 곳으로 가면 사라진다 */}
+              파일 보기를 메뉴 편집에서 숨기면 파일을 열었을 때(찾기 창 ⌘/Ctrl+Shift+F, 링크, ⌘/Ctrl+P)만 맨 아래에 보이고, 열린 파일이 없으면 다른 곳으로 가면 사라진다 */}
           {shownRail.map((x) => x.node)}
           {!filesShown && (mode === 'files' || fileTabs.tabs.length > 0) && (
             <button role="tab" data-testid="tab-files" data-tip={tabTip(t('Open files'), mode === 'files')} aria-label={t('Open files')} aria-selected={mode === 'files'} className={`rail-files${mode === 'files' ? ' on' : ''}`} onClick={(e) => pickTab(e, 'files')}>
