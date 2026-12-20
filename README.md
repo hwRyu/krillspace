@@ -4,7 +4,7 @@
 
 # Krillspace
 
-**An all-in-one workspace for getting work done with Claude Code and Codex**
+**An all-in-one workspace for getting work done with AI agents**
 
 Notes, team chat, calendar, a file explorer and a terminal are in one app, and the AI looks things up in them as it works.<br>
 Folders, guidelines, conversations and schedules are kept separate for each project, and plugins add more screens and AI tools.<br>
@@ -29,7 +29,7 @@ English · [한국어](README.ko.md)
 
 To get an AI to prepare for a meeting, you usually have to paste in the last meeting notes, copy the chat, and type out the schedule. In Krillspace you write "Prepare for the design review tomorrow". The notes, chat and calendar are in the same app, so the AI looks up what it needs.
 
-It uses the **Claude Code** or **Codex** installed on your PC. The interface is available in English and Korean.
+It uses the AI agent installed on your PC. **Claude Code** and **Codex** are supported today. The interface is available in English and Korean.
 
 ## What you can ask for
 
@@ -49,7 +49,7 @@ It uses the **Claude Code** or **Codex** installed on your PC. The interface is 
 - There is no phone app to install. Scan a QR code to open Krillspace in the browser, and add it to the home screen to use it like an app (PWA). It connects through Tailscale or a relay server in your own account.
 - Krillspace runs no servers. Team chat is encrypted and sent between your teammates' PCs. There is no per-seat fee.
 - The AI asks for approval before it edits a note, posts a message or clicks a button on a website. You can undo its note edits and the events it creates.
-- It runs on the Claude Code or Codex subscription you already have, without an API key. If you hit a usage limit, it can continue automatically once the limit resets.
+- It runs on the AI agent subscription you already have, without an API key. If you hit a usage limit, it can continue automatically once the limit resets.
 - Schedules start the AI at a set time, on a meeting reminder or when someone mentions you in a channel.
 - Plugins add screens and AI tools. You can also add MCP servers, skills and hooks from inside the app.
 
@@ -99,7 +99,7 @@ Both ways are end-to-end encrypted (ChaCha20-Poly1305) with a key carried in the
 
 ## AI features
 
-[Adding instructions midway](#adding-instructions-midway) · [Artifacts](#artifacts) · [Operating websites](#operating-websites) · [Approvals and undo](#approvals-and-undo) · [Schedules](#schedules) · [Projects](#projects) · [Attaching material](#attaching-material) · [Quick questions](#quick-questions) · [Claude Code and Codex](#claude-code-and-codex)
+[Adding instructions midway](#adding-instructions-midway) · [Artifacts](#artifacts) · [Operating websites](#operating-websites) · [Approvals and undo](#approvals-and-undo) · [Schedules](#schedules) · [Projects](#projects) · [Attaching material](#attaching-material) · [Quick questions](#quick-questions) · [Supported AI agents](#supported-ai-agents)
 
 Type a task on the Work screen. The AI works in the background and leaves its answer there. You can run several conversations at once and continue them after restarting the app.
 
@@ -113,7 +113,7 @@ You can keep typing while the AI is working. What you send is added to the task 
 
 In this conversation, "Make it a table, and add next week too" was sent while the AI was drafting a weekly report. The AI reads the message at its next step and takes it into account. You can also use this to cut work short, for example "skip the remaining steps".
 
-It works with both Claude Code and Codex, and from your phone. Files can be attached once the answer is finished.
+It works with every supported agent, and from your phone. Files can be attached once the answer is finished.
 
 ### Artifacts
 
@@ -224,7 +224,7 @@ From any program, press ⌃⇧Space on a Mac or Ctrl+Alt+Space on Windows to ope
 <img src="docs/images/quick-ask.png" width="620" alt="The quick question window: asked what still needs deciding this week, the AI answers with two items">
 </p>
 
-### Claude Code and Codex
+### Supported AI agents
 
 You choose one when you start a conversation.
 
@@ -406,7 +406,7 @@ No. Notes, events and AI conversations are stored on your PC, and team chat goes
 What you give the AI goes to its provider (Anthropic or OpenAI). Calendars and plugins you connect talk to their own services. Krillspace collects nothing.
 
 **Does the AI cost extra?**
-It uses the subscription and limits of the Claude Code or Codex you already have.
+It uses the subscription and limits of the AI agent you already have.
 
 **Does my PC have to stay on to use it from my phone?**
 Yes. If the PC is off or asleep the connection drops, and it comes back when the PC does.
