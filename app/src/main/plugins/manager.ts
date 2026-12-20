@@ -207,6 +207,7 @@ export const PLUGIN_API = [
   'krillspace.browser.logout',
   'krillspace.browser.view',
   'krillspace.browser.act',
+  'krillspace.browser.shot',
   'krillspace.locale',
   'krillspace.schedules.list',
   'krillspace.schedules.save',
@@ -891,12 +892,14 @@ export class PluginManager {
       case 'krillspace.browser.read':
       case 'krillspace.browser.login':
       case 'krillspace.browser.logout':
-      // 앱 브라우저의 페이지를 보고 누르고 글을 넣는다(browser-control: 권한의 출처만, spec 12)
+      // 앱 브라우저의 페이지를 보고 누르고 글을 넣고(spec 12) 찍는다(spec 13). browser-control: 권한의 출처만
       case 'krillspace.browser.view':
-      case 'krillspace.browser.act': {
+      case 'krillspace.browser.act':
+      case 'krillspace.browser.shot': {
         if (!a.web) throw new AppError('CORE-0001', { command })
         if (command === 'krillspace.browser.view') return a.web.drive(ref, 'view', args ?? {})
         if (command === 'krillspace.browser.act') return a.web.drive(ref, 'act', args)
+        if (command === 'krillspace.browser.shot') return a.web.drive(ref, 'shot', args ?? {})
         if (command === 'krillspace.browser.read') return a.web.read(ref, args)
         if (command === 'krillspace.browser.login') return a.web.login(ref, args)
         return a.web.logout(ref, args)

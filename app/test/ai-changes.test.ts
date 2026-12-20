@@ -162,6 +162,15 @@ describe('AI가 바꾼 것', () => {
     else expect(t.changes.list()[0]).toMatchObject({ command: 'note.update', undo: 'yes' })
   })
 
+  it('페이지를 읽거나 찍은 것은 바꾼 것이 아니다. 누르고 넣은 것은 적는다', async () => {
+    const t = await setup()
+    const one = (command: string) => t.changes.after({ via: 'run', run: 'r1', command, title: 'x', args: {}, value: {} })
+    expect(await one('web.view')).toBeUndefined()
+    expect(await one('web.shot')).toBeUndefined()
+    expect(await one('web.act')).toBeTruthy()
+    expect(t.changes.list().map((c) => c.command)).toEqual(['web.act'])
+  })
+
   it('너무 긴 글은 두지 않는다(그 건은 되돌릴 수 없다)', async () => {
     const t = await setup()
     const n = t.store.create('긴 노트', '짧음')

@@ -1055,12 +1055,18 @@ async function main() {
   const pluginNet = new PluginNet({ log: pluginLog })
   // 로그인이 유지되는 앱의 브라우저로 웹 페이지의 글을 읽는다(browser: 권한, 읽기만). 로그인 창을 열기 전에 묻는다
   const appWeb = new ElectronWeb({ preloadDir: join(__dirname, '../preload') })
-  // 앱 브라우저 조작: AI는 사이트마다 승인받고(web.view·web.act), 플러그인은 browser-control: 권한으로
+  // 앱 브라우저 조작: AI는 사이트마다 승인받고(web.view·web.act·web.shot), 플러그인은 browser-control: 권한으로
   const webControl = new WebControl({ driver: new ElectronWebDriver(appWeb), log: logger.module('web'), forget: () => approvals.forget('web:') })
   const pluginWeb = new PluginBrowser({
     log: pluginLog,
     loader: appWeb,
     control: webControl,
+    workDir: (project, plugin) => {
+      if (!aiMod?.projectNames().has(project)) throw new AppError('PLUGIN-0052', { reason: 'project' })
+      const all = plugins.list().filter((p) => p.active).map((p) => p.id)
+      if (!aiMod.projectPluginIds(project, all).includes(plugin)) throw new AppError('PLUGIN-0052', { reason: 'unused', plugin })
+      return aiMod.workDir(project)
+    },
     // 시험에서만: http://127.0.0.1(권한은 https로 적은 것)
     allowLoopback: process.env['KRILLSPACE_E2E_WEB_LOOPBACK'] === '1',
     confirm: async ({ pluginName, host }) => {
@@ -1089,9 +1095,21 @@ async function main() {
     args: z.object({ url: z.string().min(1).max(2000) }),
     run: (a, ctx) => pluginWeb.openUrl(a.url, ctx.source === 'ui' ? 'link' : 'ai'),
   })
+  /** 그 터미널(또는 작업 탭 실행 agent-<run>)이 일하는 폴더들 */
+  const foldersOf = (who?: string): string[] => {
+    if (!who) return []
+    if (who.startsWith('agent-')) {
+      // 지난 실행(앱을 다시 켠 뒤)은 그 대화가 돌던 폴더로, 그것도 모르면 노트 폴더로
+      const d = agents.dirOf(who.slice(6)) ?? agentThreads.dirOfRun(who.slice(6))
+      return [d || vaultDir()]
+    }
+    const l = term.foldersOf(who)
+    return l.length ? l : [vaultDir()]
+  }
   registerWebControl(commands, {
     control: webControl,
     session: (id) => aiSession(id),
+    folder: (id) => foldersOf(id)[0] ?? vaultDir(),
   })
   // 이 기기에서 믿는 플러그인 제작자. OS 키 저장소로 잠가 둔다(터미널의 AI가 파일을 고쳐 아무 키나 믿게 하지 못하게)
   const pluginTrust = new DeviceTrust({ file: new JsonFile<TrustFile>(join(dataDir, 'plugin-trust.json'), () => ({ v: 1 }), log), secrets: pluginSecrets, log: pluginLog })
@@ -1455,16 +1473,7 @@ async function main() {
   )
   // AI가 만든 결과를 화면에 보여 주기(ui.show), 터미널 글 속의 경로 열기(ui.openPath)
   registerShow(commands, {
-    foldersOf: (who) => {
-      if (!who) return []
-      if (who.startsWith('agent-')) {
-        // 지난 실행(앱을 다시 켠 뒤)은 그 대화가 돌던 폴더로, 그것도 모르면 노트 폴더로
-        const d = agents.dirOf(who.slice(6)) ?? agentThreads.dirOfRun(who.slice(6))
-        return [d || vaultDir()]
-      }
-      const l = term.foldersOf(who)
-      return l.length ? l : [vaultDir()]
-    },
+    foldersOf,
     noteRoots: () => [vaultDir(), ...noteRoots().map((r) => r.dir)],
     fileId: (p) => files.handle(p),
     show: (req) => bus.emit({ name: 'ui.show', show: req }),

@@ -1,4 +1,4 @@
-# Krillspace Plugin Development Guide (spec 12)
+# Krillspace Plugin Development Guide (spec 13)
 
 [한국어](Krillspace%20Plugin%20Guide.ko.md)
 
@@ -9,7 +9,9 @@ This document is all you need to build a Krillspace plugin. You can read it your
 > The app's commands and other plugins' tools are listed in full, with all arguments, in **Appendix: all commands you can call** at the very end. Code that calls a command must use the names and arguments from that appendix exactly.
 > When you are done, check the checklist in chapter 15 item by item.
 
-- Basis of this document: manifest format `spec` **12**. Added in version 12: the `browser-control:` permission and `krillspace.browser.view` / `krillspace.browser.act`, which look at pages in the app browser, click and type (chapter 6, and "Controlling web pages" in chapter 7).
+- Basis of this document: manifest format `spec` **13**. Added in version 13: `krillspace.browser.shot`, which takes a picture of a page in the app browser and returns it or saves it in the project's work folder ("Taking pictures of web pages" in chapter 7). The app's AI tools that skills and guidelines can ask for (page pictures, showing pictures and documents, artifacts) are listed in "App tools you can ask the AI to use" in chapter 10.
+  - **Version 13 items install from Krillspace 0.2.32.** If the plugin must install on an older app, set `spec` to 12 and do not use `krillspace.browser.shot`.
+- Added in version 12: the `browser-control:` permission and `krillspace.browser.view` / `krillspace.browser.act`, which look at pages in the app browser, click and type (chapter 6, and "Controlling web pages" in chapter 7).
   - **Version 12 items install from Krillspace 0.2.27.** If the plugin must install on an older app, set `spec` to 11 and leave out the `browser-control:` permission.
 - Added in version 11: the `work.read` permission and the `work.list` / `work.read` commands, which **read the work folder** of a project that uses the plugin (chapter 6, and "Reading the work folder" in chapter 10).
   - **Version 11 items install from Krillspace 0.2.23.** If the plugin must install on an older app, set `spec` to 10 and leave out the `work.read` permission.
@@ -69,6 +71,7 @@ my-plugin/
 | Send requests to an outside service and sign in | `net:` permission + `krillspace.http.request`, `krillspace.oauth.*` | 7 |
 | Read the page text of a company site that has no API (groupware, service desk and so on) through the app browser, where the user has signed in once | `browser:` permission + `krillspace.browser.*` (spec 10) | 6, 7 |
 | On a site that has no API, click buttons and type text using the user's sign-in | `browser-control:` permission + `krillspace.browser.view` and `.act` (spec 12) | 6, 7 |
+| Take a picture of a site (the whole page, or one table) to use or save | `browser-control:` permission + `krillspace.browser.shot` (spec 13) | 7 |
 | Connect to a service with an API key (email + token and so on). The app receives and attaches the key | `keys` + `krillspace.keys.status` | 7 |
 | Send requests to an address that differs per company (for example `company.atlassian.net`) | `net:https://*.<domain>` permission | 6 |
 | Define values that the user enters per project (company address, team code, token and so on) and fill them into MCP server settings and guidelines | `vars` + `${var:<name>}` (spec 8) | 4, 10 |
@@ -116,7 +119,7 @@ What to follow in each place:
 
 ```json
 {
-  "spec": 12,
+  "spec": 13,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -316,7 +319,7 @@ A plugin calls **only commands within the permissions it declared in the manifes
 | `ai.hooks` | Run commands on this computer while the AI of projects that use this plugin works (hooks, spec 9. Treated like a write permission. `ai.dir` and `ai.extend` are also required) | No commands. `hooks/hooks.json` in `ai.dir` (chapter 10) |
 | `net:https://<host>` | Send requests to that address (separate for each address) | `fetch`, `krillspace.http.request` |
 | `browser:https://<host>` | Read the page text of that origin through the app browser, where sign-ins persist (spec 10. Read only; cookies and passwords are not given out. It is a read permission, so the app does not ask when the AI calls this plugin's commands). `browser:https://*.<domain>` also works (same rules as `net:`) | `krillspace.browser.read` `.login` `.logout` (chapter 7) |
-| `browser-control:https://<host>` | In the app browser, look at pages of that origin, click and type (spec 12. Password, card number and file fields are not allowed). A write permission. `browser-control:https://*.<domain>` also works | `krillspace.browser.view` `.act`, and everything `browser:` allows (chapter 7) |
+| `browser-control:https://<host>` | In the app browser, look at pages of that origin, click and type (spec 12. Password, card number and file fields are not allowed), and take pictures (spec 13). A write permission. `browser-control:https://*.<domain>` also works | `krillspace.browser.view` `.act` `.shot`, and everything `browser:` allows (chapter 7) |
 | `net:https://*.<domain>` | Every address directly under that domain (spec 7. For example, `net:https://*.atlassian.net` covers `https://company.atlassian.net`. One level only, no port. Ones that are too broad, such as `*.net`, are not accepted) | `fetch`, `krillspace.http.request` |
 | `tools:<plugin ID>` | Use that plugin's tools (separate for each plugin; built-in plugins too. For example `tools:db`) | The same tools that plugin gives the AI. For example, `tools:db` gives `db.sources` `db.objects` `db.columns` `db.definition` `db.search` `db.query` `db.callProcedure`, and for a code plugin, `plugin.<ID>.<name>` |
 
@@ -408,6 +411,7 @@ You call them the same way as app commands (`call`). Storage, `locale`, `vars.ge
 | `krillspace.browser.logout` | `{ url }` | `null` | Clears the sign-in (cookies) for that origin |
 | `krillspace.browser.view` | `{ url?, query?, image? }` | `{ url, title, text, more?, image? }` | `browser-control:` permission (spec 12, from app 0.2.27). Looks at a page in the app browser. See "Controlling web pages" below |
 | `krillspace.browser.act` | `{ steps }` | `{ done, stopped?, page }` | `browser-control:` permission. Clicks and types |
+| `krillspace.browser.shot` | `{ url?, full?, text?, selector?, saveTo? }` | `{ url, title, width, height, cut?, image }`, or `file` instead of `image` | `browser-control:` permission (spec 13, from app 0.2.32). Takes a PNG picture of the page. See "Taking pictures of web pages" below |
 
 AI schedules (handing work to the AI at a set time):
 
@@ -507,7 +511,7 @@ krillspace.handle('fileRequest', async ({ title }) => {
 })
 ```
 
-- **`view({ url?, query?, image? })`** returns `{ url, title, text, more?, image? }`. If you give `url`, it opens that address; if not, it looks at the page that is open now. `text` is the visible text, and each thing that can be clicked or typed into is prefixed with `[number] kind "name"` (kinds: `button` `link` `input` `select` `checkbox` `radio` `tab` `menuitem` `password` `file` and so on). It also goes into iframes of the same origin. It cuts at 30,000 characters and reports the cut amount as `more`: if you give `query`, you get only the lines that contain that text and the lines around them. If `image: true`, it also gives a picture of the screen `{ mime, data }` (base64).
+- **`view({ url?, query?, image? })`** returns `{ url, title, text, more?, image? }`. If you give `url`, it opens that address; if not, it looks at the page that is open now. `text` is the visible text, and each thing that can be clicked or typed into is prefixed with `[number] kind "name"` (kinds: `button` `link` `input` `select` `checkbox` `radio` `tab` `menuitem` `password` `file` and so on). It also goes into iframes of the same origin. It cuts at 30,000 characters and reports the cut amount as `more`: if you give `query`, you get only the lines that contain that text and the lines around them. If `image: true`, it also gives a picture of the screen `{ mime, data }` (a reduced JPEG, base64). To get it at full size or save it, use `shot`.
 - **`act({ steps })`** returns `{ done, stopped?, page }`. Up to 20 steps, done in order. `page` is the page after it finishes (the same shape as `view`).
   - `{ do: 'click', ref, double? }`, `{ do: 'type', ref, text, enter?, append? }` (replaces the existing text; with `append`, adds to the end; for a date field, `2026-12-19`), `{ do: 'choose', ref, option }` (the item text in a select box), `{ do: 'key', key }` (`Enter` `Escape` `Tab` `Backspace` `Delete`, arrows such as `ArrowUp`, `PageUp` `PageDown` `Home` `End` `Space`), `{ do: 'scroll', ref?, to?: 'up' | 'down' }`, `{ do: 'wait', text?, ms? }` (until the text appears, up to 10 seconds, or that long), `{ do: 'back' }`, `{ do: 'reload' }`
   - It stops at the step it could not do and gives `stopped: { step, code, reason }` (it does not throw an error). If it is `WEB-0002` (no longer there `gone`, not visible `hidden`, turned off `disabled`, covered by something else `covered`, changed into a different button after it was seen `changed` and so on), look again with `view` and use the new numbers.
@@ -517,6 +521,31 @@ krillspace.handle('fileRequest', async ({ title }) => {
 - **Only one side at a time** uses the window. If the AI or another plugin is using it, you get `WEB-0004`, so call again a little later (it frees up after 30 seconds of rest). If the user stops it or closes the window, you get `WEB-0005`, and the plugin that was stopped cannot use it for 5 minutes. Do not retry on your own; tell the user.
 - A single `act` runs for up to 45 seconds. If the page raises a confirmation window (`confirm`), it waits until the user clicks (`WEB-0007`). File downloads are blocked.
 - `browser-control:` also allows what `browser:` does (`read`, `login`, `logout`). It is a write permission, so when the AI calls this plugin's commands, approval is needed even if they are `readOnly`.
+
+Taking pictures of web pages (`krillspace.browser.shot`, spec 13):
+
+Takes a PNG picture of a page in the app browser. It uses the same window, so the rules about sites, Stop and one side at a time are the same as in "Controlling web pages" above.
+
+```js
+// main.js: a command that takes a picture of the status table and saves it in the project's work folder (readOnly: false in the manifest commands)
+krillspace.handle('captureStatus', async (args, meta) => {
+  const r = await krillspace.call('krillspace.browser.shot', {
+    url: 'https://sd.example.com/status',
+    text: 'Requests this week',
+    saveTo: meta.project,
+  })
+  return { file: r.file, note: 'Show this file to the user with ui_show.' }
+})
+```
+
+- **What to capture**: choose at most one. With none, it is what the window shows now.
+  - `full: true`: the whole page. Sites where an inner panel scrolls are unfolded too. A very long page (16,000 pixels on the long side) is scaled down, and if it still does not fit, the bottom is cut off and you get `cut: true`.
+  - `text`: the innermost table, list, form or section that contains the text. If it is the text of a heading, the picture runs from that heading to just before the next one.
+  - `selector`: the first visible element that matches the CSS selector.
+  - If nothing matches, you get `WEB-0002` (reason `noMatch`).
+- **Getting the picture**: by default it returns `image: { mime: 'image/png', data }` (base64). Draw it on a screen with a `data:` address. A command can return up to 4 MB and the AI receives it as text, so do not put `data` in a command's answer.
+- **Saving**: give a project ID (`meta.project`) as `saveTo` to save it in `screenshots` under that project's work folder. You get `file` (the path from the work folder) instead of `image`. The app chooses the name (`site-date-time.png`) and never overwrites a file. If the project does not use this plugin or has no work folder, you get `PLUGIN-0052`; if it cannot be written, `WEB-0008`.
+- The page scrolls while the picture is taken and then returns to its place. The virtual mouse is not in the picture.
 
 OAuth sign-in:
 
@@ -887,6 +916,37 @@ You can use them in `ai/GUIDE.md` too: `This project's work is for the ${var:tea
 - **Empty variables**: if a variable that must be filled in is empty, the AI starts without the MCP servers that use that variable ("If there is no value" in chapter 4). In the guidelines, the place of an empty variable becomes `(not set)`. An empty `optional` variable is filled in as empty text.
 - When running with Codex, the filled-in values are passed straight to Codex, not written to a file or the command line.
 
+#### App tools you can ask the AI to use
+
+Skills, guidelines and slash commands (`ai.dir`, `ai.instructions`) and the answers of plugin commands can ask the AI to use the app's tools. The tools below are **for the AI only**, so `krillspace.call` cannot call them. The AI also sees the commands in the appendix, with the dot changed to an underscore (`note.create` → `note_create`).
+
+| AI tool | Arguments | What it does |
+| --- | --- | --- |
+| `ui_show` | One of `files` (up to 24), `file`, `markdown`, `link`. `title?` | Shows something to the user. In the Work tab, pictures open right under the answer and documents, notes and text stay as cards (the same on the phone). Only files in the work folder and the notes folder. `files` and keeping them under the answer work from app 0.2.32 |
+| `web_view` | `url?`, `query?`, `from?`, `image?` | Reads a page in the app browser |
+| `web_act` | `steps` | Clicks and types in the app browser. The steps are the same as in `krillspace.browser.act` |
+| `web_shot` | `url?`, and at most one of `full`, `text`, `selector` | Takes a picture of the page, saves it in `screenshots` in the work folder and shows it under the answer (from app 0.2.32) |
+| `web_open` | `url` | Opens an address in the app browser for the user (to sign in, for example) |
+| `artifact_create` | `title`, `kind` (`html` `markdown` `mermaid` `svg` `code`), `content`, `lang?` | Makes an artifact: something to keep, look at and keep changing |
+| `artifact_update` | `id`, and `content` or `edits`, `title?` | Makes a new version of an artifact |
+| `artifact_read` `artifact_list` | `id, version?` / `project?, thread?, query?` | Reads and finds artifacts |
+
+- The user approves `web_view`, `web_act` and `web_shot` for each site. This is separate from the plugin's `browser-control:` permission.
+- If the user blocked **App browser** in the project settings, the `web_*` tools are missing. Say in the skill what to do without them.
+- A picture written in an answer as an address or `![]()` is not shown. Tell the AI to save it as a file and show it with `files` of `ui_show`.
+
+An example skill (`ai/skills/weekly-status/SKILL.md`):
+
+```md
+---
+name: weekly-status
+description: Capture this week's service desk status and write a report
+---
+1. Use `web_shot` to take a picture of the "Requests this week" part of https://sd.example.com/status (put that heading in `text`).
+2. Read the numbers on the same page with `web_view` and write the report with `artifact_create` (kind: markdown).
+3. If you made more pictures in the work folder, show them together with `files` of `ui_show`.
+```
+
 ### Hooks (`ai.dir/hooks/hooks.json`, spec 9)
 
 Runs commands on this computer at set moments while that project's AI works. Examples: block dangerous commands before a shell command runs, run a checker after a file is changed, write a record when the work ends.
@@ -962,7 +1022,7 @@ The smallest plugin that serves every place with one document. Create the 4 file
 
 ```json
 {
-  "spec": 12,
+  "spec": 13,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -1131,7 +1191,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 - [ ] Every command it calls has its required permission declared in `permissions`, and no unused permission is declared. Outside addresses are declared as `net:https://<host>`.
 - [ ] Received text is drawn only with `textContent`.
 - [ ] If it reads an internal site (`browser:`), it declares only the origins it reads, and when `PLUGIN-0050` (sign-in needed) arrives, it tells the user to sign in under Site sign-in in Settings > Plugins. It receives only the text of the page, so work that needs input or submission goes through an API (`net:`), and `browser-control:` is used only when there is no API (the last irreversible button is pressed by the user, or the plugin asks first).
-- [ ] The `readOnly` of each command (`commands`) is correct (`false` if it changes or sends anything). `help` says what the command does and what it returns. The answer has no secrets and no file paths.
+- [ ] The `readOnly` of each command (`commands`) is correct (`false` if it changes or sends anything). `help` says what the command does and what it returns. The answer has no secrets and no full file paths of this computer (paths from the work folder are fine), and no picture `data`.
 - [ ] If it exposes data (`data`), the search command and the read command are `readOnly: true`, and the answers have no secrets. It exposes to other plugins only where it must (`plugins`).
 - [ ] If it creates AI schedules, the text it hands over fits work that reads and organizes (work that changes things gets the user's approval each time). Schedules that are no longer used are deleted.
 - [ ] For a channel tab, it uses `ws` and `channel` from `init.context`, and has a message for when the workspace has not been opened to it. Values that several people see are kept in a shared note or in messages.

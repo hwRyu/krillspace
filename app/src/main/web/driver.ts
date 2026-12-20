@@ -4,14 +4,17 @@
 // - 페이지가 멈추거나 확인 창(alert·confirm)이 떠 있으면 답이 없다: 모두 정한 시간만 기다린다. 확인 창은 사용자가 누른다.
 import { nativeImage, type WebContents } from 'electron'
 import type { ElectronWeb } from '../plugins/web-electron'
-import type { WebDriver, WebImage, WebKey } from './control'
-import { PAGE_SETUP, PAGE_WORLD, type Located, type Look } from './page'
+import type { ShotImage, ShotPart, WebDriver, WebImage, WebKey } from './control'
+import { PAGE_SETUP, PAGE_WORLD, type Frame, type Located, type Look } from './page'
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 const within = <T>(p: Promise<T>, ms: number, none: T): Promise<T> => Promise.race([p.catch(() => none), sleep(ms).then(() => none)])
 const SCRIPT_MS = 5000
 const INPUT_MS = 3000
 const IMAGE_W = 1200
+/** 찍는 그림의 가장 긴 변(이보다 길면 줄이고, 원래 크기보다 작아질 만큼 길면 아래를 자른다). 그래픽 장치가 한 장에 그릴 수 있는 크기 */
+const SHOT_SIDE = 16_000
+const WALK_MS = 8000
 
 const KEYS: Record<WebKey, { key: string; code: number; text?: string }> = {
   Enter: { key: 'Enter', code: 13, text: '\r' },
@@ -59,6 +62,39 @@ export class ElectronWebDriver implements WebDriver {
     if (img.isEmpty()) return null
     if (img.getSize().width > IMAGE_W) img = img.resize({ width: IMAGE_W, quality: 'good' })
     return { mime: 'image/jpeg', data: img.toJPEG(75).toString('base64') }
+  }
+
+  async shot(part: ShotPart): Promise<ShotImage | false | null> {
+    await this.run('hideCursor()', false, 1000)
+    const was = await this.run<{ x: number; y: number; inner: number } | null>('scrolls()', null)
+    if (!was) return null
+    const find = () => this.run<Frame | false | null>(`frame(${JSON.stringify(part)})`, null)
+    let grown = false
+    try {
+      if (part.full) await this.run<unknown>(`walk(${WALK_MS})`, null, WALK_MS + 2000)
+      let f = await find()
+      if (!f) return f
+      if (f.grow > 0) {
+        // 안쪽 칸이 스크롤되는 페이지(사내 사이트에 많다): 화면을 잠깐 길게 해서 다 펼친다
+        grown = true
+        await this.cdp('Emulation.setDeviceMetricsOverride', { width: f.vw, height: Math.min(SHOT_SIDE, f.vh + f.grow), deviceScaleFactor: 0, mobile: false }, undefined)
+        await sleep(400)
+        f = await find()
+        if (!f) return f
+      } else if (!part.full) await sleep(150)
+      const h = Math.min(f.h, SHOT_SIDE)
+      const w = Math.min(f.w, SHOT_SIDE)
+      const scale = Math.min(1, SHOT_SIDE / (Math.max(w, h) * f.dpr))
+      const r = await this.cdp<{ data?: string } | null>('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: f.x, y: f.y, width: w, height: h, scale } }, null, 20_000)
+      if (!r?.data) return null
+      const png = Buffer.from(r.data, 'base64')
+      // PNG 머리에 적힌 크기
+      if (png.length < 24) return null
+      return { png, width: png.readUInt32BE(16), height: png.readUInt32BE(20), ...(f.h > h ? { cut: true } : {}) }
+    } finally {
+      if (grown) await this.cdp('Emulation.clearDeviceMetricsOverride', {}, undefined)
+      await this.run(`unscroll(${JSON.stringify(was)})`, false, 1000)
+    }
   }
 
   locate(ref: number): Promise<Located | null> {

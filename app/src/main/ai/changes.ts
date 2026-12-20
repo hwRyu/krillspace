@@ -145,6 +145,8 @@ export class AiChanges {
     const a = rec(e.args)
     const v = rec(e.value)
     if ((e.command === 'note.update' || e.command === 'wsnote.update') && v['status'] === 'conflict') return undefined
+    // 승인은 받지만 바꾸는 일은 아닌 것: 페이지 읽기, 찍기(그림은 답 아래에 보인다). AI 기록에는 남는다
+    if (e.command === 'web.view' || e.command === 'web.shot') return undefined
     let undo: Undo | undefined
     let before: string | undefined
     let after: string | undefined

@@ -2,6 +2,7 @@
 // - look: 보이는 글과 누를 수 있는 것을 줄글로 적고, 누를 수 있는 것마다 번호([12])를 붙인다. 같은 출처의 iframe과 열린 섀도 루트도 들어간다.
 //   다른 출처의 iframe은 안을 읽지 못하므로 주소의 호스트만 적는다. 암호 칸의 값은 적지 않는다.
 // - locate: 번호의 자리를 화면 가운데로 옮겨 누를 점을 준다. 다른 것에 가려졌으면 무엇이 가렸는지.
+// - frame: 찍을 자리(문서 좌표). walk: 나중에 불러오는 그림이 나오게 페이지를 한 번 훑는다.
 // - cursor: 가상 마우스(닫힌 섀도 루트라 페이지의 모양에 섞이지 않고, 눌리지 않는다).
 // evaluate에 글로 넘기므로 바깥의 이름을 쓰지 않는다.
 
@@ -20,6 +21,18 @@ export interface Look {
   names: Record<number, string>
 }
 export type Located = { ok: true; x: number; y: number; kind: string } | { ok: false; reason: 'gone' | 'hidden' | 'disabled' | 'covered' | 'changed'; by?: string }
+
+/** 찍을 자리. grow: 안쪽 칸이 스크롤되는 페이지를 다 보이게 하려면 화면을 이만큼 늘려야 한다 */
+export interface Frame {
+  x: number
+  y: number
+  w: number
+  h: number
+  grow: number
+  vw: number
+  vh: number
+  dpr: number
+}
 
 /** 페이지마다 한 번 넣는다(다시 넣어도 번호가 이어진다) */
 export const PAGE_SETUP = String.raw`(() => {
@@ -247,6 +260,83 @@ const scroll = (n, dir) => {
   target.scrollBy({ top: dir === 'up' ? -d : d, behavior: 'instant' });
   return target.scrollTop !== before;
 };
+// 화면에서 가장 큰 안쪽 스크롤 칸(문서 자체가 스크롤되면 null)
+const innerScroller = () => {
+  const root = document.scrollingElement || document.documentElement;
+  if (root.scrollHeight > innerHeight + 4) return null;
+  let el = hit(innerWidth / 2, innerHeight / 2);
+  for (; el; el = el.parentElement || (el.getRootNode() && el.getRootNode().host) || null) {
+    if (el.ownerDocument === document && el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+  }
+  return null;
+};
+const docs = () => { const out = [document]; for (let i = 0; i < out.length && i < 50; i++) for (const f of out[i].querySelectorAll('iframe,frame')) { const d = frameDoc(f); if (d) out.push(d); } return out; };
+const PART = 'table,figure,dialog,[role=dialog],form,fieldset,article,section,ul,ol,dl,pre,blockquote,[role=table],[role=grid],[role=region]';
+// 찍을 부분: 선택자가 맞는 것, 또는 그 글이 든 가장 안쪽의 표·구역. 제목이면 다음 제목 앞까지
+const partOf = (sel, text) => {
+  for (const doc of docs()) {
+    if (!doc.body) continue;
+    if (sel) {
+      let list = [];
+      try { list = Array.from(doc.querySelectorAll(sel)); } catch { return []; }
+      const el = list.find((e) => visible(e) && boxed(e));
+      if (el) return [el];
+      continue;
+    }
+    const want = clean(text, 200).toLowerCase(), has = (e) => clean(e.innerText, 1e6).toLowerCase().includes(want);
+    if (!has(doc.body)) continue;
+    let el = doc.body;
+    for (let next = el; next; ) { el = next; next = Array.from(el.children).find((c) => visible(c) && has(c)) || null; }
+    if (el === doc.body) continue;
+    const title = el.closest('h1,h2,h3,h4,h5,h6');
+    if (title) {
+      // 제목만 감싼 칸이면 그 칸부터 본다
+      let from = title;
+      while (from.parentElement && from.parentElement !== doc.body && from.parentElement.children.length === 1) from = from.parentElement;
+      const level = Number(title.tagName[1]), out = [from];
+      for (let n = from.nextElementSibling; n; n = n.nextElementSibling) {
+        const h = /^H[1-6]$/.test(n.tagName) ? n : n.querySelector('h1,h2,h3,h4,h5,h6');
+        if (h && Number(h.tagName[1]) <= level) break;
+        if (visible(n) && boxed(n)) out.push(n);
+      }
+      return out;
+    }
+    const box = el.closest(PART) || el;
+    if (boxed(box)) return [box];
+    return boxed(el) ? [el] : [];
+  }
+  return [];
+};
+const frame = (part) => {
+  const root = document.scrollingElement || document.documentElement;
+  const base = { vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio, grow: 0 };
+  if (part.full) {
+    const s = innerScroller();
+    return { ...base, x: 0, y: 0, w: Math.max(innerWidth, Math.min(root.scrollWidth, innerWidth * 3)), h: Math.max(root.scrollHeight, innerHeight), grow: s ? s.scrollHeight - s.clientHeight : 0 };
+  }
+  if (!part.text && !part.selector) return { ...base, x: scrollX, y: scrollY, w: innerWidth, h: innerHeight };
+  const els = partOf(part.selector, part.text);
+  if (!els.length) return false;
+  els[0].scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  for (const el of els) { const o = offset(el), q = el.getBoundingClientRect(); l = Math.min(l, o.x + q.left); t = Math.min(t, o.y + q.top); r = Math.max(r, o.x + q.right); b = Math.max(b, o.y + q.bottom); }
+  const s = innerScroller();
+  const pad = 8, x = Math.max(0, l + scrollX - pad), y = Math.max(0, t + scrollY - pad);
+  return { ...base, x, y, w: r + scrollX + pad - x, h: b + scrollY + pad - y, grow: s && inside(els[0], s) ? Math.max(0, Math.ceil(b - t) + 2 * pad - s.clientHeight) : 0 };
+};
+const walk = async (ms) => {
+  const s = innerScroller() || document.scrollingElement || document.documentElement;
+  const step = Math.max(200, s.clientHeight * 0.9), was = s.scrollTop, end = Date.now() + ms;
+  for (let y = 0; y < s.scrollHeight && y < 16000 && Date.now() < end; y += step) { s.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 90)); }
+  // 보이게 된 그림이 다 올 때까지 조금 기다린다
+  while (Date.now() < end && Array.from(document.images).some((i) => !i.complete && boxed(i))) await new Promise((r) => setTimeout(r, 100));
+  s.scrollTo({ top: 0, behavior: 'instant' });
+  await new Promise((r) => setTimeout(r, 150));
+  return was;
+};
+// 찍느라 움직인 스크롤을 되돌린다
+const scrolls = () => { const s = innerScroller() || document.scrollingElement || document.documentElement; return { x: scrollX, y: scrollY, inner: s.scrollTop }; };
+const unscroll = (p) => { scrollTo({ left: p.x, top: p.y, behavior: 'instant' }); const s = innerScroller(); if (s) s.scrollTo({ top: p.inner, behavior: 'instant' }); return true; };
 // 가상 마우스
 let host, arrow, ring;
 const cursor = async (x, y, press) => {
@@ -279,6 +369,6 @@ const cursor = async (x, y, press) => {
 const hideCursor = () => { host?.remove(); host = undefined; return true; };
 const measure = () => ({ ready: document.readyState, len: (document.body?.innerText || '').length + document.getElementsByTagName('*').length });
 const has = (s) => (document.body?.innerText || '').toLowerCase().includes(s.toLowerCase()) || Array.from(document.querySelectorAll('iframe,frame')).some((f) => (frameDoc(f)?.body.innerText || '').toLowerCase().includes(s.toLowerCase()));
-globalThis.__krillspace = { look, locate, field, setValue, choose, aim, scroll, cursor, hideCursor, measure, has };
+globalThis.__krillspace = { look, locate, field, setValue, choose, aim, scroll, cursor, hideCursor, measure, has, frame, walk, scrolls, unscroll };
 return true;
 })()`

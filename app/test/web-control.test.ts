@@ -1,8 +1,9 @@
 // 앱 브라우저 조작(src/main/web/control.ts): 단계, 사이트 경계, 사람이 넣을 칸, 멈춤, 한 번에 한쪽, 이 작업 동안의 허용.
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { EventBus } from '../src/main/core/bus'
 import { CommandRegistry } from '../src/main/core/commands'
 import { Approvals } from '../src/main/mcp/approvals'
@@ -10,6 +11,7 @@ import { allowBrowserUrl, PluginBrowser } from '../src/main/plugins/browser'
 import { HALT_MS, IDLE_MS, MAX_STEPS, WebControl, type WebDriver, type WebKey, type WebWho } from '../src/main/web/control'
 import { registerWebControl } from '../src/main/web/module'
 import type { Located, Look } from '../src/main/web/page'
+import { saveShot, shotName } from '../src/main/web/shots'
 import type { ApprovalInfo } from '../src/shared/api'
 import { BROWSER_CONTROL_PERMISSION, browserOrigins, isWritePermission } from '../src/shared/plugins'
 import { makeLogger } from './helpers'
@@ -38,6 +40,11 @@ class FakeDriver implements WebDriver {
   }
   async image() {
     return { mime: 'image/jpeg', data: 'AAAA' }
+  }
+  shots: unknown[] = []
+  async shot(part: { text?: string }) {
+    this.shots.push(part)
+    return part.text === '없음' ? (false as const) : { png: Buffer.from('png'), width: 20, height: 10 }
   }
   async locate(ref: number): Promise<Located | null> {
     return this.places[ref] ?? { ok: true, x: ref, y: ref, kind: ref === 4 ? 'file' : 'button' }
@@ -168,7 +175,10 @@ describe('앱 브라우저 조작의 승인', () => {
     bus.on('ai.approval', (e) => void infos.push(e.request))
     const approvals = new Approvals({ bus, log: s.logger.module('mcp'), hasWindow: () => true, sessionOf: (id) => `t:${id}` })
     const commands = new CommandRegistry(s.logger)
-    registerWebControl(commands, { control: s.c, session: (id) => `t:${id}` })
+    const folder = mkdtempSync(join(tmpdir(), 'web-shot-'))
+    const shown: unknown[] = []
+    commands.register({ id: 'ui.show', title: 'Show', module: 'ui', readOnly: true, args: z.object({ file: z.string(), title: z.string().max(120).optional() }), run: async (a) => void shown.push(a) })
+    registerWebControl(commands, { control: s.c, session: (id) => `t:${id}`, folder: () => folder })
     let n = 0
     const run = (id: string, args: unknown, term = '1', alwaysAsk = false) => {
       const opId = `op${++n}`
@@ -184,7 +194,7 @@ describe('앱 브라우저 조작의 승인', () => {
       expect(infos.length).toBe(count)
       return infos[count - 1]!
     }
-    return { ...s, approvals, run, until, infos }
+    return { ...s, approvals, run, until, infos, folder, shown }
   }
 
   it('사이트와 할 일을 사람이 읽을 말로 보이고, 이 작업 동안 허용하면 같은 작업의 같은 사이트는 묻지 않는다', async () => {
@@ -233,6 +243,44 @@ describe('앱 브라우저 조작의 승인', () => {
     await expect(p).rejects.toMatchObject({ code: 'WEB-0003' })
     expect(driver.did).toEqual([])
   })
+
+  it('찍은 그림은 작업 폴더의 screenshots에 저장하고 사용자에게 보여 준다. 같은 사이트를 허용했으면 묻지 않는다', async () => {
+    const { approvals, run, until, infos, folder, shown, driver, logs } = make()
+    const first = run('web.shot', { text: '요금표' })
+    const a = await until(1)
+    expect(a.scope).toBe('a.example.com')
+    expect(a.fields.at(-1)!.value).toContain('요금표')
+    expect(a.fields.at(-1)!.value).toContain('screenshots')
+    approvals.answer(a.id, true, false, undefined, true)
+    const said = ((await first) as { text: string }).text
+    const [file] = readdirSync(join(folder, 'screenshots'))
+    expect(file).toMatch(/^a\.example\.com-\d{8}-\d{6}\.png$/)
+    expect(said).toContain(file)
+    expect(said).toContain('20x10')
+    expect(shown).toEqual([{ file: expect.stringContaining(file!), title: 'T' }])
+    await run('web.shot', { full: true })
+    expect(infos).toHaveLength(1)
+    expect(readdirSync(join(folder, 'screenshots'))).toHaveLength(2)
+    expect(driver.shots).toEqual([{ text: '요금표' }, { full: true }])
+    await expect(run('web.shot', { text: '없음' })).rejects.toMatchObject({ code: 'WEB-0002' })
+    await expect(run('web.shot', { full: true, text: 'x' })).rejects.toBeTruthy()
+    expect(logs()).not.toMatch(/요금표|\.png/)
+  })
+
+  it('있던 그림을 덮어쓰지 않고, 작업 폴더 밖을 가리키는 screenshots에는 쓰지 않는다', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'web-shot-'))
+    const at = new Date(2026, 11, 20, 9, 5, 7)
+    expect(shotName('Desk.example.com:8080', at)).toBe('desk.example.com-8080-20261220-090507')
+    expect((await saveShot(dir, 'a.com', Buffer.from('1'), at)).file).toBe('screenshots/a.com-20261220-090507.png')
+    expect((await saveShot(dir, 'a.com', Buffer.from('2'), at)).file).toBe('screenshots/a.com-20261220-090507-2.png')
+    expect(readFileSync(join(dir, 'screenshots/a.com-20261220-090507.png'), 'utf8')).toBe('1')
+    const out = mkdtempSync(join(tmpdir(), 'web-shot-out-'))
+    const linked = mkdtempSync(join(tmpdir(), 'web-shot-'))
+    symlinkSync(out, join(linked, 'screenshots'), 'junction')
+    await expect(saveShot(linked, 'a.com', Buffer.from('1'), at)).rejects.toMatchObject({ code: 'WEB-0008' })
+    expect(readdirSync(out)).toEqual([])
+    await expect(saveShot(join(dir, 'none'), 'a.com', Buffer.from('1'), at)).rejects.toMatchObject({ code: 'WEB-0008' })
+  })
 })
 
 describe('플러그인의 앱 브라우저 조작(spec 12)', () => {
@@ -255,5 +303,21 @@ describe('플러그인의 앱 브라우저 조작(spec 12)', () => {
     driver.url = 'https://b.example.com/'
     await expect(web.drive(p, 'view', {})).rejects.toMatchObject({ code: 'WEB-0003' })
     await expect(web.drive({ ...p, granted: [`browser:${A}`] }, 'view', {})).rejects.toMatchObject({ code: 'PLUGIN-0016' })
+  })
+
+  it('찍은 그림을 받거나(기본), saveTo로 업무의 작업 폴더에 저장한다(spec 13)', async () => {
+    const { c, driver, logger } = setup()
+    const dir = mkdtempSync(join(tmpdir(), 'web-shot-'))
+    const web = new PluginBrowser({ log: logger.module('plugin'), loader: {} as never, confirm: async () => true, control: c, workDir: (project, plugin) => (project === 'w1' && plugin === 'x' ? dir : undefined) })
+    const p = { id: 'x', name: 'X', granted: [`browser-control:${A}`] }
+    expect(await web.drive(p, 'shot', {})).toEqual({ url: `${A}/list`, title: 'T', width: 20, height: 10, image: { mime: 'image/png', data: Buffer.from('png').toString('base64') } })
+    const saved = (await web.drive(p, 'shot', { selector: 'table', saveTo: 'w1' })) as { file: string }
+    expect(saved).not.toHaveProperty('image')
+    expect(existsSync(join(dir, saved.file))).toBe(true)
+    expect(driver.shots).toEqual([{}, { selector: 'table' }])
+    await expect(web.drive(p, 'shot', { saveTo: 'w2' })).rejects.toMatchObject({ code: 'PLUGIN-0052' })
+    await expect(web.drive(p, 'shot', { saveTo: '../x' })).rejects.toMatchObject({ code: 'CORE-0002' })
+    await expect(web.drive(p, 'shot', { url: 'https://b.example.com/' })).rejects.toMatchObject({ code: 'WEB-0003' })
+    expect(driver.shots).toHaveLength(2)
   })
 })

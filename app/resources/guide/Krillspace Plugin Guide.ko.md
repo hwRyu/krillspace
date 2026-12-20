@@ -1,4 +1,4 @@
-# Krillspace 플러그인 개발 문서 (spec 12)
+# Krillspace 플러그인 개발 문서 (spec 13)
 
 [English](Krillspace%20Plugin%20Guide.md)
 
@@ -9,7 +9,9 @@
 > 앱의 명령과 다른 플러그인의 도구는 맨 끝 **부록: 부를 수 있는 명령 전체**에 인자까지 빠짐없이 있습니다. 명령을 부르는 코드는 그 부록의 이름과 인자를 그대로 쓰세요.
 > 다 만든 뒤에는 15장의 점검표를 하나씩 확인하세요.
 
-- 이 문서의 기준: 설명서 형식 `spec` **12**. 12판에서 더한 것: 앱 브라우저의 페이지를 보고 누르고 글을 넣는 `browser-control:` 권한과 `krillspace.browser.view`·`krillspace.browser.act`(6장, 7장의 "웹 페이지 조작").
+- 이 문서의 기준: 설명서 형식 `spec` **13**. 13판에서 더한 것: 앱 브라우저의 페이지를 찍어 그림으로 받거나 업무의 작업 폴더에 저장하는 `krillspace.browser.shot`(7장의 "웹 페이지 찍기"). 스킬·지침에서 시킬 수 있는 앱의 AI 도구(캡처, 그림·문서 보여 주기, 아티팩트)도 10장의 "AI에게 시킬 수 있는 앱 도구"에 적었습니다.
+  - **13판 항목은 Krillspace 0.2.32부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 12로 적고 `krillspace.browser.shot`을 쓰지 마세요.
+- 12판에서 더한 것: 앱 브라우저의 페이지를 보고 누르고 글을 넣는 `browser-control:` 권한과 `krillspace.browser.view`·`krillspace.browser.act`(6장, 7장의 "웹 페이지 조작").
   - **12판 항목은 Krillspace 0.2.27부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 11로 적고 `browser-control:` 권한을 빼세요.
 - 11판에서 더한 것: 그 플러그인을 쓰는 업무의 **작업 폴더를 읽는** `work.read` 권한과 `work.list`·`work.read` 명령(6장, 10장의 "작업 폴더 읽기").
   - **11판 항목은 Krillspace 0.2.23부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 10으로 적고 `work.read` 권한을 빼세요.
@@ -69,6 +71,7 @@ my-plugin/
 | 바깥 서비스에 요청하고 로그인한다 | `net:` 권한 + `krillspace.http.request`, `krillspace.oauth.*` | 7 |
 | API가 없는 사내 사이트(그룹웨어·서비스데스크 등)의 페이지 글을, 사용자가 한 번 로그인해 둔 앱의 브라우저로 읽는다 | `browser:` 권한 + `krillspace.browser.*`(spec 10) | 6, 7 |
 | API가 없는 사이트에서 사용자의 로그인으로 단추를 누르고 글을 넣는다 | `browser-control:` 권한 + `krillspace.browser.view`·`.act`(spec 12) | 6, 7 |
+| 사이트의 화면(전체 페이지, 표 하나)을 그림으로 찍어 쓰거나 저장한다 | `browser-control:` 권한 + `krillspace.browser.shot`(spec 13) | 7 |
 | API 키(이메일 + 토큰 등)로 서비스에 붙는다. 키는 앱이 받아 붙인다 | `keys` + `krillspace.keys.status` | 7 |
 | 회사마다 다른 주소(예: `회사.atlassian.net`)에 요청한다 | `net:https://*.<도메인>` 권한 | 6 |
 | 업무마다 사용자가 넣는 값(회사 주소, 팀 코드, 토큰 등)을 정의하고, MCP 서버 설정·지침에 채워 쓴다 | `vars` + `${var:<이름>}`(spec 8) | 4, 10 |
@@ -116,7 +119,7 @@ my-plugin/
 
 ```json
 {
-  "spec": 12,
+  "spec": 13,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -316,7 +319,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 | `ai.hooks` | 이 플러그인을 쓰는 업무의 AI가 일하는 동안 이 컴퓨터에서 명령 실행(훅, spec 9. 쓰기 권한처럼 봅니다. `ai.dir`과 `ai.extend`도 있어야 합니다) | 명령 없음. `ai.dir`의 `hooks/hooks.json`(10장) |
 | `net:https://<호스트>` | 그 주소에 요청 보내기(주소마다 따로) | `fetch`, `krillspace.http.request` |
 | `browser:https://<호스트>` | 로그인이 유지되는 앱의 브라우저로 그 출처의 웹 페이지 글 읽기(spec 10. 읽기만, 쿠키·암호는 주지 않음. 읽기 권한이라 AI가 이 플러그인의 명령을 불러도 묻지 않음). `browser:https://*.<도메인>`도 됨(`net:`과 같은 규칙) | `krillspace.browser.read` `.login` `.logout` (7장) |
-| `browser-control:https://<호스트>` | 앱 브라우저에서 그 출처의 페이지를 보고, 누르고, 글 넣기(spec 12. 암호·카드 번호·파일 칸은 안 됨). 쓰기 권한. `browser-control:https://*.<도메인>`도 됨 | `krillspace.browser.view` `.act`, 그리고 `browser:`의 것 모두 (7장) |
+| `browser-control:https://<호스트>` | 앱 브라우저에서 그 출처의 페이지를 보고, 누르고, 글 넣기(spec 12. 암호·카드 번호·파일 칸은 안 됨), 찍기(spec 13). 쓰기 권한. `browser-control:https://*.<도메인>`도 됨 | `krillspace.browser.view` `.act` `.shot`, 그리고 `browser:`의 것 모두 (7장) |
 | `net:https://*.<도메인>` | 그 도메인 바로 아래의 주소 모두(spec 7. 예: `net:https://*.atlassian.net`은 `https://회사.atlassian.net`. 한 단계만, 포트 없이. `*.net`처럼 너무 넓은 것은 받지 않음) | `fetch`, `krillspace.http.request` |
 | `tools:<플러그인 ID>` | 그 플러그인의 도구 쓰기(플러그인마다 따로. 기본 제공도 같음. 예: `tools:db`) | 그 플러그인이 AI에게 주는 도구와 같은 것. 예: `tools:db`면 `db.sources` `db.objects` `db.columns` `db.definition` `db.search` `db.query` `db.callProcedure`, 코드 플러그인이면 `plugin.<ID>.<이름>` |
 
@@ -408,6 +411,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 | `krillspace.browser.logout` | `{ url }` | `null` | 그 출처의 로그인(쿠키)을 지웁니다 |
 | `krillspace.browser.view` | `{ url?, query?, image? }` | `{ url, title, text, more?, image? }` | `browser-control:` 권한(spec 12, 앱 0.2.27부터). 앱 브라우저의 페이지를 봅니다. 아래 "웹 페이지 조작" |
 | `krillspace.browser.act` | `{ steps }` | `{ done, stopped?, page }` | `browser-control:` 권한. 누르고 글을 넣습니다 |
+| `krillspace.browser.shot` | `{ url?, full?, text?, selector?, saveTo? }` | `{ url, title, width, height, cut?, image }` 또는 `image` 대신 `file` | `browser-control:` 권한(spec 13, 앱 0.2.32부터). 페이지를 PNG로 찍습니다. 아래 "웹 페이지 찍기" |
 
 AI 예약(정한 때에 AI에게 맡기기):
 
@@ -507,7 +511,7 @@ krillspace.handle('fileRequest', async ({ title }) => {
 })
 ```
 
-- **`view({ url?, query?, image? })`** → `{ url, title, text, more?, image? }`. `url`을 주면 그 주소를 열고, 없으면 지금 열린 페이지를 봅니다. `text`는 보이는 글이고, 누르거나 넣을 수 있는 것 앞에 `[번호] 종류 "이름"`이 붙습니다(종류: `button` `link` `input` `select` `checkbox` `radio` `tab` `menuitem` `password` `file` 등). 같은 출처의 iframe 안도 들어갑니다. 3만 자에서 자르고 잘린 수를 `more`로 알립니다: `query`를 주면 그 말이 든 줄과 앞뒤만 받습니다. `image: true`면 화면 그림 `{ mime, data }`(base64)도 줍니다.
+- **`view({ url?, query?, image? })`** → `{ url, title, text, more?, image? }`. `url`을 주면 그 주소를 열고, 없으면 지금 열린 페이지를 봅니다. `text`는 보이는 글이고, 누르거나 넣을 수 있는 것 앞에 `[번호] 종류 "이름"`이 붙습니다(종류: `button` `link` `input` `select` `checkbox` `radio` `tab` `menuitem` `password` `file` 등). 같은 출처의 iframe 안도 들어갑니다. 3만 자에서 자르고 잘린 수를 `more`로 알립니다: `query`를 주면 그 말이 든 줄과 앞뒤만 받습니다. `image: true`면 화면 그림 `{ mime, data }`(줄인 JPEG, base64)도 줍니다. 원래 크기로 찍거나 저장하려면 `shot`을 씁니다.
 - **`act({ steps })`** → `{ done, stopped?, page }`. 단계는 20개까지, 차례로 합니다. `page`는 끝난 뒤의 페이지입니다(`view`와 같은 모양).
   - `{ do: 'click', ref, double? }`, `{ do: 'type', ref, text, enter?, append? }`(있던 글을 바꿈. `append`면 뒤에 덧붙임. 날짜 칸은 `2026-12-19`), `{ do: 'choose', ref, option }`(고르기 칸의 항목 글), `{ do: 'key', key }`(`Enter` `Escape` `Tab` `Backspace` `Delete` 화살표 `ArrowUp` 등, `PageUp` `PageDown` `Home` `End` `Space`), `{ do: 'scroll', ref?, to?: 'up' | 'down' }`, `{ do: 'wait', text?, ms? }`(글이 나올 때까지 최대 10초, 또는 그만큼), `{ do: 'back' }`, `{ do: 'reload' }`
   - 못 한 단계에서 멈추고 `stopped: { step, code, reason }`을 줍니다(오류를 던지지 않음). `WEB-0002`(이제 없음 `gone`, 보이지 않음 `hidden`, 꺼짐 `disabled`, 다른 것에 가려짐 `covered`, 본 뒤에 다른 단추로 바뀜 `changed` 등)면 `view`로 다시 보고 새 번호로 합니다.
@@ -517,6 +521,31 @@ krillspace.handle('fileRequest', async ({ title }) => {
 - **한 번에 한쪽만** 창을 씁니다. AI나 다른 플러그인이 쓰는 중이면 `WEB-0004`이니 조금 뒤에 다시 부릅니다(30초 쉬면 풀립니다). 사용자가 멈추거나 창을 닫으면 `WEB-0005`이고, 멈춘 플러그인은 5분 동안 쓰지 못합니다. 스스로 다시 하지 말고 사용자에게 알리세요.
 - 한 번의 `act`는 45초까지 합니다. 페이지가 확인 창(`confirm`)을 띄우면 사용자가 누를 때까지 멈춥니다(`WEB-0007`). 파일 내려받기는 막혀 있습니다.
 - `browser-control:`은 `browser:`가 하는 일(`read`·`login`·`logout`)도 허락합니다. 쓰기 권한이라, AI가 이 플러그인의 명령을 부르면 `readOnly`여도 승인을 받습니다.
+
+웹 페이지 찍기(`krillspace.browser.shot`, spec 13):
+
+앱 브라우저의 페이지를 PNG로 찍습니다. 같은 창을 쓰므로 사이트, 멈춤, 한 번에 한쪽만 쓰는 규칙은 위의 "웹 페이지 조작"과 같습니다.
+
+```js
+// main.js: 현황 표를 찍어 업무의 작업 폴더에 저장하는 명령(설명서 commands에 readOnly: false로)
+krillspace.handle('captureStatus', async (args, meta) => {
+  const r = await krillspace.call('krillspace.browser.shot', {
+    url: 'https://sd.example.com/status',
+    text: '이번 주 접수 현황',
+    saveTo: meta.project,
+  })
+  return { file: r.file, note: '이 파일을 ui_show로 사용자에게 보여 주세요.' }
+})
+```
+
+- **찍을 곳**은 하나만 고릅니다. 아무것도 주지 않으면 지금 창에 보이는 만큼입니다.
+  - `full: true`: 페이지 전체. 안쪽 칸이 스크롤되는 사이트도 펼쳐서 찍습니다. 아주 길면(긴 변 16,000픽셀) 그림을 줄이고, 그래도 넘치면 아래를 자르고 `cut: true`를 줍니다.
+  - `text`: 그 글이 든 가장 안쪽의 표·목록·양식·구역. 제목의 글이면 그 제목부터 다음 제목 앞까지입니다.
+  - `selector`: CSS 선택자가 처음 맞는, 보이는 요소.
+  - 찾지 못하면 `WEB-0002`(까닭 `noMatch`)입니다.
+- **받는 법**: 그냥 부르면 `image: { mime: 'image/png', data }`(base64)를 줍니다. 화면에는 `data:` 주소로 그립니다. 명령이 돌려줄 수 있는 크기는 4 MB까지이고 AI에게는 글로 가므로, 명령의 답에 `data`를 넣지 마세요.
+- **저장**: `saveTo`에 업무 ID(`meta.project`)를 주면 그 업무의 작업 폴더 아래 `screenshots`에 저장하고 `image` 대신 `file`(작업 폴더 기준 경로)을 줍니다. 이름은 앱이 짓고(`사이트-날짜-시각.png`) 있던 파일을 덮어쓰지 않습니다. 그 업무가 이 플러그인을 쓰지 않거나 작업 폴더가 없으면 `PLUGIN-0052`, 쓰지 못하면 `WEB-0008`입니다.
+- 찍는 동안 페이지가 스크롤되었다가 제자리로 돌아옵니다. 가상 마우스는 찍히지 않습니다.
 
 OAuth 로그인:
 
@@ -887,6 +916,37 @@ for (const e of list.entries.filter((x) => x.kind === 'folder')) {
 - **빈 변수**: 꼭 넣어야 하는 변수가 비어 있으면 그 변수를 쓰는 MCP 서버를 빼고 띄웁니다(4장의 "값이 없으면"). 지침에서는 빈 변수 자리가 `(설정 안 됨)`으로 들어갑니다. `optional` 변수가 비어 있으면 빈 글로 채웁니다.
 - Codex로 돌 때는 채운 값을 파일이나 명령줄에 적지 않고 Codex에 바로 넘깁니다.
 
+#### AI에게 시킬 수 있는 앱 도구
+
+스킬·지침·슬래시 명령(`ai.dir`, `ai.instructions`)과 플러그인 명령의 답에서 AI에게 앱의 도구를 쓰라고 할 수 있습니다. 아래는 **AI만 부르는 도구**라 `krillspace.call`로는 부르지 못합니다. 부록의 명령도 AI에게는 점을 밑줄로 바꾼 이름(`note.create` → `note_create`)으로 보입니다.
+
+| AI 도구 | 인자 | 하는 일 |
+| --- | --- | --- |
+| `ui_show` | `files`(24개까지), `file`, `markdown`, `link` 가운데 하나. `title?` | 사용자에게 보여 줍니다. 작업 탭에서는 답 아래에 그림은 펼쳐지고 문서·노트·글은 카드로 남습니다(폰도 같음). 작업 폴더와 노트 폴더 안의 파일만. `files`와 답 아래에 남기기는 앱 0.2.32부터 |
+| `web_view` | `url?`, `query?`, `from?`, `image?` | 앱 브라우저의 페이지를 읽습니다 |
+| `web_act` | `steps` | 앱 브라우저에서 누르고 글을 넣습니다. 단계는 `krillspace.browser.act`와 같습니다 |
+| `web_shot` | `url?`, 그리고 `full`, `text`, `selector` 가운데 하나까지 | 페이지를 찍어 작업 폴더의 `screenshots`에 저장하고 답 아래에 보여 줍니다(앱 0.2.32부터) |
+| `web_open` | `url` | 주소를 앱 브라우저에 열어 사용자에게 보입니다(로그인할 때 등) |
+| `artifact_create` | `title`, `kind`(`html` `markdown` `mermaid` `svg` `code`), `content`, `lang?` | 두고 보거나 계속 고칠 것을 아티팩트로 만듭니다 |
+| `artifact_update` | `id`, 그리고 `content` 또는 `edits`, `title?` | 아티팩트의 새 판을 만듭니다 |
+| `artifact_read` `artifact_list` | `id, version?` / `project?, thread?, query?` | 아티팩트를 읽고 찾습니다 |
+
+- `web_view`·`web_act`·`web_shot`은 사이트마다 사용자가 승인합니다. 플러그인의 `browser-control:` 권한과는 따로입니다.
+- 사용자가 업무 설정에서 **앱 브라우저**를 막았으면 `web_*` 도구가 없습니다. 스킬에는 도구가 없을 때 할 일도 적으세요.
+- 만든 그림은 답에 주소나 `![]()`로 적어도 보이지 않습니다. 파일로 저장하고 `ui_show`의 `files`로 보여 주라고 적으세요.
+
+스킬의 예(`ai/skills/weekly-status/SKILL.md`):
+
+```md
+---
+name: weekly-status
+description: 서비스데스크의 이번 주 현황을 찍어 보고서로 정리한다
+---
+1. `web_shot`으로 https://sd.example.com/status 의 "이번 주 접수 현황" 부분을 찍는다(`text`에 그 제목).
+2. `web_view`로 같은 페이지의 숫자를 읽어 보고서를 `artifact_create`(kind: markdown)로 만든다.
+3. 작업 폴더에 만든 그림이 더 있으면 `ui_show`의 `files`로 한 번에 보여 준다.
+```
+
 ### 훅 (`ai.dir/hooks/hooks.json`, spec 9)
 
 그 업무의 AI가 일하는 동안 정해진 때에 이 컴퓨터에서 명령을 실행합니다. 예: 셸 명령을 쓰기 전에 위험한 명령을 막기, 파일을 고친 뒤 검사기를 돌리기, 일을 마치면 기록 남기기.
@@ -962,7 +1022,7 @@ shopkit/
 
 ```json
 {
-  "spec": 12,
+  "spec": 13,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -1131,7 +1191,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 - [ ] 부르는 명령마다 필요한 권한을 `permissions`에 밝혔고, 쓰지 않는 권한은 없다. 바깥 주소는 `net:https://<호스트>`로 밝혔다.
 - [ ] 받은 글은 `textContent`로만 그린다.
 - [ ] 사내 사이트를 읽으면(`browser:`) 읽을 출처만 밝혔고, `PLUGIN-0050`(로그인 필요)이 오면 사용자에게 설정 > 플러그인의 사이트 로그인에서 로그인하라고 알린다. 페이지의 글만 받으므로 입력·제출이 필요한 일은 API(`net:`)로 하고, API가 없을 때만 `browser-control:`로 한다(되돌릴 수 없는 마지막 단추는 사용자가 누르게 하거나 먼저 묻는다).
-- [ ] 명령(`commands`)의 `readOnly`가 맞다(바꾸거나 보내면 `false`). `help`에 하는 일과 돌려주는 값을 적었다. 답에 비밀 값과 파일 경로가 없다.
+- [ ] 명령(`commands`)의 `readOnly`가 맞다(바꾸거나 보내면 `false`). `help`에 하는 일과 돌려주는 값을 적었다. 답에 비밀 값과 이 컴퓨터의 전체 파일 경로가 없다(작업 폴더 기준 경로는 됨). 찍은 그림의 `data`도 넣지 않았다.
 - [ ] 데이터를 내놓으면(`data`) 찾는 명령과 읽는 명령이 `readOnly: true`이고, 답에 비밀 값이 없다. 다른 플러그인에는 꼭 필요한 곳에만 내놓았다(`plugins`).
 - [ ] AI 예약을 만들면 맡길 글이 읽고 정리하는 일에 맞다(바꾸는 일은 그때마다 사용자 승인을 받는다). 쓰지 않게 된 예약은 지운다.
 - [ ] 채널 탭이면 `init.context`의 `ws`·`channel`을 쓰고, 워크스페이스를 열어 주지 않았을 때 알리는 글이 있다. 여러 사람이 볼 값은 공유 노트나 메시지에 둔다.

@@ -88,7 +88,7 @@ export const isWildcardNet = (p: string): boolean => p.startsWith('net:https://*
 export const BROWSER_PERMISSION = /^browser:https:\/\/(?:\*\.(?=[a-z0-9-]+\.[a-z0-9.-]*[a-z]))?[a-z0-9.-]{1,200}(:\d{1,5})?$/
 
 /**
- * 앱 브라우저에서 그 출처의 페이지를 보고 누르고 글을 넣는 권한(spec 12, krillspace.browser.view·act). browser:가 하는 읽기와 로그인도 된다.
+ * 앱 브라우저에서 그 출처의 페이지를 보고 누르고 글을 넣고 찍는 권한(spec 12, krillspace.browser.view·act, 13판부터 shot). browser:가 하는 읽기와 로그인도 된다.
  * 사용자의 로그인으로 무엇이든 누를 수 있으므로 쓰기 권한이다(AI가 그 플러그인의 명령을 부르면 묻는다)
  */
 export const BROWSER_CONTROL_PERMISSION = /^browser-control:https:\/\/(?:\*\.(?=[a-z0-9-]+\.[a-z0-9.-]*[a-z]))?[a-z0-9.-]{1,200}(:\d{1,5})?$/
@@ -363,7 +363,7 @@ export interface PluginPreview {
 }
 
 /** 설명서(plugin.json) 형식의 판. 설명서의 spec이 이보다 크면 설치하지 않는다(더 새 앱이 필요한 플러그인) */
-export const PLUGIN_SPEC = 12
+export const PLUGIN_SPEC = 13
 
 export type PluginPlace = 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
 /** 자리의 순서(목록과 설치 창에 이 순서로 보인다) */

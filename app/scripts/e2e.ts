@@ -2,7 +2,7 @@
 //   npm run e2e
 import { crc32, deflateSync } from 'node:zlib'
 import assert from 'node:assert/strict'
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { execFileSync, spawn } from 'node:child_process'
@@ -2000,6 +2000,8 @@ async function main() {
     // AI와 플러그인이 조작할 화면: 입력, 고르기, 같은 출처 iframe, 새 창, 다른 사이트로 가는 링크
     if (req.url === '/form') return html(`<h1>e2e 접수</h1><label>제목 <input name="t"></label><label>종류 <select name="k"><option>요청</option><option>장애</option></select></label><label>암호 <input type="password"></label><button onclick="document.getElementById('o').textContent='e2e-saved '+document.querySelector('[name=t]').value+' '+document.querySelector('[name=k]').value+' '+event.isTrusted">저장</button><iframe src="/form-inner"></iframe><a href="/form-pop" target="_blank">새 창</a><a href="http://localhost:${sitePort}/me">바깥</a><p id="o">아직</p>`)
     if (req.url === '/form-inner') return html(`<button onclick="parent.document.getElementById('o').textContent='e2e-inner'">안쪽 단추</button>`)
+    if (req.url === '/long') return html(`<style>body{margin:0}.lead{height:1500px;background:#eee}th,td{border:1px solid #888;padding:12px}.end{height:120px;background:rgb(0,160,80)}</style><div class="lead">e2e-long</div><h2>e2e 요금표</h2><p>설명</p><table id="fee"><tr><th>이름</th><th>값</th></tr><tr><td>기본</td><td>1000</td></tr></table><h2>다음</h2><div class="end"></div>`)
+    if (req.url === '/inner') return html(`<style>html,body{margin:0;height:100%}.app{height:100vh;display:flex;flex-direction:column}.bar{height:50px;background:#333}.list{flex:1;overflow:auto}.row{height:100px;border-bottom:1px solid #ccc}.end{height:120px;background:rgb(0,160,80)}</style><div class="app"><div class="bar"></div><div class="list">${Array.from({ length: 25 }, (_, i) => `<div class="row">e2e-row ${i}</div>`).join('')}<div class="end"></div></div></div>`)
     if (req.url === '/form-pop') return html('<h1>e2e-popup</h1>')
     // 허락한 출처 안의 SSO 화면을 iframe으로 띄우는 그룹웨어
     if (req.url === '/framed') return html('<p>그룹웨어</p><iframe src="/login"></iframe>')
@@ -2117,6 +2119,39 @@ async function main() {
     assert.equal(await page.locator('[data-testid=approval]').count(), 0)
     // 멈춤을 누르면 하던 것이 끊기고, 다음부터 다시 묻는다
     assert.ok(!(await agent.callTool({ name: 'web_view', arguments: { url: `${siteUrl}/form` } })).isError)
+    // 찍기: 지금 화면, 페이지 전체(문서가 긴 것과 안쪽 칸이 스크롤되는 것), 한 부분. 작업 폴더에 저장되고 화면에 뜬다
+    {
+      const snap = async (name: string, args: Record<string, unknown>) => {
+        const text = said(await agent.callTool({ name: 'web_shot', arguments: args }))
+        const path = /^saved: (.+)$/m.exec(text)?.[1] ?? ''
+        assert.ok(path.replace(/\\/g, '/').includes('/screenshots/127.0.0.1-') && text.includes('The user can see it now'), text)
+        copyFileSync(path, join(shots, `27k-shot-${name}.png`))
+        // 그림의 크기(화면 배율을 뺀 것)와 맨 아래에서 60픽셀 위의 색
+        return app.evaluate(({ nativeImage, screen }, p) => {
+          const img = nativeImage.createFromPath(p)
+          const { width, height } = img.getSize()
+          const d = screen.getPrimaryDisplay().scaleFactor
+          const at = (Math.max(0, height - Math.round(60 * d)) * width + Math.floor(width / 2)) * 4
+          return { w: width / d, h: height / d, end: [...img.toBitmap().subarray(at, at + 3)] }
+        }, path)
+      }
+      // 화면의 색 보정 때문에 값은 조금 다르다: 초록이 가장 짙은지만 본다
+      const isEnd = (c: number[]) => c[1]! > 120 && c[1]! > c[0]! + 40 && c[1]! > c[2]! + 40
+      const full = await snap('full', { url: `${siteUrl}/long`, full: true })
+      assert.ok(full.h > 1700 && isEnd(full.end), `페이지 전체: ${JSON.stringify(full)}`)
+      const now = await snap('screen', {})
+      assert.ok(now.h < 900 && now.w > 400, `보이는 화면: ${JSON.stringify(now)}`)
+      const part = await snap('part', { text: 'e2e 요금표' })
+      assert.ok(part.h > 80 && part.h < 400, `제목 아래 부분: ${JSON.stringify(part)}`)
+      const table = await snap('table', { selector: '#fee' })
+      assert.ok(table.h < part.h && table.w < full.w / 2, `표만: ${JSON.stringify(table)}`)
+      const inner = await snap('inner', { url: `${siteUrl}/inner`, full: true })
+      assert.ok(inner.h > 2500 && isEnd(inner.end), `안쪽 칸이 스크롤되는 페이지: ${JSON.stringify(inner)}`)
+      assert.match(JSON.stringify(await agent.callTool({ name: 'web_shot', arguments: { text: 'no-such-text' } })), /WEB-0002/)
+      // 터미널의 AI가 찍은 것은 오른쪽 미리보기 칸에 뜬다
+      await page.click('[data-testid=show-close]')
+      await page.waitForSelector('[data-testid=show-panel]', { state: 'detached' })
+    }
     const waiting = agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'wait', ms: 9000 }] } })
     await until('멈춤 단추', async () => app.evaluate(async ({ BaseWindow }) => {
       const w = BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))!
@@ -2130,11 +2165,11 @@ async function main() {
     await page.waitForSelector('[data-testid=approval]', { state: 'detached' })
     // 플러그인: browser-control:로 밝힌 사이트만
     const actDir = mkdtempSync(join(tmpdir(), 'krillspace-e2e-webact-'))
-    writeFileSync(join(actDir, 'plugin.json'), JSON.stringify({ spec: 12, id: 'webact', name: 'Web act', version: '1.0.0', permissions: [`browser-control:https://127.0.0.1:${sitePort}`], main: 'main.js', commands: [{ name: 'file', title: 'File a request', readOnly: false }, { name: 'code', title: 'Open and give the error code', readOnly: false }] }))
-    writeFileSync(join(actDir, 'main.js'), `krillspace.handle('file', async ({ url, title }) => { const v = await krillspace.call('krillspace.browser.view', { url }); const ref = (n) => Number(new RegExp('\\\\[(\\\\d+)\\\\] \\\\w+ "' + n + '"').exec(v.text)[1]); const r = await krillspace.call('krillspace.browser.act', { steps: [{ do: 'type', ref: ref('제목'), text: title }, { do: 'click', ref: ref('저장') }] }); return { done: r.done, text: r.page.text } })\nkrillspace.handle('code', async (a) => { try { await krillspace.call('krillspace.browser.view', a); return 'none' } catch (e) { return e.code } })\nkrillspace.ready()\n`)
+    writeFileSync(join(actDir, 'plugin.json'), JSON.stringify({ spec: 13, id: 'webact', name: 'Web act', version: '1.0.0', permissions: [`browser-control:https://127.0.0.1:${sitePort}`], main: 'main.js', commands: [{ name: 'file', title: 'File a request', readOnly: false }, { name: 'code', title: 'Open and give the error code', readOnly: false }, { name: 'shot', title: 'Take a picture', readOnly: false }] }))
+    writeFileSync(join(actDir, 'main.js'), `krillspace.handle('file', async ({ url, title }) => { const v = await krillspace.call('krillspace.browser.view', { url }); const ref = (n) => Number(new RegExp('\\\\[(\\\\d+)\\\\] \\\\w+ "' + n + '"').exec(v.text)[1]); const r = await krillspace.call('krillspace.browser.act', { steps: [{ do: 'type', ref: ref('제목'), text: title }, { do: 'click', ref: ref('저장') }] }); return { done: r.done, text: r.page.text } })\nkrillspace.handle('code', async (a) => { try { await krillspace.call('krillspace.browser.view', a); return 'none' } catch (e) { return e.code } })\nkrillspace.handle('shot', async (a) => { try { const r = await krillspace.call('krillspace.browser.shot', a); return { w: r.width, size: r.image.data.length } } catch (e) { return e.code } })\nkrillspace.ready()\n`)
     await pickFolder(actDir)
     await page.click('[data-testid=plugin-pick]')
-    await page.waitForSelector('[data-testid=plugin-preview]:has-text("누르고 입력하기")')
+    await page.waitForSelector('[data-testid=plugin-preview]:has-text("화면을 찍어")')
     await page.screenshot({ path: join(shots, '27j-plugin-control.png') })
     await page.click('[data-testid=plugin-install]')
     await restoreDialog()
@@ -2142,6 +2177,9 @@ async function main() {
     await until('앱 브라우저를 놓음', async () => (await value<string>(page, 'plugin.webact.code', { url: `${siteUrl}/form` })) === 'none')
     const filed = await value<{ done: number; text: string }>(page, 'plugin.webact.file', { url: `${siteUrl}/form`, title: 'e2e-plugin' })
     assert.ok(filed.done === 2 && filed.text.includes('e2e-saved e2e-plugin 요청'), JSON.stringify(filed))
+    const pic2 = await value<{ w: number; size: number }>(page, 'plugin.webact.shot', { text: 'e2e 접수' })
+    assert.ok(pic2.w > 0 && pic2.size > 100, JSON.stringify(pic2))
+    assert.equal(await value(page, 'plugin.webact.shot', { saveTo: 'default' }), 'PLUGIN-0052', '플러그인을 쓰지 않는 업무에는 저장하지 않는다')
     assert.equal(await value(page, 'plugin.webact.code', { url: 'https://example.com/' }), 'WEB-0003', '밝히지 않은 사이트는 열지 않는다')
     await value(page, 'plugin.remove', { id: 'webact' })
     await app.evaluate(({ BaseWindow }) => void setTimeout(() => BaseWindow.getAllWindows().find((x) => x.getTitle().includes('앱 브라우저'))?.close()))
@@ -5616,9 +5654,9 @@ async function main() {
       ['note.create', 'denied'],
     ],
   )
-  // 앱 브라우저 조작: 이번만 허용, 이 작업 동안 허용, 멈춘 뒤 다시 물어 거부, 폰에서 거부. 그 사이 여섯 번은 묻지 않았다. 주소와 넣은 글은 남지 않는다
+  // 앱 브라우저 조작: 이번만 허용, 이 작업 동안 허용, 멈춘 뒤 다시 물어 거부, 폰에서 거부. 그 사이 열두 번은 묻지 않았다. 주소와 넣은 글은 남지 않는다
   assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.closed' && String(l['command']).startsWith('web.')).map((l) => [l['command'], l['result']]), [['web.view', 'allowed'], ['web.act', 'allowed'], ['web.view', 'denied'], ['web.view', 'denied']])
-  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.auto' && l['scope'] === 'session').map((l) => l['command']), ['web.act', 'web.view', 'web.act', 'web.act', 'web.view', 'web.act'])
+  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.auto' && l['scope'] === 'session').map((l) => l['command']), ['web.act', 'web.view', 'web.act', 'web.act', 'web.view', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.act'])
   assert.ok(lines.some((l) => l['event'] === 'web.used' && l['by'] === 'webact') && lines.some((l) => l['event'] === 'web.stopped' && l['why'] === 'stop'), '조작 기록')
   for (const secret of ['e2e 프린터', '/form', 'e2e-plugin']) assert.ok(!raw.includes(secret), `로그에 남으면 안 되는 내용: ${secret}`)
   for (const e of ['connector.added', 'connector.connected', 'connector.tools.skipped', 'connector.removed', 'connector.auth.started', 'connector.auth.done']) assert.ok(lines.some((l) => l['module'] === 'connector' && l['event'] === e), `로그에 있어야 할 사건: ${e}`)

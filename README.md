@@ -151,7 +151,8 @@ The arrow on the button is the AI's virtual pointer. Your own mouse and keyboard
 - For each site it asks whether to allow this once or for the whole task, and it asks again when it moves to another site.
 - The AI does not enter logins, passwords, card numbers or verification codes. Enter those yourself, then tell it to continue.
 - Press **Stop** or close the window to stop it.
-- It reads the page text instead of taking screenshots, and after a click it reads only what changed, which saves tokens.
+- Ask "capture this page and show me" to get a picture of the visible screen, the whole page or a single table under the answer. It is also saved as a PNG in the working folder.
+- To read a page it uses the text instead of screenshots, and after a click it reads only what changed, which saves tokens.
 - You can turn this off in the project settings.
 
 ### Approvals and undo

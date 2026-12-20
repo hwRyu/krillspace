@@ -20,7 +20,7 @@ export function permissionText(p: string): string {
   if (NET_PERMISSION.test(p)) return t('Send requests to {origin} (it can send what it received to that address)', { origin: p.slice(4) })
   if (BROWSER_PERMISSION.test(p) && p.startsWith('browser:https://*.')) return t('Read the text of web pages under {domain} with the app’s browser, where you stay signed in (read only, never your password or cookies)', { domain: p.slice('browser:https://*.'.length) })
   if (BROWSER_PERMISSION.test(p)) return t('Read the text of web pages on {origin} with the app’s browser, where you stay signed in (read only, never your password or cookies)', { origin: p.slice('browser:'.length) })
-  if (BROWSER_CONTROL_PERMISSION.test(p)) return t('Open pages on {origin} in the app’s browser, read them, click and type there as you (except passwords, card numbers and files)', { origin: p.slice('browser-control:'.length) })
+  if (BROWSER_CONTROL_PERMISSION.test(p)) return t('Open pages on {origin} in the app’s browser, read them, click and type there as you (except passwords, card numbers and files), and save pictures of them in the work folder', { origin: p.slice('browser-control:'.length) })
   if (DATA_PERMISSION.test(p)) return t('Read the data the plugin “{plugin}” shares with other plugins', { plugin: p.slice(5) })
   if (TOOLS_PERMISSION.test(p)) return t('Use the tools of the plugin “{plugin}” the same way the AI does (writes ask you every time)', { plugin: p.slice(6) })
   return p

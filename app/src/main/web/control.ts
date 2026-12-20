@@ -1,4 +1,4 @@
-// 앱 브라우저 조작: AI(web.view·web.act)와 플러그인(krillspace.browser.view·act)이 앱 브라우저의 페이지를 보고, 누르고, 글을 넣는다.
+// 앱 브라우저 조작: AI(web.view·web.act·web.shot)와 플러그인(krillspace.browser.view·act·shot)이 앱 브라우저의 페이지를 보고, 누르고, 글을 넣고, 찍는다.
 // - 보이는 앱 브라우저 창 하나를 쓴다(로그인이 유지되는 그 창). 가상 마우스가 움직여 무엇을 하는지 보이고, 주소 줄 아래에 "멈춤"이 있다.
 // - 허락은 사이트(호스트)마다: AI는 승인 창에서(이번 한 번, 또는 이 작업 동안 이 사이트), 플러그인은 설치할 때의 browser-control: 권한으로.
 //   조작하다 다른 사이트로 옮겨 가면 거기서 멈추고, 이어서 하려면 다시 허락받는다.
@@ -13,6 +13,7 @@ import { t } from '../../shared/i18n'
 import type { ModuleLogger } from '../core/log'
 import { webAddress } from '../plugins/browser'
 import { LOOK_MAX, type Located, type Look } from './page'
+import { SHOT_DIR } from './shots'
 
 const ref = z.number().int().min(1)
 export const WEB_KEYS = ['Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', 'Space'] as const
@@ -32,6 +33,13 @@ export const MAX_STEPS = 20
 export const webActInput = z.object({ steps: z.array(webStep).min(1).max(MAX_STEPS) }).strict()
 export const webViewInput = z.object({ url: z.string().min(1).max(2000).optional(), query: z.string().min(1).max(200).optional(), image: z.boolean().optional() }).strict()
 
+/** 찍을 곳: 아무것도 없으면 지금 보이는 화면, full은 페이지 전체, text는 그 글이 든 부분(표·구역 등), selector는 CSS 선택자가 처음 맞는 것 */
+export const webShotInput = z
+  .object({ url: z.string().min(1).max(2000).optional(), full: z.boolean().optional(), text: z.string().min(1).max(200).optional(), selector: z.string().min(1).max(500).optional() })
+  .strict()
+  .refine((a) => [a.full || undefined, a.text, a.selector].filter((x) => x !== undefined).length <= 1, { message: 'Give at most one of full, text, selector' })
+export type ShotPart = Pick<z.infer<typeof webShotInput>, 'full' | 'text' | 'selector'>
+
 /** 조작 한 번(단계 묶음)에 쓰는 가장 긴 시간. 플러그인 명령의 제한(60초)보다 짧다 */
 export const ACT_BUDGET_MS = 45_000
 /** 이만큼 아무것도 하지 않으면 다른 쪽이 쓸 수 있고, 가상 마우스와 "멈춤"을 거둔다 */
@@ -45,6 +53,16 @@ export interface WebImage {
   data: string
 }
 
+export interface ShotImage {
+  png: Buffer
+  width: number
+  height: number
+  /** 너무 길어 아래를 자름 */
+  cut?: boolean
+}
+
+export type WebShot = ShotImage & { url: string; title: string }
+
 /** 앱 브라우저의 창(web-electron.ts의 ElectronWeb). 페이지 쪽 실패는 값으로 알리고 던지지 않는다 */
 export interface WebDriver {
   /** 지금 보이는 페이지(페이지가 띄운 새 창이 있으면 그 창)의 주소. 창이 없으면 undefined */
@@ -53,6 +71,8 @@ export interface WebDriver {
   open(url: string): Promise<boolean>
   look(max: number, query?: string): Promise<Look | null>
   image(): Promise<WebImage | null>
+  /** 페이지를 찍는다. 그런 부분이 없으면 false, 답이 없으면 null */
+  shot(part: ShotPart): Promise<ShotImage | false | null>
   locate(ref: number): Promise<Located | null>
   /** 가상 마우스를 그 자리로 옮긴다 */
   point(x: number, y: number): Promise<void>
@@ -153,7 +173,7 @@ export class WebControl {
   }
 
   /** 승인 창에 보일 것: 사이트와 단계마다 무엇을 하는지(번호 대신 이름) */
-  describe(a: { url?: string; steps?: WebStep[] }): ApprovalInfo['fields'] {
+  describe(a: { url?: string; steps?: WebStep[]; shot?: ShotPart }): ApprovalInfo['fields'] {
     // 이름이 있으면 이름만('button "저장"' → '"저장"'), 없으면 번호와 종류
     const what = (n: number) => /^\S+ (".*")$/s.exec(this.names[n] ?? '')?.[1] ?? `[${n}] ${this.names[n] ?? ''}`.trim()
     const cut = (s: string) => (s.length > 400 ? `${s.slice(0, 400)}…` : s)
@@ -166,11 +186,16 @@ export class WebControl {
       if (s.do === 'wait') return t('Wait')
       return s.do === 'back' ? t('Go back a page') : t('Reload the page')
     }
+    const shot = (p: ShotPart): string => {
+      const at = p.text ?? p.selector
+      const what = p.full ? t('Takes a picture of the whole page') : at ? t('Takes a picture of the part with "{what}"', { what: cut(at) }) : t('Takes a picture of the page as it looks now')
+      return `${what}\n${t('Saves it in the {folder} folder of the work folder', { folder: SHOT_DIR })}`
+    }
     const address = a.url ? readableLink(a.url) : ''
     return [
       { label: t('Site'), value: this.site(a.url) },
       ...(address ? [{ label: t('Address'), value: address.slice(0, 600), ...(address.length > 600 ? { more: address.length - 600 } : {}) }] : []),
-      { label: t('What it does'), value: a.steps ? a.steps.map((s, i) => `${i + 1}. ${line(s)}`).join('\n') : t('Reads the page') },
+      { label: t('What it does'), value: a.shot ? shot(a.shot) : a.steps ? a.steps.map((s, i) => `${i + 1}. ${line(s)}`).join('\n') : t('Reads the page') },
     ]
   }
 
@@ -180,18 +205,46 @@ export class WebControl {
     if (!r.success) throw new AppError('CORE-0002', { field: 'browser', issues: r.error.issues.length })
     const a = r.data
     return this.use(who, 'view', async () => {
-      if (a.url !== undefined) {
-        const url = webAddress(a.url)
-        if (!url) throw new AppError('CORE-0002', { field: 'url' })
-        this.guard(who, url, site)
-        if (!(await this.d.driver.open(url))) throw new AppError('WEB-0007', { reason: 'load' })
-      }
-      this.guard(who, this.d.driver.current(), site)
+      await this.goto(who, a.url, site)
       const page = await this.page(who, a.query)
       if (!a.image) return page
       const image = await this.d.driver.image()
       return image ? { ...page, image } : page
     })
+  }
+
+  /** 페이지를 찍는다(url이 있으면 먼저 연다) */
+  async shot(who: WebWho, input: unknown, site?: string): Promise<WebShot> {
+    const r = webShotInput.safeParse(input ?? {})
+    if (!r.success) throw new AppError('CORE-0002', { field: 'browser', issues: r.error.issues.length })
+    const { url, ...part } = r.data
+    const kinds = part.full ? 'full' : part.text !== undefined ? 'text' : part.selector !== undefined ? 'selector' : 'screen'
+    return this.use(
+      who,
+      'shot',
+      async () => {
+        await this.goto(who, url, site)
+        const img = await this.d.driver.shot(part)
+        this.live()
+        if (img === null) throw new AppError('WEB-0007', { reason: 'script' })
+        if (!img) throw new AppError('WEB-0002', { reason: 'noMatch' })
+        const look = await this.d.driver.look(1)
+        // 찍는 사이 다른 사이트로 넘어갔으면 주지 않는다
+        this.guard(who, this.d.driver.current(), site)
+        return { url: this.d.driver.current()!, title: (look?.title ?? '').slice(0, 300), ...img }
+      },
+      { kinds },
+    )
+  }
+
+  private async goto(who: WebWho, to: string | undefined, site?: string): Promise<void> {
+    if (to !== undefined) {
+      const url = webAddress(to)
+      if (!url) throw new AppError('CORE-0002', { field: 'url' })
+      this.guard(who, url, site)
+      if (!(await this.d.driver.open(url))) throw new AppError('WEB-0007', { reason: 'load' })
+    }
+    this.guard(who, this.d.driver.current(), site)
   }
 
   /** 단계를 차례로 한다. 못 하는 단계가 나오거나 다른 사이트로 옮겨 가면 거기서 멈추고, 그때의 페이지를 돌려준다 */
@@ -332,7 +385,7 @@ export class WebControl {
     return (this.d.now ?? Date.now)()
   }
 
-  private async use<T>(who: WebWho, use: 'view' | 'act', run: (left: () => number) => Promise<T>, more: Record<string, unknown> = {}): Promise<T> {
+  private async use<T>(who: WebWho, use: 'view' | 'act' | 'shot', run: (left: () => number) => Promise<T>, more: Record<string, unknown> = {}): Promise<T> {
     if (this.busy || (this.owner && this.owner.key !== who.key && this.now() - this.owner.at < IDLE_MS)) throw new AppError('WEB-0004')
     if ((this.halted.get(who.key) ?? 0) > this.now()) throw new AppError('WEB-0005', { reason: 'stop' })
     const started = this.now()

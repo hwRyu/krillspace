@@ -1485,10 +1485,10 @@ export const CODES = {
     retryable: false,
   },
   'PLUGIN-0052': {
-    meaning: '플러그인이 업무의 작업 폴더를 읽지 못함(spec 11)',
-    when: 'work.list·work.read: 모르는 업무(project), 그 업무가 이 플러그인을 쓰지 않음(unused), 업무에 작업 폴더가 없음(folder: 정하지 않았거나 지워짐), 경로가 작업 폴더 밖·절대 경로·..(path), 없는 곳(missing), 폴더가 아님(notFolder), 파일이 아님(notFile), 글 파일이 아님(binary), 읽기 실패(read, sysCode)',
+    meaning: '플러그인이 업무의 작업 폴더를 쓰지 못함(spec 11)',
+    when: 'work.list·work.read와 saveTo를 준 krillspace.browser.shot: 모르는 업무(project), 그 업무가 이 플러그인을 쓰지 않음(unused), 업무에 작업 폴더가 없음(folder: 정하지 않았거나 지워짐), 경로가 작업 폴더 밖·절대 경로·..(path), 없는 곳(missing), 폴더가 아님(notFolder), 파일이 아님(notFile), 글 파일이 아님(binary), 읽기 실패(read, sysCode)',
     check: 'reason. unused면 작업 탭 왼쪽 목록의 업무 > 플러그인에서 이 플러그인을 골랐는지(기본 업무에서 고르면 모든 업무), folder면 업무 설정의 작업 폴더. main 스크립트는 meta.project를 project 인자로 넘기는지',
-    user: "The plugin couldn't read the project's work folder.",
+    user: "The plugin couldn't use the project's work folder.",
     retryable: false,
   },
   'WEB-0001': {
@@ -1500,8 +1500,8 @@ export const CODES = {
   },
   'WEB-0002': {
     meaning: '페이지에서 그 번호의 것을 누르거나 고르지 못함',
-    when: 'web.act의 한 단계: 번호가 이제 없음(gone, 페이지가 바뀜), 보이지 않음(hidden), 꺼진 단추(disabled), 다른 것에 가려짐(covered: 가린 것의 글), 읽기 전용 칸(readonly), 입력 칸이 아님(notField·select), 고르기 칸이 아님(notSelect), 그런 항목 없음(noOption), 값의 모양이 맞지 않음(value: 날짜 칸은 2026-12-19), 앞 페이지 없음(noHistory)',
-    check: 'web.act의 stopped.reason. 페이지를 다시 보고(web.view) 새 번호로 한다. covered면 가린 창(알림·동의 창 등)을 먼저 닫는다',
+    when: 'web.act의 한 단계: 번호가 이제 없음(gone, 페이지가 바뀜), 보이지 않음(hidden), 꺼진 단추(disabled), 다른 것에 가려짐(covered: 가린 것의 글), 읽기 전용 칸(readonly), 입력 칸이 아님(notField·select), 고르기 칸이 아님(notSelect), 그런 항목 없음(noOption), 값의 모양이 맞지 않음(value: 날짜 칸은 2026-12-19), 앞 페이지 없음(noHistory). web.shot에서는 찍을 부분을 찾지 못함(noMatch)',
+    check: 'web.act의 stopped.reason. 페이지를 다시 보고(web.view) 새 번호로 한다. covered면 가린 창(알림·동의 창 등)을 먼저 닫는다. noMatch면 web.view로 페이지의 글을 보고 그대로 적는다',
     user: "That part of the page can't be used right now.",
     retryable: true,
   },
@@ -1538,6 +1538,13 @@ export const CODES = {
     when: '주소를 열지 못함(load), 페이지 안의 일이 시간 안에 끝나지 않음(script: 확인 창이 떠 있거나 페이지가 멈춤), 기다린 글이 나오지 않음(noText), 조작 한 번의 시간이 다 됨(time, 45초)',
     check: 'reason. script면 앱 브라우저에 확인 창이 떠 있는지 사용자에게 봐 달라고 한다. time이면 남은 단계를 다시 부른다',
     user: "The page didn't open or stopped responding.",
+    retryable: true,
+  },
+  'WEB-0008': {
+    meaning: '앱 브라우저를 찍은 그림을 저장하지 못함',
+    when: 'web.shot 또는 saveTo를 준 krillspace.browser.shot: 작업 폴더의 screenshots에 쓰지 못함(write), screenshots가 작업 폴더 밖을 가리키는 링크임(outside)',
+    check: 'reason과 sysCode(EACCES 권한, ENOSPC 디스크 공간, EROFS 읽기 전용)',
+    user: "Couldn't save the picture of the page in the work folder.",
     retryable: true,
   },
   'PLUGIN-0051': {

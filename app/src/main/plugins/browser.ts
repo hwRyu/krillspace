@@ -9,7 +9,8 @@
 
 import { z } from 'zod'
 import { browserOrigins } from '../../shared/plugins'
-import type { WebActed, WebControl, WebPage } from '../web/control'
+import type { WebActed, WebControl, WebPage, WebShot } from '../web/control'
+import { saveShot } from '../web/shots'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { originAllowed } from './net'
@@ -40,6 +41,9 @@ export const webReadInput = z
   })
   .strict()
 export const webUrlInput = z.object({ url: z.string().min(1).max(8000) }).strict()
+
+/** 찍은 것: 그림(saveTo가 없을 때), 또는 업무의 작업 폴더에 저장한 파일의 경로 */
+export type PluginShot = Omit<WebShot, 'png'> & ({ image: { mime: string; data: string } } | { file: string })
 
 /** 숨은 창이 읽어 온 것(electron.ts의 ElectronWeb.read) */
 export interface PageRead {
@@ -129,6 +133,8 @@ export class PluginBrowser {
       allowLoopback?: boolean
       /** 앱 브라우저 조작(spec 12) */
       control?: WebControl
+      /** 찍은 그림을 저장할 업무의 작업 폴더. 그 업무가 이 플러그인을 쓰지 않으면 던진다 */
+      workDir?(project: string, plugin: string): string | undefined
       now?: () => number
     },
   ) {}
@@ -143,13 +149,22 @@ export class PluginBrowser {
     throw new AppError('PLUGIN-0016', { plugin: p.id, use: 'browser' })
   }
 
-  /** 앱 브라우저의 페이지를 보고(view) 조작한다(act). browser-control:로 허락한 출처의 페이지만 */
-  async drive(p: { id: string; name: string; granted: readonly string[] }, use: 'view' | 'act', input: unknown): Promise<WebPage | WebActed> {
+  /** 앱 브라우저의 페이지를 보고(view) 조작하고(act) 찍는다(shot). browser-control:로 허락한 출처의 페이지만 */
+  async drive(p: { id: string; name: string; granted: readonly string[] }, use: 'view' | 'act' | 'shot', input: unknown): Promise<WebPage | WebActed | PluginShot> {
     const c = this.d.control
     if (!c) throw new AppError('CORE-0001', { command: `krillspace.browser.${use}` })
     if (!p.granted.some((x) => x.startsWith('browser-control:'))) throw new AppError('PLUGIN-0016', { plugin: p.id, use: 'browser' })
     const who = { key: `plugin:${p.id}`, name: p.name, log: p.id, allowed: (url: string) => allowBrowserUrl(url, p.granted, this.d.allowLoopback, true) }
-    return use === 'view' ? c.view(who, input) : c.act(who, input)
+    if (use === 'view') return c.view(who, input)
+    if (use === 'act') return c.act(who, input)
+    const { saveTo, ...where } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+    if (saveTo !== undefined && (typeof saveTo !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(saveTo))) throw new AppError('CORE-0002', { field: 'saveTo' })
+    // 저장할 곳을 먼저 본다(없으면 찍지 않는다)
+    const dir = saveTo === undefined ? undefined : this.d.workDir?.(saveTo, p.id)
+    if (saveTo !== undefined && !dir) throw new AppError('PLUGIN-0052', { reason: 'folder' })
+    const { png, ...r } = await c.shot(who, where)
+    if (!dir) return { ...r, image: { mime: 'image/png', data: png.toString('base64') } }
+    return { ...r, file: (await saveShot(dir, hostOf(r.url), png)).file }
   }
 
   /** 페이지의 글을 읽는다(로그인된 세션으로, 읽기만) */

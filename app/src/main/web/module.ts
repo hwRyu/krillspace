@@ -1,9 +1,10 @@
-// 앱 브라우저 조작의 AI 명령: web.view(보기)와 web.act(누르기·넣기). 엔진은 web/control.ts.
-// 둘 다 쓰기 명령으로 둔다: 로그인된 페이지의 글을 AI에게 주는 것도, 누르는 것도 그 사이트를 사용자가 허락해야 한다(승인 창, 사이트마다).
+// 앱 브라우저 조작의 AI 명령: web.view(보기), web.act(누르기·넣기), web.shot(찍어서 저장하고 보여 주기). 엔진은 web/control.ts.
+// 모두 쓰기 명령으로 둔다: 로그인된 페이지의 글을 AI에게 주는 것도, 누르는 것도 그 사이트를 사용자가 허락해야 한다(승인 창, 사이트마다).
 import { z } from 'zod'
 import { ToolText, type CommandContext, type CommandRegistry } from '../core/commands'
 import { actText, viewText } from './brief'
-import { webActInput, webViewInput, type WebControl, type WebWho } from './control'
+import { hostOf, webActInput, webShotInput, webViewInput, type WebControl, type WebWho } from './control'
+import { saveShot, SHOT_DIR } from './shots'
 
 /** AI에게 보일 페이지를 읽어 두는 길이(한 번에 주는 것은 brief.ts의 VIEW_MAX) */
 const AI_LOOK_MAX = 200_000
@@ -12,6 +13,8 @@ export interface WebModuleDeps {
   control: WebControl
   /** 이 요청이 든 작업(작업 탭이면 대화, 터미널이면 그 터미널). 한 작업이 창을 쓰는 동안 다른 작업은 기다린다 */
   session(term?: string): string
+  /** 찍은 그림을 둘 폴더(그 작업의 폴더) */
+  folder(term?: string): string
 }
 
 export function registerWebControl(commands: CommandRegistry, d: WebModuleDeps): void {
@@ -78,6 +81,32 @@ export function registerWebControl(commands: CommandRegistry, d: WebModuleDeps):
       const before = seen.get(w.key)
       remember(w.key, r.page.text)
       return new ToolText(actText(r, a.steps.length, before))
+    },
+  })
+  commands.register({
+    id: 'web.shot',
+    title: 'Take a picture of a page in the app browser',
+    module: 'web',
+    readOnly: false,
+    help:
+      `앱 브라우저의 페이지를 찍어 작업 폴더의 ${SHOT_DIR} 폴더에 PNG로 저장하고 사용자에게 보여 준다(ui_show를 다시 부르지 않는다). 사용자가 캡처·스크린샷을 달라고 하거나 보고서에 화면을 넣을 때 쓴다. ` + // i18n-ok
+      'url을 주면 그 주소를 열고, 없으면 지금 열린 페이지를 찍는다. 찍을 곳은 하나만 고른다: 없으면 지금 보이는 화면, full: true는 페이지 전체(아주 길면 아래가 잘린다), text는 그 글이 든 표나 구역(제목의 글이면 그 제목 아래 부분), selector는 CSS 선택자가 처음 맞는 것. ' + // i18n-ok
+      '돌려주는 것은 파일 경로와 크기뿐이다. 페이지의 내용을 알려고 부르지 않는다: 그때는 web_view를 쓴다. 사이트마다 사용자가 허락한다.', // i18n-ok
+    args: webShotInput,
+    check: (a, ctx) => void site(a.url, ctx),
+    scope: (a) => ({ key: `web:${d.control.site(a.url)}`, label: d.control.site(a.url) }),
+    fields: ({ url, ...shot }) => d.control.describe({ ...(url ? { url } : {}), shot }),
+    run: async (a, ctx) => {
+      const r = await d.control.shot(who(ctx), a, take(ctx))
+      const saved = await saveShot(d.folder(ctx.term), hostOf(r.url), r.png)
+      // 보여 주지 못해도 저장은 된 것이다
+      const shown = await commands.execute('ui.show', { file: saved.path, ...(r.title.trim() ? { title: r.title.trim().slice(0, 120) } : {}) }, ctx).then(
+        () => true,
+        () => false,
+      )
+      return new ToolText(
+        `saved: ${saved.path}\nsize: ${r.width}x${r.height}${r.cut ? ' (the page is longer; the bottom is cut off)' : ''}\nurl: ${r.url}${r.title ? `\ntitle: ${r.title}` : ''}\n${shown ? 'The user can see it now. Do not show it again.' : 'It could not be shown to the user. Tell them where the file is.'}`,
+      )
     },
   })
 }

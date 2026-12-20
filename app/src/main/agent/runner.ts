@@ -154,7 +154,7 @@ export interface AgentRunnerDeps {
  * 그림과 파일을 보여 줄 때도 말해 주지 않으면 경로만 적는다
  */
 export const CODEX_APP_NOTE =
-  'To open, read or operate a website, use the krillspace tools web_view and web_act: they work in the Krillspace app browser the user can see and ask the user for each site. If they are not in your tool list, look them up first. Do not use any other browser or computer control tool (such as cua_repl) unless the user names it.' +
+  'To open, read or operate a website, use the krillspace tools web_view and web_act: they work in the Krillspace app browser the user can see and ask the user for each site. To give the user a picture of a page, use web_shot. If they are not in your tool list, look them up first. Do not use any other browser or computer control tool (such as cua_repl) unless the user names it.' +
   ' To show the user pictures or files, call the krillspace tool ui_show (several at once with files): pictures open right under your answer. Image links or paths written in the answer are not drawn. Save pictures you make as files in the work folder, then show them this way.'
 
 /** Codex에 앱 MCP 토큰을 줄 환경 변수 이름 */

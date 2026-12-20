@@ -335,6 +335,11 @@ export const main: Record<string, string> = {
   'Reload the page': '새로 고침',
   Site: '사이트',
   'Reads the page': '페이지를 읽음',
+  'Takes a picture of the whole page': '페이지 전체를 찍음',
+  'Takes a picture of the part with "{what}"': '"{what}" 부분을 찍음',
+  'Takes a picture of the page as it looks now': '지금 보이는 화면을 찍음',
+  'Saves it in the {folder} folder of the work folder': '작업 폴더의 {folder} 폴더에 저장함',
   'Read a page in the app browser': '앱 브라우저의 페이지 읽기',
+  'Take a picture of a page in the app browser': '앱 브라우저의 페이지 찍기',
   'Click and type in the app browser': '앱 브라우저에서 누르고 입력하기',
 }

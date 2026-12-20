@@ -2508,5 +2508,5 @@ export const ui: Record<string, string> = {
   'Allow this site for this task': '이 작업 동안 이 사이트 허용',
   'Show full address': '주소 모두 보기',
   'Show less': '접기',
-  'Open pages on {origin} in the app’s browser, read them, click and type there as you (except passwords, card numbers and files)': '앱 브라우저에서 {origin}의 페이지를 열어 읽고, 사용자의 로그인으로 누르고 입력하기(암호, 카드 번호, 파일은 제외)',
+  'Open pages on {origin} in the app’s browser, read them, click and type there as you (except passwords, card numbers and files), and save pictures of them in the work folder': '앱 브라우저에서 {origin}의 페이지를 열어 읽고, 사용자의 로그인으로 누르고 입력하고(암호, 카드 번호, 파일은 제외), 화면을 찍어 작업 폴더에 저장하기',
 }
