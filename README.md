@@ -51,6 +51,7 @@ It uses the AI agent installed on your PC. **Claude Code** and **Codex** are sup
 - The AI asks for approval before it edits a note, posts a message or clicks a button on a website. You can undo its note edits and the events it creates.
 - It runs on the AI agent subscription you already have, without an API key. If you hit a usage limit, it can continue automatically once the limit resets.
 - Schedules start the AI at a set time, on a meeting reminder or when someone mentions you in a channel.
+- Browser control is built in. Without a browser extension or a browser MCP server, the AI can open and read sites, fill in forms and take screenshots.
 - Plugins add screens and AI tools. You can also add MCP servers, skills and hooks from inside the app.
 
 ## On your phone
@@ -143,6 +144,8 @@ Each project has a list of its artifacts. If you say "add this week to that stat
 ### Operating websites
 
 The AI can use internal sites that have no API through the app's own browser. Sites you have signed in to stay signed in.
+
+You don't install a browser extension or a separate browser MCP server such as Playwright MCP. The tools for opening, reading, clicking and capturing pages are built into the app and are connected automatically to the AI doing the task.
 
 <img src="docs/images/web-control.png" width="880" alt="In the app browser, the AI has filled in a service desk form and pressed Submit">
 
