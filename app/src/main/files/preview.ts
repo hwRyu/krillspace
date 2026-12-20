@@ -117,7 +117,7 @@ const clean = (s: string) => s.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
 // ---- Chromium이 직접 그리는 파일: 토큰이 든 주소로 건넨다 ----
 
 export const PREVIEW_SCHEME = 'krillspace-file'
-const MAX_TOKENS = 64
+const MAX_TOKENS = 256
 
 interface Grant {
   path: string

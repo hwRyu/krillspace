@@ -16,7 +16,7 @@ import { loadOrCreateDevice, type DeviceKey } from './core/device'
 import { reportRejection, reportUncaught, reportWindowGone } from './core/faults'
 import { Identity, registerIdentity } from './core/identity'
 import { makeCommandHandler, makeRendererErrorHandler, type IpcSender } from './core/ipc'
-import { LinkRegistry, makeLink } from './core/links'
+import { LinkRegistry, makeLink, parseLink } from './core/links'
 import { describeCause, Logger, newOpId } from './core/log'
 import { DataLocation } from './core/datalocation'
 import { applyRestore, AUTO_KEEP, BACKUP_EXT, BACKUP_STATE, backupKeyFrom, emptyDir, extractBackup, freeDir, MOVED_FILE, readBackupHeader, RESTORE_PENDING, STAGING_DIR, writeBackup, type BackupHeader, type BackupSecrets, type RestorePending } from './core/backup'
@@ -1468,6 +1468,21 @@ async function main() {
     noteRoots: () => [vaultDir(), ...noteRoots().map((r) => r.dir)],
     fileId: (p) => files.handle(p),
     show: (req) => bus.emit({ name: 'ui.show', show: req }),
+    keep: (who, items) => {
+      const run = who.slice(6)
+      // 다시 켠 뒤에도 열리게 파일 ID를 남긴다
+      const thread = agents.threadOf(run)
+      if (!thread || !agentThreads.where(thread) || !agents.addShows(run, items)) return false
+      for (const x of items) if (x.kind === 'file') files.keep(parseLink(x.link).id)
+      return true
+    },
+    titleOf: (link) => {
+      try {
+        return links.resolve(link).title
+      } catch {
+        return undefined // 이름을 모르는 링크. 화면이 종류로 보인다
+      }
+    },
     log: logger.module('ui'),
   })
   // 아티팩트: AI가 만든 웹 페이지·문서·순서도 등을 모아 두고 판을 쌓는다

@@ -90,7 +90,7 @@ function setup(dir = tmp()) {
       : [fileRow('f2', '보고서.docx', 'office'), fileRow('f3', '보고서 폴더', 'folder')],
   )
   reg('file.searchText', () => ({ results: [{ id: 'f2', link: '', name: '보고서.docx', dir: '~/문서', snippet: '겹침' }, { id: 'f4', link: '', name: '계약.hwp', dir: '~/문서', snippet: '…보고서…' }], indexing: true, on: true, files: 2 }))
-  reg('file.info', (a) => (a.id === 'f4' ? fileRow('f4', '계약.hwp', 'hwp') : fileRow(String(a.id), '보고서.docx', 'office')))
+  reg('file.info', (a) => (a.id === 'f1' ? fileRow('f1', '아이콘.png', 'image') : a.id === 'f4' ? fileRow('f4', '계약.hwp', 'hwp') : fileRow(String(a.id), '보고서.docx', 'office')))
   reg('file.text', (a) => ({ text: '본문', offset: a.offset, total: 2, truncated: false }))
   reg('file.bytes', (a) => {
     if (a.id === 'f9') return { data: '', total: 200 * 1024 * 1024, mtime: 1 }
@@ -177,6 +177,8 @@ describe('파일 탭', () => {
     const { a } = await join1()
     expect((await a.call({ m: 'file', id: 'f2' })).value).toMatchObject({ name: '보고서.docx', doc: 'docx', type: expect.stringContaining('wordprocessingml') })
     expect((await a.call({ m: 'file', id: 'f4' })).value).not.toHaveProperty('doc')
+    // AI가 보여 준 작은 그림은 줄이지 않고 원본 그대로 온다
+    expect((await a.call({ m: 'fileThumb', id: 'f1', big: true })).value).toMatch(/^data:image\/png;base64,BwcH/)
     expect((await a.call({ m: 'fileText', id: 'f4', offset: 0 })).value).toMatchObject({ text: '본문' })
     const one = (await a.call({ m: 'filePart', id: 'f2', offset: 0 })).value as { data: string; total: number }
     const two = (await a.call({ m: 'filePart', id: 'f2', offset: MOBILE_FILE_PART })).value as { data: string }

@@ -140,6 +140,8 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 const VIEWER_TYPES: Record<string, string> = { ...TYPES, '.mjs': 'text/javascript; charset=utf-8', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream', '.ttf': 'font/ttf' }
 const VIEWER_FILE = /^\/viewer\/(index\.html|artifact\.html|assets\/[\w.-]+|pdfjs\/(?:cmaps|standard_fonts)\/[\w.-]+)$/
 /** 뷰어는 웹 앱 안의 출처 없는 프레임(sandbox)에서 돈다: 저장 공간과 통로에 닿지 못하고, 파일은 웹 앱이 건넨다 */
+/** 이보다 작은 그림은 작은 그림을 따로 만들지 않고 원본을 폰에 보낸다 */
+const SMALL_PICTURE = 256 * 1024
 const VIEWER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
@@ -1017,7 +1019,13 @@ export class MobileGateway {
         return { id: f.id, name: f.name, dir: f.dir, kind: f.kind, size: f.size, mtime: f.mtime, ...(type ? { type } : {}), ...(doc && doc !== 'hwp' && this.d.viewerDir && f.size <= MAX_DOC_BYTES ? { doc } : {}) } satisfies MobileFileInfo
       }
       case 'fileThumb':
-        return exec('file.thumbnail', { id: call.id, size: 96 })
+        // 작은 그림(아이콘, 픽셀 아트)은 줄이지 않고 그대로 준다
+        if (call.big === true) {
+          const f = (await exec('file.info', { id: call.id })) as FileHit
+          const type = f.kind === 'image' ? mimeOf(f.name) : undefined
+          if (type && f.size > 0 && f.size <= SMALL_PICTURE) return `data:${type};base64,${((await exec('file.bytes', { id: call.id, offset: 0, limit: SMALL_PICTURE })) as { data: string }).data}`
+        }
+        return exec('file.thumbnail', { id: call.id, size: call.big === true ? 320 : 96 })
       case 'fileText':
         return exec('file.text', { id: call.id, offset: call.offset, limit: FILE_CHARS })
       case 'filePart': {

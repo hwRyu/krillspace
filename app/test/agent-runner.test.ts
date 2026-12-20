@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
 import { agentKindOf, agentLabel, commandFor, isClaude, isCodex, modelName } from '../src/shared/agentKind'
-import { AgentRunner, CODEX_WEB_NOTE, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
+import { AgentRunner, CODEX_APP_NOTE, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
 import { AgentModels } from '../src/main/agent/models'
 import { TODO_NOTE } from '../src/main/agent/todos'
 import { makeLogger, tmp } from './helpers'
@@ -332,6 +332,21 @@ describe('뒤에서 도는 에이전트', () => {
     await procs.at(-1)!.end(127)
   })
 
+  it('보여 준 것을 차례에 남긴다: 같은 파일은 하나만, 긴 글은 앞부분만, 끝난 차례에는 넣지 않는다', () => {
+    const t = setup('claude')
+    const run = t.runner.start('task', 'x', 't', undefined, {})
+    const shows = () => t.runner.list().find((x) => x.id === run.id)!.shows!
+    expect(t.runner.addShows(run.id, [{ kind: 'file', title: 'a.png', link: 'krillspace://file/f1', image: true }, { kind: 'markdown', title: '글', text: 'x'.repeat(60_000) }])).toBe(true)
+    expect(shows()[1]).toMatchObject({ kind: 'markdown', cut: true })
+    expect((shows()[1] as { text: string }).text).toHaveLength(50_000)
+    t.runner.addShows(run.id, [{ kind: 'file', title: 'a2.png', link: 'krillspace://file/f1', image: true }])
+    expect(shows().map((x) => x.title)).toEqual(['글', 'a2.png'])
+    for (let i = 0; i < 60; i++) t.runner.addShows(run.id, [{ kind: 'file', title: `${i}`, link: `krillspace://file/g${i}` }])
+    expect(shows()).toHaveLength(48)
+    t.runner.stop(run.id)
+    expect(t.runner.addShows(run.id, [{ kind: 'markdown', title: '', text: 'x' }])).toBe(false)
+  })
+
   it('대화에서 고른 모델은 업무의 것보다 앞서고, 설정의 AI가 아닌 대화에도 쓴다', async () => {
     const a = setup('claude')
     a.runner.start('task', 'x', 't', undefined, { agent: 'claude', model: 'opus', threadModel: 'sonnet' })
@@ -425,7 +440,7 @@ describe('Codex CLI', () => {
     await wait()
     p.line({ id: req(p, 'thread/start').id, result: { thread: { id: 'thr-1' } } })
     await wait()
-    expect(req(p, 'turn/start').params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `${CODEX_WEB_NOTE}\n\n${TODO_NOTE}\n\n---\n\n이 그림 봐 줘` }, { type: 'localImage', path: '/x/a/image.png' }] })
+    expect(req(p, 'turn/start').params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `${CODEX_APP_NOTE}\n\n${TODO_NOTE}\n\n---\n\n이 그림 봐 줘` }, { type: 'localImage', path: '/x/a/image.png' }] })
     expect(codexArgs({ resume: 'abc-1', images: ['/x/a/image.png', '/x/b/a,b.png'] }).slice(-4)).toEqual(['resume', 'abc-1', '--image=/x/a/image.png', '-'])
   })
 
@@ -453,7 +468,7 @@ describe('Codex CLI', () => {
     expect(a.runner.list()[0].model).toBe('gpt-6-luna')
     await wait()
     const turn = req(p, 'turn/start')
-    expect(turn.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `팀 지침\n\n${CODEX_WEB_NOTE}\n\n${TODO_NOTE}\n\n---\n\n할 일` }] })
+    expect(turn.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `팀 지침\n\n${CODEX_APP_NOTE}\n\n${TODO_NOTE}\n\n---\n\n할 일` }] })
     p.line({ id: turn.id, result: { turn: { id: 'turn-1', status: 'inProgress' } } })
     p.line({ method: 'turn/started', params: { threadId: 'thr-1', turn: { id: 'turn-1', items: [] } } })
     p.line({ method: 'item/started', params: { item: { id: 'i1', type: 'mcpToolCall', server: 'krillspace', tool: 'notes_search', status: 'inProgress' } } })
@@ -636,7 +651,7 @@ describe('Codex CLI', () => {
     expect(l.args.slice(0, 6)).toEqual(['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-c'])
     expect(l.args.at(-1)).toBe('-')
     await wait()
-    expect(a.procs[1].input).toBe(`팀 지침\n\n${CODEX_WEB_NOTE}\n\n${TODO_NOTE}\n\n---\n\n할 일`)
+    expect(a.procs[1].input).toBe(`팀 지침\n\n${CODEX_APP_NOTE}\n\n${TODO_NOTE}\n\n---\n\n할 일`)
     expect(() => a.runner.steer(run.id, '중간 말')).toThrow(expect.objectContaining({ code: 'AGENT-0036' }))
     a.procs[1].line({ type: 'thread.started', thread_id: '0199a213-81c0-7800-8aa1-bbab2a035a53' })
     a.procs[1].line({ type: 'item.completed', item: { id: 'i3', type: 'agent_message', text: '끝났습니다' } })

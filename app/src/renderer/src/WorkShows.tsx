@@ -15,9 +15,9 @@ export type WorkShow = ({ kind: 'file'; title: string; link: string } | { kind: 
 /** 쌓아 두는 수 */
 export const MAX_WORK_SHOWS = 8
 
-/** 새 것을 앞에 더한다. 같은 링크는 하나만(앞으로 옮김) */
+/** 새 것을 앞에 더한다. 같은 링크나 같은 글은 하나만(앞으로 옮김) */
 export function addWorkShow(list: WorkShow[], item: WorkShow): WorkShow[] {
-  const same = (x: WorkShow) => item.kind !== 'markdown' && x.kind !== 'markdown' && x.link === item.link
+  const same = (x: WorkShow) => (item.kind === 'markdown' ? x.kind === 'markdown' && x.text === item.text : x.kind !== 'markdown' && x.link === item.link)
   // 이름 없이 다시 연 것(글 속의 링크를 누름)은 알고 있던 이름을 그대로 쓴다
   const known = item.title ? '' : (list.find(same)?.title ?? '')
   return [known ? { ...item, title: known } : item, ...list.filter((x) => !same(x))].slice(0, MAX_WORK_SHOWS)

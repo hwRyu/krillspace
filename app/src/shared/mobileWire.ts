@@ -183,7 +183,7 @@ export type MobileCall =
   // 파일(읽기만): 글이 없으면 최근에 고친 것. 내용은 조각으로(filePart) 또는 글로(fileText) 받는다
   | { m: 'files'; query?: string }
   | { m: 'file'; id: string }
-  | { m: 'fileThumb'; id: string }
+  | { m: 'fileThumb'; id: string; /** AI가 보여 준 그림: 크게(답 아래에 펼치는 것) */ big?: boolean }
   | { m: 'fileText'; id: string; offset: number }
   | { m: 'filePart'; id: string; offset: number }
   /** PC의 파일을 AI에게 맡길 첨부로(→ AgentAttachment). 폰을 거치지 않는다 */

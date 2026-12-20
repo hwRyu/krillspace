@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CommandRegistry } from '../src/main/core/commands'
 import { findBySuffix, registerShow, type ShowRequest } from '../src/main/core/show'
+import type { AgentShow } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
+import { smallScale } from '../src/shared/shows'
 import { findTermLinks, joinLines, pathContinues } from '../src/shared/termlinks'
 import { lastOsc7 } from '../src/main/term/manager'
 import { linkShell, writeLink } from '../src/main/mcp/link'
@@ -45,21 +47,24 @@ function setup() {
   writeFileSync(join(other, 'secret.md'), 's')
   symlinkSync(join(other, 'secret.md'), join(work, 'link.md'))
   const shown: ShowRequest[] = []
+  const kept: { term: string; items: AgentShow[] }[] = []
   const ids = new Map<string, string>()
   const commands = new CommandRegistry(makeLogger())
   registerShow(commands, {
-    foldersOf: (term) => (term === 't1' ? [join(work, 'out'), work] : []),
+    foldersOf: (term) => (term === 't1' || term?.startsWith('agent-') ? [join(work, 'out'), work] : []),
     noteRoots: () => [notes],
     fileId: (p) => {
       if (!ids.has(p)) ids.set(p, `f${String(ids.size).padStart(16, '0')}`)
       return ids.get(p)!
     },
     show: (r) => shown.push(r),
+    keep: (term, items) => (term === 'agent-chat' ? (kept.push({ term, items }), true) : false),
+    titleOf: () => '링크의 제목',
     log: makeLogger().module('ui'),
   })
   const ai = (args: unknown, term = 't1') => commands.execute('ui.show', args, { opId: 'o', source: 'ai', term })
   const ui = (args: unknown) => commands.execute('ui.openPath', args, { opId: 'o', source: 'ui' })
-  return { work, notes, other, shown, ids, commands, ai, ui }
+  return { work, notes, other, shown, kept, ids, commands, ai, ui }
 }
 
 const codeOf = async (p: Promise<unknown>) => {
@@ -109,6 +114,42 @@ describe('AI가 보여 주기(ui.show)', () => {
     expect(await codeOf(t.ai({ markdown: 'a', link: 'krillspace://note/n1' }))).not.toBe('ok')
     expect(await codeOf(t.ai({}))).not.toBe('ok')
     expect(await codeOf(t.ai({ link: 'https://example.com' }))).not.toBe('ok')
+  })
+
+  it('작업 탭 대화에서 보여 준 것은 차례에 남고, 그림은 옆 칸에 또 띄우지 않는다', async () => {
+    const t = setup()
+    writeFileSync(join(t.work, 'b.PNG'), 'x')
+    writeFileSync(join(t.work, 'memo.md'), 'x')
+    expect(await t.ai({ files: ['out/chart.png', 'b.PNG', 'memo.md', './out/chart.png'] }, 'agent-chat')).toEqual({ shown: true, kind: 'file', count: 3 })
+    expect(t.kept[0].items).toMatchObject([
+      { kind: 'file', title: 'chart.png', image: true },
+      { kind: 'file', title: 'b.PNG', image: true },
+      { kind: 'file', title: 'memo.md' },
+    ])
+    expect(t.kept[0].items[2]).not.toHaveProperty('image')
+    expect(t.shown).toMatchObject([{ kind: 'file', title: 'memo.md', work: true }])
+    await t.ai({ link: 'krillspace://note/n1' }, 'agent-chat')
+    expect(t.kept[1].items).toEqual([{ kind: 'link', title: '링크의 제목', link: 'krillspace://note/n1' }])
+    // 대화에 남지 않는 실행(채널에서 맡긴 일)은 그림도 옆 칸에. 첫 파일이 맨 앞에 오게 거꾸로 온다
+    t.shown.length = 0
+    await t.ai({ files: ['out/chart.png', 'b.PNG'] }, 'agent-other')
+    expect(t.shown).toMatchObject([{ title: 'b.PNG', work: true }, { title: 'chart.png', work: true }])
+  })
+
+  it('터미널에서 여러 장은 한 번에 띄우고, 하나라도 볼 수 없는 파일이면 아무것도 띄우지 않는다', async () => {
+    const t = setup()
+    writeFileSync(join(t.work, 'b.png'), 'x')
+    await t.ai({ files: ['out/chart.png', 'b.png'], title: '아이콘' })
+    expect(t.shown).toMatchObject([{ kind: 'files', title: '아이콘', items: [{ title: 'chart.png' }, { title: 'b.png' }] }])
+    expect(t.kept).toEqual([])
+    expect(await codeOf(t.ai({ files: ['b.png', join(t.other, 'secret.md')] }))).toBe('CORE-0022')
+    expect(await codeOf(t.ai({ files: ['b.png'], file: 'b.png' }))).not.toBe('ok')
+    expect(await codeOf(t.ai({ files: Array.from({ length: 25 }, () => 'b.png') }))).not.toBe('ok')
+    expect(t.shown).toHaveLength(1)
+  })
+
+  it('작은 그림만 정수 배로 키운다', () => {
+    expect([smallScale(32, 32, 128), smallScale(32, 16, 100), smallScale(100, 100, 128), smallScale(2000, 10, 128), smallScale(0, 0, 128)]).toEqual([4, 3, 1, 1, 1])
   })
 
   it('보여 주기만 하므로 AI가 승인 없이 부른다', () => {

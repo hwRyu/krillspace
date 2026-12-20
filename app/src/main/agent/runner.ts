@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentKindOf, isClaude, isCodex } from '../../shared/agentKind'
-import type { AgentKind, AgentMode, AgentRun, AiAccess } from '../../shared/api'
+import type { AgentKind, AgentMode, AgentRun, AgentShow, AiAccess } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
@@ -33,6 +33,10 @@ const LIMIT_CHECK_MS = 30_000
 export const KEEP_RUNS = 20
 const MAX_ANSWER = 200_000
 const MAX_STEPS = 200
+/** 한 차례에 남기는 보여 준 것의 수와, 그 글의 길이(대화 기록에 저장되므로 앞부분만) */
+export const MAX_SHOWS = 48
+export const MAX_SHOW_TITLE = 200
+export const MAX_SHOW_TEXT = 50_000
 const MAX_LINE = 4 * 1024 * 1024
 /** 한 차례에 끼어들 수 있는 말의 수와 길이 */
 export const MAX_STEERS = 20
@@ -147,9 +151,11 @@ export interface AgentRunnerDeps {
 /**
  * Codex에 늘 붙이는 안내. Codex에는 스스로 가진 브라우저 도구(cua_repl 등)가 있어, 말해 주지 않으면 그쪽을 고른다.
  * 앱의 도구라야 사용자가 보는 앱 브라우저에서 사이트마다 승인을 받고 움직인다
+ * 그림과 파일을 보여 줄 때도 말해 주지 않으면 경로만 적는다
  */
-export const CODEX_WEB_NOTE =
-  'To open, read or operate a website, use the krillspace tools web_view and web_act: they work in the Krillspace app browser the user can see and ask the user for each site. If they are not in your tool list, look them up first. Do not use any other browser or computer control tool (such as cua_repl) unless the user names it.'
+export const CODEX_APP_NOTE =
+  'To open, read or operate a website, use the krillspace tools web_view and web_act: they work in the Krillspace app browser the user can see and ask the user for each site. If they are not in your tool list, look them up first. Do not use any other browser or computer control tool (such as cua_repl) unless the user names it.' +
+  ' To show the user pictures or files, call the krillspace tool ui_show (several at once with files): pictures open right under your answer. Image links or paths written in the answer are not drawn. Save pictures you make as files in the work folder, then show them this way.'
 
 /** Codex에 앱 MCP 토큰을 줄 환경 변수 이름 */
 export const CODEX_TOKEN_ENV = 'KRILLSPACE_MCP_TOKEN'
@@ -542,7 +548,7 @@ export class AgentRunner {
     const todoNote = run.mode !== 'plan' && !o.dbSource ? TODO_NOTE : ''
     // Codex에 줄 글: 지시문을 앞에 붙인다
     const codexText = (note = ''): string => {
-      const head = [o.system?.trim(), appMcp && !o.dbSource && CODEX_WEB_NOTE, todoNote, note].filter(Boolean).join('\n\n')
+      const head = [o.system?.trim(), appMcp && !o.dbSource && CODEX_APP_NOTE, todoNote, note].filter(Boolean).join('\n\n')
       return head ? `${head}\n\n---\n\n${prompt}` : prompt
     }
     let own: CodexOwn | undefined
@@ -891,6 +897,21 @@ export class AgentRunner {
     const copy = { ...live.run, steps: [...live.run.steps] }
     this.d.changed(copy)
     return copy
+  }
+
+  /** 그 실행이 사용자에게 보여 준 것을 차례에 남긴다. 같은 파일·노트는 하나만(뒤로 옮김). 도는 실행이 아니면 false */
+  addShows(id: string, items: AgentShow[]): boolean {
+    const live = this.runs.get(id)
+    if (!live || live.run.state !== 'running') return false
+    const { run } = live
+    const add = items.map((x): AgentShow => {
+      const title = x.title.slice(0, MAX_SHOW_TITLE)
+      return x.kind === 'markdown' && x.text.length > MAX_SHOW_TEXT ? { ...x, title, text: x.text.slice(0, MAX_SHOW_TEXT), cut: true } : { ...x, title }
+    })
+    const again = new Set(add.map((x) => (x.kind === 'markdown' ? '' : x.link)))
+    run.shows = [...(run.shows ?? []).filter((x) => x.kind === 'markdown' || !again.has(x.link)), ...add].slice(-MAX_SHOWS)
+    this.d.changed({ ...run, steps: [...run.steps] })
+    return true
   }
 
   /** 앱을 끌 때 */

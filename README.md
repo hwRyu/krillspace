@@ -107,6 +107,8 @@ When a task has several steps, the AI's steps appear as a list above the answer 
 
 The title row of a conversation shows the AI and model in use. Click it to change the model for that conversation at any point.
 
+Pictures the AI makes open right under the answer, side by side if there are several. Click one to enlarge it and move between them. Documents and tables stay as cards you can open.
+
 ### Adding instructions midway
 
 You can keep typing while the AI is working. What you send is added to the task in progress, so you don't have to stop it and start over.

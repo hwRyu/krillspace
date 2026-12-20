@@ -13,7 +13,7 @@ import { ago, Head, Icon, saveToPhone, size, useApp } from './ui'
 export type FileTarget = { id: string; n: number }
 
 /** 이보다 크면 누를 때만 받는다(폰의 데이터를 아낀다) */
-const AUTO_MAX = 10 * 1024 * 1024
+export const AUTO_MAX = 10 * 1024 * 1024
 /** 뷰어가 이만큼 답이 없으면 글로 보인다 */
 const VIEWER_MS = 40_000
 
@@ -126,7 +126,7 @@ function Thumb({ f }: { f: MobileFileRow }) {
 type Bytes = { blob?: Blob; done: number; loading: boolean; failed: boolean; load(): Promise<Blob | undefined> }
 
 /** 파일을 조각으로 받는다. 끊기면 받은 데까지 두었다가 이어 받는다 */
-function useBytes(client: MobileClient, f: MobileFileInfo | null, fail: (e: unknown) => void): Bytes {
+export function useBytes(client: MobileClient, f: MobileFileInfo | null, fail: (e: unknown) => void): Bytes {
   const [s, set] = useState<{ blob?: Blob; done: number; loading: boolean; failed: boolean }>({ done: 0, loading: false, failed: false })
   const got = useRef<{ parts: Uint8Array<ArrayBuffer>[]; at: number; total: number; mtime: number; blob?: Blob }>({ parts: [], at: 0, total: -1, mtime: 0 })
   const running = useRef<Promise<Blob | undefined>>(undefined)

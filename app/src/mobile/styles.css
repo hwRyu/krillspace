@@ -229,6 +229,21 @@ button.m-sub { max-width: 100%; padding: 2px 0; border: 0; background: none; fon
 .m-artifact-search input[type=checkbox] { width: auto; }
 .m-artifacts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .m-artifacts button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; text-align: left; }
+/* AI가 보여 준 그림: 투명한 자리는 바둑무늬로 */
+.m-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.m-shots.one { display: block; }
+.m-shots button { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font: inherit; color: inherit; }
+.m-shots.one button { max-width: 320px; }
+.m-shot { display: flex; align-items: center; justify-content: center; height: 100px; min-width: 0; align-self: stretch; }
+.m-shots.one .m-shot { height: auto; min-height: 120px; }
+.m-shot img, .m-slide img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; background: repeating-conic-gradient(#e4e4e4 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.m-shots.one .m-shot img { max-height: 320px; }
+.m-shot img.small, .m-slide img.small { image-rendering: pixelated; }
+.m-shot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-size: 12px; align-self: center; }
+.m-show-page { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.m-show-page.dark { background: #000; }
+.m-slides { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+.m-slide { flex: 0 0 100%; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px); scroll-snap-align: center; scroll-snap-stop: always; color: #fff; box-sizing: border-box; }
 .m-artifacts svg, .m-list li svg { flex: none; color: var(--accent); }
 
 /* 탭 화면을 덮는 화면(양식 채우기, 자료 고르기). 위의 승인 칸과 아래 탭은 그대로 보인다 */

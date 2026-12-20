@@ -300,9 +300,17 @@ export interface AgentRun {
   model?: string
   /** AI가 세운 단계 목록(차례로). 일하는 동안 바뀐다. 간단한 일이면 없음 */
   todos?: AgentTodo[]
+  /** AI가 이 차례에 사용자에게 보여 준 것(ui.show). 그림은 답 아래에 펼치고, 나머지는 카드로 보인다 */
+  shows?: AgentShow[]
   /** 에이전트가 일하는 도중에 사용자가 보낸 말(끼어들기, agent.steer). failed: 에이전트에 전하지 못함(차례가 막 끝남 등) */
   steers?: { text: string; at: number; failed?: boolean }[]
 }
+
+/** AI가 보여 준 것 하나. 파일과 노트는 링크만 남는다(원본이 없어지면 열리지 않는다) */
+export type AgentShow =
+  | { kind: 'file'; title: string; link: string; /** 화면이 바로 그릴 수 있는 그림 */ image?: boolean }
+  | { kind: 'link'; title: string; link: string }
+  | { kind: 'markdown'; title: string; text: string; /** 길어서 앞부분만 남김 */ cut?: boolean }
 
 /** AI가 세운 단계 하나 */
 export interface AgentTodo {
@@ -1324,7 +1332,7 @@ export type AppEvent =
   /** 예약 목록이나 상태가 바뀜 */
   | { name: 'agent.schedules' }
   /** AI가 사용자에게 보여 달라고 한 것(ui.show): 파일은 링크만, 마크다운은 글 */
-  | { name: 'ui.show'; show: ({ kind: 'file'; title: string; link: string } | { kind: 'link'; title: string; link: string } | { kind: 'markdown'; title: string; text: string }) & { work?: true } }
+  | { name: 'ui.show'; show: ({ kind: 'file'; title: string; link: string } | { kind: 'link'; title: string; link: string } | { kind: 'markdown'; title: string; text: string } | { kind: 'files'; title: string; items: Extract<AgentShow, { kind: 'file' }>[] }) & { work?: true } }
   | { name: 'ai.changed'; what: 'config' | 'shared' | 'history' | 'changes'; ws?: string; channel?: string; by?: string; remote?: boolean }
   /** 터미널의 상태(작업 중, 기다림, 끝남), 연결한 에이전트, 앞에서 도는 프로그램이 바뀜 */
   | { name: 'term.state'; id: string; state: TermState; reason?: TermWaitReason; agent?: string; program?: string }

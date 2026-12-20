@@ -15,6 +15,7 @@ import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from
 import { bridge, cmd, CommandError } from './api'
 import { Icon, IconButton } from './Icon'
 import { Markdown } from './Markdown'
+import { TurnShows } from './TurnShows'
 import { PathLinks } from './PathLinks'
 import { useLinkTitles } from './pins'
 import { PeoplePicker, sigilAt, TagPicker, TagRulesButton } from './TagPicker'
@@ -61,7 +62,7 @@ function Answer({ text, from, onError }: { text: string; from: string; onError(e
   )
 }
 
-function Turn({ run, onError }: { run: AgentRun; onError(e: unknown): void }) {
+function Turn({ run, thread, onError }: { run: AgentRun; thread: AgentThread; onError(e: unknown): void }) {
   return (
     <li className={`agent-turn ${run.state}`} data-testid="asker-turn" data-state={run.state}>
       <div className="agent-turn-ask">
@@ -92,6 +93,8 @@ function Turn({ run, onError }: { run: AgentRun; onError(e: unknown): void }) {
         <TodoList run={run} open={run.state === 'running'} />
         {run.error && <p className="agent-error">{run.error.user}</p>}
         {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        {/* 이 창에는 문서를 보이는 칸이 없다: 노트·파일은 앱 창에서, 글은 앱 창의 그 대화에서 */}
+        <TurnShows items={run.shows} onOpen={(x) => void (x.kind === 'markdown' ? cmd('ask.open', { project: thread.project, id: thread.id }) : cmd('ask.link', { link: x.link })).catch(onError)} />
       </div>
     </li>
   )
@@ -328,7 +331,7 @@ export function QuickAsk() {
           </div>
           <ol className="agent-turns asker-turns" ref={turns} data-testid="asker-turns">
             {thread.runs.map((r) => (
-              <Turn key={r.id} run={r} onError={onError} />
+              <Turn key={r.id} run={r} thread={thread} onError={onError} />
             ))}
           </ol>
         </>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { agentLabel } from '../shared/agentKind'
 import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentMode, type AgentRun, type AgentThread, type AgentThreadInfo, type ArtifactInfo, type NewThreadAgent } from '../shared/api'
 import { t } from '../shared/i18n'
+import { TurnShows } from './Shows'
 import { ArtifactList, TurnArtifacts, useArtifacts } from './Artifacts'
 import { Md } from './md'
 import { MODES, ModeSheet } from './Mode'
@@ -312,6 +313,7 @@ function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: A
         <Todos run={run} open={last || run.state === 'running'} />
         {run.error && <p className="m-err">{run.error.user}</p>}
         {run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        <TurnShows items={run.shows} />
         <TurnArtifacts run={run.id} items={artifacts} />
         {onProceed && run.mode === 'plan' && run.state === 'done' && run.answer && (
           <button className="m-btn m-proceed" onClick={onProceed} data-testid="m-plan-proceed">

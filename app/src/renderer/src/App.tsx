@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { ComposerPluginButton } from './WorkPlugins'
-import type { AppInfo, BackupStatus, CommandInfo, LinkTarget, MeetingStatus, NoteDoc, NoteMeta } from '../../shared/api'
+import type { AgentShow, AppInfo, BackupStatus, CommandInfo, LinkTarget, MeetingStatus, NoteDoc, NoteMeta } from '../../shared/api'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import type { SerializedError } from '../../shared/codes'
 import { bridge, cmd, CommandError, errorCode, newOpId, runPaletteCommand } from './api'
@@ -881,6 +881,14 @@ export function App() {
     },
     [openLink],
   )
+  // 답 아래의 카드: 글은 오른쪽 칸에, 노트·파일은 답 속 링크와 같게
+  const openShow = useCallback(
+    (x: AgentShow) => {
+      if (x.kind !== 'markdown') return workLink(x.link)
+      setWorkShows((s) => ({ list: addWorkShow(s.list, { kind: 'markdown', title: x.title, text: x.cut ? `${x.text}\n\n---\n\n${t('This was long, so only the first part is kept here.')}` : x.text, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
+    },
+    [workLink],
+  )
   // 전체 화면(켜고 끄기): 노트와 파일 미리보기. 다른 탭으로 가면 끈다
   const noteFull = useFullView()
   const fileFull = useFullView()
@@ -1189,7 +1197,7 @@ export function App() {
         if (e.name === 'link.open') cur.openLink(e.link)
         if (e.name === 'ui.show') {
           const { work, ...v } = e.show
-          if (work) {
+          if (work && v.kind !== 'files') {
             // 작업 탭 대화에서 부름: 작업 탭 오른쪽 칸에 탭으로 쌓는다. 옮기는 것은 사용자가 그 탭에서 고른다
             setWorkShows((s) => ({ list: addWorkShow(s.list, { ...v, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }), seq: s.seq + 1 }))
             if (cur.mode !== 'work') flash(t('New preview in the Work tab'))
@@ -1554,6 +1562,7 @@ export function App() {
           onSaveNote={(title, text) => void importFile(title, text)}
           onError={showError}
           flash={flash}
+          onPick={(x) => x.kind === 'file' && setShown({ kind: 'file', title: x.title, link: x.link })}
           onClose={() => setShown(null)}
         />
       )}
@@ -1697,6 +1706,7 @@ export function App() {
             <WorkMain
               shows={workShows}
               onCloseShow={(id) => setWorkShows((s) => ({ ...s, list: s.list.filter((x) => x.id !== id) }))}
+              onOpenShow={openShow}
               onSaveNote={(title, text) => void importFile(title, text)}
               flash={flash}
               keys={shortcuts}

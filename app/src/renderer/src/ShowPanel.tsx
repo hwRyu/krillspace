@@ -1,13 +1,15 @@
 // AI가 보여 달라고 한 것(ui.show)을 띄우는 오른쪽 칸. 터미널은 글자만 보이므로 문서·그림·표는 여기서 본다.
 // 키보드 입력은 가져가지 않는다(터미널에서 계속 쓰게). 새로 보여 달라고 하면 바꿔 그린다.
+import type { AgentShow } from '../../shared/api'
 import { t } from '../../shared/i18n'
 import { ArtifactView } from './ArtifactView'
 import { Editor } from './Editor'
 import { FileView } from './FileView'
 import { IconButton } from './Icon'
+import { TurnShows } from './TurnShows'
 import { FullButton, useFullView } from './fullview'
 
-export type ShowItem = { kind: 'file'; title: string; link: string } | { kind: 'artifact'; title: string; id: string } | { kind: 'markdown'; title: string; text: string }
+export type ShowItem = { kind: 'file'; title: string; link: string } | { kind: 'artifact'; title: string; id: string } | { kind: 'markdown'; title: string; text: string } | { kind: 'files'; title: string; items: AgentShow[] }
 
 interface Props {
   item: ShowItem
@@ -17,6 +19,8 @@ interface Props {
   onError(e: unknown): void
   flash(text: string): void
   onClose(): void
+  /** 여러 개 가운데 하나를 이 칸에서 연다 */
+  onPick(x: AgentShow): void
 }
 
 export function ShowPanel(props: Props) {
@@ -39,6 +43,10 @@ export function ShowPanel(props: Props) {
           <FileView key={fileId} id={fileId!} inFiles onOpenLink={props.onOpenLink} onError={props.onError} flash={props.flash} />
         ) : item.kind === 'artifact' ? (
           <ArtifactView key={item.id} id={item.id} onOpenLink={props.onOpenLink} onSaveNote={props.onSaveNote} onError={props.onError} onEsc={full.exit} onRemoved={props.onClose} />
+        ) : item.kind === 'files' ? (
+          <div className="show-panel-files" data-testid="show-files">
+            <TurnShows items={item.items} onOpen={props.onPick} />
+          </div>
         ) : (
           <div className="show-panel-md" data-testid="show-markdown">
             <Editor key={item.text} initialText={item.text} preview readOnly onLocalEdit={() => {}} onOpenLink={props.onOpenLink} />

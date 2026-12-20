@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { WorkShows, type WorkShow } from './WorkShows'
-import type { AgentRun, AgentThread, ArtifactInfo, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
+import type { AgentShow, AgentRun, AgentThread, ArtifactInfo, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
 
 import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
@@ -25,6 +25,7 @@ import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from
 import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type ActionItem } from './TagPicker'
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
 import { AgentName, AgentPicker, useNewAgent } from './AgentPick'
+import { TurnShows } from './TurnShows'
 import { ArtifactGallery, TurnArtifacts, useArtifacts } from './ArtifactView'
 import { TodoList } from './TodoList'
 import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
@@ -191,7 +192,7 @@ function LimitCard({ run, onError }: { run: AgentRun; onError(e: unknown): void 
 }
 
 /** 업무 대화의 한 차례: 사용자가 쓴 말과 에이전트의 답 */
-function Turn({ run, changes, artifacts, last, onOpenLink, onError, onContinue, onProceed }: { run: AgentRun; changes?: AiChange[]; artifacts: ArtifactInfo[]; last: boolean; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed?(): void }) {
+function Turn({ run, changes, artifacts, last, onOpenShow, onOpenLink, onError, onContinue, onProceed }: { run: AgentRun; changes?: AiChange[]; artifacts: ArtifactInfo[]; last: boolean; onOpenShow(x: AgentShow): void; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed?(): void }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     if (run.state !== 'running') return
@@ -254,6 +255,7 @@ function Turn({ run, changes, artifacts, last, onOpenLink, onError, onContinue, 
         <TodoList run={run} open={last || run.state === 'running'} />
         {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
         {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        <TurnShows items={run.shows} onOpen={onOpenShow} />
         <TurnArtifacts run={run.id} items={artifacts} onOpenLink={onOpenLink} />
         {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
         {canProceed && (
@@ -361,7 +363,7 @@ function ConvHead({ thread, onError }: { thread: AgentThread; onError(e: unknown
 }
 
 /** 업무 대화: 차례들(오래된 것이 위). 새 차례가 오면 맨 아래로 */
-function Conversation({ thread, changes, artifacts, onOpenLink, onError, onContinue, onProceed }: { thread: AgentThread; changes: Map<string, AiChange[]>; artifacts: ArtifactInfo[]; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed(): void }) {
+function Conversation({ thread, changes, artifacts, onOpenShow, onOpenLink, onError, onContinue, onProceed }: { thread: AgentThread; changes: Map<string, AiChange[]>; artifacts: ArtifactInfo[]; onOpenShow(x: AgentShow): void; onOpenLink(link: string): void; onError(e: unknown): void; onContinue(r: AgentRun): void; onProceed(): void }) {
   const box = useRef<HTMLOListElement>(null)
   const last = thread.runs.at(-1)
   // 스크롤은 본문 하나다. 새 차례가 오면 맨 아래로 가고, 답이 쓰이는 동안에는 아래를 보고 있을 때만 따라 내려간다(위를 읽는 중이면 두지 않는다)
@@ -379,7 +381,7 @@ function Conversation({ thread, changes, artifacts, onOpenLink, onError, onConti
       <ConvHead thread={thread} onError={onError} />
       <ol className="agent-turns" ref={box}>
         {thread.runs.map((r) => (
-          <Turn key={r.id} run={r} changes={changes.get(r.id)} artifacts={artifacts} last={r === last} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={onProceed} />
+          <Turn key={r.id} run={r} changes={changes.get(r.id)} artifacts={artifacts} last={r === last} onOpenShow={onOpenShow} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={onProceed} />
         ))}
       </ol>
       {last && last.state !== 'running' && !thread.remembers && (
@@ -694,12 +696,15 @@ export function WorkMain({
   plugins,
   shows,
   onCloseShow,
+  onOpenShow,
   onSaveNote,
   flash,
 }: {
   /** 작업 탭 대화의 AI가 보여 달라고 한 것(새 것이 앞). seq가 늘면 오른쪽 칸을 그것으로 연다 */
   shows: { list: WorkShow[]; seq: number }
   onCloseShow(id: string): void
+  /** 답 아래의 카드를 누름: 오른쪽 칸에서 연다 */
+  onOpenShow(x: AgentShow): void
   onSaveNote(title: string, text: string): void
   flash(text: string): void
   keys: Record<string, string>
@@ -1145,7 +1150,7 @@ export function WorkMain({
                 </p>
               )
             ) : thread && turns > 0 ? (
-              <Conversation thread={thread} changes={changes} artifacts={artifacts} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={proceed} />
+              <Conversation thread={thread} changes={changes} artifacts={artifacts} onOpenShow={onOpenShow} onOpenLink={onOpenLink} onError={onError} onContinue={onContinue} onProceed={proceed} />
             ) : (
               <div className="work-hero" data-testid="work-hero">
                 <p className="work-date">{date}</p>

@@ -1,5 +1,6 @@
 // 빌드한 앱을 실제로 띄워 확인한다. 앱 데이터 폴더와 노트 폴더는 임시 폴더를 쓴다.
 //   npm run e2e
+import { crc32, deflateSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
@@ -39,6 +40,35 @@ const shots = join(process.cwd(), 'e2e-out')
 mkdirSync(vault, { recursive: true })
 mkdirSync(shots, { recursive: true })
 writeFileSync(join(vault, '기존 노트.md'), '# 기존 노트\n\n앱을 켜기 전에 있던 파일\n')
+/** 시험용 PNG. px는 픽셀의 색(RGBA) */
+function png(w: number, h: number, px: (x: number, y: number) => number[]): Buffer {
+  const raw = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.from([0, ...Array.from({ length: w }, (_, x) => px(x, y)).flat()])))
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length, 0)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(w, 0)
+  head.writeUInt32BE(h, 4)
+  head.set([8, 6, 0, 0, 0], 8)
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+
+/** AI가 보여 줄 것: 투명한 32px 아이콘 둘, 큰 그림 하나, 글 파일 */
+function makeShots(vault: string): void {
+  const dir = join(vault, 'e2e-shots')
+  mkdirSync(dir, { recursive: true })
+  const icon = (c: number[]) => png(32, 32, (x, y) => ((x - 15.5) ** 2 + (y - 15.5) ** 2 < 150 && !(y === 12 && (x === 12 || x === 19)) ? c : [0, 0, 0, 0]))
+  writeFileSync(join(dir, 'icon-a.png'), icon([230, 90, 60, 255]))
+  writeFileSync(join(dir, 'icon-b.png'), icon([60, 120, 230, 255]))
+  writeFileSync(join(dir, 'wide.png'), png(900, 500, (x, y) => [x >> 2, 120, y >> 1, 255]))
+  writeFileSync(join(dir, 'memo.txt'), 'e2e-shots-memo')
+}
+
 // 예전 판이 노트 폴더에 넣은 연결 설정. 켜면 이 앱의 항목만 빠지고 다른 서버는 남는다
 const OLD_ENTRY = { type: 'http', url: '${KRILLSPACE_MCP_URL}', headers: { Authorization: 'Bearer ${KRILLSPACE_MCP_TOKEN}' } }
 const OTHER_MCP = { jira: { type: 'http', url: 'https://jira.example/mcp' } }
@@ -2721,6 +2751,11 @@ async function main() {
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ui_show\",\"arguments\":{\"link\":\"krillspace://note/$sid\"}}}" > /dev/null`,
       String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e \uc815\ub9ac\n\n| \ud56d\ubaa9 | \uac12 |\n|---|---|\n| uishow | 7 |\n","title":"e2e \uc815\ub9ac"}}}' > /dev/null`,
       String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-uishown [e2e-link](krillspace://note/%s)"}\n' "$sid"; exit 0; fi`,
+      // 그림 여러 장과 문서, 글을 보여 준다(답 아래에 그림은 펼쳐지고 나머지는 카드)
+      String.raw`if printf "%s" "$q" | grep -q "e2e-shots"; then`,
+      String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ui_show","arguments":{"files":["e2e-shots/icon-a.png","e2e-shots/icon-b.png","e2e-shots/wide.png","e2e-shots/memo.txt"]}}}' > /dev/null`,
+      String.raw`  curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ui_show","arguments":{"markdown":"# e2e-shots-table\n\n| a | b |\n|---|---|\n| shots | 9 |\n","title":"e2e-shots-text"}}}' > /dev/null`,
+      String.raw`  printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-shots-done"}'; exit 0; fi`,
       // 아티팩트: 만들고(e2e-artifact), 고친다(e2e-artupdate <ID>). 돌려받은 링크를 답에 적는다
       String.raw`if printf "%s" "$q" | grep -q "e2e-artifact"; then r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"artifact_create","arguments":{"title":"e2e page","kind":"html","content":"<!doctype html><html><head><meta charset=utf-8><style>body{font:16px system-ui;margin:24px}button{padding:8px 16px}</style></head><body><h1>e2e-page-one</h1><button id=b>count 0</button> <a href=\"https://example.com/e2e\">site</a><script>let n=0;b.onclick=()=>{b.textContent=\"count \"+(++n);localStorage.setItem(\"n\",n);document.body.dataset.kept=localStorage.getItem(\"n\")};document.addEventListener(\"securitypolicyviolation\",(e)=>{document.body.dataset.blocked=e.effectiveDirective});document.body.dataset.rtc=typeof RTCPeerConnection;fetch(\"https://e2e.invalid/leak\").catch(()=>{})</script></body></html>"}}}')`,
       String.raw`  aid=$(printf "%s" "$r" | sed -n 's/.*krillspace:\/\/artifact\/\([0-9a-f]*\).*/\1/p' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-made [e2e page](krillspace://artifact/%s)"}\n' "$aid"; exit 0; fi`,
@@ -3613,6 +3648,31 @@ async function main() {
   await page.locator('[data-testid=agent-conv] [data-testid=agent-todos]').last().scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(shots, '43e7-agent-todos.png') })
   await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-run]:has([data-testid=agent-answer]:has-text("e2e-todos-done")) [data-testid=agent-todos][open][data-done="3"]')
+
+  // 보여 준 그림은 답 아래에 펼쳐지고(옆 칸에는 또 쌓지 않음), 누르면 크게 보며 화살표로 넘긴다. 문서와 글은 카드로 남는다
+  makeShots(vault)
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-shots 아이콘 뽑아 줘')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-run][data-state=done]:has-text("e2e-shots-done") [data-testid=turn-shots][data-count="3"]')
+  const shotRun = page.locator('[data-testid=agent-conv] [data-testid=agent-run]:has([data-testid=turn-shots])')
+  await shotRun.locator('[data-testid=turn-shots]').scrollIntoViewIfNeeded()
+  await until('그림 셋', async () => (await shotRun.locator('.show-shot[data-state=ready] img').count()) === 3)
+  await until('작은 그림은 키움', async () => (await shotRun.locator('.show-shot img.small').count()) === 2)
+  assert.deepEqual(await shotRun.locator('[data-testid=turn-show]').evaluateAll((l) => l.map((x) => x.getAttribute('data-kind'))), ['file', 'markdown'])
+  assert.equal(await page.locator('[data-testid=work-show-tab]:has-text("icon-a.png")').count(), 0, '그림은 옆 칸에 또 쌓지 않는다')
+  await shotRun.locator('[data-testid=turn-show]').last().scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '43e7-agent-shots.png') })
+  await shotRun.locator('[data-testid=turn-shot]').first().click()
+  await page.waitForSelector('[data-testid=show-lightbox]:has-text("icon-a.png · 1/3") img')
+  await page.keyboard.press('ArrowRight')
+  await page.waitForSelector('[data-testid=show-lightbox]:has-text("icon-b.png · 2/3") img')
+  await page.screenshot({ path: join(shots, '43e7-agent-shot-big.png') })
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('[data-testid=show-lightbox]', { state: 'detached' })
+  for (let n = await page.locator('[data-testid=work-show-tab]').count(); n > 0; n--) await page.locator('[data-testid=work-show-tab-close]').first().click()
+  await shotRun.locator('[data-testid=turn-show][data-kind=markdown]').click()
+  await page.waitForSelector('[data-testid=work-show-markdown]:has-text("e2e-shots-table")')
+  await page.click('[data-testid=work-show-tab-close]')
 
   // 대화마다 AI 고르기: 시작한 대화의 것은 이름만 보이고, 새 대화에서 Codex를 고르면 그 대화는 Codex로 이어진다
   // 이름은 대화의 제목 줄에 모델과 함께 보이고, 입력 칸의 너비를 차지하지 않는다
@@ -4701,6 +4761,27 @@ async function main() {
   await phone.click('[data-testid=m-model][data-model=haiku]')
   await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:has-text("Claude Code · Haiku 5.5")')
   await phone.click('.m-tab:not([hidden]) .m-back')
+  // 폰에서도 보여 준 그림이 답 아래에 펼쳐지고, 누르면 크게 보며 옆으로 넘긴다
+  await phone.click('.m-new')
+  await phone.fill('.m-input textarea', 'e2e-shots 폰에서 아이콘')
+  await phone.click('.m-send')
+  await phone.waitForSelector('.m-turn.done:has-text("e2e-shots-done") [data-testid=m-shots][data-count="3"]', { timeout: 20_000 })
+  await phone.locator('[data-testid=m-turn-show]').last().scrollIntoViewIfNeeded()
+  await until('폰의 그림 셋', async () => (await phone.locator('[data-testid=m-shot] .m-shot[data-state=ready] img').count()) === 3)
+  await phone.screenshot({ path: join(shots, '17o1-phone-shots.png') })
+  await phone.locator('[data-testid=m-shot]').nth(1).click()
+  await phone.waitForSelector('[data-testid=m-show-viewer]:has-text("icon-b.png"):has-text("2/3")')
+  await phone.locator('[data-testid=m-slide][data-state=ready]').nth(0).waitFor()
+  await until('폰에서 크게', async () => (await phone.locator('[data-testid=m-slide]').nth(1).getAttribute('data-state')) === 'ready')
+  await phone.screenshot({ path: join(shots, '17o2-phone-shot-big.png') })
+  await phone.evaluate("(() => { const e = document.querySelector('.m-slides'); e.scrollLeft = e.clientWidth * 2 })()")
+  await phone.waitForSelector('[data-testid=m-show-viewer]:has-text("wide.png"):has-text("3/3")')
+  await phone.click('[data-testid=m-show-viewer] .m-back')
+  await phone.click('[data-testid=m-turn-show][data-kind=markdown]')
+  await phone.waitForSelector('[data-testid=m-show-text]:has-text("e2e-shots-table")')
+  await phone.click('[data-testid=m-show-text] .m-back')
+  await phone.click('.m-tab:not([hidden]) .m-back')
+  rmSync(join(vault, 'e2e-shots'), { recursive: true })
   // 폰에서도 모드를 고른다: 계획만으로 계획을 받고, "이대로 진행"을 누르면 보통으로 같은 대화에 이어 실행한다
   await phone.click('.m-new')
   await phone.click('[data-testid=m-act-mode]')
@@ -4759,8 +4840,16 @@ async function main() {
   const phoneArt = phone.frameLocator('[data-testid=m-artifact] [data-testid=artifact-frame]')
   await phoneArt.locator('h1:has-text("e2e-page-one")').waitFor()
   await phone.waitForSelector('[data-testid=m-artifact] [data-testid=artifact-frame][data-state=ready]')
-  await phoneArt.locator('#b').click()
-  await phoneArt.locator('#b:has-text("count 1")').waitFor()
+  // 격리 프레임은 따로 도는 프로세스라, 막 뜬 순간의 누름은 프레임 대신 품은 화면에 떨어질 때가 있다: 어디로 갔는지 남기고 다시 누른다
+  await phone.evaluate("window.__e2eTap = { host: 0, want: 0 }; addEventListener('mousedown', () => window.__e2eTap.host++, true); addEventListener('message', (e) => { if (e.data && e.data.type === 'want') window.__e2eTap.want++ })")
+  for (let i = 1; ; i++) {
+    await phoneArt.locator('#b').click()
+    const got = await phoneArt.locator('#b:has-text("count 1")').waitFor({ timeout: 3000 }).then(() => true, () => false)
+    if (got) break
+    const seen = `${JSON.stringify(await phone.evaluate('window.__e2eTap'))} ${await phoneArt.locator('#b').textContent()}`
+    console.log(`  폰 아티팩트 단추가 눌리지 않음(${i}번째): ${seen}`)
+    assert.ok(i < 4, `폰 아티팩트 단추: ${seen}`)
+  }
   assert.equal(await phoneArt.locator('body').evaluate((b) => b.dataset.blocked), 'connect-src', '폰에서도 바깥에 닿지 못한다')
   await phone.screenshot({ path: join(shots, '17n2-phone-artifact.png') })
   await phone.click('[data-testid=m-artifact-prev]')

@@ -2556,5 +2556,21 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .artifact-title strong { overflow-wrap: anywhere; }
 .artifact-title-input { width: 100%; margin-bottom: 6px; }
 .show-panel .artifact { padding: 10px 14px 14px; box-sizing: border-box; }
+/* AI가 보여 준 그림: 투명한 자리는 바둑무늬로 */
+.turn-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin-top: 8px; max-width: 720px; }
+.turn-shots.one { display: block; }
+.turn-shots button { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); cursor: zoom-in; }
+.turn-shots button:hover { border-color: var(--accent); }
+.turn-shots.one button { max-width: min(100%, 480px); }
+.show-shot { display: flex; align-items: center; justify-content: center; height: 132px; min-width: 0; font-size: 11.5px; text-align: center; }
+.turn-shots.one .show-shot { height: auto; min-height: 120px; }
+.show-shot img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; background: repeating-conic-gradient(#e4e4e4 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.turn-shots.one .show-shot img { max-height: 360px; }
+.show-shot img.small { image-rendering: pixelated; }
+.show-shot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; text-align: center; }
+.show-lightbox .show-shot { height: 84vh; width: 92vw; color: #fff; }
+.show-lightbox .show-shot img { background: repeating-conic-gradient(#e4e4e4 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.lightbox-bar .icon-btn:disabled { opacity: 0.35; }
+.show-panel-files { padding: 10px 14px; }
 /* 이름은 이 칸의 머리에 이미 있다 */
 .show-panel .artifact-title { display: none; }

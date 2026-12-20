@@ -69,7 +69,7 @@ describe('대화의 모드', () => {
     const a = store(file, logger).threads
     a.setMode('default', 'new', 'plan')
     const b = a.begin('default', '', '계획')
-    a.record(run(b.thread, { state: 'failed', mode: 'plan', model: 'claude-opus-5-5', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] }))
+    a.record(run(b.thread, { state: 'failed', mode: 'plan', model: 'claude-opus-5-5', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }], shows: [{ kind: 'file', title: 'a.png', link: 'krillspace://file/f1', image: true }, { kind: 'markdown', title: '', text: '표', cut: true }, { kind: 'link', title: '회의', link: 'krillspace://note/n1' }] }))
     a.setPlugins('default', b.thread, { mcpOff: ['c0123', 'shop-db'] })
     a.setMode('0123456789ab', 'new', 'bypass')
     a.setModel('default', b.thread, { id: 'sonnet', name: 'Sonnet 5.5' })
@@ -86,6 +86,7 @@ describe('대화의 모드', () => {
     expect(third.id).toBeUndefined()
     expect(th).toMatchObject({ mode: 'plan', plugins: { mcpOff: ['c0123', 'shop-db'] } })
     expect(th.runs[0]).toMatchObject({ mode: 'plan', model: 'claude-opus-5-5', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] })
+    expect(th.runs[0].shows).toHaveLength(3)
     expect(again.modeOf('0123456789ab')).toBe('bypass')
   })
 })
