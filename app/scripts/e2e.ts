@@ -3704,7 +3704,8 @@ async function main() {
   assert.equal(await page.locator('[data-testid=work-show-tab]:has-text("icon-a.png")').count(), 0, '그림은 옆 칸에 또 쌓지 않는다')
   await shotRun.locator('[data-testid=turn-show]').last().scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(shots, '43e7-agent-shots.png') })
-  await shotRun.locator('[data-testid=turn-shot]').first().click()
+  // 윈도우 CI는 터미널을 연 채로 대화가 보이는 높이가 그림의 절반도 안 돼, 가운데를 누르는 click은 가려진다
+  await shotRun.locator('[data-testid=turn-shot]').first().dispatchEvent('click')
   await page.waitForSelector('[data-testid=show-lightbox]:has-text("icon-a.png · 1/3") img')
   await page.keyboard.press('ArrowRight')
   await page.waitForSelector('[data-testid=show-lightbox]:has-text("icon-b.png · 2/3") img')

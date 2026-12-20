@@ -33,6 +33,15 @@ jobs:
         continue-on-error: true
         run: npm test
       - run: npm run build
+      # 기본 화면(1024x768)에서는 터미널을 연 채로 대화가 몇 줄도 안 보여 누를 곳이 가려진다. 보통 PC의 크기로
+      - name: 화면 크기
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep -Seconds 3
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.ToString()
       - name: e2e (노트·파일·터미널·커넥터·플러그인)
         id: main
         continue-on-error: true
