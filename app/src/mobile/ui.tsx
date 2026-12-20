@@ -87,6 +87,10 @@ const PATHS: Record<string, ReactNode> = {
   file: <path d="M7 3h7l4 4v14H7zM14 3v4h4" />,
   form: <path d="M6 4h12v17H6zM9 4V2.5h6V4M9 10h6M9 14h6M9 18h3" />,
   check: <path d="M4.5 12.5l5 5 10-11" />,
+  // 대화의 모드(보통·계획만·묻지 않고)
+  shield: <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6zM9 12l2 2 4-4" />,
+  list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  bolt: <path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -268,6 +272,8 @@ export interface ComposerAction {
   /** 찾을 때 쓰는 다른 말 */
   keys: string
   icon: string
+  /** 기본이 아닌 것을 골라 둠(색으로 보인다) */
+  on?: boolean
   run(): void
 }
 
@@ -350,7 +356,7 @@ export function Composer({
         )}
         {attach?.picker}
         {actions.map((a) => (
-          <button key={a.key} className="m-clip" aria-label={a.label} disabled={disabled} onClick={a.run} data-testid={`m-act-${a.key}`}>
+          <button key={a.key} className={a.on ? 'm-clip on' : 'm-clip'} aria-label={a.label} disabled={disabled} onClick={a.run} data-testid={`m-act-${a.key}`}>
             <Icon name={a.icon} />
           </button>
         ))}

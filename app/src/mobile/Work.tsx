@@ -1,9 +1,10 @@
 // 폰의 작업 탭: 업무 고르기 → 대화 목록 → 대화(말 보내기·파일 붙이기·일하는 중 끼어들기·멈추기)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentRun, type AgentThread, type AgentThreadInfo, type ArtifactInfo, type NewThreadAgent } from '../shared/api'
+import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentMode, type AgentRun, type AgentThread, type AgentThreadInfo, type ArtifactInfo, type NewThreadAgent } from '../shared/api'
 import { t } from '../shared/i18n'
 import { ArtifactList, TurnArtifacts, useArtifacts } from './Artifacts'
 import { Md } from './md'
+import { MODES, ModeSheet } from './Mode'
 import { PushBell } from './Push'
 import { SchedulesPage } from './Schedules'
 import { ago, Composer, Head, Icon, useApp, useAttach } from './ui'
@@ -145,6 +146,13 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
       }),
     [client, id, load],
   )
+  // 대화의 모드: 새 대화는 보통에서 시작하고, 고른 것을 첫 말과 함께 보낸다(PC에서 미리 고른 것은 건드리지 않는다)
+  const [mode, setMode] = useState<AgentMode>('default')
+  const [picking, setPicking] = useState(false)
+  useEffect(() => {
+    if (thread) setMode(thread.mode ?? 'default')
+  }, [thread])
+  const changeMode = (m: AgentMode) => client.call({ m: 'setMode', project, thread: id, mode: m }).then(() => (setMode(m), load()))
   // 새 대화를 맡을 AI: 설정에서 고른 것에서 시작하고, 첫 말을 보내면 정해진다
   const [agent, setAgent] = useState<AgentKind | null>(null)
   useEffect(() => {
@@ -156,7 +164,7 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
   const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
   useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.steers?.length])
   const send = (text: string, files: string[]) =>
-    client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}), ...(id === 'new' && agent ? { agent } : {}) }).then(
+    client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}), ...(id === 'new' && agent ? { agent } : {}), ...(id === 'new' ? { mode } : {}) }).then(
       (r) => {
         if (id === 'new' && r?.thread) onOpen(r.thread)
         else load()
@@ -166,6 +174,14 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
         throw e
       },
     )
+  /** 계획만으로 받은 계획을 실행: 대화를 보통 모드로 바꾸고 같은 대화에 이어 보낸다(PC의 단추와 같다) */
+  const [going, setGoing] = useState(false)
+  const proceed = () => {
+    setGoing(true)
+    void changeMode('default')
+      .then(() => send(t('Go ahead with the plan above.'), []).catch(() => undefined), fail)
+      .finally(() => setGoing(false))
+  }
   return (
     <>
       <main className="m-conv">
@@ -180,8 +196,8 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
           </div>
         )}
         {thread?.agent && <p className="m-faint m-agent-of">{AGENT_NAMES[thread.agent]}</p>}
-        {runs.map((r) => (
-          <Turn key={r.id} run={r} artifacts={made} />
+        {runs.map((r, i) => (
+          <Turn key={r.id} run={r} artifacts={made} onProceed={i === runs.length - 1 && !going ? proceed : undefined} />
         ))}
         <div ref={bottom} />
       </main>
@@ -189,15 +205,27 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
         placeholder={running ? t('Tell the AI while it works') : t('Message the AI')}
         // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다
         attach={running ? null : attach}
+        actions={[{ key: 'mode', label: t('Mode: {name}', { name: MODES[mode].name() }), keys: '', icon: MODES[mode].icon, on: mode !== 'default', run: () => setPicking(true) }]}
         onSend={send}
       />
+      {picking && (
+        <ModeSheet
+          mode={mode}
+          onClose={() => setPicking(false)}
+          onPick={(m) => {
+            setPicking(false)
+            if (id === 'new') setMode(m)
+            else if (m !== mode) void changeMode(m).catch(fail)
+          }}
+        />
+      )}
     </>
   )
 }
 
 const STATE: Record<AgentRun['state'], () => string> = { running: () => t('Working…'), done: () => '', failed: () => t('Failed'), stopped: () => t('Stopped') }
 
-function Turn({ run, artifacts }: { run: AgentRun; artifacts: ArtifactInfo[] }) {
+function Turn({ run, artifacts, onProceed }: { run: AgentRun; artifacts: ArtifactInfo[]; /** 계획대로 실행(마지막 차례에만) */ onProceed?(): void }) {
   const { client, fail } = useApp()
   const steps = useMemo(() => run.steps.slice(-3).join(', '), [run.steps])
   return (
@@ -216,6 +244,11 @@ function Turn({ run, artifacts }: { run: AgentRun; artifacts: ArtifactInfo[] }) 
         <div className="m-meta">
           <span className={`m-dot ${run.state === 'running' ? 'running' : 'idle'}`} />
           {STATE[run.state]()}
+          {run.mode && (
+            <span className="m-turn-mode">
+              <Icon name={MODES[run.mode].icon} size={14} /> {MODES[run.mode].name()}
+            </span>
+          )}
           {run.steps.length > 0 && (
             <span className="m-faint">
               {' '}
@@ -231,6 +264,11 @@ function Turn({ run, artifacts }: { run: AgentRun; artifacts: ArtifactInfo[] }) 
         {run.error && <p className="m-err">{run.error.user}</p>}
         {run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
         <TurnArtifacts run={run.id} items={artifacts} />
+        {onProceed && run.mode === 'plan' && run.state === 'done' && run.answer && (
+          <button className="m-btn m-proceed" onClick={onProceed} data-testid="m-plan-proceed">
+            {t('Go ahead with this plan')}
+          </button>
+        )}
       </div>
     </section>
   )

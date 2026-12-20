@@ -332,10 +332,11 @@ export class AgentThreads {
    * 다음 차례를 시작할 준비: 지금 대화(없으면 새로)와 이어 받을 대화 ID.
    * dir은 에이전트가 일할 폴더(노트 폴더면 ''). 그 대화의 앞 차례가 아직 돌면 AGENT-0016(다른 대화는 함께 돌 수 있다).
    * agent: 그 대화를 맡은 AI. 새 대화면 o.agent, 없으면 미리 고른 것, 없으면 설정의 것으로 정하고, 있는 대화의 것은 바꾸지 않는다.
+   * o.mode: 새 대화의 모드(폰에서 고른 것). 있는 대화의 것은 바꾸지 않는다.
    * o.fresh: 차례마다 새로 시작하는 실행(예약). 앞 대화를 이어 받지 않으므로 설정의 AI를 따라간다.
    * target: 'new'면 지금 대화를 바꾸지 않고 새 대화를 만들고, 대화 ID면 그 대화에 잇는다(빠른 질의 창. 앱 창이 보던 대화는 그대로다)
    */
-  begin(project: string, dir: string, ask: string, target?: string, o: { agent?: AgentKind; fresh?: boolean } = {}): { thread: string; resume?: string; agent?: AgentKind } {
+  begin(project: string, dir: string, ask: string, target?: string, o: { agent?: AgentKind; mode?: AgentMode; fresh?: boolean } = {}): { thread: string; resume?: string; agent?: AgentKind } {
     const base = this.d.agent?.()
     let t = target === undefined ? this.currentOf(project) : target === 'new' ? undefined : this.find(project, target)
     if (t && running(t)) throw new AppError('AGENT-0016', { project: project.slice(0, 12) })
@@ -347,11 +348,9 @@ export class AgentThreads {
         t.plugins = pre
         delete this.data.pending![project]
       }
-      const mode = target === undefined ? this.data.pendingMode?.[project] : undefined
-      if (mode) {
-        t.mode = mode
-        delete this.data.pendingMode![project]
-      }
+      const mode = o.mode ?? (target === undefined ? this.data.pendingMode?.[project] : undefined)
+      if (mode && mode !== 'default') t.mode = mode
+      if (target === undefined) delete this.data.pendingMode?.[project]
       t.agent = o.agent ?? (target === undefined ? this.data.pendingAgent?.[project] : undefined) ?? base
       if (target === undefined) delete this.data.pendingAgent?.[project]
       this.data.threads.push(t)

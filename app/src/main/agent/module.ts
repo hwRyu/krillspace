@@ -22,6 +22,8 @@ interface Again {
   ask?: string
   /** 새 대화를 맡을 AI(폰에서 고른 것). 있는 대화에는 쓰지 않는다 */
   agent?: AgentKind
+  /** 새 대화의 모드(폰에서 고른 것). 있는 대화에는 쓰지 않는다 */
+  mode?: AgentMode
 }
 const KEEP_AGAIN = 40
 /** 한도가 풀린 시각보다 이만큼 늦게 다시 보낸다(시계가 조금 어긋나도 풀린 뒤에 가게) */
@@ -71,6 +73,8 @@ export function registerAgent(
       thread: z.union([z.literal('new'), runId]).optional(),
       /** thread: 'new'와 함께: 새 대화를 맡을 AI(없으면 설정의 것). 있는 대화의 AI는 바꾸지 못한다 */
       agent: agentKind.optional(),
+      /** thread: 'new'와 함께: 새 대화의 모드(폰에서 고른 것). 있는 대화의 모드는 agent.setThreadMode로만 바꾼다 */
+      mode: z.enum(AGENT_MODES as [AgentMode, ...AgentMode[]]).optional(),
       /** 붙인 파일(agent.attach·agent.attachPick이 준 ID). 에이전트가 읽을 수 있게 폴더를 주고 글 끝에 경로를 적는다 */
       attach: z.array(runId).max(MAX_ATTACH).optional(),
       /** 붙인 앱의 자료(노트·채널·일정의 링크). 글에는 화면이 이미 적었고, 여기 것은 대화에 이름으로 보인다 */
@@ -90,7 +94,7 @@ export function registerAgent(
         o = { ...o, addDirs: got.dirs, ...(images.length ? { images } : {}) }
       }
       if (shown.length) o = { ...o, attach: shown }
-      return launch({ kind: a.kind, prompt, title: a.title, o, ...(a.ask ? { ask: a.ask } : {}), ...(a.agent ? { agent: a.agent } : {}) }, a.thread, ctx.opId)
+      return launch({ kind: a.kind, prompt, title: a.title, o, ...(a.ask ? { ask: a.ask } : {}), ...(a.agent ? { agent: a.agent } : {}), ...(a.mode ? { mode: a.mode } : {}) }, a.thread, ctx.opId)
     },
   })
 
@@ -102,7 +106,7 @@ export function registerAgent(
     if (!x.ask || !threads) run = runner.start(x.kind, x.prompt, x.title, opId, x.o)
     else {
       let o = x.o
-      const b = threads.begin(o.projectId ?? 'default', o.cwd ?? '', x.ask, thread, x.agent ? { agent: x.agent } : {})
+      const b = threads.begin(o.projectId ?? 'default', o.cwd ?? '', x.ask, thread, { ...(x.agent ? { agent: x.agent } : {}), ...(x.mode ? { mode: x.mode } : {}) })
       // 이 대화에서 뺀 업무 서버는 넣지 않는다(앱에 더한 서버는 MCP 서버 쪽에서 거른다)
       const off = threads.pluginsOf(o.projectId ?? 'default', b.thread)?.mcpOff
       if (off?.length && o.ownMcp) o = { ...o, ownMcp: Object.fromEntries(Object.entries(o.ownMcp).filter(([n]) => !off.includes(n))) }

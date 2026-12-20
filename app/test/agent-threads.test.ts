@@ -123,6 +123,14 @@ describe('대화를 맡을 AI', () => {
     expect(again.begin('default', '', '또', a.thread, { agent: 'claude' }).agent).toBe('codex')
     // 새 대화는 준 AI로(폰)
     expect(again.begin('default', '', '폰에서', 'new', { agent: 'codex' }).agent).toBe('codex')
+    // 폰의 새 대화는 고른 모드로 시작하고, PC에서 미리 고른 모드는 그대로 둔다. 있는 대화의 모드는 바뀌지 않는다
+    again.setMode('default', 'new', 'bypass')
+    const planned = again.begin('default', '', '계획부터', 'new', { mode: 'plan' })
+    expect(again.modeOf('default', planned.thread)).toBe('plan')
+    expect(again.modeOf('default')).toBe('bypass')
+    again.begin('default', '', '이어서', planned.thread, { mode: 'bypass' })
+    expect(again.modeOf('default', planned.thread)).toBe('plan')
+    expect(again.modeOf('default', again.begin('default', '', '또 새로', 'new').thread)).toBe('default')
   })
 
   it('예전 대화는 설정의 AI로 정하고, 예약의 대화는 설정을 따라가며 AI가 바뀌면 앞 대화를 이어 받지 않는다', () => {

@@ -72,7 +72,7 @@ On your PC, open Settings > Mobile, choose how to connect, and scan the QR code 
 
 | Tab | What you can do |
 | --- | --- |
-| Work | Continue conversations from the PC, start new ones, add instructions or stop the AI midway, attach photos, approve requests, add and edit schedules |
+| Work | Continue conversations from the PC, start new ones, add instructions or stop the AI midway, review a plan before it runs, attach photos, approve requests, add and edit schedules |
 | Chat | Post messages and photos, mention people with `@`, link channels and notes with `#`, send and approve forms |
 | Files | Find files on the PC, view photos, PDF, Word, Excel and PowerPoint, save them to the phone, hand them to the AI |
 | Calendar, Notes | Read two weeks of events and your notes |

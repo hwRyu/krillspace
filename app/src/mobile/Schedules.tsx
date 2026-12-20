@@ -7,13 +7,13 @@ import { t } from '../shared/i18n'
 import type { MobileAiPlace } from '../shared/mobileWire'
 import { checkDraft, DAYS, dayText, draftOf, everyText, firstDate, NTH, stamp, toggled, WEEKDAYS, whenText, type ScheduleDraft } from '../shared/schedule'
 import { channelTitle } from '../shared/tags'
+import { MODES } from './Mode'
 import { RefPicker, useAiPlaces } from './RefPicker'
 import { Head, Icon, useApp } from './ui'
 
 /** 예약 하나에 붙일 수 있는 수(메인의 MAX_SCHEDULE_REFS) */
 const MAX_REFS = 10
 const ICON: Record<ScheduleWhen['kind'], string> = { time: 'clock', every: 'repeat', event: 'calendar', chat: 'chat' }
-const MODES: Record<AgentMode, () => string> = { default: () => t('Normal'), bypass: () => t('Without asking'), plan: () => t('Plan only') }
 
 type Project = { id: string; name: string }
 const projectName = (p: Project) => (p.id === 'default' ? t('Default project') : p.name)
@@ -53,7 +53,7 @@ export function SchedulesPage({ projects, project, onBack, onOpen }: { projects:
                   {[
                     projects.length > 1 ? projectName(projects.find((p) => p.id === s.project) ?? { id: '', name: t('(deleted project)') }) : '',
                     s.by ? t('by plugin {plugin}', { plugin: s.by }) : '',
-                    s.mode ? MODES[s.mode]() : '',
+                    s.mode ? MODES[s.mode].name() : '',
                     s.next !== undefined ? t('next {time}', { time: stamp(s.next) }) : '',
                     s.lastAt !== undefined ? t('last {time}', { time: stamp(s.lastAt) }) : '',
                   ]
@@ -334,11 +334,11 @@ function Editor({ draft, projects, places, onDone, onBack }: { draft: ScheduleDr
             <select value={d.mode} onChange={(e) => set({ mode: e.target.value as AgentMode })}>
               {(['default', 'bypass', 'plan'] as const).map((m) => (
                 <option key={m} value={m}>
-                  {MODES[m]()}
+                  {MODES[m].name()}
                 </option>
               ))}
             </select>
-            {d.mode === 'bypass' && <span className="m-faint">{t('Edits files and runs commands without asking. Use it only for folders you trust. App actions such as posting to chat still ask.')}</span>}
+            {d.mode === 'bypass' && <span className="m-faint">{MODES.bypass.detail()}</span>}
           </label>
         )}
         {d.kind !== 'every' && (

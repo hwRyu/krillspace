@@ -9,7 +9,7 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import type { AgentKind, ChannelInfo, ChatGroup, DocKind, MemberInfo, PreviewKind } from './api'
+import type { AgentKind, AgentMode, ChannelInfo, ChatGroup, DocKind, MemberInfo, PreviewKind } from './api'
 import type { FormValue } from './forms'
 import type { ScheduleInput } from './schedule'
 
@@ -134,8 +134,10 @@ export type MobileCall =
   | { m: 'artifact'; id: string; version?: number }
   /** 새 대화를 맡을 AI(→ NewThreadAgent) */
   | { m: 'newAgent'; project: string }
-  /** agent는 새 대화에서만(있는 대화의 AI는 바뀌지 않는다) */
-  | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind }
+  /** 있는 대화의 모드 바꾸기(새 대화의 것은 send에 함께 보낸다) */
+  | { m: 'setMode'; project: string; thread: string; mode: AgentMode }
+  /** agent와 mode는 새 대화에서만(있는 대화의 AI는 바뀌지 않고, 모드는 setMode로 바꾼다) */
+  | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind; mode?: AgentMode }
   | { m: 'stop'; id: string }
   | { m: 'approvals' }
   | { m: 'answer'; id: string; allow: boolean; always?: boolean; session?: boolean }

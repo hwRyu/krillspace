@@ -122,6 +122,15 @@ button { font: inherit; color: inherit; }
 /* 파일 붙이기 */
 .m-clip { flex: none; width: 40px; height: 40px; border: 0; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .m-clip:disabled { opacity: 0.4; }
+.m-clip.on { color: var(--accent); }
+.m-modes { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.m-modes button { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; text-align: left; }
+.m-modes button.on { border-color: var(--accent); }
+.m-modes button.on svg, .m-modes button.on b { color: var(--accent); }
+.m-modes svg { flex: none; color: var(--muted); }
+.m-modes small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.m-turn-mode { display: inline-flex; align-items: center; gap: 4px; }
+.m-proceed { margin: 10px 0 4px; }
 .m-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
 .m-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; }
 .m-chip img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }

@@ -37,6 +37,7 @@ function setup(dir = tmp()) {
   reg('agent.readThread', (a) => ({ id: a.id, runs: running ? [running] : [] }))
   reg('agent.run', () => ({ id: 'bbbbbbbbbbbb', state: 'running' }))
   reg('agent.steer', () => ({ ok: 1 }))
+  reg('agent.setThreadMode', () => null)
   reg('agent.stop', () => null)
   reg('ai.pending', () => [])
   reg('ai.answer', () => null)
@@ -405,6 +406,13 @@ describe('폰 연결', () => {
     expect(t.calls.at(-1)).toMatchObject({ id: 'agent.run', args: { thread: 'new', agent: 'codex' } })
     await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '이어서', agent: 'codex' })
     expect(t.calls.at(-1)!.args).not.toHaveProperty('agent')
+    // 대화의 모드: 새 대화의 것은 첫 말과 함께, 있는 대화의 것은 따로 바꾼다
+    await a.call({ m: 'send', project: 'default', thread: 'new', text: '계획부터', mode: 'plan' })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'agent.run', args: { thread: 'new', mode: 'plan' } })
+    await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '이어서', mode: 'bypass' })
+    expect(t.calls.at(-1)!.args).not.toHaveProperty('mode')
+    await a.call({ m: 'setMode', project: 'default', thread: 'aaaaaaaaaaaa', mode: 'default' })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'agent.setThreadMode', source: 'mobile', args: { project: 'default', id: 'aaaaaaaaaaaa', mode: 'default' } })
     // 도는 차례가 있으면 끼어든다
     t.setRunning({ id: 'cccccccccccc', state: 'running' } as AgentRun)
     await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '표로' })
@@ -646,5 +654,17 @@ describe('중계 서버를 거친 폰 연결', () => {
     t.gw.setRelay(origin, TOKEN)
     await waitFor(() => t.gw.status().relay?.state === 'online' || undefined)
     expect(t.logText()).not.toContain(TOKEN)
+  })
+})
+
+describe('폰의 아이콘', () => {
+  it('폰 화면이 쓰는 아이콘은 모두 그릴 줄 안다(없는 이름이면 빈 자리로 보인다)', () => {
+    const src = join(__dirname, '../src/mobile')
+    const files = readdirSync(src).filter((f) => f.endsWith('.tsx')).map((f) => readFileSync(join(src, f), 'utf8'))
+    const ui = readFileSync(join(src, 'ui.tsx'), 'utf8')
+    const known = new Set([...ui.slice(ui.indexOf('const PATHS'), ui.indexOf('\n}\n', ui.indexOf('const PATHS'))).matchAll(/^  (\w+): [<(]/gm)].map((m) => m[1]))
+    const used = new Set(files.flatMap((x) => [...x.matchAll(/<Icon name="(\w+)"|\bicon: '(\w+)'/g)].map((m) => m[1] ?? m[2])))
+    expect(known.size).toBeGreaterThan(15)
+    expect([...used].filter((n) => !known.has(n))).toEqual([])
   })
 })
