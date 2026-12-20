@@ -38,6 +38,7 @@ function setup(dir = tmp()) {
   reg('agent.run', () => ({ id: 'bbbbbbbbbbbb', state: 'running' }))
   reg('agent.steer', () => ({ ok: 1 }))
   reg('agent.setThreadMode', () => null)
+  reg('agent.setThreadModel', () => null)
   reg('agent.stop', () => null)
   reg('ai.pending', () => [])
   reg('ai.answer', () => null)
@@ -413,6 +414,8 @@ describe('폰 연결', () => {
     expect(t.calls.at(-1)!.args).not.toHaveProperty('mode')
     await a.call({ m: 'setMode', project: 'default', thread: 'aaaaaaaaaaaa', mode: 'default' })
     expect(t.calls.at(-1)).toMatchObject({ id: 'agent.setThreadMode', source: 'mobile', args: { project: 'default', id: 'aaaaaaaaaaaa', mode: 'default' } })
+    await a.call({ m: 'setModel', project: 'default', thread: 'aaaaaaaaaaaa', model: 'sonnet' })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'agent.setThreadModel', args: { project: 'default', id: 'aaaaaaaaaaaa', model: 'sonnet' } })
     // 도는 차례가 있으면 끼어든다
     t.setRunning({ id: 'cccccccccccc', state: 'running' } as AgentRun)
     await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '표로' })

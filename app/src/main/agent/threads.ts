@@ -10,11 +10,12 @@
 
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import type { AgentKind, AgentMode, AgentRun, AgentThread, AgentThreadInfo, NewThreadAgent, ThreadPlugins } from '../../shared/api'
+import type { AgentKind, AgentMode, AgentModel, AgentRun, AgentThread, AgentThreadInfo, NewThreadAgent, ThreadModel, ThreadPlugins } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import { describeCause, type ModuleLogger } from '../core/log'
 import type { JsonFile } from '../core/store'
 import type { Secrets } from '../mcp/allow'
+import { MODEL_ID } from './models'
 import { MAX_TODO_TEXT, MAX_TODOS } from './todos'
 
 /** 대화 하나에 두는 차례 수(넘으면 오래된 것부터 화면에서 뺀다. 에이전트는 계속 기억한다) */
@@ -54,6 +55,8 @@ interface Stored {
   plugins?: ThreadPlugins
   /** 이 대화의 모드(보통이면 없음) */
   mode?: Exclude<AgentMode, 'default'>
+  /** 이 대화에서 고른 모델 */
+  model?: ThreadModel
   /** 이 대화를 맡은 AI. 시작할 때 정하고 바꾸지 않는다(session은 이 AI의 것) */
   agent?: AgentKind
 }
@@ -121,6 +124,7 @@ const dataShape = z.object({
         unread: z.boolean().optional(),
         plugins: pluginsShape.optional(),
         mode: modeShape.optional(),
+        model: z.object({ id: z.string().regex(MODEL_ID).optional(), name: z.string().max(80).optional(), base: z.string().regex(MODEL_ID).optional(), at: z.number().int().min(0) }).strict().optional(),
         agent: agentShape.optional(),
       }),
     )
@@ -293,6 +297,24 @@ export class AgentThreads {
     return this.data.threads.find((x) => x.id === id && x.project === project)?.mode ?? 'default'
   }
 
+  /** 그 대화의 모델을 바꾼다(없으면 기본으로). 다음에 보내는 말부터 쓴다 */
+  setModel(project: string, id: string, model?: AgentModel, opId?: string, base?: string): void {
+    const t = this.find(project, id)
+    t.model = { ...(model ? { id: model.id, name: model.name.slice(0, 80) } : base ? { base } : {}), at: this.now() }
+    this.d.log.info('agent.thread.model', { opId, project: project.slice(0, 12), model: model?.id ?? 'default' })
+    this.touched(project)
+  }
+
+  /** 그 대화에서 고른 모델(고른 적이 없으면 undefined) */
+  modelOf(id: string): ThreadModel | undefined {
+    return this.data.threads.find((x) => x.id === id)?.model
+  }
+
+  /** 그 대화를 맡은 AI */
+  agentOf(project: string, id: string): AgentKind | undefined {
+    return this.find(project, id).agent
+  }
+
   /** 새 대화를 맡을 AI를 고른다(설정의 것과 같으면 고르지 않은 것). 시작한 대화의 것은 바꾸지 못한다 */
   setNewAgent(project: string, agent: AgentKind, opId?: string): void {
     this.data.pendingAgent ??= {}
@@ -361,7 +383,7 @@ export class AgentThreads {
       this.trim(project, t)
     }
     // 앞 대화의 기억은 그 AI만 갖고 있다: AI가 바뀌는 때(예약)에는 대화 ID를 버린다. 예전 대화는 지금 설정의 AI로 정한다
-    if (o.fresh && t.agent && t.agent !== base) ((t.session = undefined), (t.agent = base))
+    if (o.fresh && t.agent && t.agent !== base) ((t.session = undefined), (t.agent = base), (t.model = undefined))
     else t.agent ??= base
     if (!t.runs.length && !t.named) t.title = firstLine(ask)
     // 접어 둔 대화에 다시 말하면 꺼낸다
@@ -426,7 +448,7 @@ export class AgentThreads {
   }
 
   private view(t: Stored): AgentThread {
-    return { id: t.id, project: t.project, title: t.title, startedAt: t.startedAt, runs: t.runs.map((r) => ({ ...r, steps: [...r.steps] })), remembers: !!t.session, done: !!t.done, pinned: !!t.pinned, ...(t.plugins ? { plugins: t.plugins } : {}), ...(t.mode ? { mode: t.mode } : {}), ...(t.agent ? { agent: t.agent } : {}) }
+    return { id: t.id, project: t.project, title: t.title, startedAt: t.startedAt, runs: t.runs.map((r) => ({ ...r, steps: [...r.steps] })), remembers: !!t.session, done: !!t.done, pinned: !!t.pinned, ...(t.plugins ? { plugins: t.plugins } : {}), ...(t.mode ? { mode: t.mode } : {}), ...(t.model ? { model: t.model } : {}), ...(t.agent ? { agent: t.agent } : {}) }
   }
 
   /** 업무마다 정한 수까지(설정. 지우지 않기로 했으면 그대로 둔다). 완료한 것 중 오래된 것부터, 그다음 오래된 것부터 뺀다(도는 것, 지금 대화, 방금 만든 것, 고정한 것은 남긴다) */

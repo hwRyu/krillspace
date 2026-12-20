@@ -287,7 +287,7 @@ export const codes: Record<string, string> = {
   'MOBILE-0013': 'Tailscale에서 HTTPS가 꺼져 있습니다. Tailscale 관리 화면의 DNS에서 MagicDNS와 HTTPS Certificates를 켠 뒤 다시 해 주세요.',
   'MOBILE-0014': 'Tailscale에서 HTTPS 인증서를 받지 못했습니다. 이 PC에서 Tailscale이 켜져 있는지 확인하고 잠시 뒤 다시 해 주세요.',
   'MOBILE-0015': '이 폰으로 알림을 보내지 못했습니다. PC의 인터넷 연결을 확인하고 알림을 다시 켜 주세요.',
-  'AGENT-0037': '이 계정에서는 정한 모델을 쓸 수 없습니다. 업무 설정의 모델을 비우거나 바꾸고, 업무에 모델이 없으면 에이전트 설정 파일(Codex: ~/.codex/config.toml)의 model을 고쳐 주세요.',
+  'AGENT-0037': '이 계정에서는 정한 모델을 쓸 수 없습니다. 대화 제목 줄에서 다른 모델을 고르거나 업무 설정의 모델을 비우거나 바꾸고, 둘 다 정하지 않았으면 에이전트 설정 파일(Codex: ~/.codex/config.toml)의 model을 고쳐 주세요.',
   'WEB-0001': '앱 브라우저에 열린 페이지가 없습니다.',
   'WEB-0002': '페이지의 그 부분을 지금 쓸 수 없습니다.',
   'WEB-0003': '허용하지 않은 사이트로 페이지가 옮겨 갔습니다.',

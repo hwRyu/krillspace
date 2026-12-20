@@ -332,7 +332,7 @@ function ConvHead({ thread, onError }: { thread: AgentThread; onError(e: unknown
         />
       )}
       <span className="spacer" />
-      {thread.agent && <AgentName agent={thread.agent} runs={thread.runs} />}
+      {thread.agent && <AgentName thread={thread} agent={thread.agent} onError={onError} />}
       <IconButton
         icon="pin"
         className={thread.pinned ? 'on' : ''}

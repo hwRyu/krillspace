@@ -339,8 +339,33 @@ export interface AgentThread {
   plugins?: ThreadPlugins
   /** 이 대화의 모드(보통이면 없음) */
   mode?: Exclude<AgentMode, 'default'>
+  /** 이 대화에서 고른 모델(고른 적이 없으면 없음) */
+  model?: ThreadModel
   /** 이 대화를 맡은 AI(모르면 없음: 예전 대화, 설정의 명령이 Claude Code도 Codex도 아님) */
   agent?: AgentKind
+}
+
+/** 에이전트가 알려 준, 고를 수 있는 모델 */
+export interface AgentModel {
+  id: string
+  name: string
+}
+
+/** 대화에서 고른 모델. id가 없으면 기본으로 되돌린 것. at부터 시작한 차례에 쓴다 */
+export interface ThreadModel {
+  id?: string
+  name?: string
+  /** 기본으로 되돌린 것이면 그 프로그램의 기본 모델 ID(Codex는 이어 받을 때 알려 주지 않으면 앞에서 쓴 모델을 계속 쓴다) */
+  base?: string
+  at: number
+}
+
+/** 대화의 모델을 고르는 메뉴에 보일 것 */
+export interface ThreadModelChoices {
+  /** 비었으면 목록을 받지 못한 것 */
+  models: AgentModel[]
+  /** 기본을 고르면 쓰는 모델: 업무 설정에 적은 것(project) 또는 그 프로그램의 기본(agent) */
+  base?: { from: 'project' | 'agent'; name: string }
 }
 
 /** 대화마다의 플러그인: 업무가 쓰는 것에서 더하고(add) 빼고(remove), 대화 위에 보일 위젯(widgets) */

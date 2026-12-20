@@ -105,6 +105,7 @@ import { PluginData } from './plugins/data'
 import { agentKindOf, commandFor } from '../shared/agentKind'
 import { AgentRunner, type AgentLaunch } from './agent/runner'
 import { checkAgent, installCommand } from './agent/check'
+import { AgentModels } from './agent/models'
 import { ContentIndex } from './files/content'
 import { LocalBox } from './sync/local'
 import { registerAgent } from './agent/module'
@@ -944,6 +945,7 @@ async function main() {
   // 맡길 때 붙이는 파일(앱 데이터 폴더). 오래된 것은 켤 때 지운다
   const agentAttachments = new AgentAttachments({ dir: join(dataDir, 'agent-attach'), log: logger.module('agent') })
   agentAttachments.prune()
+  const agentModels = new AgentModels({ command: agentCommand, spawn: agentSpawn, env: () => baseEnv(), cwd: () => store.vaultDir })
   registerAgent(
     commands,
     agents,
@@ -962,6 +964,8 @@ async function main() {
       },
       filePath: async (id) => (await files.locate(id, (name) => fileSearch.findByName(name))).entry.path,
     },
+    (agent) => agentModels.list(agent),
+    (project, agent) => (agent === agentKindOf(agentCommandOf(settings)) ? aiConfig.project(project).model : undefined),
   )
 
   // ---- 더한 MCP 서버(5단계) ----

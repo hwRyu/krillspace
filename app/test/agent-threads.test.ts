@@ -72,10 +72,18 @@ describe('대화의 모드', () => {
     a.record(run(b.thread, { state: 'failed', mode: 'plan', model: 'claude-opus-5-5', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] }))
     a.setPlugins('default', b.thread, { mcpOff: ['c0123', 'shop-db'] })
     a.setMode('0123456789ab', 'new', 'bypass')
+    a.setModel('default', b.thread, { id: 'sonnet', name: 'Sonnet 5.5' })
     a.flush()
     const again = store(file, logger).threads
     expect(logger.query({ event: 'agent.threads.invalid' })).toHaveLength(0)
     const th = again.get('default')!
+    expect(th.model).toMatchObject({ id: 'sonnet', name: 'Sonnet 5.5' })
+    expect(again.modelOf(b.thread)?.id).toBe('sonnet')
+    again.setModel('default', b.thread, undefined, undefined, 'gpt-6-luna')
+    again.flush()
+    const third = store(file, logger).threads.modelOf(b.thread)!
+    expect(third).toMatchObject({ base: 'gpt-6-luna' })
+    expect(third.id).toBeUndefined()
     expect(th).toMatchObject({ mode: 'plan', plugins: { mcpOff: ['c0123', 'shop-db'] } })
     expect(th.runs[0]).toMatchObject({ mode: 'plan', model: 'claude-opus-5-5', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] })
     expect(again.modeOf('0123456789ab')).toBe('bypass')

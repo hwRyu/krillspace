@@ -1,5 +1,5 @@
 // 에이전트 명령이 어느 AI 프로그램인가(Claude Code, Codex)와, 대화가 정한 AI의 명령. 메인과 화면이 함께 쓴다.
-import type { AgentKind } from './api'
+import type { AgentKind, AgentRun, ThreadModel } from './api'
 
 /** Claude Code인가(명령의 첫 낱말이 claude 실행 파일) */
 export const isClaude = (words: string[]): boolean => /(^|[\\/])claude(\.exe|\.cmd)?$/i.test(words[0] ?? '')
@@ -19,10 +19,11 @@ export const modelName = (id: string): string => {
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2].replace('-', '.')}` : id
 }
 
-/** 대화를 맡은 AI의 이름과 가장 최근에 쓴 모델: "Claude · Opus 5.5". 아직 모르면 AI의 이름만 */
-export const agentLabel = (name: string, runs: readonly { model?: string }[]): string => {
-  const id = [...runs].reverse().find((r) => r.model)?.model
-  return id ? `${name} · ${modelName(id)}` : name
+/** 대화를 맡은 AI의 이름과 모델: "Claude · Opus 5.5". 모델은 가장 최근에 쓴 것, 방금 바꿨으면 고른 것. 아직 모르면 AI의 이름만 */
+export const agentLabel = (name: string, thread: { runs: readonly Pick<AgentRun, 'model' | 'startedAt'>[]; model?: ThreadModel }): string => {
+  const used = [...thread.runs].reverse().find((r) => r.model && r.startedAt >= (thread.model?.at ?? 0))?.model
+  const model = used ? modelName(used) : thread.model?.name
+  return model ? `${name} · ${model}` : name
 }
 
 /** 대화가 정한 AI의 명령: 설정의 것과 같은 AI면 설정의 명령 그대로(붙인 옵션을 지킨다), 아니면 그 프로그램의 이름 */

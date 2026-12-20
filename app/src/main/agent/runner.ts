@@ -67,8 +67,12 @@ export interface RunOptions {
   agent?: AgentKind
   /** 일할 폴더. 없으면 노트 폴더 */
   cwd?: string
-  /** 에이전트에 넘길 모델 이름 */
+  /** 에이전트에 넘길 모델 이름(업무 설정의 것. 설정의 AI로 도는 실행에만 쓴다) */
   model?: string
+  /** 이 대화에서 고른 모델(그 대화의 AI에 맞춘 것이라 업무의 것보다 앞선다) */
+  threadModel?: string
+  /** 대화의 모델을 기본으로 되돌린 뒤: 업무에도 모델이 없으면 이것을 쓴다 */
+  baseModel?: string
   /** 미리 허락할 도구 범위. 없으면 앱 도구만 */
   access?: AiAccess
   /** 업무 대화의 모드(없으면 보통) */
@@ -527,6 +531,7 @@ export class AgentRunner {
     const base = this.d.command()
     // 업무에 적은 모델 이름은 설정의 AI에 맞춘 것이다: 다른 AI로 도는 대화에는 주지 않는다
     if (o.agent && o.agent !== agentKindOf(base) && o.model) o = { ...o, model: undefined }
+    if (o.threadModel || (!o.model && o.baseModel)) o = { ...o, model: o.threadModel ?? o.baseModel }
     const words = this.d.command(o.agent).split(/\s+/).filter(Boolean)
     const claude = isClaude(words)
     const codex = !claude && isCodex(words)

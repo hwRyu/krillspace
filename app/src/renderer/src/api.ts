@@ -2,7 +2,7 @@
 
 import type { RefLine } from '../../shared/askRefs'
 import type { ChannelForm, FormDraft, FormValue } from '../../shared/forms'
-import type { ArtifactDoc, ArtifactInfo, AiConnectorRef, AgentAttachment, AgentCheck, AgentRun, AgentSchedule, AiChange, ScheduleWhen, AgentThread, AgentThreadInfo, ThreadPlugins, AgentKind, AgentMode, NewThreadAgent, AiAccess, AiBuiltinId, AiConfigView, AiCopyPart, AiCopyResult, AiExportResult, AiImportPick, AiImportResult, AiFolder, AiHistoryItem, AiInspect, AiProject, AiPrompt, AiSharedLayer, AiStatus, AllowedAction, AppInfo, AppSettingsView, ApprovalInfo, BackupPicked, BackupStatus, Bridge, CalendarEvent, CalendarEventsView, CalendarSource, ChannelInfo, ChannelSettings, ChatActivity, ChatFileHit, ChatGroup, ChatMessage, ChatNotifyMode, ChatOlder, ChatPage, ChatPin, ChatSection, CommandInfo, ConnectorInfo, ConnectorInput, ContentIndexStatus, FileHit, FilePreview, FileProps, FileScope, FolderSearch, FolderView, Place, ExplorerSession, IdentityStatus, InviteInfo, LinkTarget, MeetingStatus, MobileStatus, MemberInfo, NetServers, NetServersInput, NoteDoc, NoteMeta, NoteRootsView, SearchHit, SettingKey, StagedFile, SyncFolder, SyncPeer, TaskItem, TaskSource, TasksView, TermInfo, TermTabs, UpdateResult, UpdateStatus, ViewerStage, WorkspaceInfo, WsDevice, WsNoteDoc, WsNoteFolder, WsNoteInfo, WsNoteOpen, WsRecovery } from '../../shared/api'
+import type { ArtifactDoc, ArtifactInfo, AiConnectorRef, AgentAttachment, AgentCheck, AgentRun, AgentSchedule, AiChange, ScheduleWhen, AgentThread, AgentThreadInfo, ThreadModelChoices, ThreadPlugins, AgentKind, AgentMode, NewThreadAgent, AiAccess, AiBuiltinId, AiConfigView, AiCopyPart, AiCopyResult, AiExportResult, AiImportPick, AiImportResult, AiFolder, AiHistoryItem, AiInspect, AiProject, AiPrompt, AiSharedLayer, AiStatus, AllowedAction, AppInfo, AppSettingsView, ApprovalInfo, BackupPicked, BackupStatus, Bridge, CalendarEvent, CalendarEventsView, CalendarSource, ChannelInfo, ChannelSettings, ChatActivity, ChatFileHit, ChatGroup, ChatMessage, ChatNotifyMode, ChatOlder, ChatPage, ChatPin, ChatSection, CommandInfo, ConnectorInfo, ConnectorInput, ContentIndexStatus, FileHit, FilePreview, FileProps, FileScope, FolderSearch, FolderView, Place, ExplorerSession, IdentityStatus, InviteInfo, LinkTarget, MeetingStatus, MobileStatus, MemberInfo, NetServers, NetServersInput, NoteDoc, NoteMeta, NoteRootsView, SearchHit, SettingKey, StagedFile, SyncFolder, SyncPeer, TaskItem, TaskSource, TasksView, TermInfo, TermTabs, UpdateResult, UpdateStatus, ViewerStage, WorkspaceInfo, WsDevice, WsNoteDoc, WsNoteFolder, WsNoteInfo, WsNoteOpen, WsRecovery } from '../../shared/api'
 import type { FolderFile, FolderUiKind } from '../../shared/aifiles'
 import type { PluginInfo, PluginPolicyView, PluginPreview, PluginVarsView, TrustedPublishers } from '../../shared/plugins'
 import type { SerializedError } from '../../shared/codes'
@@ -183,6 +183,8 @@ interface Commands {
   'agent.threadPlugins': [{ project: string }, ThreadPlugins]
   'agent.setThreadMode': [{ project: string; id: string; mode: AgentMode }, void]
   'agent.threadMode': [{ project: string }, AgentMode]
+  'agent.threadModels': [{ project: string; id: string }, ThreadModelChoices]
+  'agent.setThreadModel': [{ project: string; id: string; model: string | null }, void]
   'agent.setNewAgent': [{ project: string; agent: AgentKind }, void]
   'agent.newAgent': [{ project: string }, NewThreadAgent]
   'artifact.list': [{ project?: string; thread?: string; query?: string }, ArtifactInfo[]]

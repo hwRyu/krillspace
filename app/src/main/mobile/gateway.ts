@@ -833,6 +833,10 @@ export class MobileGateway {
         return exec('agent.newAgent', { project: call.project })
       case 'setMode':
         return exec('agent.setThreadMode', { project: call.project, id: call.thread, mode: call.mode })
+      case 'models':
+        return exec('agent.threadModels', { project: call.project, id: call.thread })
+      case 'setModel':
+        return exec('agent.setThreadModel', { project: call.project, id: call.thread, model: call.model })
       case 'send': {
         const text = s(call.text, 20_000)?.trim()
         if (!text) throw new AppError('CORE-0002', { command: 'mobile.send' })

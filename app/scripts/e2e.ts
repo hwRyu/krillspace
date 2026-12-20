@@ -2694,6 +2694,8 @@ async function main() {
       'ownmcp=$(grep -c "mcp.e2e.example" "$cfg")',
       // 입력은 stream-json(줄마다 사용자의 말): 첫 줄이 맡긴 글이다. JSON 글을 풀어 쓴다(\\n 등). 입력은 앱이 답을 받은 뒤 닫으므로 끝까지 읽지 않는다
       'IFS= read -r first',
+      // 모델 목록 묻기(대화 제목 줄의 메뉴)
+      String.raw`case "$first" in '{"type":"control_request"'*) printf '%s\n' '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"default","displayName":"Default","description":"Opus 5.5 · Most capable"},{"value":"sonnet","displayName":"Sonnet","description":"Sonnet 5.5 · Everyday"},{"value":"haiku","displayName":"Haiku","description":"Haiku 5.5 · Fastest"}]}}}'; exit 0;; esac`,
       String.raw`q=$(printf '%s' "$first" | sed -e 's/^{"type":"user","message":{"role":"user","content":"//' -e 's/"}}$//')`,
       String.raw`q=$(printf '%b' "$q" | sed 's/\\"/"/g')`,
       'url=$(sed -n \'s/.*"url":"\\([^"]*\\)".*/\\1/p\' "$cfg")',
@@ -2701,7 +2703,7 @@ async function main() {
       'n=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d \'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\' | grep -o \'"inputSchema"\' | wc -l | tr -d \' \')',
       'home=$(printf "%s" "$q" | grep -c "it\'s \\$HOME")',
       'nid=$(printf "%s" "$q" | sed -n \'s/.*note_read(id: \\([0-9a-z]*\\)).*/\\1/p\' | head -n 1)',
-      'printf \'%s\\n\' \'{"type":"system","subtype":"init","session_id":"e2e-session-1","model":"claude-opus-5-5"}\'',
+      String.raw`case "$model" in sonnet) real=claude-sonnet-5-5;; haiku) real=claude-haiku-5-5;; *) real=claude-opus-5-5;; esac; printf '{"type":"system","subtype":"init","session_id":"e2e-session-1","model":"%s"}\n' "$real"`,
       // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
       String.raw`if printf "%s" "$q" | grep -q "e2e-steer"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'; IFS= read -r more; m=$(printf '%s' "$more" | grep -o 'e2e-more-[a-z]*' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-steered got=%s"}\n' "$m"; exit 0; fi`,
       // 답을 마크다운으로: 표, 할 일 목록, 코드 블록
@@ -3614,8 +3616,23 @@ async function main() {
 
   // 대화마다 AI 고르기: 시작한 대화의 것은 이름만 보이고, 새 대화에서 Codex를 고르면 그 대화는 Codex로 이어진다
   // 이름은 대화의 제목 줄에 모델과 함께 보이고, 입력 칸의 너비를 차지하지 않는다
-  await page.waitForSelector('[data-testid=agent-conv-head] [data-testid=agent-name][data-agent=claude]:text-is("Claude · Opus 5.5")')
+  await page.waitForSelector('[data-testid=agent-conv-head] [data-testid=agent-name][data-agent=claude]:has-text("Claude · Opus 5.5")')
   assert.equal(await page.locator('.agent-ask-actions [data-testid=agent-name]').count(), 0)
+  // 이름을 누르면 이 대화의 모델을 고른다: 고른 이름이 바로 보이고, 다음 말부터 그 모델로 답한다
+  await page.click('[data-testid=agent-name]')
+  await page.waitForSelector('[data-testid=agent-model-default][aria-checked=true]:has-text("Opus 5.5")')
+  await page.waitForSelector('[data-testid=agent-model][data-model=haiku]:has-text("Haiku 5.5")')
+  await page.screenshot({ path: join(shots, '43e7-agent-model.png') })
+  await page.click('[data-testid=agent-model][data-model=sonnet]')
+  await page.waitForSelector('[data-testid=agent-name]:has-text("Claude · Sonnet 5.5")')
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-todos 모델을 바꾸고')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-run][data-state=done]:has-text("e2e-todos 모델을 바꾸고")')
+  const ran = (await value<{ runs: { model?: string }[]; model?: { id?: string } }>(page, 'agent.thread', { project: 'default' }))!
+  assert.equal(ran.runs.at(-1)!.model, 'claude-sonnet-5-5', '고른 모델로 돈다')
+  await page.click('[data-testid=agent-name]')
+  await page.click('[data-testid=agent-model-default]')
+  await page.waitForSelector('[data-testid=agent-name]:text-is("Claude")')
   const beforeCodex = (await value<{ id: string; current: boolean }[]>(page, 'agent.threads')).find((x) => x.current)!
   await page.click('[data-testid=agent-conv-new]')
   // 설정의 AI가 기본이다. 골라 두고 다시 새 대화를 시작하면 설정의 것으로 돌아온다
@@ -4674,9 +4691,15 @@ async function main() {
   await phone.fill('.m-input textarea', 'e2e-todos 폰에서 시킴')
   await phone.click('.m-send')
   await phone.waitForSelector('[data-testid=m-todos][data-done="1"] li.doing:has-text("정한 것 표로 만들기")', { timeout: 20_000 })
-  await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:text-is("Claude Code · Opus 5.5")')
+  await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:has-text("Claude Code · Opus 5.5")')
   await phone.screenshot({ path: join(shots, '17n8-phone-todos.png') })
   await phone.waitForSelector('.m-turn.done:has-text("e2e-todos-done") [data-testid=m-todos][data-done="3"]', { timeout: 20_000 })
+  // 머리 줄의 이름을 누르면 이 대화의 모델을 고른다
+  await phone.click('[data-testid=m-model-open]')
+  await phone.waitForSelector('[data-testid=m-model][data-model=haiku]')
+  await phone.screenshot({ path: join(shots, '17n9-phone-model.png') })
+  await phone.click('[data-testid=m-model][data-model=haiku]')
+  await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:has-text("Claude Code · Haiku 5.5")')
   await phone.click('.m-tab:not([hidden]) .m-back')
   // 폰에서도 모드를 고른다: 계획만으로 계획을 받고, "이대로 진행"을 누르면 보통으로 같은 대화에 이어 실행한다
   await phone.click('.m-new')

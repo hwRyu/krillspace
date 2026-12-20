@@ -1,10 +1,12 @@
 // 뒤에서 도는 에이전트의 명령(모두 화면 전용): 작업 탭이 질문·맡긴 일을 돌리고, 지난 실행을 보고, 멈춘다
 import { z } from 'zod'
-import { AGENT_KINDS, AGENT_MODES, type AgentAttachment, type AgentCheck, type AgentKind, type AgentMode, type AgentRun, type NewThreadAgent, type ThreadPlugins } from '../../shared/api'
+import { AGENT_KINDS, AGENT_MODES, type AgentAttachment, type AgentCheck, type AgentKind, type AgentMode, type AgentRun, type NewThreadAgent, type ThreadModelChoices, type ThreadPlugins } from '../../shared/api'
+import { modelName } from '../../shared/agentKind'
 import { AppError } from '../../shared/codes'
 import { t } from '../../shared/i18n'
 import type { CommandRegistry } from '../core/commands'
 import { MAX_ATTACH, MAX_ATTACH_BYTES, SEEN_IMAGE, type AgentAttachments } from './attach'
+import { MODEL_ID, type ModelListing } from './models'
 import type { AgentRunner, RunOptions } from './runner'
 import type { AgentThreads } from './threads'
 
@@ -38,6 +40,10 @@ export function registerAgent(
   threads?: AgentThreads,
   /** 맡길 때 붙이는 파일(작업 탭의 맡기는 칸). pickFiles는 파일 고르기 창, filePath는 앱의 파일 ID를 경로로 */
   files?: { attachments: AgentAttachments; pickFiles?(): Promise<string[]>; filePath?(id: string): Promise<string> },
+  /** 고를 수 있는 모델 목록(에이전트에게 묻는다) */
+  models?: (agent: AgentKind) => Promise<ModelListing | undefined>,
+  /** 업무 설정에 적은 모델(그 AI로 도는 대화에 쓰는 것만) */
+  projectModel?: (project: string, agent: AgentKind) => string | undefined,
 ): void {
   if (check)
     commands.register({
@@ -112,7 +118,8 @@ export function registerAgent(
       if (off?.length && o.ownMcp) o = { ...o, ownMcp: Object.fromEntries(Object.entries(o.ownMcp).filter(([n]) => !off.includes(n))) }
       // 대화의 모드(보통·계획만·묻지 않고). 대화의 차례에만: 결과 카드로 가는 실행은 늘 보통
       const mode = threads.modeOf(o.projectId ?? 'default', b.thread)
-      run = runner.start(x.kind, x.prompt, x.title, opId, { ...o, thread: b.thread, ask: x.ask, ...(b.resume ? { resume: b.resume } : {}), ...(b.agent ? { agent: b.agent } : {}), ...(mode !== 'default' ? { mode } : {}) })
+      const model = threads.modelOf(b.thread)
+      run = runner.start(x.kind, x.prompt, x.title, opId, { ...o, ...(model?.id ? { threadModel: model.id } : model?.base ? { baseModel: model.base } : {}), thread: b.thread, ask: x.ask, ...(b.resume ? { resume: b.resume } : {}), ...(b.agent ? { agent: b.agent } : {}), ...(mode !== 'default' ? { mode } : {}) })
       threads.record(run)
     }
     again.set(run.id, x)
@@ -331,6 +338,43 @@ export function registerAgent(
       uiOnly: true,
       args: z.object({ project: projectId }),
       run: (a): AgentMode => threads.modeOf(a.project),
+    })
+    // 모델은 대화 도중에도 바꿀 수 있다: 앞 대화의 기억은 그대로 이어진다
+    const choices = async (project: string, id: string): Promise<ThreadModelChoices> => {
+      const agent = threads.agentOf(project, id)
+      if (!agent) return { models: [] }
+      const got = await models?.(agent)
+      const set = projectModel?.(project, agent)
+      const base = set ? { from: 'project' as const, name: got?.models.find((m) => m.id === set)?.name ?? modelName(set) } : got?.base ? { from: 'agent' as const, name: got.base } : undefined
+      return { models: got?.models ?? [], ...(base ? { base } : {}) }
+    }
+    commands.register({
+      id: 'agent.threadModels',
+      title: 'Models an AI conversation can use',
+      module: 'agent',
+      readOnly: true,
+      uiOnly: true,
+      help: '그 대화를 맡은 AI에게 고를 수 있는 모델을 묻는다(모델은 부르지 않는다). 받지 못하면 models가 빈다',
+      args: z.object({ project: projectId, id: runId }),
+      run: (a) => choices(a.project, a.id),
+    })
+    commands.register({
+      id: 'agent.setThreadModel',
+      title: 'Choose the model of an AI conversation',
+      module: 'agent',
+      readOnly: false,
+      uiOnly: true,
+      help: '그 대화의 모델(agent.threadModels가 준 것). null이면 기본(업무 설정의 모델, 없으면 그 프로그램의 기본). 다음에 보내는 말부터 쓴다',
+      args: z.object({ project: projectId, id: runId, model: z.string().regex(MODEL_ID).nullable() }),
+      run: async (a, ctx) => {
+        if (a.model === null) {
+          const agent = threads.agentOf(a.project, a.id)
+          return threads.setModel(a.project, a.id, undefined, ctx.opId, agent && (await models?.(agent))?.baseId)
+        }
+        const picked = (await choices(a.project, a.id)).models.find((m) => m.id === a.model)
+        if (!picked) throw new AppError('AGENT-0037', { reason: 'unlisted' })
+        threads.setModel(a.project, a.id, picked, ctx.opId)
+      },
     })
     // 어느 AI에게 맡길지는 새 대화에서만 고른다: 앞 대화의 기억은 그 AI만 갖고 있어 도중에 바꾸면 이어지지 않는다
     commands.register({

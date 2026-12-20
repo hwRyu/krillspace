@@ -136,6 +136,9 @@ export type MobileCall =
   | { m: 'newAgent'; project: string }
   /** 있는 대화의 모드 바꾸기(새 대화의 것은 send에 함께 보낸다) */
   | { m: 'setMode'; project: string; thread: string; mode: AgentMode }
+  /** 대화의 모델: 고를 수 있는 것(→ ThreadModelChoices)과 바꾸기(null이면 기본) */
+  | { m: 'models'; project: string; thread: string }
+  | { m: 'setModel'; project: string; thread: string; model: string | null }
   /** agent와 mode는 새 대화에서만(있는 대화의 AI는 바뀌지 않고, 모드는 setMode로 바꾼다) */
   | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind; mode?: AgentMode }
   | { m: 'stop'; id: string }

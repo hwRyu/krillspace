@@ -1862,9 +1862,9 @@ export const CODES = {
   },
   'AGENT-0037': {
     meaning: '에이전트가 정한 모델을 쓸 수 없다고 함',
-    when: '에이전트가 모델 오류로 끝남(예: Codex의 "The \'gpt-5.5\' model is not supported when using Codex with a ChatGPT account", Claude Code의 없는 모델). 모델은 업무 설정의 모델 칸, 없으면 에이전트 자기 설정(Codex: ~/.codex/config.toml의 model, Claude Code: settings.json의 model)에서 온다',
-    check: '답에 보인 에이전트의 글. 업무 설정의 모델을 비우거나 이 계정에서 되는 모델로 바꾼다. 업무에 모델이 없으면 에이전트 설정 파일의 model을 고치거나 지운다(앱은 그 파일을 바꾸지 않는다)',
-    user: "The agent can't use the chosen model with this account. Clear or change the model in the project settings, or in the agent's own settings file (Codex: ~/.codex/config.toml).",
+    when: '에이전트가 모델 오류로 끝남(예: Codex의 "The \'gpt-5.5\' model is not supported when using Codex with a ChatGPT account", Claude Code의 없는 모델). 모델은 대화 제목 줄에서 고른 것, 없으면 업무 설정의 모델 칸, 그것도 없으면 에이전트 자기 설정(Codex: ~/.codex/config.toml의 model, Claude Code: settings.json의 model)에서 온다',
+    check: '답에 보인 에이전트의 글. 대화 제목 줄에서 다른 모델을 고르거나, 업무 설정의 모델을 비우거나 이 계정에서 되는 모델로 바꾼다. 업무에 모델이 없으면 에이전트 설정 파일의 model을 고치거나 지운다(앱은 그 파일을 바꾸지 않는다)',
+    user: "The agent can't use the chosen model with this account. Choose another model in the conversation's title row, or change it in the project settings or in the agent's own settings file (Codex: ~/.codex/config.toml).",
     retryable: false,
   },
   'AGENT-0029': {

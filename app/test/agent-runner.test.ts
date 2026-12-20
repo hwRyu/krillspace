@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
 import { agentKindOf, agentLabel, commandFor, isClaude, isCodex, modelName } from '../src/shared/agentKind'
 import { AgentRunner, CODEX_WEB_NOTE, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
+import { AgentModels } from '../src/main/agent/models'
 import { TODO_NOTE } from '../src/main/agent/todos'
 import { makeLogger, tmp } from './helpers'
 
@@ -290,8 +291,63 @@ describe('뒤에서 도는 에이전트', () => {
     applyLine(run, JSON.stringify({ type: 'system', subtype: 'init', model: '<b>이상한 값' }))
     expect(run.model).toBe('claude-opus-5-5')
     expect(['claude-opus-5-5', 'claude-haiku-4-5-20251001', 'claude-sonnet-5', 'claude-opus-4-6[1m]', 'gpt-6-luna'].map(modelName)).toEqual(['Opus 5.5', 'Haiku 4.5', 'Sonnet 5', 'Opus 4.6', 'gpt-6-luna'])
-    expect(agentLabel('Claude', [{ model: 'claude-sonnet-5' }, { model: 'claude-opus-5-5' }, {}])).toBe('Claude · Opus 5.5')
-    expect(agentLabel('Codex', [{}])).toBe('Codex')
+    const runs = [{ startedAt: 1, model: 'claude-sonnet-5' }, { startedAt: 2, model: 'claude-opus-5-5' }, { startedAt: 3 }]
+    expect(agentLabel('Claude', { runs })).toBe('Claude · Opus 5.5')
+    expect(agentLabel('Codex', { runs: [{ startedAt: 1 }] })).toBe('Codex')
+    // 막 바꾼 모델은 고른 이름으로, 그 모델로 답한 뒤에는 실제로 쓴 이름으로 보인다
+    expect(agentLabel('Claude', { runs, model: { id: 'haiku', name: 'Haiku 4.5', at: 4 } })).toBe('Claude · Haiku 4.5')
+    expect(agentLabel('Claude', { runs: [...runs, { startedAt: 5, model: 'claude-haiku-5-5' }], model: { id: 'haiku', name: 'Haiku 4.5', at: 4 } })).toBe('Claude · Haiku 5.5')
+    expect(agentLabel('Claude', { runs, model: { at: 4 } })).toBe('Claude')
+  })
+
+  it('모델 목록은 에이전트에게 묻고, 계정 정보는 넘기지 않으며, 받지 못한 것은 기억하지 않는다', async () => {
+    const procs: FakeProc[] = []
+    const launches: AgentLaunch[] = []
+    const models = new AgentModels({ command: (a) => a, spawn: (l) => (launches.push(l), procs.push(new FakeProc()), procs.at(-1)!), env: () => ({}), cwd: () => '/x' })
+    const first = models.list('claude')
+    await wait()
+    expect(JSON.parse(procs[0].input)).toMatchObject({ type: 'control_request', request: { subtype: 'initialize' } })
+    expect(launches[0].args).not.toContain('--model')
+    procs[0].line({ type: 'control_response', response: { subtype: 'success', response: { account: { email: 'a@example.com' }, models: [{ value: 'default', displayName: 'Default (recommended)', description: 'Opus 5.5 · Most capable' }, { value: 'sonnet', displayName: 'Sonnet', description: 'Sonnet 5.5 · Everyday' }, { value: 'my-model', displayName: 'My model', description: 'Custom model' }, { value: '--bad flag', displayName: 'x' }] } } })
+    expect(await first).toEqual({ base: 'Opus 5.5', models: [{ id: 'sonnet', name: 'Sonnet 5.5' }, { id: 'my-model', name: 'My model' }] })
+    expect(procs[0].killed).toBe(true)
+    await models.list('claude')
+    expect(procs).toHaveLength(1)
+    const codex = models.list('codex')
+    await wait()
+    procs[1].line({ id: 1, result: {} })
+    await wait()
+    procs[1].line({ id: 2, result: { config: { model: 'old' } } })
+    await wait()
+    expect(procs[1].input).toContain('"method":"model/list"')
+    procs[1].line({ id: 3, result: { data: [{ model: 'gpt-6-luna', displayName: 'GPT-6-Luna', isDefault: true }, { model: 'old', hidden: true }] } })
+    expect(await codex).toEqual({ base: 'old', baseId: 'old', models: [{ id: 'gpt-6-luna', name: 'GPT-6-Luna' }] })
+    const none = new AgentModels({ command: (a) => a, spawn: () => (procs.push(new FakeProc()), procs.at(-1)!), env: () => ({}), cwd: () => '/x' })
+    const n = none.list('claude')
+    await procs.at(-1)!.end(127)
+    expect(await n).toBeUndefined()
+    const before = procs.length
+    void none.list('claude')
+    expect(procs).toHaveLength(before + 1)
+    await procs.at(-1)!.end(127)
+  })
+
+  it('대화에서 고른 모델은 업무의 것보다 앞서고, 설정의 AI가 아닌 대화에도 쓴다', async () => {
+    const a = setup('claude')
+    a.runner.start('task', 'x', 't', undefined, { agent: 'claude', model: 'opus', threadModel: 'sonnet' })
+    expect(a.launches[0].args[a.launches[0].args.indexOf('--model') + 1]).toBe('sonnet')
+    a.runner.start('task', 'x', 't', undefined, { agent: 'codex', model: 'opus', threadModel: 'gpt-6-luna' })
+    await wait()
+    const p = a.procs[1]
+    p.line({ id: 1, result: {} })
+    await wait()
+    expect(p.input).toContain('"model":"gpt-6-luna"')
+    expect(p.input).not.toContain('opus')
+    // 기본으로 되돌린 대화: 업무의 모델이 있으면 그것, 없으면 그 프로그램의 기본을 분명히 넘긴다
+    a.runner.start('task', 'x', 't', undefined, { agent: 'claude', model: 'opus', baseModel: 'sonnet' })
+    expect(a.launches[2].args[a.launches[2].args.indexOf('--model') + 1]).toBe('opus')
+    a.runner.start('task', 'x', 't', undefined, { agent: 'claude', baseModel: 'sonnet' })
+    expect(a.launches[3].args[a.launches[3].args.indexOf('--model') + 1]).toBe('sonnet')
   })
 
   describe('AI가 세운 단계 목록', () => {

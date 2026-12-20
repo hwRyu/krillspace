@@ -105,6 +105,8 @@ Type a task on the Work screen. The AI works in the background and leaves its an
 
 When a task has several steps, the AI's steps appear as a list above the answer and are checked off as they finish. The phone shows the same list.
 
+The title row of a conversation shows the AI and model in use. Click it to change the model for that conversation at any point.
+
 ### Adding instructions midway
 
 You can keep typing while the AI is working. What you send is added to the task in progress, so you don't have to stop it and start over.

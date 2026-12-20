@@ -6,6 +6,7 @@ import { t } from '../shared/i18n'
 import { ArtifactList, TurnArtifacts, useArtifacts } from './Artifacts'
 import { Md } from './md'
 import { MODES, ModeSheet } from './Mode'
+import { ModelSheet } from './Model'
 import { PushBell } from './Push'
 import { SchedulesPage } from './Schedules'
 import { ago, Composer, Head, Icon, useApp, useAttach } from './ui'
@@ -48,6 +49,8 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   const show = (id: string | null) => (setGive(undefined), setOpen(id))
   /** 연 대화를 맡은 AI와 모델의 이름 */
   const [label, setLabel] = useState('')
+  /** 그 대화의 모델을 고르는 창이 열려 있다(머리 줄의 이름을 누르면) */
+  const [models, setModels] = useState(false)
 
   const loadThreads = useCallback(() => void client.call<AgentThreadInfo[]>({ m: 'threads', project }).then((l) => setThreads(l.filter((x) => !x.done)), fail), [client, project, fail])
   useEffect(() => {
@@ -74,8 +77,12 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   if (open !== null)
     return (
       <>
-        <Head back={() => (show(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? (project === 'default' ? t('Default project') : projects.find((p) => p.id === project)?.name)} sub={label} />
-        <Conversation key={open} project={project} id={open} given={give} onOpen={show} onLabel={setLabel} />
+        <Head back={() => (show(null), loadThreads())} title={threads.find((x) => x.id === open)?.title ?? (project === 'default' ? t('Default project') : projects.find((p) => p.id === project)?.name)} sub={label && (
+            <button className="m-sub" aria-label={t('Change the model')} data-testid="m-model-open" onClick={() => setModels(true)}>
+              {label} <span aria-hidden="true">▾</span>
+            </button>
+          )} />
+        <Conversation key={open} project={project} id={open} given={give} onOpen={show} onLabel={setLabel} models={models} onModels={setModels} />
       </>
     )
   return (
@@ -125,7 +132,7 @@ export function WorkTab({ given, target }: { given?: Given; target?: WorkTarget 
   )
 }
 
-function Conversation({ project, id, given, onOpen, onLabel }: { project: string; id: string; given?: Given; onOpen(id: string): void; onLabel(label: string): void }) {
+function Conversation({ project, id, given, onOpen, onLabel, models, onModels }: { project: string; id: string; given?: Given; onOpen(id: string): void; onLabel(label: string): void; models: boolean; onModels(open: boolean): void }) {
   const { client, state, fail } = useApp()
   const [thread, setThread] = useState<AgentThread | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
@@ -164,8 +171,9 @@ function Conversation({ project, id, given, onOpen, onLabel }: { project: string
   const made = useArtifacts(project)
   const runs = thread?.runs ?? []
   // 대화를 맡은 AI와 모델의 이름은 머리 줄에 보인다
-  const label = thread?.agent ? agentLabel(AGENT_NAMES[thread.agent], runs) : ''
+  const label = thread?.agent ? agentLabel(AGENT_NAMES[thread.agent], thread) : ''
   useEffect(() => onLabel(label), [label, onLabel])
+  useEffect(() => () => (onLabel(''), onModels(false)), [onLabel, onModels])
   const running = runs.find((r) => r.state === 'running')
   const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
   useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.steers?.length])
@@ -213,6 +221,16 @@ function Conversation({ project, id, given, onOpen, onLabel }: { project: string
         actions={[{ key: 'mode', label: t('Mode: {name}', { name: MODES[mode].name() }), keys: '', icon: MODES[mode].icon, on: mode !== 'default', run: () => setPicking(true) }]}
         onSend={send}
       />
+      {models && thread && (
+        <ModelSheet
+          thread={thread}
+          onClose={() => onModels(false)}
+          onPick={(model) => {
+            onModels(false)
+            if ((model ?? undefined) !== thread.model?.id) void client.call({ m: 'setModel', project, thread: id, model }).then(load, fail)
+          }}
+        />
+      )}
       {picking && (
         <ModeSheet
           mode={mode}

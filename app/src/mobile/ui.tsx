@@ -18,7 +18,7 @@ export const Ctx = createContext<AppCtx>(null as unknown as AppCtx)
 export const useApp = () => useContext(Ctx)
 
 /** sub: 제목 아래의 작은 글 */
-export function Head({ back, title, sub, children, end }: { back?: () => void; title?: ReactNode; sub?: string; children?: ReactNode; end?: ReactNode }) {
+export function Head({ back, title, sub, children, end }: { back?: () => void; title?: ReactNode; sub?: ReactNode; children?: ReactNode; end?: ReactNode }) {
   const { client, state } = useApp()
   return (
     <header className="m-head">
@@ -30,7 +30,7 @@ export function Head({ back, title, sub, children, end }: { back?: () => void; t
       {children}
       <span className="m-title">
         {title}
-        {sub && <small className="m-sub">{sub}</small>}
+        {sub}
       </span>
       {end}
       <span className={`m-dot ${state}`} title={state === 'ready' ? client.pc : t('Reconnecting…')} />
