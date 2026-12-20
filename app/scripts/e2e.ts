@@ -3693,7 +3693,11 @@ async function main() {
   await page.click('[data-testid=agent-ask-send]')
   await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-run][data-state=done]:has-text("e2e-shots-done") [data-testid=turn-shots][data-count="3"]')
   const shotRun = page.locator('[data-testid=agent-conv] [data-testid=agent-run]:has([data-testid=turn-shots])')
-  await shotRun.locator('[data-testid=turn-shots]').scrollIntoViewIfNeeded()
+  // 그림은 보일 때 불러온다. 창이 작으면(윈도우 CI) 셋이 한 화면에 다 들지 않아 하나씩 내려가며 본다
+  for (let i = 0; i < 3; i++) {
+    await shotRun.locator('.show-shot').nth(i).scrollIntoViewIfNeeded()
+    await shotRun.locator('.show-shot').nth(i).locator('img').waitFor()
+  }
   await until('그림 셋', async () => (await shotRun.locator('.show-shot[data-state=ready] img').count()) === 3)
   await until('작은 그림은 키움', async () => (await shotRun.locator('.show-shot img.small').count()) === 2)
   assert.deepEqual(await shotRun.locator('[data-testid=turn-show]').evaluateAll((l) => l.map((x) => x.getAttribute('data-kind'))), ['file', 'markdown'])
@@ -5435,8 +5439,8 @@ async function main() {
   await until('터미널이 칸에 맞춰짐', async () => {
     const host = await boxOf('.term-pane.on .term-host')
     const rows = await boxOf('.term-pane.on .xterm-screen')
-    // 윈도우는 늘 보이는 스크롤 막대(17px쯤)가 있어 남는 폭이 더 크다
-    return rows.width <= host.width + 1 && rows.width > host.width - (process.platform === 'win32' ? 40 : 20)
+    // 늘 보이는 스크롤 막대(17px까지)와 글자 한 칸이 안 되는 나머지(10px쯤)가 남는다
+    return rows.width <= host.width + 1 && rows.width > host.width - 40
   })
   await page.screenshot({ path: join(shots, '21-term-right.png') })
   await page.click('.term-pane.on .term-x')
