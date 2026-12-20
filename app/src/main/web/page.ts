@@ -104,8 +104,9 @@ const BLOCK = /^(block|flex|grid|table|table-row|list-item|table-caption|flow-ro
 const frameDoc = (f) => { try { return f.contentDocument && f.contentDocument.body ? f.contentDocument : null; } catch { return null; } };
 const look = (max, query) => {
   const lines = [], names = {};
-  let line = '';
-  const flush = () => { const s = line.replace(/\s+/g, ' ').trim(); if (s) lines.push(s); line = ''; };
+  let line = '', mark = '';
+  // 목록과 제목의 표시는 글이 나올 때 붙인다. 접힌 메뉴처럼 글이 없는 항목이 빈 "-" 줄로 쌓이지 않고, 빈 칸뿐인 표의 줄도 나오지 않는다
+  const flush = () => { const s = line.replace(/\s+/g, ' ').trim(); line = ''; if (s && !/^[|\s]+$/.test(s)) { lines.push(mark + s); mark = ''; } };
   const add = (s) => { line += s; };
   const walk = (node) => {
     if (node.nodeType === 3) return add(node.data);
@@ -122,7 +123,7 @@ const look = (max, query) => {
     if (tag === 'iframe' || tag === 'frame') {
       if (!shown || !boxed(el)) return;
       const doc = frameDoc(el);
-      flush();
+      flush(); mark = '';
       if (doc) { lines.push('--- frame ---'); walk(doc.body); flush(); lines.push('--- end frame ---'); }
       else { let host = ''; try { host = new URL(el.src).host; } catch {} if (host) lines.push('(frame from another site: ' + host + ', its contents cannot be read here)'); }
       return;
@@ -148,8 +149,8 @@ const look = (max, query) => {
       if (['input','select','password','file','range','color','checkbox','radio'].includes(kind) || (own.length <= 120 && !el.querySelector(INNER))) { if (block) flush(); return; }
     }
     const h = /^h([1-6])$/.exec(tag);
-    if (h) add('#'.repeat(Number(h[1])) + ' ');
-    if (tag === 'li') add('- ');
+    const sign = h ? '#'.repeat(Number(h[1])) + ' ' : tag === 'li' ? '- ' : '';
+    if (sign) { if (block) mark = sign; else add(sign); }
     if (tag === 'img' && shown && el.alt) add(' (image: ' + clean(el.alt, 80) + ') ');
     if (shown || st.display === 'contents' || st.visibility === 'hidden') {
       const kids = el.shadowRoot ? el.shadowRoot.childNodes : tag === 'slot' ? (el.assignedNodes().length ? el.assignedNodes() : el.childNodes) : el.childNodes;
@@ -157,6 +158,7 @@ const look = (max, query) => {
     }
     if (tag === 'td' || tag === 'th') add(' | ');
     if (block) flush();
+    if (sign && block) mark = '';
   };
   if (document.body) walk(document.body);
   flush();
@@ -206,6 +208,8 @@ const locate = (n) => {
   }
   return { ok: false, reason: 'covered', by: by ? clean(by.innerText || by.getAttribute('aria-label') || by.tagName.toLowerCase(), 80) : '' };
 };
+// select가 아니라 페이지가 만든 고르기 칸인가. 아무 단추나 "고르기"로 누르지 않게 한다
+const isList = (el) => (el.getAttribute('role') || '').toLowerCase() === 'combobox' || /^(listbox|menu|tree|grid|true)$/i.test(el.getAttribute('aria-haspopup') || '') || /^(list|both)$/i.test(el.getAttribute('aria-autocomplete') || '');
 // 입력 칸의 종류: 사람이 넣어야 하는 것(암호·카드·인증 번호·파일)은 이름으로 알린다
 const field = (n) => {
   const el = get(n);
@@ -218,22 +222,45 @@ const field = (n) => {
   if (['date','time','month','week','datetime-local','color','range'].includes(type)) return 'value';
   if (el.readOnly) return 'readonly';
   if (el.tagName === 'SELECT') return 'select';
+  // 글을 치면 목록이 펼쳐지는 칸(검색 제안, 페이지가 만든 고르기 칸)
+  if (isList(el)) return 'list';
   if (['INPUT','TEXTAREA'].includes(el.tagName) || el.isContentEditable) return 'text';
   // 겉이 입력 칸이 아닌 것(role만 준 것): 누르면 초점이 가는 곳에 친다
   return 'text';
 };
 const fire = (el) => { el.dispatchEvent(new Event('input', { bubbles: true, composed: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
 const setValue = (n, v) => { const el = get(n); if (!el) return false; el.focus(); el.value = v; fire(el); return el.value === v; };
+// 같은 글의 항목. 없으면 그 글이 든 것이 하나뿐일 때 그것
+const match = (list, text, option) => {
+  const want = clean(option, 300).toLowerCase(), part = list.filter((x) => text(x).includes(want));
+  return list.find((x) => text(x) === want) || (part.length === 1 ? part[0] : null);
+};
 const choose = (n, option) => {
   const el = get(n);
+  if (el && el.tagName !== 'SELECT' && isList(el)) return el.getAttribute('aria-expanded') === 'true' ? 'open' : 'list';
   if (!el || el.tagName !== 'SELECT') return null;
-  const list = Array.from(el.options), want = clean(option, 300).toLowerCase();
-  const o = list.find((x) => clean(x.text, 300).toLowerCase() === want) || list.find((x) => x.value.toLowerCase() === want) || (list.filter((x) => clean(x.text, 300).toLowerCase().includes(want)).length === 1 ? list.find((x) => clean(x.text, 300).toLowerCase().includes(want)) : null);
+  const list = Array.from(el.options);
+  const words = (x) => clean(x.text, 300).toLowerCase(), want = clean(option, 300).toLowerCase();
+  const o = list.find((x) => words(x) === want) || list.find((x) => x.value.toLowerCase() === want) || match(list, words, option);
   if (!o || o.disabled) return false;
   el.focus();
   o.selected = true;
   fire(el);
   return true;
+};
+// 열린 고르기 칸에서 그 글의 항목을 찾아 번호를 준다(누르는 것은 control.ts). 그 칸의 목록을 알면 그 안에서만 찾는다
+const pick = (n, option) => {
+  const el = get(n);
+  if (!el) return 0;
+  const root = el.getRootNode(), ids = ((el.getAttribute('aria-controls') || '') + ' ' + (el.getAttribute('aria-owns') || '')).split(/\s+/).filter(Boolean);
+  const own = ids.map((i) => root.getElementById?.(i) || el.ownerDocument.getElementById(i)).filter((x) => x && visible(x) && boxed(x));
+  const all = (own.length ? own : [root]).flatMap((r) => Array.from(r.querySelectorAll('[role=option],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=treeitem]')));
+  const list = all.filter((x) => x !== el && visible(x) && boxed(x) && x.getAttribute('aria-disabled') !== 'true');
+  const o = match(list, (x) => nameOf(x, kindOf(x)).toLowerCase(), option);
+  if (!o) return 0;
+  const r = refOf(o), name = nameOf(o, kindOf(o));
+  seen.set(r, steady(kindOf(o) + (name ? ' "' + name + '"' : '')));
+  return r;
 };
 // 초점이 있는 칸에 글을 넣을 준비: 있던 글을 모두 고르거나(바꾸기) 끝으로 간다(덧붙이기)
 const aim = (all) => {
@@ -369,6 +396,6 @@ const cursor = async (x, y, press) => {
 const hideCursor = () => { host?.remove(); host = undefined; return true; };
 const measure = () => ({ ready: document.readyState, len: (document.body?.innerText || '').length + document.getElementsByTagName('*').length });
 const has = (s) => (document.body?.innerText || '').toLowerCase().includes(s.toLowerCase()) || Array.from(document.querySelectorAll('iframe,frame')).some((f) => (frameDoc(f)?.body.innerText || '').toLowerCase().includes(s.toLowerCase()));
-globalThis.__krillspace = { look, locate, field, setValue, choose, aim, scroll, cursor, hideCursor, measure, has, frame, walk, scrolls, unscroll };
+globalThis.__krillspace = { look, locate, field, setValue, choose, pick, aim, scroll, cursor, hideCursor, measure, has, frame, walk, scrolls, unscroll };
 return true;
 })()`

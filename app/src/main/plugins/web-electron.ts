@@ -331,10 +331,22 @@ export class ElectronWeb implements WebLoader {
       w.webContents.on('did-create-window', follow)
     }
     wc.on('did-create-window', follow)
+    /** 지금 여는 중인 주소 */
+    let going: { url: string; at: number; done: Promise<boolean> } | undefined
     const go = async (input: string): Promise<boolean> => {
       const url = webAddress(input)
       // ERR_ABORTED는 페이지가 여는 사이 스스로 다른 곳으로 넘긴 것
-      return url ? wc.loadURL(url).then(() => true, (e: { code?: string }) => e.code === 'ERR_ABORTED') : false
+      if (!url) return false
+      // 여는 중인 그 주소를 또 열라고 하면(web_open 바로 뒤의 web_view) 다시 열지 않고 그것을 기다린다
+      if (going?.url === url && Date.now() - going.at < LOAD_MS) return going.done
+      const busy = !!going
+      const open = (): Promise<true | string> => wc.loadURL(url).then(() => true as const, (e: { code?: string }) => (e.code === 'ERR_ABORTED' ? true : e.code ?? ''))
+      // 앞의 것을 여는 중에 바꾸면 앞의 것이 멈춘 것을 이번 것의 실패(ERR_FAILED)로 알릴 때가 있다: 한 번 더 연다
+      const done: Promise<boolean> = open().then(async (r) => (r === 'ERR_FAILED' && busy && !wc.isDestroyed() && going === mine ? await open() : r) === true)
+      const mine = { url, at: Date.now(), done }
+      going = mine
+      void done.finally(() => going === mine && (going = undefined))
+      return done
     }
     const onBar = (e: Electron.IpcMainEvent, kind: unknown, value: unknown) => {
       if (e.sender !== bar.webContents || wc.isDestroyed()) return

@@ -31,8 +31,47 @@ export function findLines(text: string, query: string): string {
   return [...keep].sort((a, b) => a - b).map((i) => lines[i]).join('\n')
 }
 
+/** query의 답이 이보다 길면 긴 줄을 줄인다(백과사전처럼 문단이 긴 페이지에서 흔한 낱말을 찾을 때) */
+const QUERY_FULL = 3000
+const LONG_LINE = 300
+const AROUND = 120
+const PARTS = 3
+
+/** 긴 줄은 그 말이 나온 곳의 앞뒤만, 그 말이 없는 줄은 앞부분만. 낱말 가운데는 자르지 않는다 */
+export function shortLine(line: string, query: string): string {
+  if (line.length <= LONG_LINE) return line
+  const low = line.toLowerCase()
+  const q = query.toLowerCase()
+  const parts: [number, number][] = []
+  let more = false
+  for (let at = low.indexOf(q); at >= 0; at = low.indexOf(q, at + q.length)) {
+    const last = parts.at(-1)
+    const to = Math.min(line.length, at + q.length + AROUND)
+    if (last && at - AROUND <= last[1]) last[1] = to
+    else if (parts.length < PARTS) parts.push([Math.max(0, at - AROUND), to])
+    else {
+      more = true
+      break
+    }
+  }
+  if (!parts.length) parts.push([0, AROUND])
+  const said = parts.map(([a, b]) => {
+    const from = a === 0 ? 0 : line.indexOf(' ', a) + 1 || a
+    const end = line.indexOf(' ', b)
+    return `${from > 0 ? '…' : ''}${line.slice(Math.min(from, b), end < 0 ? line.length : end)}${end < 0 ? '' : '…'}`
+  })
+  return said.join(' ') + (more ? ' (more matches in this line)' : '')
+}
+
+function found(text: string, query: string): string {
+  const all = findLines(text, query)
+  if (all.length <= QUERY_FULL) return cut(all, 0, false)
+  const short = all.split('\n').map((l) => shortLine(l, query)).join('\n')
+  return cut(short, 0, false) + (short === all ? '' : '\n(Long lines are shortened with …. A longer query gives them in full.)')
+}
+
 export function viewText(p: WebPage, o: { from?: number; query?: string } = {}): string {
-  if (o.query) return `${head(p)}\n---\n${cut(findLines(p.text, o.query), 0, false) || '(no line has that text)'}`
+  if (o.query) return `${head(p)}\n---\n${found(p.text, o.query) || '(no line has that text)'}`
   const from = Math.min(o.from ?? 0, p.text.length)
   return `${head(p)}\n---\n${cut(p.text, from, true) || '(nothing to read on the page)'}`
 }

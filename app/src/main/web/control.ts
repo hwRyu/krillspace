@@ -82,8 +82,10 @@ export interface WebDriver {
   /** 초점이 있는 칸에 글을 넣는다. replace면 있던 글을 바꾼다. 넣을 칸이 없으면 false */
   insert(text: string, replace: boolean): Promise<boolean>
   setValue(ref: number, value: string): Promise<boolean>
-  /** null: 고르기 칸이 아님, false: 그런 항목이 없음 */
-  choose(ref: number, option: string): Promise<boolean | null>
+  /** null: 고르기 칸이 아님, false: 그런 항목이 없음, list·open: 페이지가 만든 고르기 칸(닫힘·열림)이라 눌러서 골라야 함 */
+  choose(ref: number, option: string): Promise<boolean | null | 'list' | 'open'>
+  /** 열린 고르기 칸에 보이는 그 항목의 번호. 없으면 0 */
+  pick(ref: number, option: string): Promise<number>
   key(key: WebKey): Promise<void>
   scroll(ref: number | undefined, to: 'up' | 'down'): Promise<boolean | null>
   has(text: string): Promise<boolean>
@@ -301,6 +303,36 @@ export class WebControl {
       return undefined
     }
     const settle = () => d.settle(Math.min(5000, Math.max(300, left())))
+    // 페이지가 만든 고르기 칸: 눌러 펼치고, 항목이 안 보이면 글을 쳐서 좁힌 뒤 누른다. 목록은 늦게 올 수 있어 조금 기다린다
+    const pickFrom = async (n: number, option: string, open: boolean): Promise<readonly [string, string] | undefined> => {
+      const find = async (tries: number) => {
+        for (let i = 0; ; i++) {
+          const hit = await d.pick(n, option)
+          if (hit || i >= tries || left() <= 0) return hit
+          this.live()
+          await new Promise((r) => setTimeout(r, 250))
+        }
+      }
+      if (!open) {
+        const no = await press(n)
+        if (no) return no
+        await settle()
+      }
+      let hit = await find(open ? 0 : 2)
+      if (!hit && ['text', 'list'].includes((await d.field(n)) ?? '') && (await d.insert(option, true))) {
+        await settle()
+        hit = await find(8)
+        // 없으면 친 글을 지워, 돌려주는 페이지에 고를 수 있는 항목이 보이게 한다
+        if (!hit) {
+          await d.insert('', true)
+          await settle()
+        }
+      }
+      if (!hit) return ['WEB-0002', 'noOption']
+      const no = await press(hit)
+      if (!no) await settle()
+      return no
+    }
     switch (s.do) {
       case 'click': {
         const no = await press(s.ref, s.double ? 2 : 1)
@@ -319,7 +351,14 @@ export class WebControl {
           if (no) return no
           if (!(await d.insert(s.text, !s.append))) return ['WEB-0002', 'notField']
         }
-        if (s.enter) await d.key('Enter')
+        if (s.enter) {
+          // 목록이 펼쳐지기 전에 Enter를 누르면 고르는 대신 양식이 제출된다
+          if (f === 'list') {
+            await settle()
+            for (let i = 0; i < 5 && (await d.choose(s.ref, '')) === 'list'; i++) await new Promise((r) => setTimeout(r, 250))
+          }
+          await d.key('Enter')
+        }
         await settle()
         return undefined
       }
@@ -327,6 +366,7 @@ export class WebControl {
         const ok = await d.choose(s.ref, s.option)
         if (ok === null) return ['WEB-0002', 'notSelect']
         if (!ok) return ['WEB-0002', 'noOption']
+        if (ok !== true) return pickFrom(s.ref, s.option, ok === 'open')
         await settle()
         return undefined
       }

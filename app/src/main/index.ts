@@ -1089,7 +1089,7 @@ async function main() {
   commands.register({
     id: 'web.open',
     title: 'Open an address in the app browser',
-    help: '웹 주소(http·https)를 앱 브라우저 창에 열어 사용자에게 보여 준다. 앱 브라우저는 로그인이 유지되는 앱 안의 브라우저로, 플러그인의 사이트 읽기(krillspace.browser.read)와 같은 로그인을 쓴다. 플러그인이 로그인이 필요하다(PLUGIN-0050)거나 시간 안에 못 읽었다(PLUGIN-0051 timeout)고 하면 그 주소를 열어 사용자가 로그인하거나 화면을 확인하게 하고, 끝나면 다시 시켜 달라고 한다. 로그인은 대신 하지 않는다. 페이지 글은 돌려주지 않는다(읽기는 플러그인 명령으로).',
+    help: 'Open an http(s) address in the app browser for the user to see (sign-ins persist there). Does not return the page: to read it, call web_view with the url instead. When a plugin needs a sign-in (PLUGIN-0050) or could not read in time (PLUGIN-0051 timeout), open that address, let the user sign in or check it, and ask them to tell you when to try again. Never sign in for them.',
     module: 'web',
     readOnly: true,
     args: z.object({ url: z.string().min(1).max(2000) }),

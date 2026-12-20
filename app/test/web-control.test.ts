@@ -8,8 +8,8 @@ import { EventBus } from '../src/main/core/bus'
 import { CommandRegistry } from '../src/main/core/commands'
 import { Approvals } from '../src/main/mcp/approvals'
 import { allowBrowserUrl, PluginBrowser } from '../src/main/plugins/browser'
-import { HALT_MS, IDLE_MS, MAX_STEPS, WebControl, type WebDriver, type WebKey, type WebWho } from '../src/main/web/control'
-import { registerWebControl } from '../src/main/web/module'
+import { HALT_MS, IDLE_MS, MAX_STEPS, webStep, WebControl, type WebDriver, type WebKey, type WebWho } from '../src/main/web/control'
+import { ACT_SCHEMA, registerWebControl } from '../src/main/web/module'
 import type { Located, Look } from '../src/main/web/page'
 import { saveShot, shotName } from '../src/main/web/shots'
 import type { ApprovalInfo } from '../src/shared/api'
@@ -64,8 +64,15 @@ class FakeDriver implements WebDriver {
   async setValue() {
     return true
   }
-  async choose(_ref: number, option: string) {
-    return option === '있음'
+  /** 페이지가 만든 고르기 칸의 번호 → 펼쳤을 때 바로 보이는 항목, 글을 쳐야 나오는 항목 */
+  lists: Record<number, { now: string[]; typed?: string[]; open?: boolean }> = {}
+  async choose(ref: number, option: string) {
+    const l = this.lists[ref]
+    return l ? (l.open ? ('open' as const) : ('list' as const)) : option === '있음'
+  }
+  async pick(ref: number, option: string) {
+    const l = this.lists[ref]!
+    return l.now.includes(option) ? 70 : l.typed?.includes(option) && this.did.at(-1) === `set ${option}` ? 71 : 0
   }
   async key(key: WebKey) {
     this.did.push(`key ${key}`)
@@ -80,7 +87,11 @@ class FakeDriver implements WebDriver {
     return false
   }
   reload() {}
-  async settle() {}
+  /** 잠잠해지기를 기다린 때, 그 바로 앞에 한 것 */
+  waited: string[] = []
+  async settle() {
+    this.waited.push(this.did.at(-1) ?? '')
+  }
   control(on: { name: string } | null) {
     this.shown = on?.name ?? null
   }
@@ -167,7 +178,47 @@ describe('앱 브라우저 조작', () => {
   })
 })
 
+describe('페이지가 만든 고르기 칸(choose)', () => {
+  const pick = async (list: { now: string[]; typed?: string[]; open?: boolean }, option: string, field = 'text') => {
+    const { c, driver } = setup()
+    driver.lists[9] = list
+    driver.fields[9] = field
+    const r = await c.act(ai, { steps: [{ do: 'choose', ref: 9, option }] })
+    return { did: driver.did, stopped: r.stopped }
+  }
+  it('눌러 펼쳐 그 항목을 누른다. 이미 펼쳐져 있으면 다시 누르지 않는다(닫히므로)', async () => {
+    expect(await pick({ now: ['NCR'] }, 'NCR')).toEqual({ did: ['click 9', 'click 70'], stopped: undefined })
+    expect(await pick({ now: ['NCR'], open: true }, 'NCR')).toEqual({ did: ['click 70'], stopped: undefined })
+  })
+  it('펼쳐도 없으면 글을 쳐서 찾는다', async () => {
+    expect(await pick({ now: [], typed: ['Maths'] }, 'Maths')).toEqual({ did: ['click 9', 'set Maths', 'click 71'], stopped: undefined })
+  })
+  it('목록이 펼쳐지는 칸에 글을 치고 Enter를 누를 때는 펼쳐지기를 기다린다(안 그러면 양식이 제출된다)', async () => {
+    const { c, driver } = setup()
+    driver.fields[9] = 'list'
+    driver.lists[9] = { now: [] }
+    setTimeout(() => (driver.lists[9]!.open = true), 300)
+    const r = c.act(ai, { steps: [{ do: 'type', ref: 9, text: 'Maths', enter: true }] })
+    await new Promise((x) => setTimeout(x, 100))
+    expect([driver.did, driver.waited]).toEqual([['click 9', 'set Maths'], ['set Maths']])
+    await r
+    expect(driver.did).toEqual(['click 9', 'set Maths', 'key Enter'])
+  })
+  it('없는 항목이면 친 글을 지우고 noOption으로 멈춘다. 암호 칸 등에는 치지 않는다', async () => {
+    expect(await pick({ now: ['NCR'] }, '없는 것')).toEqual({ did: ['click 9', 'set 없는 것', 'set '], stopped: { step: 1, code: 'WEB-0002', reason: 'noOption' } })
+    expect(await pick({ now: ['NCR'] }, '없는 것', 'card')).toEqual({ did: ['click 9'], stopped: { step: 1, code: 'WEB-0002', reason: 'noOption' } })
+  })
+})
+
 describe('앱 브라우저 조작의 승인', () => {
+  it('AI에게 보이는 web_act의 줄인 인자 모양은 검사하는 모양의 단계와 칸을 빠짐없이 담는다', () => {
+    const item = ACT_SCHEMA.properties.steps.items
+    const fields = new Set(webStep.options.flatMap((o) => Object.keys(o.shape)))
+    expect(new Set(Object.keys(item.properties))).toEqual(fields)
+    expect(item.properties.do.enum).toEqual(['click', 'type', 'choose', 'key', 'scroll', 'wait', 'back', 'reload'])
+    expect(JSON.stringify(ACT_SCHEMA).length).toBeLessThan(700)
+  })
+
   const make = () => {
     const s = setup()
     const bus = new EventBus()

@@ -84,6 +84,15 @@ interface Rpc {
   params?: unknown
 }
 
+/** 뜻이 없는 한도(정수의 가장 큰 값)를 뺀다. 도구마다 붙어 토큰만 쓴다 */
+function trimSchema(x: unknown): void {
+  if (!x || typeof x !== 'object') return
+  const o = x as Record<string, unknown>
+  if (o['maximum'] === Number.MAX_SAFE_INTEGER) delete o['maximum']
+  if (o['minimum'] === Number.MIN_SAFE_INTEGER) delete o['minimum']
+  for (const v of Object.values(o)) trimSchema(v)
+}
+
 export class McpServer {
   private server?: Server
   private port = 0
@@ -198,6 +207,7 @@ export class McpServer {
     return [...perm, ...this.visible(term).map((c) => {
       const schema = { ...(this.d.commands.schemaOf(c.id) ?? { type: 'object' }) }
       delete schema['$schema']
+      trimSchema(schema)
       return {
         name: toolName(c.id),
         title: c.title,

@@ -1999,6 +1999,15 @@ async function main() {
     if (req.url === '/sr-inner') return html(`<script>alert('inner'); confirm('ok?'); setTimeout(() => { const d = document.createElement('div'); d.id = 'detail'; d.textContent = 'SR-77 iframe 상세'; document.body.appendChild(d) }, 700)</script>`)
     // AI와 플러그인이 조작할 화면: 입력, 고르기, 같은 출처 iframe, 새 창, 다른 사이트로 가는 링크
     if (req.url === '/form') return html(`<h1>e2e 접수</h1><label>제목 <input name="t"></label><label>종류 <select name="k"><option>요청</option><option>장애</option></select></label><label>암호 <input type="password"></label><button onclick="document.getElementById('o').textContent='e2e-saved '+document.querySelector('[name=t]').value+' '+document.querySelector('[name=k]').value+' '+event.isTrusted">저장</button><iframe src="/form-inner"></iframe><a href="/form-pop" target="_blank">새 창</a><a href="http://localhost:${sitePort}/me">바깥</a><p id="o">아직</p>`)
+    // 페이지가 만든 고르기 칸(눌러야 목록이 생기는 것, 글을 쳐야 나오는 것)과 접힌 메뉴
+    if (req.url === '/form-list')
+      return html(`<h2><span style="display:block">e2e 고르기</span></h2><ul><li><span style="visibility:hidden">숨은 메뉴</span></li><li></li><li><div>보이는 메뉴</div></li></ul><div role="combobox" aria-label="지역" aria-expanded="false" tabindex="0" id="a">선택</div><form onsubmit="event.preventDefault();document.getElementById('o').textContent='e2e-submitted'"><input role="combobox" aria-label="과목" aria-autocomplete="list" aria-expanded="false" id="b"></form><div id="l"></div><p id="o">아직</p><script>
+const L = document.getElementById('l'), O = document.getElementById('o'), got = {};
+const show = (el, list) => { el.setAttribute('aria-expanded', 'true'); L.innerHTML = ''; for (const x of list) { const d = document.createElement('div'); d.setAttribute('role', 'option'); d.textContent = x; d.onmousedown = (e) => { e.preventDefault(); got[el.id] = x; O.textContent = 'e2e-picked ' + JSON.stringify(got); L.innerHTML = ''; el.setAttribute('aria-expanded', 'false'); if (el.id === 'a') el.textContent = x; else el.value = ''; }; L.append(d); } };
+document.getElementById('a').onclick = (e) => (e.target.getAttribute('aria-expanded') === 'true' ? (L.innerHTML = '', e.target.setAttribute('aria-expanded', 'false')) : show(e.target, ['서울', '서울 외곽', '부산']));
+document.getElementById('b').onkeydown = (e) => { const d = L.querySelector('[role=option]'); if (e.key === 'Enter' && d) { e.preventDefault(); d.onmousedown(e); } };
+document.getElementById('b').oninput = (e) => { const v = e.target.value; setTimeout(() => show(e.target, v ? ['수학', '과학'].filter((x) => x.includes(v)) : []), 700); };
+</script>`)
     if (req.url === '/form-inner') return html(`<button onclick="parent.document.getElementById('o').textContent='e2e-inner'">안쪽 단추</button>`)
     if (req.url === '/long') return html(`<style>body{margin:0}.lead{height:1500px;background:#eee}th,td{border:1px solid #888;padding:12px}.end{height:120px;background:rgb(0,160,80)}</style><div class="lead">e2e-long</div><h2>e2e 요금표</h2><p>설명</p><table id="fee"><tr><th>이름</th><th>값</th></tr><tr><td>기본</td><td>1000</td></tr></table><h2>다음</h2><div class="end"></div>`)
     if (req.url === '/inner') return html(`<style>html,body{margin:0;height:100%}.app{height:100vh;display:flex;flex-direction:column}.bar{height:50px;background:#333}.list{flex:1;overflow:auto}.row{height:100px;border-bottom:1px solid #ccc}.end{height:120px;background:rgb(0,160,80)}</style><div class="app"><div class="bar"></div><div class="list">${Array.from({ length: 25 }, (_, i) => `<div class="row">e2e-row ${i}</div>`).join('')}<div class="end"></div></div></div>`)
@@ -2109,6 +2118,22 @@ async function main() {
     const pic = seen.content.find((x) => x.type === 'image')
     assert.equal(pic?.mimeType, 'image/jpeg', '화면 그림도 준다')
     writeFileSync(join(shots, '27i-web-cursor.jpg'), Buffer.from(pic!.data!, 'base64'))
+    // 페이지가 만든 고르기 칸도 choose 한 번으로 고른다. 접힌 메뉴의 빈 항목은 글에 나오지 않는다. 막 연 주소를 바로 또 봐도 실패하지 않는다
+    {
+      const at = { url: `${siteUrl}/form-list` }
+      const [, two] = await Promise.all([agent.callTool({ name: 'web_open', arguments: at }), agent.callTool({ name: 'web_view', arguments: at })])
+      const listPage = said(two)
+      assert.ok(!(two as { isError?: boolean }).isError && listPage.includes('## e2e 고르기\n- 보이는 메뉴\n'), listPage)
+      const steps = [{ do: 'choose', ref: refOf(listPage, '지역'), option: '서울' }, { do: 'choose', ref: refOf(listPage, '과목'), option: '수학' }]
+      const picked = said(await agent.callTool({ name: 'web_act', arguments: { steps } }))
+      assert.ok(picked.startsWith('done: 2/2\n') && picked.includes('e2e-picked {"a":"서울","b":"수학"}'), picked)
+      // 글을 치고 Enter: 목록이 늦게 떠도 기다렸다 누르므로 양식이 제출되지 않는다
+      const typed = said(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'type', ref: refOf(listPage, '과목'), text: '과학', enter: true }] } }))
+      assert.ok(typed.startsWith('done: 1/1\n') && typed.includes('"b":"과학"') && !typed.includes('e2e-submitted'), typed)
+      const none = said(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'choose', ref: refOf(listPage, '지역'), option: '제주' }] } }))
+      assert.ok(none.includes('WEB-0002 noOption') && none.includes('option "부산"'), `없는 항목이면 펼쳐진 목록을 보여 준다: ${none}`)
+      formPage.text = said(await agent.callTool({ name: 'web_view', arguments: { url: `${siteUrl}/form` } }))
+    }
     // 새 창이 뜨면 그 창을 본다
     const popped = said(await agent.callTool({ name: 'web_act', arguments: { steps: [{ do: 'click', ref: refOf(formPage.text, '새 창') }] } }))
     assert.ok(popped.includes('/form-pop\n') && popped.includes('e2e-popup'), popped)
@@ -5661,7 +5686,7 @@ async function main() {
   )
   // 앱 브라우저 조작: 이번만 허용, 이 작업 동안 허용, 멈춘 뒤 다시 물어 거부, 폰에서 거부. 그 사이 열두 번은 묻지 않았다. 주소와 넣은 글은 남지 않는다
   assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.closed' && String(l['command']).startsWith('web.')).map((l) => [l['command'], l['result']]), [['web.view', 'allowed'], ['web.act', 'allowed'], ['web.view', 'denied'], ['web.view', 'denied']])
-  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.auto' && l['scope'] === 'session').map((l) => l['command']), ['web.act', 'web.view', 'web.act', 'web.act', 'web.view', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.act'])
+  assert.deepEqual(mcpLines.filter((l) => l['event'] === 'ai.approval.auto' && l['scope'] === 'session').map((l) => l['command']), ['web.act', 'web.view', 'web.view', 'web.act', 'web.act', 'web.act', 'web.view', 'web.act', 'web.act', 'web.view', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.shot', 'web.act'])
   assert.ok(lines.some((l) => l['event'] === 'web.used' && l['by'] === 'webact') && lines.some((l) => l['event'] === 'web.stopped' && l['why'] === 'stop'), '조작 기록')
   for (const secret of ['e2e 프린터', '/form', 'e2e-plugin']) assert.ok(!raw.includes(secret), `로그에 남으면 안 되는 내용: ${secret}`)
   for (const e of ['connector.added', 'connector.connected', 'connector.tools.skipped', 'connector.removed', 'connector.auth.started', 'connector.auth.done']) assert.ok(lines.some((l) => l['module'] === 'connector' && l['event'] === e), `로그에 있어야 할 사건: ${e}`)

@@ -1500,7 +1500,7 @@ export const CODES = {
   },
   'WEB-0002': {
     meaning: '페이지에서 그 번호의 것을 누르거나 고르지 못함',
-    when: 'web.act의 한 단계: 번호가 이제 없음(gone, 페이지가 바뀜), 보이지 않음(hidden), 꺼진 단추(disabled), 다른 것에 가려짐(covered: 가린 것의 글), 읽기 전용 칸(readonly), 입력 칸이 아님(notField·select), 고르기 칸이 아님(notSelect), 그런 항목 없음(noOption), 값의 모양이 맞지 않음(value: 날짜 칸은 2026-12-19), 앞 페이지 없음(noHistory). web.shot에서는 찍을 부분을 찾지 못함(noMatch)',
+    when: 'web.act의 한 단계: 번호가 이제 없음(gone, 페이지가 바뀜), 보이지 않음(hidden), 꺼진 단추(disabled), 다른 것에 가려짐(covered: 가린 것의 글), 읽기 전용 칸(readonly), 입력 칸이 아님(notField·select), 고르기 칸이 아님(notSelect), 그런 항목 없음(noOption. 페이지가 만든 고르기 칸이면 목록을 펼쳐 둔 채로 돌려준다), 값의 모양이 맞지 않음(value: 날짜 칸은 2026-12-19), 앞 페이지 없음(noHistory). web.shot에서는 찍을 부분을 찾지 못함(noMatch)',
     check: 'web.act의 stopped.reason. 페이지를 다시 보고(web.view) 새 번호로 한다. covered면 가린 창(알림·동의 창 등)을 먼저 닫는다. noMatch면 web.view로 페이지의 글을 보고 그대로 적는다',
     user: "That part of the page can't be used right now.",
     retryable: true,

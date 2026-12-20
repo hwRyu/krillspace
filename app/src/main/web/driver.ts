@@ -129,8 +129,12 @@ export class ElectronWebDriver implements WebDriver {
     return this.run(`setValue(${ref}, ${JSON.stringify(value)})`, false)
   }
 
-  choose(ref: number, option: string): Promise<boolean | null> {
-    return this.run<boolean | null>(`choose(${ref}, ${JSON.stringify(option)})`, null)
+  choose(ref: number, option: string): Promise<boolean | null | 'list' | 'open'> {
+    return this.run<boolean | null | 'list' | 'open'>(`choose(${ref}, ${JSON.stringify(option)})`, null)
+  }
+
+  pick(ref: number, option: string): Promise<number> {
+    return this.run(`pick(${ref}, ${JSON.stringify(option)})`, 0)
   }
 
   async key(key: WebKey): Promise<void> {
