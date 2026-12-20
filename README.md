@@ -155,8 +155,19 @@ The arrow on the button is the AI's virtual pointer. Your own mouse and keyboard
 - The AI does not enter logins, passwords, card numbers or verification codes. Enter those yourself, then tell it to continue.
 - Press **Stop** or close the window to stop it.
 - Ask "capture this page and show me" to get a picture of the visible screen, the whole page or a single table under the answer. It is also saved as a PNG in the working folder.
-- To read a page it uses the text instead of screenshots, and after a click it reads only what changed, which saves tokens.
+- It fills several fields in one go, including dropdowns that the site built itself.
 - You can turn this off in the project settings.
+
+To read a page the AI uses the text instead of screenshots, and after a click it reads only what changed, so it uses fewer tokens. We gave Claude Code the same tasks with the app browser and with the Claude in Chrome extension:
+
+| Task | App browser | Claude in Chrome |
+| --- | ---: | ---: |
+| Fill in and submit a practice form with a date and dropdowns | 86,133 | 308,605 |
+| Search Wikipedia, open an article, follow a link | 112,625 | 204,472 |
+| Find two values in a long Wikipedia article | 48,679 | 176,734 |
+| Search and sort a table | 107,756 | 135,625 |
+
+Total input tokens, including cached ones. Median of three runs each with Claude Sonnet 5.5 in December 2026; every answer was correct in both. Results vary with the site, the task and the model.
 
 ### Approvals and undo
 
