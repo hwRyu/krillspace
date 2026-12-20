@@ -63,13 +63,13 @@ describe('대화의 모드', () => {
     expect(logger.query({ event: 'agent.thread.mode' })).toContainEqual(expect.objectContaining({ mode: 'default', fresh: false }))
   })
 
-  it('모드·한도 카드·대화에서 뺀 MCP 서버가 든 대화도 다시 켜면 그대로 읽는다(예전에는 모양 검사에 걸려 모두 비웠다)', () => {
+  it('모드·한도 카드·단계 목록·대화에서 뺀 MCP 서버가 든 대화도 다시 켜면 그대로 읽는다(예전에는 모양 검사에 걸려 모두 비웠다)', () => {
     const file = join(tmp(), 'agent-threads.json')
     const logger = makeLogger()
     const a = store(file, logger).threads
     a.setMode('default', 'new', 'plan')
     const b = a.begin('default', '', '계획')
-    a.record(run(b.thread, { state: 'failed', mode: 'plan', limit: { resetAt: 5, auto: true } }))
+    a.record(run(b.thread, { state: 'failed', mode: 'plan', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] }))
     a.setPlugins('default', b.thread, { mcpOff: ['c0123', 'shop-db'] })
     a.setMode('0123456789ab', 'new', 'bypass')
     a.flush()
@@ -77,7 +77,7 @@ describe('대화의 모드', () => {
     expect(logger.query({ event: 'agent.threads.invalid' })).toHaveLength(0)
     const th = again.get('default')!
     expect(th).toMatchObject({ mode: 'plan', plugins: { mcpOff: ['c0123', 'shop-db'] } })
-    expect(th.runs[0]).toMatchObject({ mode: 'plan', limit: { resetAt: 5, auto: true } })
+    expect(th.runs[0]).toMatchObject({ mode: 'plan', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] })
     expect(again.modeOf('0123456789ab')).toBe('bypass')
   })
 })

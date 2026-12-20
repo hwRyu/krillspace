@@ -1586,6 +1586,18 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .agent-turn-reply { padding: 2px 4px 0; }
 .agent-turn-meta { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 12px; }
 .agent-turn-meta .agent-steps { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+.agent-todos { margin: 2px 0 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; max-width: 640px; font-size: 13px; }
+.agent-todos summary { display: flex; align-items: center; gap: 4px; list-style: none; cursor: pointer; color: var(--muted); font-size: 12px; }
+.agent-todos summary svg { width: 14px; height: 14px; transition: transform 0.12s; }
+.agent-todos[open] summary svg { transform: rotate(90deg); }
+.agent-todos ol { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.agent-todos li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; overflow-wrap: anywhere; }
+.agent-todos li.done { color: var(--muted); }
+.agent-todos li.doing { font-weight: 600; }
+.agent-todo-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px; border: 1.5px solid var(--border); border-radius: 50%; }
+.agent-todos li.done .agent-todo-mark { border-color: #2e9d5b; background: #2e9d5b; color: #fff; }
+.agent-todos li.doing .agent-todo-mark { border-color: var(--accent); }
+.agent-todo-mark svg { width: 11px; height: 11px; stroke-width: 3; }
 .agent-turn.running .agent-turn-ask { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 /* 일하는 도중에 보낸 말: 사용자 말보다 작게, 위에 작은 표시 */
 .agent-turn-ask.agent-turn-steer { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; font-size: 13px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }

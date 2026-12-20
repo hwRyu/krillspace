@@ -103,6 +103,8 @@ Both ways are end-to-end encrypted (ChaCha20-Poly1305) with a key carried in the
 
 Type a task on the Work screen. The AI works in the background and leaves its answer there. You can run several conversations at once and continue them after restarting the app.
 
+When a task has several steps, the AI's steps appear as a list above the answer and are checked off as they finish. The phone shows the same list.
+
 ### Adding instructions midway
 
 You can keep typing while the AI is working. What you send is added to the task in progress, so you don't have to stop it and start over.
@@ -230,7 +232,7 @@ You choose one when you start a conversation.
 
 | | Claude Code | Codex |
 | --- | :---: | :---: |
-| Conversations, adding instructions midway | ✅ | ✅ |
+| Conversations, step lists, adding instructions midway | ✅ | ✅ |
 | Reading and writing notes, chat, calendar and files | ✅ | ✅ |
 | Artifacts, operating websites, schedules | ✅ | ✅ |
 | Project guidelines, attached files and images | ✅ | ✅ |

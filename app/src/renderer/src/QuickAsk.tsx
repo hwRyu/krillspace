@@ -18,6 +18,7 @@ import { Markdown } from './Markdown'
 import { PathLinks } from './PathLinks'
 import { useLinkTitles } from './pins'
 import { PeoplePicker, sigilAt, TagPicker, TagRulesButton } from './TagPicker'
+import { TodoList } from './TodoList'
 
 const mac = () => bridge.platform === 'darwin'
 const mod = () => (mac() ? '⌘' : 'Ctrl+')
@@ -88,6 +89,7 @@ function Turn({ run, onError }: { run: AgentRun; onError(e: unknown): void }) {
           {run.state === 'running' && <IconButton icon="stop" label={t('Stop')} data-testid="asker-stop" onClick={() => void cmd('agent.stop', { id: run.id }).catch(onError)} />}
           {run.state !== 'running' && run.answer && <IconButton icon="copy" label={t('Copy the answer')} onClick={() => void navigator.clipboard.writeText(run.answer)} />}
         </div>
+        <TodoList run={run} open={run.state === 'running'} />
         {run.error && <p className="agent-error">{run.error.user}</p>}
         {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
       </div>

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '../src/shared/api'
 import { agentKindOf, commandFor, isClaude, isCodex } from '../src/shared/agentKind'
 import { AgentRunner, CODEX_WEB_NOTE, PLAN_NOTE, applyCodexEvent, applyCodexLine, applyLine, authFailed, codexArgs, failCode, codexServerArgs, type AgentLaunch, type AgentLimit } from '../src/main/agent/runner'
+import { TODO_NOTE } from '../src/main/agent/todos'
 import { makeLogger, tmp } from './helpers'
 
 class FakeProc extends EventEmitter {
@@ -281,6 +282,62 @@ describe('뒤에서 도는 에이전트', () => {
     expect(run.session).toBeUndefined()
     expect(applyLine(run, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '   ' }] } }))).toBe(false)
   })
+
+  describe('AI가 세운 단계 목록', () => {
+    const fresh = (): AgentRun => ({ id: 'x', kind: 'task', title: 't', state: 'running', startedAt: 0, steps: [], answer: '' })
+    const use = (name: string, input: unknown, id = 'toolu_1', parent: string | null = null) => JSON.stringify({ type: 'assistant', parent_tool_use_id: parent, message: { content: [{ type: 'tool_use', id, name, input }] } })
+    const result = (id: string, content: unknown) => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } })
+
+    it('Claude Code의 TodoWrite는 목록 전체를 바꾸고, 쓴 도구로 세지 않는다', () => {
+      const run = fresh()
+      expect(applyLine(run, use('TodoWrite', { todos: [{ content: ' 자료 찾기 ', status: 'completed' }, { content: '표 만들기', status: 'in_progress', activeForm: 'x' }, { content: '', status: 'pending' }, { content: '보내기', status: 'pending' }] }))).toBe(true)
+      expect(run.todos).toEqual([{ text: '자료 찾기', state: 'done' }, { text: '표 만들기', state: 'doing' }, { text: '보내기', state: 'todo' }])
+      expect(run.steps).toEqual([])
+      // 서브에이전트의 목록과, 다 끝나고 비운 목록은 이 대화의 것을 덮지 않는다
+      applyLine(run, use('TodoWrite', { todos: [{ content: '남의 일', status: 'pending' }] }, 'toolu_2', 'toolu_1'))
+      applyLine(run, use('TodoWrite', { todos: [] }))
+      expect(run.todos).toHaveLength(3)
+      // 한도
+      applyLine(run, use('TodoWrite', { todos: Array.from({ length: 80 }, () => ({ content: '가'.repeat(900), status: '이상한 값' })) }))
+      expect(run.todos).toHaveLength(50)
+      expect(run.todos![0]).toEqual({ text: '가'.repeat(300), state: 'todo' })
+    })
+
+    it('하나씩 만들고 고치는 TaskCreate·TaskUpdate도 답에 적힌 번호로 잇는다', () => {
+      const run = fresh()
+      applyLine(run, use('TaskCreate', { subject: '첫째', description: 'd' }, 'a'))
+      applyLine(run, use('TaskCreate', { subject: '둘째', description: 'd' }, 'b'))
+      applyLine(run, result('a', 'Task #7 created successfully: 첫째'))
+      applyLine(run, result('b', [{ type: 'text', text: 'Task #8 created successfully: 둘째' }]))
+      applyLine(run, use('TaskUpdate', { taskId: '7', status: 'completed' }, 'c'))
+      applyLine(run, use('TaskUpdate', { taskId: '8', status: 'in_progress' }, 'd'))
+      expect(run.todos).toEqual([{ text: '첫째', state: 'done' }, { text: '둘째', state: 'doing' }])
+      expect(applyLine(run, use('TaskUpdate', { taskId: '1', status: 'completed' }, 'e'))).toBe(false)
+      applyLine(run, use('TaskUpdate', { taskId: '8', status: 'deleted' }, 'f'))
+      expect(run.todos).toEqual([{ text: '첫째', state: 'done' }])
+      expect(run.steps).toEqual([])
+    })
+
+    it('Codex의 계획(app-server)과 할 일 목록(exec)을 읽는다', () => {
+      const run = fresh()
+      const plan = (threadId: string, step: string) => applyCodexEvent(run, { method: 'turn/plan/updated', params: { threadId, turnId: 't', explanation: null, plan: [{ step, status: 'inProgress' }, { step: '둘째', status: 'pending' }] } }, 'thr-1')
+      expect(plan('thr-1', '첫째').changed).toBe(true)
+      expect(plan('thr-2', '서브에이전트').changed).toBe(false)
+      expect(run.todos).toEqual([{ text: '첫째', state: 'doing' }, { text: '둘째', state: 'todo' }])
+      expect(applyCodexLine(run, JSON.stringify({ type: 'item.updated', item: { id: 'i', type: 'todo_list', items: [{ text: '첫째', completed: true }, { text: '둘째', completed: false }] } }))).toBe(true)
+      expect(run.todos).toEqual([{ text: '첫째', state: 'done' }, { text: '둘째', state: 'todo' }])
+    })
+
+    it('여러 단계면 목록을 두라고 알리고, 계획만 모드에는 알리지 않는다', () => {
+      const a = setup()
+      const noteOf = () => readFileSync(a.launches.at(-1)!.args[a.launches.at(-1)!.args.indexOf('--append-system-prompt-file') + 1]!, 'utf8')
+      a.runner.start('task', '일', 't', undefined, { system: '팀 지침' })
+      expect(noteOf()).toBe(`팀 지침\n\n${TODO_NOTE}`)
+      expect(a.launches.at(-1)!.env['CLAUDE_CODE_ENABLE_TASKS']).toBe('0')
+      a.runner.start('task', '계획', 't', undefined, { mode: 'plan' })
+      expect(a.launches.at(-1)!.args).not.toContain('--append-system-prompt-file')
+    })
+  })
 })
 
 describe('Codex CLI', () => {
@@ -301,7 +358,7 @@ describe('Codex CLI', () => {
     await wait()
     p.line({ id: req(p, 'thread/start').id, result: { thread: { id: 'thr-1' } } })
     await wait()
-    expect(req(p, 'turn/start').params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `${CODEX_WEB_NOTE}\n\n---\n\n이 그림 봐 줘` }, { type: 'localImage', path: '/x/a/image.png' }] })
+    expect(req(p, 'turn/start').params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `${CODEX_WEB_NOTE}\n\n${TODO_NOTE}\n\n---\n\n이 그림 봐 줘` }, { type: 'localImage', path: '/x/a/image.png' }] })
     expect(codexArgs({ resume: 'abc-1', images: ['/x/a/image.png', '/x/b/a,b.png'] }).slice(-4)).toEqual(['resume', 'abc-1', '--image=/x/a/image.png', '-'])
   })
 
@@ -327,7 +384,7 @@ describe('Codex CLI', () => {
     p.line({ id: start.id, result: { thread: { id: 'thr-1' } } })
     await wait()
     const turn = req(p, 'turn/start')
-    expect(turn.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `팀 지침\n\n${CODEX_WEB_NOTE}\n\n---\n\n할 일` }] })
+    expect(turn.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: `팀 지침\n\n${CODEX_WEB_NOTE}\n\n${TODO_NOTE}\n\n---\n\n할 일` }] })
     p.line({ id: turn.id, result: { turn: { id: 'turn-1', status: 'inProgress' } } })
     p.line({ method: 'turn/started', params: { threadId: 'thr-1', turn: { id: 'turn-1', items: [] } } })
     p.line({ method: 'item/started', params: { item: { id: 'i1', type: 'mcpToolCall', server: 'krillspace', tool: 'notes_search', status: 'inProgress' } } })
@@ -510,7 +567,7 @@ describe('Codex CLI', () => {
     expect(l.args.slice(0, 6)).toEqual(['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-c'])
     expect(l.args.at(-1)).toBe('-')
     await wait()
-    expect(a.procs[1].input).toBe(`팀 지침\n\n${CODEX_WEB_NOTE}\n\n---\n\n할 일`)
+    expect(a.procs[1].input).toBe(`팀 지침\n\n${CODEX_WEB_NOTE}\n\n${TODO_NOTE}\n\n---\n\n할 일`)
     expect(() => a.runner.steer(run.id, '중간 말')).toThrow(expect.objectContaining({ code: 'AGENT-0036' }))
     a.procs[1].line({ type: 'thread.started', thread_id: '0199a213-81c0-7800-8aa1-bbab2a035a53' })
     a.procs[1].line({ type: 'item.completed', item: { id: 'i3', type: 'agent_message', text: '끝났습니다' } })
@@ -523,6 +580,11 @@ describe('Codex CLI', () => {
   it('app-server 인자: 계획만은 읽기만, 묻지 않고는 샌드박스 없이, 쓰기 샌드박스면 붙인 파일 폴더도 쓸 수 있게', () => {
     expect(codexServerArgs({ access: 'full', mode: 'plan' }).slice(0, 2)).toEqual(['-c', 'sandbox_mode="read-only"'])
     expect(codexServerArgs({ access: 'app', mode: 'bypass' })).toContain('sandbox_mode="danger-full-access"')
+    // 단계 목록 도구: 계획만 모드가 아니면 켠다
+    for (const f of [codexServerArgs, codexArgs]) {
+      expect(f({ access: 'app' })).toContain('tools.update_plan.enabled=true')
+      expect(f({ access: 'app', mode: 'plan' })).not.toContain('tools.update_plan.enabled=true')
+    }
     expect(codexServerArgs({ access: 'edit', addDirs: ['/a/b', "/x'y"] })).toContain("sandbox_workspace_write.writable_roots=['/a/b']")
     expect(codexServerArgs({ access: 'app', addDirs: ['/a/b'] }).join(' ')).not.toContain('writable_roots')
     // 앱의 도구는 Codex가 묻지 않는다(쓰기는 앱이 승인 창으로 묻고, Codex가 물으면 approval_policy never라 거절됨)

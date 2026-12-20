@@ -197,7 +197,7 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
         )}
         {thread?.agent && <p className="m-faint m-agent-of">{AGENT_NAMES[thread.agent]}</p>}
         {runs.map((r, i) => (
-          <Turn key={r.id} run={r} artifacts={made} onProceed={i === runs.length - 1 && !going ? proceed : undefined} />
+          <Turn key={r.id} run={r} artifacts={made} last={i === runs.length - 1} onProceed={i === runs.length - 1 && !going ? proceed : undefined} />
         ))}
         <div ref={bottom} />
       </main>
@@ -225,7 +225,32 @@ function Conversation({ project, id, given, onOpen }: { project: string; id: str
 
 const STATE: Record<AgentRun['state'], () => string> = { running: () => t('Working…'), done: () => '', failed: () => t('Failed'), stopped: () => t('Stopped') }
 
-function Turn({ run, artifacts, onProceed }: { run: AgentRun; artifacts: ArtifactInfo[]; /** 계획대로 실행(마지막 차례에만) */ onProceed?(): void }) {
+/** AI가 세운 단계 목록: 끝난 것을 체크해 보인다(PC의 TodoList.tsx와 같다) */
+function Todos({ run, open }: { run: AgentRun; open: boolean }) {
+  const list = run.todos
+  if (!list?.length) return null
+  const done = list.filter((x) => x.state === 'done').length
+  return (
+    <details className="m-todos" open={open} data-testid="m-todos" data-done={done}>
+      <summary>{t('Steps {done}/{total}', { done, total: list.length })}</summary>
+      <ol>
+        {list.map((x, i) => {
+          const state = x.state === 'doing' && run.state !== 'running' ? 'todo' : x.state
+          return (
+            <li key={i} className={state}>
+              <span className="m-todo-mark" role="img" aria-label={state === 'done' ? t('Finished') : state === 'doing' ? t('In progress') : t('Not started')}>
+                {state === 'done' ? <Icon name="check" size={12} /> : state === 'doing' ? <span className="m-dot running" /> : null}
+              </span>
+              <span>{x.text}</span>
+            </li>
+          )
+        })}
+      </ol>
+    </details>
+  )
+}
+
+function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: ArtifactInfo[]; last: boolean; /** 계획대로 실행(마지막 차례에만) */ onProceed?(): void }) {
   const { client, fail } = useApp()
   const steps = useMemo(() => run.steps.slice(-3).join(', '), [run.steps])
   return (
@@ -261,6 +286,7 @@ function Turn({ run, artifacts, onProceed }: { run: AgentRun; artifacts: Artifac
             </button>
           )}
         </div>
+        <Todos run={run} open={last || run.state === 'running'} />
         {run.error && <p className="m-err">{run.error.user}</p>}
         {run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
         <TurnArtifacts run={run.id} items={artifacts} />

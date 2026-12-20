@@ -131,6 +131,16 @@ button { font: inherit; color: inherit; }
 .m-modes small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .m-turn-mode { display: inline-flex; align-items: center; gap: 4px; }
 .m-proceed { margin: 10px 0 4px; }
+.m-todos { margin: 4px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 15px; }
+.m-todos summary { color: var(--muted); font-size: 13px; }
+.m-todos ol { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.m-todos li { display: flex; align-items: flex-start; gap: 10px; line-height: 1.4; overflow-wrap: anywhere; }
+.m-todos li.done { color: var(--muted); }
+.m-todos li.doing { font-weight: 600; }
+.m-todo-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: 1px; border: 1.5px solid var(--line); border-radius: 50%; }
+.m-todos li.done .m-todo-mark { border-color: #2e9d5b; background: #2e9d5b; color: #fff; }
+.m-todos li.doing .m-todo-mark { border-color: var(--accent); }
+.m-todo-mark svg { stroke-width: 3; }
 .m-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
 .m-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; }
 .m-chip img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }

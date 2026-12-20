@@ -26,6 +26,7 @@ import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type Ac
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
 import { AgentName, AgentPicker, useNewAgent } from './AgentPick'
 import { ArtifactGallery, TurnArtifacts, useArtifacts } from './ArtifactView'
+import { TodoList } from './TodoList'
 import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
 import { ChangeList, changesByRun, useAiChanges } from './AiChanges'
 import { SchedulesView } from './Schedules'
@@ -131,6 +132,7 @@ function RunCard({ run, changes, open, onToggle, onOpenLink, onError, onContinue
               {run.steps.length > last.length ? '…' : ''}
             </p>
           )}
+          <TodoList run={run} open />
           {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
           {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
           {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
@@ -249,6 +251,7 @@ function Turn({ run, changes, artifacts, last, onOpenLink, onError, onContinue, 
           {run.state !== 'running' && run.answer && <IconButton icon="copy" label={t('Copy the answer')} onClick={() => void navigator.clipboard.writeText(run.answer)} />}
           {last && run.state !== 'running' && run.session && <IconButton icon="terminal" label={t('Continue in the terminal')} data-testid="agent-run-continue" onClick={() => onContinue(run)} />}
         </div>
+        <TodoList run={run} open={last || run.state === 'running'} />
         {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
         {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
         <TurnArtifacts run={run.id} items={artifacts} onOpenLink={onOpenLink} />

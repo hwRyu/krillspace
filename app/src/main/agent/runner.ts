@@ -18,6 +18,7 @@ import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
 import { codexHookConfig, codexOwn, type CodexOwn } from './codexown'
+import { claudeTodo, claudeTodoResult, setTodos, TODO_NOTE } from './todos'
 
 /**
  * 언제 멈추는가(설정 > AI의 "긴 작업", limit이 없으면 이것).
@@ -157,11 +158,14 @@ const CODEX_TOOL_WAIT = 'mcp_servers.krillspace.tool_timeout_sec=600'
 /** 앱의 MCP 서버가 이 기기의 주소인가 */
 const LOCAL_MCP = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\/[\w/.-]*$/
 
+/** 단계 목록 도구(update_plan): 새 Codex는 기본으로 꺼 두어서 이 실행에만 켠다(사용자의 config.toml은 그대로 둔다) */
+const CODEX_PLAN_TOOL = ['-c', 'tools.update_plan.enabled=true']
+
 /** Codex CLI(codex exec)에 줄 인자. 맡길 글은 표준 입력(-)으로 준다 */
 export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: string; resume?: string; addDirs?: string[]; images?: string[]; mode?: AgentMode } = {}): string[] {
   // 묻지 않고: 승인과 샌드박스를 모두 끈다. 계획만: 읽기만 되는 샌드박스(계획하라는 말은 맡길 글에 붙인다). 보통: 업무의 허락 범위
   const guard = o.mode === 'bypass' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app'], '-c', 'approval_policy="never"']
-  const args = ['exec', '--json', '--skip-git-repo-check', ...guard]
+  const args = ['exec', '--json', '--skip-git-repo-check', ...guard, ...(o.mode === 'plan' ? [] : CODEX_PLAN_TOOL)]
   // 앱의 MCP 서버. 주소는 이 기기의 127.0.0.1이라 따옴표 밖 글자가 없다. 토큰은 환경 변수로
   if (o.mcpUrl && LOCAL_MCP.test(o.mcpUrl)) {
     args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', CODEX_TOOL_WAIT)
@@ -181,7 +185,7 @@ export function codexArgs(o: { access?: AiAccess; model?: string; mcpUrl?: strin
  */
 export function codexServerArgs(o: { access?: AiAccess; mcpUrl?: string; addDirs?: string[]; mode?: AgentMode; hookDir?: string } = {}): string[] {
   const sandbox = o.mode === 'bypass' ? 'danger-full-access' : o.mode === 'plan' ? 'read-only' : CODEX_SANDBOX[o.access ?? 'app']
-  const args = ['-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"']
+  const args = ['-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"', ...(o.mode === 'plan' ? [] : CODEX_PLAN_TOOL)]
   if (o.mcpUrl && LOCAL_MCP.test(o.mcpUrl)) {
     // 앱의 도구는 Codex가 묻지 않게 한다: 쓰기는 앱이 승인 창으로 묻는다(Codex가 물으면 approval_policy never라 모두 거절됨)
     args.push('-c', `mcp_servers.krillspace.url="${o.mcpUrl}"`, '-c', `mcp_servers.krillspace.bearer_token_env_var="${CODEX_TOKEN_ENV}"`, '-c', CODEX_TOOL_WAIT, '-c', 'mcp_servers.krillspace.default_tools_approval_mode="approve"')
@@ -225,6 +229,9 @@ export function applyCodexEvent(run: AgentRun, msg: { method?: unknown; params?:
       if (step) run.steps.push(step)
       return { changed: !!step }
     }
+    // 단계 목록(update_plan)
+    case 'turn/plan/updated':
+      return { changed: setTodos(run, p.plan, 'step') }
     case 'item/completed': {
       const it = obj(p.item)
       if (it?.type !== 'agentMessage' || typeof it.text !== 'string' || !it.text.trim()) return { changed: false }
@@ -271,6 +278,7 @@ export function applyCodexLine(run: AgentRun, line: string): boolean {
     run.session = e.thread_id
     return false
   }
+  if (e.item?.type === 'todo_list') return setTodos(run, e.item.items, 'text')
   if ((e.type === 'item.started' || e.type === 'item.completed') && e.item && typeof e.item === 'object') {
     const it = e.item
     if (it.type === 'agent_message' && typeof it.text === 'string') {
@@ -342,11 +350,19 @@ export function applyLine(run: AgentRun, line: string): boolean {
     return false // 형식 밖의 줄(경고 등)은 건너뛴다
   }
   if (!ev || typeof ev !== 'object') return false
-  const e = ev as { type?: unknown; subtype?: unknown; session_id?: unknown; message?: { content?: unknown }; result?: unknown; is_error?: unknown }
+  const e = ev as { type?: unknown; subtype?: unknown; session_id?: unknown; parent_tool_use_id?: unknown; message?: { content?: unknown }; result?: unknown; is_error?: unknown }
   if (typeof e.session_id === 'string' && /^[A-Za-z0-9-]{1,100}$/.test(e.session_id)) run.session = e.session_id
   if (e.type === 'assistant' && Array.isArray(e.message?.content)) {
     let changed = false
-    for (const c of e.message!.content as { type?: unknown; name?: unknown; text?: unknown }[]) {
+    for (const c of e.message!.content as { type?: unknown; name?: unknown; text?: unknown; id?: unknown; input?: unknown }[]) {
+      if (c?.type === 'tool_use' && typeof c.name === 'string') {
+        // 서브에이전트의 목록은 보이지 않는다(이 대화의 목록을 덮지 않게)
+        const todo = e.parent_tool_use_id ? (c.name === 'TodoWrite' ? false : undefined) : claudeTodo(run, c.name, c.id, c.input)
+        if (todo !== undefined) {
+          changed ||= todo
+          continue
+        }
+      }
       if (c?.type === 'tool_use' && typeof c.name === 'string' && run.steps.length < MAX_STEPS) {
         run.steps.push(c.name.startsWith(APP_TOOLS) ? c.name.slice(APP_TOOLS.length) : c.name)
         changed = true
@@ -357,6 +373,10 @@ export function applyLine(run: AgentRun, line: string): boolean {
       }
     }
     return changed
+  }
+  if (e.type === 'user' && Array.isArray(e.message?.content)) {
+    for (const c of e.message!.content as { type?: unknown; tool_use_id?: unknown; content?: unknown }[]) if (c?.type === 'tool_result') claudeTodoResult(run, c.tool_use_id, c.content)
+    return false
   }
   if (e.type === 'result') {
     if (typeof e.result === 'string') run.answer = e.result.slice(0, MAX_ANSWER)
@@ -505,9 +525,11 @@ export class AgentRunner {
     if (claude || codex) run.agent = claude ? 'claude' : 'codex'
     const env: Record<string, string> = { ...this.d.env(), KRILLSPACE_AGENT_RUN: id }
     live.cwd = o.cwd ?? this.d.cwd()
+    // 단계 목록 안내: 계획만 세우는 차례와 DB 칸에는 붙이지 않는다
+    const todoNote = run.mode !== 'plan' && !o.dbSource ? TODO_NOTE : ''
     // Codex에 줄 글: 지시문을 앞에 붙인다
     const codexText = (note = ''): string => {
-      const head = [o.system?.trim(), appMcp && !o.dbSource && CODEX_WEB_NOTE, note].filter(Boolean).join('\n\n')
+      const head = [o.system?.trim(), appMcp && !o.dbSource && CODEX_WEB_NOTE, todoNote, note].filter(Boolean).join('\n\n')
       return head ? `${head}\n\n---\n\n${prompt}` : prompt
     }
     let own: CodexOwn | undefined
@@ -524,10 +546,13 @@ export class AgentRunner {
       const servers = { ...(o.ownMcp ?? {}), ...(mcp ? { krillspace: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } } } : {}) }
       writeFileSync(live.config, JSON.stringify({ mcpServers: servers }), { mode: 0o600 })
       // 지시문은 다른 사람(팀)이 쓴 글일 수 있어 명령줄에 싣지 않고 파일로 준다(윈도우에서는 셸을 거친다)
-      if (o.system?.trim()) {
+      const system = [o.system?.trim(), todoNote].filter(Boolean).join('\n\n')
+      if (system) {
         live.system = join(this.d.tmpDir, `${id}.md`)
-        writeFileSync(live.system, o.system, { mode: 0o600 })
+        writeFileSync(live.system, system, { mode: 0o600 })
       }
+      // 할 일 도구를 부를 때마다 목록 전체를 주는 것(TodoWrite)으로 쓰게 한다. 사용자가 정해 둔 값이 있으면 그대로 둔다
+      env['CLAUDE_CODE_ENABLE_TASKS'] ??= '0'
       args = claudeArgs(live.config, { access: o.access, model: o.model, systemFile: live.system, resume: o.resume, mcpServers: o.mcpServers, ownMcp: Object.keys(o.ownMcp ?? {}), strictMcp: o.strictMcp, addDirs: o.addDirs, pluginDirs: o.pluginDirs, permissionTool: !!mcp, mode: run.mode })
       if (o.resume) run.resumed = true
       input = claudeInput(prompt)

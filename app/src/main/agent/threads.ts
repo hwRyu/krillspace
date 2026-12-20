@@ -15,6 +15,7 @@ import { AppError } from '../../shared/codes'
 import { describeCause, type ModuleLogger } from '../core/log'
 import type { JsonFile } from '../core/store'
 import type { Secrets } from '../mcp/allow'
+import { MAX_TODO_TEXT, MAX_TODOS } from './todos'
 
 /** 대화 하나에 두는 차례 수(넘으면 오래된 것부터 화면에서 뺀다. 에이전트는 계속 기억한다) */
 export const MAX_TURNS = 100
@@ -98,6 +99,7 @@ const runShape = z
     limit: z.object({ resetAt: z.number().optional(), auto: z.boolean().optional(), retried: z.boolean().optional() }).strict().optional(),
     mode: modeShape.optional(),
     agent: agentShape.optional(),
+    todos: z.array(z.object({ text: z.string().max(MAX_TODO_TEXT), state: z.enum(['todo', 'doing', 'done']) }).strict()).max(MAX_TODOS).optional(),
     steers: z.array(z.object({ text: z.string().max(MAX_ASK), at: z.number().int().min(0), failed: z.boolean().optional() }).strict()).max(20).optional(),
   })
   .strict()

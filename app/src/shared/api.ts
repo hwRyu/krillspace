@@ -296,8 +296,16 @@ export interface AgentRun {
   mode?: Exclude<AgentMode, 'default'>
   /** 이 차례를 돌린 AI(둘 다 아닌 명령이면 없음) */
   agent?: AgentKind
+  /** AI가 세운 단계 목록(차례로). 일하는 동안 바뀐다. 간단한 일이면 없음 */
+  todos?: AgentTodo[]
   /** 에이전트가 일하는 도중에 사용자가 보낸 말(끼어들기, agent.steer). failed: 에이전트에 전하지 못함(차례가 막 끝남 등) */
   steers?: { text: string; at: number; failed?: boolean }[]
+}
+
+/** AI가 세운 단계 하나 */
+export interface AgentTodo {
+  text: string
+  state: 'todo' | 'doing' | 'done'
 }
 
 /** 맡기는 칸에 올려 둔 파일(아직 보내지 않음) */

@@ -2734,6 +2734,9 @@ async function main() {
       String.raw`  if [ "$pm" != none ]; then r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"note_create","arguments":{"title":"e2e-mode note","content":"x"}}}'); w=ok; if printf "%s" "$r" | grep -q AGENT-0035; then w=blocked; fi; fi`,
       String.raw`  printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-mode pm=%s write=%s plannote=%s"}
 ' "$pm" "$w" "$pn"; exit 0; fi`,
+      // 단계 목록: 할 일 도구(TodoWrite)로 세 단계를 알리고, 둘째를 하는 중에 기다렸다가 모두 끝낸다
+      String.raw`if printf "%s" "$q" | grep -q "e2e-todos"; then td() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"td","name":"TodoWrite","input":{"todos":[{"content":"회의록 찾기","status":"%s"},{"content":"정한 것 표로 만들기","status":"%s"},{"content":"채널에 올릴 글 쓰기","status":"%s"}]}}]}}\n' "$1" "$2" "$3"; }`,
+      String.raw`  td completed in_progress pending; sleep 4; td completed completed completed; printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-todos-done"}'; exit 0; fi`,
       String.raw`if printf "%s" "$q" | grep -q "e2e-filewrite"; then`,
       String.raw`  r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"agent_permission","arguments":{"tool_name":"Write","input":{"file_path":"plan.md","content":"# e2e plan"},"tool_use_id":"tu1"}}}')`,
       String.raw`  w=deny; if printf "%s" "$r" | grep -q updatedInput; then w=allow; fi`,
@@ -3600,6 +3603,14 @@ async function main() {
   await page.click('[data-testid=agent-mode]')
   await page.click('[data-testid=agent-mode-default]')
   await page.waitForSelector('[data-testid=agent-mode][data-mode=default]')
+
+  // 단계 목록: 일하는 동안 끝난 단계가 체크되고, 끝나면 모두 체크된 채 대화에 남는다
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-todos 회의록 정리해 줘')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-todos][data-done="1"][data-total="3"] [data-testid=agent-todo][data-state=doing]:has-text("정한 것 표로 만들기")')
+  await page.locator('[data-testid=agent-conv] [data-testid=agent-todos]').last().scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '43e7-agent-todos.png') })
+  await page.waitForSelector('[data-testid=agent-conv] [data-testid=agent-run]:has([data-testid=agent-answer]:has-text("e2e-todos-done")) [data-testid=agent-todos][open][data-done="3"]')
 
   // 대화마다 AI 고르기: 시작한 대화의 것은 이름만 보이고, 새 대화에서 Codex를 고르면 그 대화는 Codex로 이어진다
   await page.waitForSelector('[data-testid=agent-name][data-agent=claude]')
@@ -4655,6 +4666,14 @@ async function main() {
   await phone.click('.m-send')
   await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-codex-answer")', { timeout: 20_000 })
   await phone.waitForSelector('.m-agent-of:has-text("Codex")')
+  await phone.click('.m-tab:not([hidden]) .m-back')
+  // 폰에서도 단계 목록이 체크되며 보인다
+  await phone.click('.m-new')
+  await phone.fill('.m-input textarea', 'e2e-todos 폰에서 시킴')
+  await phone.click('.m-send')
+  await phone.waitForSelector('[data-testid=m-todos][data-done="1"] li.doing:has-text("정한 것 표로 만들기")', { timeout: 20_000 })
+  await phone.screenshot({ path: join(shots, '17n8-phone-todos.png') })
+  await phone.waitForSelector('.m-turn.done:has-text("e2e-todos-done") [data-testid=m-todos][data-done="3"]', { timeout: 20_000 })
   await phone.click('.m-tab:not([hidden]) .m-back')
   // 폰에서도 모드를 고른다: 계획만으로 계획을 받고, "이대로 진행"을 누르면 보통으로 같은 대화에 이어 실행한다
   await phone.click('.m-new')
