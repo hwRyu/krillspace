@@ -1109,7 +1109,7 @@ async function main() {
   registerWebControl(commands, {
     control: webControl,
     session: (id) => aiSession(id),
-    folder: (id) => foldersOf(id)[0] ?? vaultDir(),
+    folder: (id) => foldersOf(id).find(isDir) ?? vaultDir(),
   })
   // 이 기기에서 믿는 플러그인 제작자. OS 키 저장소로 잠가 둔다(터미널의 AI가 파일을 고쳐 아무 키나 믿게 하지 못하게)
   const pluginTrust = new DeviceTrust({ file: new JsonFile<TrustFile>(join(dataDir, 'plugin-trust.json'), () => ({ v: 1 }), log), secrets: pluginSecrets, log: pluginLog })

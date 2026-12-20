@@ -8,7 +8,7 @@ import type { AgentShow } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
 import { smallScale } from '../src/shared/shows'
 import { findTermLinks, joinLines, pathContinues } from '../src/shared/termlinks'
-import { lastOsc7 } from '../src/main/term/manager'
+import { lastOsc7, winFolder } from '../src/main/term/manager'
 import { linkShell, writeLink } from '../src/main/mcp/link'
 import { makeLogger } from './helpers'
 
@@ -218,6 +218,14 @@ describe('셸이 알린 지금 폴더(OSC 7)', () => {
     expect(lastOsc7('\x1b]7;file://h/50%\x07')).toBe('/50%')
     expect(lastOsc7('\x1b]7;relative/path\x07')).toBeUndefined()
     expect(lastOsc7('no osc')).toBeUndefined()
+  })
+
+  it('윈도우의 Git Bash가 알린 폴더(/c/…)는 윈도우 경로로 바꾸고, 드라이브를 모르는 것은 쓰지 않는다', () => {
+    expect(winFolder('/d/a/내 노트')).toBe('D:\\a\\내 노트')
+    expect(winFolder('/c')).toBe('C:\\')
+    expect(winFolder('C:/Users/me')).toBe('C:\\Users\\me')
+    expect(winFolder('C:\\Users\\me')).toBe('C:\\Users\\me')
+    expect(winFolder('/tmp/x')).toBeUndefined()
   })
 
   it('셸 시작 글이 프롬프트마다 알리게 한다(zsh·bash·fish·PowerShell·cmd)', () => {

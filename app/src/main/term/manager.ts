@@ -3,7 +3,7 @@
 // 로그에는 세션 ID, 셸 파일 이름, 크기, 종료 코드만 남긴다. 입력과 출력은 남기지 않는다.
 
 import { randomBytes } from 'node:crypto'
-import { basename } from 'node:path'
+import { basename, win32 } from 'node:path'
 import { z } from 'zod'
 import { AppError } from '../../shared/codes'
 import { t } from '../../shared/i18n'
@@ -688,7 +688,7 @@ export class TermManager {
     this.activity.output(s.info.id, data)
     if (data.includes('\x1b]7;')) {
       const here = lastOsc7(data)
-      if (here) s.here = here
+      if (here) s.here = process.platform === 'win32' ? winFolder(here) : here
     }
     s.chunks.push(data)
     s.chars += data.length
@@ -763,6 +763,16 @@ export function lastOsc7(data: string): string | undefined {
   }
   if (!/^(\/|[A-Za-z]:[\\/])/.test(path)) return undefined
   return path
+}
+
+/**
+ * 윈도우의 셸이 알린 폴더를 윈도우 경로로. Git Bash는 C:/a를 /c/a로 알린다.
+ * 드라이브가 없는 것(Git Bash 안의 /tmp, /usr 등)은 어느 폴더인지 몰라 undefined(셸이 뜬 폴더를 쓴다)
+ */
+export function winFolder(path: string): string | undefined {
+  const m = /^\/([A-Za-z])(\/.*)?$/.exec(path)
+  const drive = m ? `${m[1]!.toUpperCase()}:${m[2] ?? '/'}` : path
+  return /^[A-Za-z]:[\\/]/.test(drive) ? win32.normalize(drive) : undefined
 }
 
 // CSI(색, 커서), OSC(창 제목), 그 밖의 ESC 시퀀스
