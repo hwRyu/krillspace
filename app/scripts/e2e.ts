@@ -4732,6 +4732,7 @@ async function main() {
   await phone.click('[data-testid=m-artifacts] button:has-text("e2e 새 이름")')
   const phoneArt = phone.frameLocator('[data-testid=m-artifact] [data-testid=artifact-frame]')
   await phoneArt.locator('h1:has-text("e2e-page-one")').waitFor()
+  await phone.waitForSelector('[data-testid=m-artifact] [data-testid=artifact-frame][data-state=ready]')
   await phoneArt.locator('#b').click()
   await phoneArt.locator('#b:has-text("count 1")').waitFor()
   assert.equal(await phoneArt.locator('body').evaluate((b) => b.dataset.blocked), 'connect-src', '폰에서도 바깥에 닿지 못한다')
