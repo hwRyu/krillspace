@@ -1,4 +1,4 @@
-/* 폰 웹 앱. 밝고 어두운 모양은 폰 설정을 따른다 */
+/* 폰 웹 앱. 밝고 어두운 모양은 PC 설정의 밝기를 따르고, 시스템이면 폰 설정을 따른다(data-theme) */
 :root {
   --bg: #f8fafc;
   --panel: #ffffff;
@@ -13,7 +13,7 @@
   -webkit-text-size-adjust: 100%;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #0f172a;
     --panel: #1e293b;
     --text: #e2e8f0;
@@ -22,6 +22,16 @@
     --accent: #60a5fa;
   }
 }
+:root[data-theme='dark'] {
+  --bg: #0f172a;
+  --panel: #1e293b;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --line: #334155;
+  --accent: #60a5fa;
+  color-scheme: dark;
+}
+:root[data-theme='light'] { color-scheme: light; }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
 body { font-size: 16px; line-height: 1.5; overscroll-behavior: none; }

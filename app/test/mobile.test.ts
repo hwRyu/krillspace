@@ -314,7 +314,11 @@ describe('폰에서 채팅·일정·노트·파일', () => {
     t.bus.emit({ name: 'chat.changed', ws: 'w1', channel: 'c1' })
     t.bus.emit({ name: 'calendar.changed' })
     t.bus.emit({ name: 'note.deleted', id: 'n1' })
+    // 설정에서 밝기를 바꾸면 폰도 따른다
+    t.bus.emit({ name: 'theme.changed', theme: 'light' })
     await waitFor(() => a.frames.find((x) => (x as { ev?: string }).ev === 'note.changed'))
+    await waitFor(() => a.frames.find((x) => (x as { ev?: string }).ev === 'theme'))
+    expect(a.frames.find((x) => (x as { ev?: string }).ev === 'theme')).toMatchObject({ data: { theme: 'light' } })
     expect(a.frames.filter((x) => (x as { ev?: string }).ev).map((x) => (x as { ev: string }).ev)).toEqual(expect.arrayContaining(['chat.changed', 'calendar.changed', 'note.changed']))
     a.ws.close()
   })
@@ -393,7 +397,8 @@ describe('폰 연결', () => {
 
     const a = await connect(base, p)
     const w = await a.welcome()
-    expect(w).toMatchObject({ ok: true, pc: 'my-pc', lang: 'ko' })
+    // 밝기를 주지 않은 PC는 system(폰 설정을 따름)
+    expect(w).toMatchObject({ ok: true, pc: 'my-pc', lang: 'ko', theme: 'system' })
     expect(w.credential).toMatch(/^[0-9a-f]{64}$/)
     expect(t.gw.status().devices).toEqual([expect.objectContaining({ id: w.device, name: 'iPhone Safari', online: true })])
     expect(t.gw.status().pairing).toBeUndefined()

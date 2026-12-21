@@ -2,11 +2,23 @@
 // - 처음: 주소의 조각(#p=연결 표.비밀)으로 잇고, 조각은 바로 지운다. PC가 준 credential은 이 브라우저의 localStorage에만 둔다.
 // - 그 뒤: 저장한 기기 ID와 credential로 다시 붙는다. 끊기면 조금씩 기다렸다가 다시 붙는다(요청은 다시 보내지 않는다).
 
-import { deriveKeys, deviceKeyOf, fromHex, Joiner, MOBILE_MAX_DOWN, MOBILE_REFUSED, pieces, normalizeCode, pairingFromCode, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileWelcome } from '../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, fromHex, Joiner, MOBILE_MAX_DOWN, MOBILE_REFUSED, pieces, normalizeCode, pairingFromCode, MOBILE_PROTO, MobileChannel, parsePairing, toHex, type MobileCall, type MobileEvent, type MobileReply, type MobileTheme, type MobileWelcome } from '../shared/mobileWire'
 
 const STORE = 'krillspace-mobile-1'
 /** PC 화면의 언어(연결 전 화면도 그 말로) */
 export const LANG_KEY = 'krillspace-mobile-lang'
+const THEME_KEY = 'krillspace-mobile-theme'
+
+/** PC 설정의 밝기를 화면에 입힌다. system이면 폰 설정(prefers-color-scheme)을 따른다 */
+export function applyTheme(theme: string | null | undefined): void {
+  const t: MobileTheme = theme === 'light' || theme === 'dark' ? theme : 'system'
+  const root = document.documentElement as HTMLElement | undefined
+  if (!root) return
+  if (t === 'system') delete root.dataset['theme']
+  else root.dataset['theme'] = t
+  const dark = t === 'dark' || (t === 'system' && !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches)
+  document.querySelector?.('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0f172a' : '#f8fafc')
+}
 const CALL_MS = 15_000
 /** 큰 것(그림, 긴 노트, 파일 조각)은 더 기다린다 */
 const SLOW_MS = 60_000
@@ -66,6 +78,8 @@ export class MobileClient {
     if (location.hash) history.replaceState(null, '', location.pathname)
     this.pc = loadSaved()?.pc ?? ''
     this.lang = localStorage.getItem(LANG_KEY) ?? (/^ko\b/i.test(navigator.language) ? 'ko' : 'en')
+    // 연결 전 화면도 지난번에 받은 PC의 밝기로
+    applyTheme(localStorage.getItem(THEME_KEY))
     // 폰은 화면을 떠나면 페이지를 멈춘다. 그동안 연결은 끊겼어도 끊긴 줄 모르고 남아 있을 수 있어,
     // 잠깐 넘게 떠났다 돌아오면 묻지 않고 새로 붙는다(저장한 기기 키로, 1초 안팎)
     let hiddenAt = 0
@@ -123,6 +137,12 @@ export class MobileClient {
     void navigator.serviceWorker?.getRegistration().then((r) => r?.unregister())
     this.pc = ''
     this.set('none')
+  }
+
+  /** PC가 알려 준 밝기를 입히고 다음에 열 때를 위해 둔다 */
+  private theme(t: MobileTheme | undefined): void {
+    localStorage.setItem(THEME_KEY, t ?? 'system')
+    applyTheme(t)
   }
 
   onEvent(fn: (e: MobileEvent) => void): () => void {
@@ -188,6 +208,7 @@ export class MobileClient {
           this.pc = w.pc
           this.lang = w.lang
           localStorage.setItem(LANG_KEY, w.lang)
+          this.theme(w.theme)
           this.retry = 1000
           this.set('ready')
           if (document.visibilityState === 'hidden') this.seen()
@@ -201,7 +222,8 @@ export class MobileClient {
           clearTimeout(w.timer)
           if (r.ok) w.resolve(r.value)
           else w.reject(Object.assign(new Error(r.error.user), { code: r.error.code }))
-        } else if (r.ev) for (const f of this.listeners) f(r)
+        } else if (r.ev === 'theme') this.theme((r.data as { theme?: MobileTheme }).theme)
+        else if (r.ev) for (const f of this.listeners) f(r)
       } catch {
         ws.close()
       }

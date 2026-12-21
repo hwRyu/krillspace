@@ -1365,6 +1365,8 @@ export type AppEvent =
   | { name: 'find.open'; id: string }
   /** 작은 창(파일 찾기)이 앱 창의 설정 창을 그 탭으로 열어 달라고 함 */
   | { name: 'settings.open'; section: 'files' }
+  /** 설정에서 밝기(테마)를 바꿈: 붙어 있는 폰도 따라 바꾼다 */
+  | { name: 'theme.changed'; theme: 'system' | 'light' | 'dark' }
   /** 회의 중이 되거나 끝남, 모아 둔 알림 수가 바뀜 */
   | { name: 'meeting.changed'; status: MeetingStatus }
   /** AI가 쓰기 명령을 요청해 사용자의 승인을 기다린다 */

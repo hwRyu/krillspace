@@ -114,7 +114,9 @@ export type MobileAuth = { t: 'auth'; nonce: string } & ({ ticket: string } | { 
 /** 폰이 잠가서 보내는 첫 메시지 */
 export type MobileProof = { proof: typeof MOBILE_PROTO; label?: string }
 /** 메인이 잠가서 답하는 첫 메시지. credential은 처음 연결 때만(폰이 저장해 다음부터 쓴다) */
-export type MobileWelcome = { ok: true; device: string; credential?: string; pc: string; lang: string }
+/** theme: PC 설정의 밝기. system이면 폰 설정을 따른다(예전 PC는 보내지 않음) */
+export type MobileWelcome = { ok: true; device: string; credential?: string; pc: string; lang: string; theme?: MobileTheme }
+export type MobileTheme = 'system' | 'light' | 'dark'
 
 /** 폰이 부를 수 있는 것 */
 export type MobileCall =
@@ -253,7 +255,7 @@ export interface MobileFileInfo extends MobileFileRow {
 export type MobileRequest = { id: number; call: MobileCall }
 export type MobileReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: { code: string; user: string } }
 export type MobileEvent = {
-  ev: 'agent.changed' | 'agent.threads' | 'agent.schedules' | 'artifact.changed' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed'
+  ev: 'agent.changed' | 'agent.threads' | 'agent.schedules' | 'artifact.changed' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed' | 'theme'
   data: unknown
 }
 

@@ -121,6 +121,8 @@ export interface MobileDeps {
   pcName(): string
   /** 지금 언어 */
   lang(): string
+  /** 설정의 밝기(폰도 따른다). 없으면 폰 설정 */
+  theme?(): 'system' | 'light' | 'dark'
   now?(): number
 }
 
@@ -248,6 +250,7 @@ export class MobileGateway {
       else if (e.name === 'calendar.changed') this.broadcast({ ev: 'calendar.changed', data: {} })
       else if (e.name === 'note.changed' || e.name === 'note.created' || e.name === 'note.renamed') this.broadcast({ ev: 'note.changed', data: { id: e.meta.id } })
       else if (e.name === 'note.deleted') this.broadcast({ ev: 'note.changed', data: { id: e.id } })
+      else if (e.name === 'theme.changed') this.broadcast({ ev: 'theme', data: { theme: e.theme } })
     })
   }
 
@@ -731,7 +734,7 @@ export class MobileGateway {
           stage = 'ready'
           c.ready = true
           this.seen(dev, this.via())
-          this.put(c, c.channel.seal({ ok: true, device: dev.id, ...(credential ? { credential } : {}), pc: this.d.pcName(), lang: this.d.lang() }))
+          this.put(c, c.channel.seal({ ok: true, device: dev.id, ...(credential ? { credential } : {}), pc: this.d.pcName(), lang: this.d.lang(), theme: this.d.theme?.() ?? 'system' }))
           this.d.log.info('mobile.connected', { phone: dev.id, paired: !!credential, via: dev.via })
           this.changed()
           if (pairing) void this.sync()

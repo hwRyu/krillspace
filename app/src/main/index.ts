@@ -1317,7 +1317,10 @@ async function main() {
       return r.canceled ? undefined : r.filePaths[0]
     },
     apply: (keys) => {
-      if (keys.includes('theme')) nativeTheme.themeSource = settings.theme ?? 'system'
+      if (keys.includes('theme')) {
+        nativeTheme.themeSource = settings.theme ?? 'system'
+        bus.emit({ name: 'theme.changed', theme: settings.theme ?? 'system' })
+      }
       if (keys.includes('language')) {
         setLang(languageOf(settings, process.env))
         // 고치지 않은 안내 노트는 새 언어의 글로 바꾼다
@@ -1732,6 +1735,7 @@ async function main() {
     ...(process.env['KRILLSPACE_MOBILE_PUSH'] ? { pushOrigin: process.env['KRILLSPACE_MOBILE_PUSH'] } : {}),
     pcName: () => hostname().replace(/\.local$/, '').slice(0, 60),
     lang: () => getLang(),
+    theme: () => settings.theme ?? 'system',
   })
   phoneNotify = (n) => mobile.notify(n)
   registerMobile(mobile, commands)
