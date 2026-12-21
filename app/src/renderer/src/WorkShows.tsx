@@ -70,6 +70,22 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
   useEffect(() => setSel(first), [first])
   const [titles, setTitles] = useState<Record<string, string>>({})
   const full = useFullView()
+  // 탭의 오른쪽 클릭 메뉴(닫기, 다른 탭 닫기, 오른쪽 탭 닫기, 모두 닫기). 밖을 누르거나 창을 떠나면 닫힌다
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    window.addEventListener('mousedown', close)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('blur', close)
+    }
+  }, [menu])
+  const closeMany = (ids: string[]) => {
+    setMenu(null)
+    for (const id of ids) onClose(id)
+  }
   // 제목 없이 온 링크(노트·파일 등)는 탭 이름으로 쓸 제목을 읽어 둔다
   useEffect(() => {
     let live = true
@@ -96,7 +112,19 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
     <div className={`work-shows${full.cls}`} data-testid="work-shows">
       <div className="work-show-tabs" role="tablist" aria-label={t('Preview')}>
         {items.map((x) => (
-          <span key={x.id} className={`work-show-tab${x.id === cur.id ? ' on' : ''}`}>
+          <span
+            key={x.id}
+            className={`work-show-tab${x.id === cur.id ? ' on' : ''}`}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              // 미리보기는 창 오른쪽에 있어 메뉴가 창 밖으로 나가지 않게 왼쪽으로 당긴다
+              setMenu({ id: x.id, x: Math.max(4, Math.min(e.clientX, window.innerWidth - 200)), y: e.clientY })
+            }}
+            onMouseDown={(e) => {
+              // 가운데 단추로 닫는다(노트 탭과 같다)
+              if (e.button === 1) (e.preventDefault(), onClose(x.id))
+            }}
+          >
             <button role="tab" aria-selected={x.id === cur.id} data-testid="work-show-tab" title={nameOf(x, titles[x.id])} onClick={() => setSel(x.id)}>
               {nameOf(x, titles[x.id])}
             </button>
@@ -104,6 +132,22 @@ export function WorkShows({ items, onClose, onOpenLink, onSaveNote, onError, fla
           </span>
         ))}
       </div>
+      {menu && (
+        <div className="channel-menu" role="menu" data-testid="work-show-tab-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
+          <button role="menuitem" data-testid="work-show-close-this" onClick={() => closeMany([menu.id])}>
+            {t('Close tab')}
+          </button>
+          <button role="menuitem" data-testid="work-show-close-others" disabled={items.length < 2} onClick={() => closeMany(items.filter((x) => x.id !== menu.id).map((x) => x.id))}>
+            {t('Close other tabs')}
+          </button>
+          <button role="menuitem" data-testid="work-show-close-right" disabled={items.at(-1)?.id === menu.id} onClick={() => closeMany(items.slice(items.findIndex((x) => x.id === menu.id) + 1).map((x) => x.id))}>
+            {t('Close tabs to the right')}
+          </button>
+          <button role="menuitem" data-testid="work-show-close-all" onClick={() => closeMany(items.map((x) => x.id))}>
+            {t('Close all tabs')}
+          </button>
+        </div>
+      )}
       <div className="work-show-actions">
         <span className="faint work-show-kind">{cur.kind === 'markdown' ? t('Text') : noteId ? t('Note') : fileId ? t('File') : artifactId ? t('Artifact') : t('Link')}</span>
         <span className="spacer" />

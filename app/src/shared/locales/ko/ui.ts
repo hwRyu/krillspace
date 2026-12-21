@@ -71,6 +71,8 @@ export const ui: Record<string, string> = {
   'Open tabs': '열린 탭',
   'Close tab': '탭 닫기',
   'Close other tabs': '다른 탭 닫기',
+  'Close tabs to the right': '오른쪽 탭 닫기',
+  'Close all tabs': '모든 탭 닫기',
   'Keep open': '탭 유지',
   '{name} and {count} more': '{name} 외 {count}개',
   'Full screen': '전체 화면',
