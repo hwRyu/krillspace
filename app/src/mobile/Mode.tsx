@@ -1,7 +1,7 @@
 // 대화와 예약의 모드(보통·계획만·묻지 않고). 뜻은 PC와 같다(renderer/src/AgentMode.tsx). 막고 푸는 것은 PC의 메인이 한다.
 import { AGENT_MODES, type AgentMode } from '../shared/api'
 import { t } from '../shared/i18n'
-import { Icon } from './ui'
+import { Icon, SheetHead } from './ui'
 
 export const MODES: Record<AgentMode, { icon: string; name: () => string; detail: () => string }> = {
   default: {
@@ -26,7 +26,7 @@ export function ModeSheet({ mode, onPick, onClose }: { mode: AgentMode; onPick(m
   return (
     <div className="m-sheet-back" onClick={onClose}>
       <div className="m-sheet" role="dialog" aria-label={t('Mode')} onClick={(e) => e.stopPropagation()} data-testid="m-mode-sheet">
-        <strong>{t('Mode')}</strong>
+        <SheetHead title={t('Mode')} onClose={onClose} />
         <div className="m-modes" role="radiogroup" aria-label={t('Mode')}>
           {AGENT_MODES.map((m) => (
             <button key={m} role="radio" aria-checked={m === mode} className={m === mode ? 'on' : ''} data-testid={`m-mode-${m}`} onClick={() => onPick(m)}>

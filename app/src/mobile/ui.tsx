@@ -39,6 +39,18 @@ export function Head({ back, title, sub, children, end }: { back?: () => void; t
   )
 }
 
+/** 아래에서 올라오는 고르기 창의 머리: 이름과 닫기. 목록이 길어도 스크롤되지 않고 늘 보인다 */
+export function SheetHead({ title, onClose }: { title: string; onClose(): void }) {
+  return (
+    <div className="m-sheet-head">
+      <strong>{title}</strong>
+      <button aria-label={t('Close')} onClick={onClose} data-testid="m-sheet-close">
+        <Icon name="close" size={20} />
+      </button>
+    </div>
+  )
+}
+
 /** 탭마다 머리 줄 끝에: 이 폰의 연결을 끊는다(한 번 더 묻는다) */
 function Leave() {
   const { client, state } = useApp()
@@ -74,6 +86,7 @@ function Leave() {
 }
 
 const PATHS: Record<string, ReactNode> = {
+  close: <path d="M18 6 6 18M6 6l12 12" />,
   work: <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />,
   chat: <path d="M4 5h16v11H9.5L5 20v-4H4z" />,
   calendar: (

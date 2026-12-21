@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { AGENT_NAMES, type AgentThread, type ThreadModelChoices } from '../shared/api'
 import { t } from '../shared/i18n'
-import { useApp } from './ui'
+import { SheetHead, useApp } from './ui'
 
 export function ModelSheet({ thread, onPick, onClose }: { thread: AgentThread; onPick(model: string | null): void; onClose(): void }) {
   const { client } = useApp()
@@ -20,8 +20,8 @@ export function ModelSheet({ thread, onPick, onClose }: { thread: AgentThread; o
   return (
     <div className="m-sheet-back" onClick={onClose}>
       <div className="m-sheet" role="dialog" aria-label={t('Model')} onClick={(e) => e.stopPropagation()} data-testid="m-model-sheet">
-        <strong>{t('Model')}</strong>
-        <div className="m-modes" role="radiogroup" aria-label={t('Model')}>
+        <SheetHead title={t('Model')} onClose={onClose} />
+        <div className="m-modes m-models" role="radiogroup" aria-label={t('Model')}>
           <button role="radio" aria-checked={!now} className={now ? '' : 'on'} data-testid="m-model-default" onClick={() => onPick(null)}>
             <span>
               <b>{t('Default')}</b>

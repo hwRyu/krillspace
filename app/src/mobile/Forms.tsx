@@ -5,7 +5,7 @@ import { emptyValue, fillForm, isMultiCheck, MAX_FORM_LONG, MAX_FORM_PEOPLE, MAX
 import { formDateText, issueText, prefillOf } from '../shared/formView'
 import { t } from '../shared/i18n'
 import type { MobilePerson } from '../shared/mobileWire'
-import { clock, Head, Icon, useApp } from './ui'
+import { clock, Head, Icon, SheetHead, useApp } from './ui'
 
 /** 양식을 보낼 곳. thread는 답글이면 그 스레드의 첫 메시지 */
 export interface FormPlace {
@@ -114,7 +114,7 @@ export function FormSheet({ place, onClose, onSent }: { place: FormPlace; onClos
   return (
     <div className="m-sheet-back" onClick={onClose}>
       <div className="m-sheet" role="dialog" aria-label={t('Send a form')} onClick={(e) => e.stopPropagation()} data-testid="m-forms">
-        <strong>{t('Send a form')}</strong>
+        <SheetHead title={t('Send a form')} onClose={onClose} />
         {forms === null && <p>{t('Loading…')}</p>}
         {forms?.length === 0 && <p>{t('No forms in this channel yet. Make one on your PC.')}</p>}
         <div className="m-pick">

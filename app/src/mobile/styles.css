@@ -62,7 +62,12 @@ button { font: inherit; color: inherit; }
 .m-leave { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin-right: -8px; border: 0; background: transparent; color: var(--muted); }
 .m-bell.on { color: var(--accent); }
 .m-sheet-back { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; background: rgb(0 0 0 / 0.4); }
-.m-sheet { width: 100%; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); border-radius: 16px 16px 0 0; background: var(--panel); word-break: keep-all; }
+/* 화면보다 길어지지 않는다: 머리(이름·닫기)는 그대로 있고 목록만 스크롤된다 */
+.m-sheet { display: flex; flex-direction: column; width: 100%; max-height: 80vh; max-height: 80dvh; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); border-radius: 16px 16px 0 0; background: var(--panel); word-break: keep-all; }
+.m-sheet > * { flex: none; }
+.m-sheet > .m-modes, .m-sheet > .m-pick { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.m-sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.m-sheet-head button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -10px -12px -10px 0; border: 0; background: transparent; color: var(--muted); }
 .m-sheet p { margin: 8px 0 16px; color: var(--muted); font-size: 14px; }
 .m-banner.err { background: color-mix(in srgb, var(--danger) 15%, var(--panel)); }
 .m-list, .m-conv { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
@@ -140,6 +145,9 @@ button { font: inherit; color: inherit; }
 .m-clip.on { color: var(--accent); }
 .m-modes { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .m-modes button { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; text-align: left; }
+.m-modes button { flex: none; }
+.m-models { gap: 6px; }
+.m-models button { padding: 10px 12px; }
 .m-modes button.on { border-color: var(--accent); }
 .m-modes button.on svg, .m-modes button.on b { color: var(--accent); }
 .m-modes svg { flex: none; color: var(--muted); }

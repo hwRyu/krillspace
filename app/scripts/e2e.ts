@@ -4949,6 +4949,29 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   // 머리 줄의 이름을 누르면 이 대화의 모델을 고른다
   await phone.click('[data-testid=m-model-open]')
   await phone.waitForSelector('[data-testid=m-model][data-model=haiku]')
+  // 닫기 단추로 고르지 않고 닫는다. 목록이 길면 시트 안에서만 스크롤되고 닫기는 늘 보인다
+  await phone.click('[data-testid=m-model-sheet] [data-testid=m-sheet-close]')
+  await phone.waitForSelector('[data-testid=m-model-sheet]', { state: 'detached' })
+  await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:has-text("Claude Code · Opus 5.5")')
+  await phone.click('[data-testid=m-model-open]')
+  await phone.waitForSelector('[data-testid=m-model][data-model=haiku]')
+  const longSheet = await phone.evaluate(() => {
+    const list = document.querySelector('[data-testid=m-model-sheet] .m-models')!
+    const one = list.querySelector('[data-testid=m-model]')!
+    const added = Array.from({ length: 30 }, () => list.appendChild(one.cloneNode(true)) as Element)
+    list.scrollTop = list.scrollHeight
+    const last = added.at(-1)!.getBoundingClientRect()
+    const x = document.querySelector('[data-testid=m-sheet-close]')!.getBoundingClientRect()
+    const r = { scrolled: list.scrollTop > 0, last: last.bottom <= innerHeight, close: x.top >= 0 && x.bottom <= innerHeight, above: document.querySelector('[data-testid=m-model-sheet]')!.getBoundingClientRect().top > 0 }
+    return r
+  })
+  assert.deepEqual(longSheet, { scrolled: true, last: true, close: true, above: true }, '모델이 많아도 끝까지 스크롤되고 닫기가 보인다')
+  await phone.screenshot({ path: join(shots, '17n9b-phone-model-long.png') })
+  await phone.evaluate(() => {
+    const list = document.querySelector('[data-testid=m-model-sheet] .m-models')!
+    ;[...list.children].slice(-30).forEach((x) => x.remove())
+    list.scrollTop = 0
+  })
   await phone.screenshot({ path: join(shots, '17n9-phone-model.png') })
   await phone.click('[data-testid=m-model][data-model=haiku]')
   await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:has-text("Claude Code · Haiku 5.5")')
