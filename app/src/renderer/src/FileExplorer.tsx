@@ -1004,6 +1004,15 @@ function Pane(p: {
               }}
             />
             {p.busy && <span className="spinner files-spin" data-testid="file-searching" role="status" aria-label={t('Searching…')} />}
+            {/* 찾는 곳: 검색 칸 바로 오른쪽에 붙여, 지금 폴더에서 찾는지 모든 곳에서 찾는지 한눈에 보이고 바로 바꾼다 */}
+            <span className="xp-scope" role="radiogroup" aria-label={t('Where to search')}>
+              <button type="button" role="radio" aria-checked={!everywhere} className={everywhere ? '' : 'on'} data-testid="file-scope-here" data-tip={t('Only in {name}', { name: tab.name })} onClick={() => setFilesFilter({ scope: 'here' }, tab.key)}>
+                {t('This folder')}
+              </button>
+              <button type="button" role="radio" aria-checked={everywhere} className={everywhere ? 'on' : ''} data-testid="file-scope-all" data-tip={t('Everywhere files are searched (Settings)')} onClick={() => setFilesFilter({ scope: 'all' }, tab.key)}>
+                {t('Everywhere')}
+              </button>
+            </span>
           </label>
         ) : (
           <IconButton icon="search" label={`${t('Search this folder')} (${mod()}F)`} data-testid="file-find-open" onClick={focusFind} />
@@ -1011,14 +1020,6 @@ function Pane(p: {
       </div>
       {(searching || filtered || finding) && (
         <div className="xp-filters" role="toolbar" aria-label={t('Narrow the search')} data-testid="file-filters">
-          <span className="xp-scope" role="radiogroup" aria-label={t('Where to search')}>
-            <button type="button" role="radio" aria-checked={!everywhere} className={everywhere ? '' : 'on'} data-testid="file-scope-here" data-tip={t('Only in {name}', { name: tab.name })} onClick={() => setFilesFilter({ scope: 'here' }, tab.key)}>
-              {t('This folder')}
-            </button>
-            <button type="button" role="radio" aria-checked={everywhere} className={everywhere ? 'on' : ''} data-testid="file-scope-all" data-tip={t('Everywhere files are searched (Settings)')} onClick={() => setFilesFilter({ scope: 'all' }, tab.key)}>
-              {t('Everywhere')}
-            </button>
-          </span>
           {!everywhere && (
             <label className="check xp-deep">
               <input type="checkbox" data-testid="file-deep" checked={p.filter.deep} onChange={(e) => setFilesFilter({ deep: e.target.checked }, tab.key)} />

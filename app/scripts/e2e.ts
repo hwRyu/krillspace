@@ -601,7 +601,10 @@ async function main() {
   assert.equal(await page.locator('.fb-head input').count(), 0, '위에는 검색 칸이 없다')
   await page.fill('input.file-search', '견적')
   await until('찾은 파일 일곱 개', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 7)
-  await page.waitForSelector('[data-testid=file-scope-here][aria-checked=true]')
+  // 찾는 곳(이 폴더 | 모든 곳)은 검색 칸 안 오른쪽에 붙어 있고, 기본은 폴더
+  await page.waitForSelector('[data-testid=file-find] [data-testid=file-scope-here][aria-checked=true]')
+  assert.equal(await page.locator('[data-testid=file-filters] [data-testid=file-scope-here]').count(), 0, '아랫줄에는 찾는 곳이 없다')
+  await page.locator('[data-testid=file-find]').screenshot({ path: join(shots, '09a-file-scope.png') })
   assert.ok(await page.isChecked('[data-testid=file-deep]'), '하위 폴더 포함이 기본')
   await page.fill('input.file-search', '견적 ext:txt')
   await until('확장자로 좁힘', async () => (await page.locator('[data-testid=file-list] li .note-title').count()) === 1)
