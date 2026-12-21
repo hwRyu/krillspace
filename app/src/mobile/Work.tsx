@@ -274,6 +274,51 @@ function Todos({ run, open }: { run: AgentRun; open: boolean }) {
   )
 }
 
+/** 풀리는 시각: 오늘이면 시각만, 다른 날이면 날짜와 시각 */
+function resetText(at: number): string {
+  const d = new Date(at)
+  const same = d.toDateString() === new Date().toDateString()
+  return same ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+/** 사용 한도에 닿은 차례(PC의 WorkView LimitCard와 같다): 풀리는 시각, 풀리면 자동으로 이어 하기, 다시 시도 */
+function LimitCard({ run }: { run: AgentRun }) {
+  const { client, fail } = useApp()
+  const limit = run.limit!
+  const [busy, setBusy] = useState(false)
+  const act = (p: Promise<unknown>) => {
+    setBusy(true)
+    void p.catch(fail).finally(() => setBusy(false))
+  }
+  return (
+    <div className="m-limit" data-testid="m-limit-card">
+      <div className="m-limit-head">
+        <Icon name="clock" size={18} />
+        <strong>{t("You've reached the agent's usage limit")}</strong>
+      </div>
+      <p className="m-limit-when" data-testid="m-limit-when">
+        {limit.resetAt ? t('It resets at {time}.', { time: resetText(limit.resetAt) }) : t("The agent didn't say when it resets.")}
+      </p>
+      {run.answer && <p className="m-faint">{run.answer}</p>}
+      {limit.retried ? (
+        <p className="m-faint" data-testid="m-limit-retried">
+          {t('Sent again below.')}
+        </p>
+      ) : (
+        <>
+          <label className="m-check">
+            <input type="checkbox" data-testid="m-limit-auto" checked={!!limit.auto} disabled={busy || !limit.resetAt} onChange={(e) => act(client.call({ m: 'autoRetry', id: run.id, on: e.target.checked }))} />
+            <span>{t('Continue automatically when the limit resets')}</span>
+          </label>
+          <button className="m-btn m-limit-retry" data-testid="m-limit-retry" disabled={busy} onClick={() => act(client.call({ m: 'retry', id: run.id }))}>
+            {t('Retry')}
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: ArtifactInfo[]; last: boolean; /** 계획대로 실행(마지막 차례에만) */ onProceed?(): void }) {
   const { client, fail } = useApp()
   const steps = useMemo(() => run.steps.slice(-3).join(', '), [run.steps])
@@ -311,8 +356,8 @@ function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: A
           )}
         </div>
         <Todos run={run} open={last || run.state === 'running'} />
-        {run.error && <p className="m-err">{run.error.user}</p>}
-        {run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        {run.limit ? <LimitCard run={run} /> : run.error && <p className="m-err">{run.error.user}</p>}
+        {run.limit ? null : run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
         <TurnShows items={run.shows} />
         <TurnArtifacts run={run.id} items={artifacts} />
         {onProceed && run.mode === 'plan' && run.state === 'done' && run.answer && (

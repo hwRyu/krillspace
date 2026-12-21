@@ -142,6 +142,9 @@ export type MobileCall =
   /** agent와 mode는 새 대화에서만(있는 대화의 AI는 바뀌지 않고, 모드는 setMode로 바꾼다) */
   | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind; mode?: AgentMode }
   | { m: 'stop'; id: string }
+  /** 사용 한도에 닿은 차례: 같은 말을 다시 보내기, 풀리는 시각에 자동으로 이어 하기 켜고 끄기(PC 카드와 같다) */
+  | { m: 'retry'; id: string }
+  | { m: 'autoRetry'; id: string; on: boolean }
   | { m: 'approvals' }
   | { m: 'answer'; id: string; allow: boolean; always?: boolean; session?: boolean }
   // 채팅

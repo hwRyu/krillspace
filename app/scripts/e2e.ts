@@ -2837,6 +2837,9 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       // 사용 한도: 처음에는 한도 글로 끝나고, 다시 보내면 답한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-limit"; then if [ -f .e2e-limit ]; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-limit-ok"}'; exit 0; fi; : > .e2e-limit`,
       String.raw`  printf '%s\n' '{"type":"system","session_id":"e2e-limit-sess"}' '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 11:59pm (Asia/Seoul)"}'; exit 1; fi`,
+      // 폰 시험용(PC 시험이 남긴 표시와 따로)
+      String.raw`if printf "%s" "$q" | grep -q "e2e-plimit"; then if [ -f .e2e-plimit ]; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-plimit-ok"}'; exit 0; fi; : > .e2e-plimit`,
+      String.raw`  printf '%s\n' '{"type":"system","session_id":"e2e-plimit-sess"}' '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 11:59pm (Asia/Seoul)"}'; exit 1; fi`,
       // 대화의 모드: 받은 --permission-mode, 맡긴 글 끝의 계획 지시, 모드가 있으면 앱의 쓰기 도구(노트 만들기)를 불러 본다(계획만이면 막힌다)
       String.raw`if printf "%s" "$q" | grep -q "e2e-mode"; then pn=$(printf "%s" "$q" | grep -c "Plan mode:"); w=skip`,
       String.raw`  if [ "$pm" != none ]; then r=$(curl -s -X POST "$url" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"note_create","arguments":{"title":"e2e-mode note","content":"x"}}}'); w=ok; if printf "%s" "$r" | grep -q AGENT-0035; then w=blocked; fi; fi`,
@@ -4849,6 +4852,21 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await phone.screenshot({ path: join(shots, '17n9-phone-model.png') })
   await phone.click('[data-testid=m-model][data-model=haiku]')
   await phone.waitForSelector('.m-tab:not([hidden]) .m-head .m-sub:has-text("Claude Code · Haiku 5.5")')
+  await phone.click('.m-tab:not([hidden]) .m-back')
+  // 사용 한도에 닿으면 폰에도 PC와 같은 카드: 풀리는 시각, 자동으로 이어 하기, 다시 시도
+  await phone.click('.m-new')
+  await phone.fill('.m-input textarea', 'e2e-plimit 폰에서')
+  await phone.click('.m-send')
+  await phone.waitForSelector('[data-testid=m-limit-card]', { timeout: 20_000 })
+  assert.ok(((await phone.textContent('[data-testid=m-limit-when]')) ?? '').includes('풀립니다'), '폰에도 풀리는 시각이 보인다')
+  await phone.click('[data-testid=m-limit-auto]')
+  await until('폰에서 자동 계속 켬', async () => await phone.isChecked('[data-testid=m-limit-auto]'))
+  await phone.screenshot({ path: join(shots, '17n10-phone-limit.png') })
+  await phone.click('[data-testid=m-limit-auto]')
+  await until('폰에서 자동 계속 끔', async () => !(await phone.isChecked('[data-testid=m-limit-auto]')))
+  await phone.click('[data-testid=m-limit-retry]')
+  await phone.waitForSelector('[data-testid=m-limit-retried]', { timeout: 20_000 })
+  await phone.waitForSelector('.m-turn.done .m-md p:has-text("e2e-plimit-ok")', { timeout: 20_000 })
   await phone.click('.m-tab:not([hidden]) .m-back')
   // 폰에서도 보여 준 그림이 답 아래에 펼쳐지고, 누르면 크게 보며 옆으로 넘긴다
   await phone.click('.m-new')

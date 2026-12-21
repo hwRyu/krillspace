@@ -853,6 +853,10 @@ export class MobileGateway {
       }
       case 'stop':
         return exec('agent.stop', { id: call.id })
+      case 'retry':
+        return exec('agent.retry', { id: call.id })
+      case 'autoRetry':
+        return exec('agent.autoRetry', { id: call.id, on: call.on === true })
       case 'approvals':
         return exec('ai.pending', {})
       case 'answer':
