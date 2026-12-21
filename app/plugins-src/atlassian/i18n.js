@@ -6,6 +6,13 @@
 
 const I18N = (() => {
   const KO = {
+    "{name}: use a page id that searchPages gave": "{name}: searchPages가 준 페이지 ID를 넣으세요", // i18n-ok
+    "Give space (a space key from spaces) or parentId.": "space(spaces로 찾은 공간 키)나 parentId를 주세요.", // i18n-ok
+    "No space with the key {key}. Look it up with spaces.": "공간 키 {key}인 공간이 없습니다. spaces로 찾아보세요.", // i18n-ok
+    "Could not find the space of that page.": "그 페이지의 공간을 찾지 못했습니다.", // i18n-ok
+    "mode: append or replace": "mode: append 또는 replace", // i18n-ok
+    "Give body or title.": "body나 title을 주세요.", // i18n-ok
+    "Could not read the version of that page.": "그 페이지의 판 번호를 읽지 못했습니다.", // i18n-ok
     "Sign out": "로그아웃", // i18n-ok
     "Refresh": "새로 고침", // i18n-ok
     "Set up connection": "연결 준비", // i18n-ok

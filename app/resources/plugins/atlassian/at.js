@@ -1,5 +1,5 @@
 // Atlassian 플러그인이 화면(panel.js)과 코드(core.js) 양쪽에서 쓰는 함수.
-// API: Jira Cloud REST v3(/rest/api/3: myself, search/jql, issue, issue/{key}/comment), Confluence Cloud(/wiki/rest/api/search, /wiki/api/v2/pages/{id}).
+// API: Jira Cloud REST v3(/rest/api/3: myself, search/jql, issue, issue/{key}/comment), Confluence Cloud(/wiki/rest/api/search, /wiki/api/v2/pages·spaces).
 // 회사 주소(https://<회사>.atlassian.net)는 플러그인 저장소의 site에 둔다. API 키는 앱이 잠가 두고 요청에 붙인다(auth: atlassian).
 /* global tr */
 /* exported AT */
@@ -104,6 +104,78 @@ const AT = (() => {
     }
   }
 
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+  /** 한 줄 안의 꾸밈: `코드`, **굵게**, [글](https://주소). 나머지는 글자 그대로 */
+  function inline(s) {
+    return s
+      .split(/(`[^`\n]+`)/)
+      .map((part, i) => {
+        if (i % 2) return `<code>${esc(part.slice(1, -1))}</code>`
+        return esc(part)
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+      })
+      .join('')
+  }
+
+  /**
+   * 일반 글(마크다운의 흔한 꼴)을 Confluence 저장 형식(XHTML)으로. 제목(#), 목록(-, *, 1.), 표(| … |), 코드 묶음(```), 문단(빈 줄)
+   * 페이지에 들어갈 HTML을 사람이 쓴 것으로 받지 않는다: 모든 글자를 이스케이프하고 위의 꼴만 태그로 바꾼다
+   */
+  function storageOf(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n')
+    const out = []
+    let para = []
+    const endPara = () => {
+      if (para.length) out.push(`<p>${para.map(inline).join('<br/>')}</p>`)
+      para = []
+    }
+    for (let i = 0; i < lines.length; ) {
+      const line = lines[i]
+      const t = line.trim()
+      if (/^```/.test(t)) {
+        endPara()
+        const code = []
+        for (i++; i < lines.length && !/^```/.test(lines[i].trim()); i++) code.push(lines[i])
+        i++
+        out.push(`<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[${code.join('\n').replace(/]]>/g, ']]]]><![CDATA[>')}]]></ac:plain-text-body></ac:structured-macro>`)
+        continue
+      }
+      const h = /^(#{1,6})\s+(.*)$/.exec(t)
+      if (h) {
+        endPara()
+        out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`)
+        i++
+        continue
+      }
+      if (/^\|.*\|$/.test(t)) {
+        endPara()
+        const rows = []
+        for (; i < lines.length && /^\|.*\|$/.test(lines[i].trim()); i++) rows.push(lines[i].trim())
+        const cells = (r) => r.slice(1, -1).split('|').map((c) => c.trim())
+        const sep = rows.length > 1 && /^\|[\s:|-]+\|$/.test(rows[1])
+        const body = rows.filter((_, n) => !(sep && n === 1))
+        out.push(`<table><tbody>${body.map((r, n) => `<tr>${cells(r).map((c) => (sep && n === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`)
+        continue
+      }
+      const li = /^([-*]|\d+[.)])\s+(.*)$/.exec(t)
+      if (li) {
+        endPara()
+        const ordered = /\d/.test(li[1])
+        const items = []
+        for (let m; i < lines.length && (m = /^([-*]|\d+[.)])\s+(.*)$/.exec(lines[i].trim())) && /\d/.test(m[1]) === ordered; i++) items.push(`<li>${inline(m[2])}</li>`)
+        out.push(ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`)
+        continue
+      }
+      if (!t) endPara()
+      else para.push(t)
+      i++
+    }
+    endPara()
+    return out.join('')
+  }
+
   /** Confluence 저장 형식(XHTML)에서 글만 */
   function storageText(html) {
     return String(html || '')
@@ -145,6 +217,7 @@ const AT = (() => {
       id: String(c.id || ''),
       title: c.title || (r && r.title) || '',
       space: (r && r.resultGlobalContainer && r.resultGlobalContainer.title) || '',
+      spaceKey: ((/\/spaces\/([^/?#]+)/.exec((r && r.resultGlobalContainer && r.resultGlobalContainer.displayUrl) || '') || [])[1]) || '',
       updated: (r && r.lastModified) || '',
       excerpt: String((r && r.excerpt) || '')
         .replace(/@@@(end)?hl@@@/g, '')
@@ -156,5 +229,5 @@ const AT = (() => {
   /** CQL 따옴표 안에 넣을 글 */
   const cqlQuote = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
-  return { AUTH, HEADERS, MINE, MY_PAGES, ISSUE_FIELDS, site, json, key, project, text, limit, plain, adfDoc, storageText, issue, page, cqlQuote }
+  return { AUTH, HEADERS, MINE, MY_PAGES, ISSUE_FIELDS, site, json, key, project, text, limit, plain, adfDoc, storageText, storageOf, issue, page, cqlQuote }
 })()

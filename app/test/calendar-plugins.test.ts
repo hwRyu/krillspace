@@ -394,7 +394,7 @@ describe('Atlassian', () => {
     expect(m.keys).toEqual({ atlassian: { title: 'Atlassian', user: 'Email' } })
     expect(m.tasks).toEqual({ list: 'tasks' })
     expect(m.files).toEqual({ search: 'files' })
-    expect(m.commands.filter((c) => !c.readOnly).map((c) => c.name)).toEqual(['comment', 'createIssue'])
+    expect(m.commands.filter((c) => !c.readOnly).map((c) => c.name)).toEqual(['comment', 'createIssue', 'createPage', 'updatePage'])
     // 작업 탭 자리가 없으므로 업무·대화의 플러그인 목록에는 나오지 않는다
     expect(Object.keys(placesOf(m)).sort()).toEqual(['app', 'settings'])
     const l = load('atlassian', () => ({ status: 200, body: {} }), { stored: SITE })
@@ -469,14 +469,14 @@ describe('Atlassian', () => {
       'atlassian',
       (r) => {
         const u = new URL(r.url)
-        if (u.pathname === '/wiki/rest/api/search') return { status: 200, body: { results: [{ content: { id: '123', type: 'page', title: '배포 절차' }, url: '/spaces/ENG/pages/123/Deploy', lastModified: '2026-12-10T00:00:00Z', resultGlobalContainer: { title: '개발' }, excerpt: '@@@hl@@@배포@@@endhl@@@ 순서' }], _links: { base: 'https://evil.example/wiki' } } }
+        if (u.pathname === '/wiki/rest/api/search') return { status: 200, body: { results: [{ content: { id: '123', type: 'page', title: '배포 절차' }, url: '/spaces/ENG/pages/123/Deploy', lastModified: '2026-12-10T00:00:00Z', resultGlobalContainer: { title: '개발', displayUrl: '/spaces/ENG' }, excerpt: '@@@hl@@@배포@@@endhl@@@ 순서' }], _links: { base: 'https://evil.example/wiki' } } }
         if (u.pathname === '/wiki/api/v2/pages/123') return { status: 200, body: { id: '123', title: '배포 절차', body: { storage: { value: '<h1>순서</h1><p>빌드 &amp; 배포</p><ul><li>하나</li><li>둘</li></ul>' } }, _links: { webui: '/spaces/ENG/pages/123/Deploy' } } }
         return { status: 404, body: {} }
       },
       { stored: SITE },
     )
     const found = (await l.run('searchPages', { query: '배포 "절차"' })) as { pages: { id: string; title: string; space: string; link: string; excerpt: string }[] }
-    expect(found.pages[0]).toMatchObject({ id: '123', title: '배포 절차', space: '개발', excerpt: '배포 순서', link: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/123/Deploy' })
+    expect(found.pages[0]).toMatchObject({ id: '123', title: '배포 절차', space: '개발', spaceKey: 'ENG', excerpt: '배포 순서', link: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/123/Deploy' })
     expect(new URL(l.requests[0].url).searchParams.get('cql')).toBe('type = page AND text ~ "배포 \\"절차\\"" ORDER BY lastmodified DESC')
     await l.run('searchPages', { cql: 'space = ENG' })
     expect(new URL(l.requests[1].url).searchParams.get('cql')).toBe('space = ENG')
@@ -487,6 +487,67 @@ describe('Atlassian', () => {
     expect(await l.fails('page', { id: '../x' })).toContain('id')
     const f = (await l.run('files', { query: '배포' })) as { files: { id: string; name: string; link: string; kind: string }[] }
     expect(f.files).toEqual([{ id: '123', name: '배포 절차', link: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/123/Deploy', modified: '2026-12-10T00:00:00Z', kind: 'Confluence' }])
+  })
+})
+
+describe('Atlassian: Confluence 쓰기', () => {
+  const SITE = { site: 'https://acme.atlassian.net' }
+  const STORED = '<p>처음 글</p><ac:structured-macro ac:name="toc"/>'
+  const confluence = () =>
+    load(
+      'atlassian',
+      (r) => {
+        const u = new URL(r.url)
+        if (u.pathname === '/wiki/api/v2/spaces' && u.searchParams.get('keys') === 'ENG') return { status: 200, body: { results: [{ id: '77', key: 'ENG', name: '개발' }] } }
+        if (u.pathname === '/wiki/api/v2/spaces' && u.searchParams.get('keys')) return { status: 200, body: { results: [] } }
+        if (u.pathname === '/wiki/api/v2/spaces') return { status: 200, body: { results: [{ id: '77', key: 'ENG', name: '개발', type: 'global' }, { id: '78', key: 'HR', name: '인사', type: 'global' }] } }
+        if (r.method === 'POST' && u.pathname === '/wiki/api/v2/pages') return { status: 200, body: { id: '900', _links: { webui: '/spaces/ENG/pages/900/New' } } }
+        if (r.method === 'PUT' && u.pathname === '/wiki/api/v2/pages/123') return { status: 200, body: { id: '123', _links: { webui: '/spaces/ENG/pages/123/Deploy' } } }
+        if (u.pathname === '/wiki/api/v2/pages/123') return { status: 200, body: { id: '123', title: '배포 절차', spaceId: '77', version: { number: 4 }, body: { storage: { value: STORED } } } }
+        return { status: 404, body: {} }
+      },
+      { stored: SITE },
+    )
+  const sent = (l: ReturnType<typeof confluence>, method: string) => JSON.parse(l.requests.filter((x) => x.method === method).at(-1)!.body!)
+
+  it('공간 찾기, 공간 key나 위 페이지로 페이지 만들기(마크다운 꼴을 저장 형식으로)', async () => {
+    const l = confluence()
+    expect(await l.run('spaces', { query: '인사' })).toEqual({ spaces: [{ key: 'HR', name: '인사', type: 'global' }] })
+    const md = '# 배포 <안내>\n\n첫 줄 **굵게** `npm run`\n둘째 줄 [문서](https://acme.atlassian.net/wiki/x)\n\n- 하나\n- 둘\n\n1. 먼저\n2. 다음\n\n| 항목 | 값 |\n| --- | --- |\n| 서버 | a&b |\n\n```\nif (a < b) {}\n]]>\n```'
+    expect(await l.run('createPage', { space: 'ENG', title: '새 페이지', body: md })).toEqual({ id: '900', title: '새 페이지', link: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/900/New' })
+    const made = sent(l, 'POST')
+    expect(made).toMatchObject({ spaceId: '77', status: 'current', title: '새 페이지', body: { representation: 'storage' } })
+    expect(made.body.value).toBe(
+      '<h1>배포 &lt;안내&gt;</h1><p>첫 줄 <strong>굵게</strong> <code>npm run</code><br/>둘째 줄 <a href="https://acme.atlassian.net/wiki/x">문서</a></p>' +
+        '<ul><li>하나</li><li>둘</li></ul><ol><li>먼저</li><li>다음</li></ol>' +
+        '<table><tbody><tr><th>항목</th><th>값</th></tr><tr><td>서버</td><td>a&amp;b</td></tr></tbody></table>' +
+        '<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[if (a < b) {}\n]]]]><![CDATA[>]]></ac:plain-text-body></ac:structured-macro>',
+    )
+    // 글에 든 HTML은 태그가 되지 않는다
+    await l.run('createPage', { space: 'ENG', title: 'x', body: '<script>alert(1)</script> <a href="javascript:x">y</a>' })
+    expect(sent(l, 'POST').body.value).toBe('<p>&lt;script&gt;alert(1)&lt;/script&gt; &lt;a href=&quot;javascript:x&quot;&gt;y&lt;/a&gt;</p>')
+    // 위 페이지를 주면 그 페이지의 공간에, 그 아래로
+    await l.run('createPage', { parentId: '123', title: '아래 페이지', body: '내용' })
+    expect(sent(l, 'POST')).toMatchObject({ spaceId: '77', parentId: '123' })
+    expect(await l.fails('createPage', { space: 'NOPE', title: 'x' })).toContain('NOPE')
+    expect(await l.fails('createPage', { title: 'x' })).toContain('space')
+    expect(await l.fails('createPage', { space: 'ENG' })).toContain('title')
+    expect(await l.fails('createPage', { parentId: '../1', title: 'x' })).toContain('parentId')
+  })
+
+  it('페이지 고치기: 기본은 끝에 덧붙이고(원래 서식은 그대로), replace면 바꾸며, 판 번호를 하나 올린다', async () => {
+    const l = confluence()
+    expect(await l.run('updatePage', { id: '123', body: '## 덧붙임\n\n새 글' })).toEqual({ id: '123', title: '배포 절차', version: 5, link: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/123/Deploy' })
+    expect(sent(l, 'PUT')).toEqual({ id: '123', status: 'current', title: '배포 절차', body: { representation: 'storage', value: `${STORED}<h2>덧붙임</h2><p>새 글</p>` }, version: { number: 5, message: 'Krillspace' } })
+    await l.run('updatePage', { id: '123', body: '전부 새로', mode: 'replace', title: '새 제목' })
+    expect(sent(l, 'PUT')).toMatchObject({ title: '새 제목', body: { value: '<p>전부 새로</p>' } })
+    // 제목만 바꾸면 본문은 그대로
+    await l.run('updatePage', { id: '123', title: '제목만' })
+    expect(sent(l, 'PUT').body.value).toBe(STORED)
+    expect(await l.fails('updatePage', { id: '123' })).toContain('body')
+    expect(await l.fails('updatePage', { id: '123', body: 'x', mode: 'delete' })).toContain('mode')
+    expect(await l.fails('updatePage', { id: '999', body: 'x' })).not.toBe('ok')
+    expect(l.requests.every((x) => x.url.startsWith('https://acme.atlassian.net/') && x.auth === 'atlassian')).toBe(true)
   })
 })
 

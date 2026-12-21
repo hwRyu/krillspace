@@ -7,6 +7,13 @@
 
 const I18N = (() => {
   const KO = {
+    "{name}: use a page id that searchPages gave": "{name}: searchPages가 준 페이지 ID를 넣으세요", // i18n-ok
+    "Give space (a space key from spaces) or parentId.": "space(spaces로 찾은 공간 키)나 parentId를 주세요.", // i18n-ok
+    "No space with the key {key}. Look it up with spaces.": "공간 키 {key}인 공간이 없습니다. spaces로 찾아보세요.", // i18n-ok
+    "Could not find the space of that page.": "그 페이지의 공간을 찾지 못했습니다.", // i18n-ok
+    "mode: append or replace": "mode: append 또는 replace", // i18n-ok
+    "Give body or title.": "body나 title을 주세요.", // i18n-ok
+    "Could not read the version of that page.": "그 페이지의 판 번호를 읽지 못했습니다.", // i18n-ok
     "Sign out": "로그아웃", // i18n-ok
     "Refresh": "새로 고침", // i18n-ok
     "Set up connection": "연결 준비", // i18n-ok
@@ -94,7 +101,7 @@ const tr = I18N.tr
 
 // ---- at.js ----
 // Atlassian 플러그인이 화면(panel.js)과 코드(core.js) 양쪽에서 쓰는 함수.
-// API: Jira Cloud REST v3(/rest/api/3: myself, search/jql, issue, issue/{key}/comment), Confluence Cloud(/wiki/rest/api/search, /wiki/api/v2/pages/{id}).
+// API: Jira Cloud REST v3(/rest/api/3: myself, search/jql, issue, issue/{key}/comment), Confluence Cloud(/wiki/rest/api/search, /wiki/api/v2/pages·spaces).
 // 회사 주소(https://<회사>.atlassian.net)는 플러그인 저장소의 site에 둔다. API 키는 앱이 잠가 두고 요청에 붙인다(auth: atlassian).
 /* global tr */
 /* exported AT */
@@ -199,6 +206,78 @@ const AT = (() => {
     }
   }
 
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+  /** 한 줄 안의 꾸밈: `코드`, **굵게**, [글](https://주소). 나머지는 글자 그대로 */
+  function inline(s) {
+    return s
+      .split(/(`[^`\n]+`)/)
+      .map((part, i) => {
+        if (i % 2) return `<code>${esc(part.slice(1, -1))}</code>`
+        return esc(part)
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+      })
+      .join('')
+  }
+
+  /**
+   * 일반 글(마크다운의 흔한 꼴)을 Confluence 저장 형식(XHTML)으로. 제목(#), 목록(-, *, 1.), 표(| … |), 코드 묶음(```), 문단(빈 줄)
+   * 페이지에 들어갈 HTML을 사람이 쓴 것으로 받지 않는다: 모든 글자를 이스케이프하고 위의 꼴만 태그로 바꾼다
+   */
+  function storageOf(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n')
+    const out = []
+    let para = []
+    const endPara = () => {
+      if (para.length) out.push(`<p>${para.map(inline).join('<br/>')}</p>`)
+      para = []
+    }
+    for (let i = 0; i < lines.length; ) {
+      const line = lines[i]
+      const t = line.trim()
+      if (/^```/.test(t)) {
+        endPara()
+        const code = []
+        for (i++; i < lines.length && !/^```/.test(lines[i].trim()); i++) code.push(lines[i])
+        i++
+        out.push(`<ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[${code.join('\n').replace(/]]>/g, ']]]]><![CDATA[>')}]]></ac:plain-text-body></ac:structured-macro>`)
+        continue
+      }
+      const h = /^(#{1,6})\s+(.*)$/.exec(t)
+      if (h) {
+        endPara()
+        out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`)
+        i++
+        continue
+      }
+      if (/^\|.*\|$/.test(t)) {
+        endPara()
+        const rows = []
+        for (; i < lines.length && /^\|.*\|$/.test(lines[i].trim()); i++) rows.push(lines[i].trim())
+        const cells = (r) => r.slice(1, -1).split('|').map((c) => c.trim())
+        const sep = rows.length > 1 && /^\|[\s:|-]+\|$/.test(rows[1])
+        const body = rows.filter((_, n) => !(sep && n === 1))
+        out.push(`<table><tbody>${body.map((r, n) => `<tr>${cells(r).map((c) => (sep && n === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`)
+        continue
+      }
+      const li = /^([-*]|\d+[.)])\s+(.*)$/.exec(t)
+      if (li) {
+        endPara()
+        const ordered = /\d/.test(li[1])
+        const items = []
+        for (let m; i < lines.length && (m = /^([-*]|\d+[.)])\s+(.*)$/.exec(lines[i].trim())) && /\d/.test(m[1]) === ordered; i++) items.push(`<li>${inline(m[2])}</li>`)
+        out.push(ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`)
+        continue
+      }
+      if (!t) endPara()
+      else para.push(t)
+      i++
+    }
+    endPara()
+    return out.join('')
+  }
+
   /** Confluence 저장 형식(XHTML)에서 글만 */
   function storageText(html) {
     return String(html || '')
@@ -240,6 +319,7 @@ const AT = (() => {
       id: String(c.id || ''),
       title: c.title || (r && r.title) || '',
       space: (r && r.resultGlobalContainer && r.resultGlobalContainer.title) || '',
+      spaceKey: ((/\/spaces\/([^/?#]+)/.exec((r && r.resultGlobalContainer && r.resultGlobalContainer.displayUrl) || '') || [])[1]) || '',
       updated: (r && r.lastModified) || '',
       excerpt: String((r && r.excerpt) || '')
         .replace(/@@@(end)?hl@@@/g, '')
@@ -251,12 +331,13 @@ const AT = (() => {
   /** CQL 따옴표 안에 넣을 글 */
   const cqlQuote = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
-  return { AUTH, HEADERS, MINE, MY_PAGES, ISSUE_FIELDS, site, json, key, project, text, limit, plain, adfDoc, storageText, issue, page, cqlQuote }
+  return { AUTH, HEADERS, MINE, MY_PAGES, ISSUE_FIELDS, site, json, key, project, text, limit, plain, adfDoc, storageText, storageOf, issue, page, cqlQuote }
 })()
 
 // ---- core.js ----
 // Atlassian 플러그인의 코드 부분. 앱이 띄운 숨은 창에서 돈다(Node 없음, krillspace 객체만 있음).
-// 명령: status, myIssues, searchIssues, issue(설명·댓글 읽기), comment·createIssue(쓰기, 앱의 승인), searchPages, page,
+// 명령: status, myIssues, searchIssues, issue(설명·댓글 읽기), comment·createIssue(쓰기, 앱의 승인), searchPages, page, spaces,
+//       createPage·updatePage(Confluence 쓰기, 앱의 승인),
 //       tasks(앱의 할 일 목록에 주는 내 이슈), files(앱의 통합 검색에 주는 Confluence 페이지)
 // 요청은 앱이 대신 보내고 API 키도 앱이 붙인다(auth: atlassian). 이 코드는 키를 보지 않는다.
 /* global krillspace, AT, I18N, tr */
@@ -371,6 +452,62 @@ handle('page', async (args) => {
     link: webui ? `${base}/wiki${webui}` : '',
     text: AT.storageText(body && body.body && body.body.storage && body.body.storage.value).slice(0, 20000),
   }
+})
+
+/** 페이지 ID(숫자) */
+function pageId(v, name) {
+  const id = AT.text(v, name, 40, true)
+  if (!/^\d{1,20}$/.test(id)) throw new Error(tr('{name}: use a page id that searchPages gave', { name }))
+  return id
+}
+
+const pageLink = (base, body) => (body && body._links && body._links.webui ? `${base}/wiki${body._links.webui}` : '')
+
+handle('spaces', async (args) => {
+  const query = AT.text(args.query, 'query', 100, false).toLowerCase()
+  const { body } = await get(`/wiki/api/v2/spaces?limit=250`)
+  const all = ((body && body.results) || []).map((s) => ({ key: s.key || '', name: s.name || '', type: s.type || '' }))
+  const hit = query ? all.filter((s) => `${s.key} ${s.name}`.toLowerCase().includes(query)) : all
+  return { spaces: hit.slice(0, AT.limit(args.limit, 50)) }
+})
+
+handle('createPage', async (args) => {
+  const title = AT.text(args.title, 'title', 255, true)
+  const text = AT.text(args.body, 'body', 100000, false)
+  const parentId = args.parentId === undefined || args.parentId === '' ? '' : pageId(args.parentId, 'parentId')
+  const key = AT.text(args.space, 'space', 255, false).trim()
+  let spaceId = ''
+  if (parentId) {
+    // 아래에 둘 페이지가 있으면 그 페이지의 공간에 만든다
+    const { body } = await get(`/wiki/api/v2/pages/${parentId}`)
+    spaceId = String((body && body.spaceId) || '')
+  } else {
+    if (!key) throw new Error(tr('Give space (a space key from spaces) or parentId.'))
+    const { body } = await get(`/wiki/api/v2/spaces?${new URLSearchParams({ keys: key })}`)
+    const s = ((body && body.results) || [])[0]
+    if (!s) throw new Error(tr('No space with the key {key}. Look it up with spaces.', { key }))
+    spaceId = String(s.id)
+  }
+  if (!spaceId) throw new Error(tr('Could not find the space of that page.'))
+  const { base, body } = await send('/wiki/api/v2/pages', 'POST', { spaceId, status: 'current', title, ...(parentId ? { parentId } : {}), body: { representation: 'storage', value: AT.storageOf(text) } })
+  return { id: String((body && body.id) || ''), title, link: pageLink(base, body) }
+})
+
+handle('updatePage', async (args) => {
+  const id = pageId(args.id, 'id')
+  const text = AT.text(args.body, 'body', 100000, false)
+  const title = AT.text(args.title, 'title', 255, false)
+  const mode = args.mode === undefined ? 'append' : args.mode
+  if (mode !== 'append' && mode !== 'replace') throw new Error(tr('mode: append or replace'))
+  if (!text && !title) throw new Error(tr('Give body or title.'))
+  const { body: now } = await get(`/wiki/api/v2/pages/${id}?body-format=storage`)
+  const version = Number(now && now.version && now.version.number) || 0
+  if (!version) throw new Error(tr('Could not read the version of that page.'))
+  const old = (now && now.body && now.body.storage && now.body.storage.value) || ''
+  const value = !text ? old : mode === 'replace' ? AT.storageOf(text) : old + AT.storageOf(text)
+  const put = { id, status: 'current', title: title || (now && now.title) || '', body: { representation: 'storage', value }, version: { number: version + 1, message: 'Krillspace' } }
+  const { base, body } = await send(`/wiki/api/v2/pages/${id}`, 'PUT', put)
+  return { id, title: put.title, version: version + 1, link: pageLink(base, body) }
 })
 
 // 앱의 할 일 목록: 나에게 맡긴 끝나지 않은 이슈(읽기만. 끝냄은 Jira에서 한다)
