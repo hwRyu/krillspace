@@ -226,8 +226,57 @@ const AT = (() => {
     }
   }
 
+  /** 부른 쪽에 따른 본문 한도. AI는 20만 자, 플러그인 코드(다른 플러그인·이 플러그인 화면)는 5 MB(UTF-8) */
+  const AI_CHARS = 200000
+  const CODE_BYTES = 5 * 1024 * 1024
+  const fromAi = (meta) => !meta || meta.source !== 'plugin'
+
+  /** UTF-8 바이트 수 */
+  function utf8Len(s) {
+    let n = 0
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      if (c < 0x80) n += 1
+      else if (c < 0x800) n += 2
+      else if (c >= 0xd800 && c <= 0xdbff) {
+        n += 4
+        i++
+      } else n += 3
+    }
+    return n
+  }
+
+  /** 한도 안으로 자른다: { text, truncated }. 자를 때 글자 하나(이어진 두 칸)를 가르지 않는다 */
+  function capped(s, meta) {
+    if (fromAi(meta)) {
+      if (s.length <= AI_CHARS) return { text: s, truncated: false }
+      let end = AI_CHARS
+      if (/[\ud800-\udbff]/.test(s[end - 1])) end--
+      return { text: s.slice(0, end), truncated: true }
+    }
+    if (s.length * 3 <= CODE_BYTES || utf8Len(s) <= CODE_BYTES) return { text: s, truncated: false }
+    let n = 0
+    let i = 0
+    for (; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      const w = c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c <= 0xdbff ? 4 : 3
+      if (n + w > CODE_BYTES) break
+      n += w
+      if (w === 4) i++
+    }
+    return { text: s.slice(0, i), truncated: true }
+  }
+
+  /** 올릴 본문: 한도를 넘으면 자르지 않고 멈춘다 */
+  function bodyText(v, meta) {
+    const s = text(v, 'body', Number.MAX_SAFE_INTEGER, false)
+    if (fromAi(meta) ? s.length > AI_CHARS : utf8Len(s) > CODE_BYTES)
+      throw new Error(fromAi(meta) ? tr('{name}: up to {max} characters', { name: 'body', max: AI_CHARS }) : tr('body: up to 5 MB when a plugin calls this'))
+    return s
+  }
+
   /** CQL 따옴표 안에 넣을 글 */
   const cqlQuote = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
-  return { AUTH, HEADERS, MINE, MY_PAGES, ISSUE_FIELDS, site, json, key, project, text, limit, plain, adfDoc, storageText, storageOf, issue, page, cqlQuote }
+  return { AUTH, HEADERS, MINE, MY_PAGES, ISSUE_FIELDS, site, json, key, project, text, limit, plain, adfDoc, storageText, storageOf, capped, bodyText, fromAi, issue, page, cqlQuote }
 })()

@@ -53,8 +53,8 @@ export const CALL_MS = 60_000
 export const RESTART_MS = [5_000, 30_000, 120_000, 300_000, 600_000]
 /** 마지막으로 다시 띄운 지 이만큼 지나면 다시 처음부터 센다 */
 const RESTART_RESET_MS = 30 * 60_000
-/** 코드 플러그인이 돌려준 값의 크기 한도(JSON 글자 수) */
-export const MAX_RESULT = 4 * 1024 * 1024
+/** 코드 플러그인이 돌려준 값의 크기 한도(JSON 글자 수). 플러그인끼리 큰 문서(예: Confluence 페이지 5 MB)를 주고받을 만큼. AI에게 가는 것은 MCP 서버가 따로 4M자로 자른다 */
+export const MAX_RESULT = 12 * 1024 * 1024
 
 /** 내보내는 파일의 종류. 이 밖의 파일은 묶음에 있어도 내보내지 않는다 */
 const TYPES: Record<string, string> = {

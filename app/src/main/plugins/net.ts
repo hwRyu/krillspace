@@ -8,7 +8,10 @@ import type { ModuleLogger } from '../core/log'
 import { netOrigins } from './manifest'
 
 export const HTTP_MS = 30_000
-export const MAX_RESPONSE = 8 * 1024 * 1024
+/** 응답 한도(바이트). 기본 플러그인이 큰 문서(예: Confluence 페이지 5 MB)를 통째로 받을 만큼 */
+export const MAX_RESPONSE = 16 * 1024 * 1024
+/** 요청 본문 한도(글자). 5 MB 본문을 JSON으로 감싼 것이 들어가게 */
+export const MAX_REQUEST = 12 * 1024 * 1024
 /** 플러그인이 넣지 못하는 헤더 */
 const BLOCKED = new Set(['host', 'cookie', 'cookie2', 'origin', 'referer', 'content-length', 'connection', 'transfer-encoding', 'proxy-authorization'])
 /** 플러그인에 돌려주는 응답 헤더 */
@@ -18,7 +21,7 @@ export const httpRequest = z.object({
   url: z.string().min(1).max(8000),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('GET'),
   headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,80}$/), z.string().max(8000)).default({}),
-  body: z.string().max(4 * 1024 * 1024).optional(),
+  body: z.string().max(MAX_REQUEST).optional(),
 })
 
 export interface HttpReply {

@@ -6,6 +6,13 @@
 
 const I18N = (() => {
   const KO = {
+    "body: up to 5 MB when a plugin calls this": "body: 플러그인이 부를 때는 5 MB까지입니다", // i18n-ok
+    "format: markdown or storage": "format: markdown 또는 storage", // i18n-ok
+    "format: text or storage": "format: text 또는 storage", // i18n-ok
+    "version: a version number from page": "version: page가 준 판 번호를 넣으세요", // i18n-ok
+    "The page changed after you read it (version {expect} → {now}). Read it again with page and redo the edit.": "읽은 뒤 페이지가 바뀌었습니다(판 {expect} → {now}). page로 다시 읽고 고치세요.", // i18n-ok
+    "Only a published page can be moved to the trash.": "게시된 페이지만 휴지통으로 보낼 수 있습니다.", // i18n-ok
+    "cursor: use the cursor that children gave": "cursor: children이 준 cursor를 넣으세요", // i18n-ok
     "{name}: use a page id that searchPages gave": "{name}: searchPages가 준 페이지 ID를 넣으세요", // i18n-ok
     "Give space (a space key from spaces) or parentId.": "space(spaces로 찾은 공간 키)나 parentId를 주세요.", // i18n-ok
     "No space with the key {key}. Look it up with spaces.": "공간 키 {key}인 공간이 없습니다. spaces로 찾아보세요.", // i18n-ok
@@ -56,7 +63,6 @@ const I18N = (() => {
     "{name}: must be text": "{name}: 글이어야 합니다", // i18n-ok
     "{name}: up to {max} characters": "{name}: {max}자까지", // i18n-ok
     "Give query or cql.": "query나 cql을 주세요.", // i18n-ok
-    "id: use the page id that searchPages gave": "id: searchPages가 준 페이지 ID를 쓰세요", // i18n-ok
   }
 
   let lang = 'en'

@@ -23,11 +23,11 @@ interface Req {
 }
 
 function load(id: 'gcal' | 'outlook' | 'github' | 'atlassian', reply: (r: Req) => { status: number; body: unknown }, o: { signedIn?: boolean; stored?: Record<string, unknown>; keySet?: boolean } = {}) {
-  const handlers = new Map<string, (args: unknown) => Promise<unknown>>()
+  const handlers = new Map<string, (args: unknown, meta?: unknown) => Promise<unknown>>()
   const requests: Req[] = []
   let ready = false
   const krillspace = {
-    handle: (name: string, fn: (args: unknown) => Promise<unknown>) => handlers.set(name, fn),
+    handle: (name: string, fn: (args: unknown, meta?: unknown) => Promise<unknown>) => handlers.set(name, fn),
     ready: () => (ready = true),
     call: async (command: string, args: Record<string, unknown>) => {
       if (command === 'krillspace.locale') return { lang: 'ko' }
@@ -45,10 +45,10 @@ function load(id: 'gcal' | 'outlook' | 'github' | 'atlassian', reply: (r: Req) =
   }
   vm.runInNewContext(readFileSync(join(BUILT, id, 'main.js'), 'utf8'), { krillspace, URL, URLSearchParams, console }, { filename: `${id}/main.js` })
   expect(ready).toBe(true)
-  const run = (name: string, args: unknown = {}) => handlers.get(name)!(args)
-  const fails = async (name: string, args: unknown = {}) => {
+  const run = (name: string, args: unknown = {}, meta?: { source: string }) => handlers.get(name)!(args, meta)
+  const fails = async (name: string, args: unknown = {}, meta?: { source: string }) => {
     try {
-      await run(name, args)
+      await run(name, args, meta)
     } catch (e) {
       return (e as Error).message
     }
@@ -394,7 +394,7 @@ describe('Atlassian', () => {
     expect(m.keys).toEqual({ atlassian: { title: 'Atlassian', user: 'Email' } })
     expect(m.tasks).toEqual({ list: 'tasks' })
     expect(m.files).toEqual({ search: 'files' })
-    expect(m.commands.filter((c) => !c.readOnly).map((c) => c.name)).toEqual(['comment', 'createIssue', 'createPage', 'updatePage'])
+    expect(m.commands.filter((c) => !c.readOnly).map((c) => c.name)).toEqual(['comment', 'createIssue', 'createPage', 'updatePage', 'trashPage'])
     // 작업 탭 자리가 없으므로 업무·대화의 플러그인 목록에는 나오지 않는다
     expect(Object.keys(placesOf(m)).sort()).toEqual(['app', 'settings'])
     const l = load('atlassian', () => ({ status: 200, body: {} }), { stored: SITE })
@@ -503,18 +503,24 @@ describe('Atlassian: Confluence 쓰기', () => {
         if (u.pathname === '/wiki/api/v2/spaces') return { status: 200, body: { results: [{ id: '77', key: 'ENG', name: '개발', type: 'global' }, { id: '78', key: 'HR', name: '인사', type: 'global' }] } }
         if (r.method === 'POST' && u.pathname === '/wiki/api/v2/pages') return { status: 200, body: { id: '900', _links: { webui: '/spaces/ENG/pages/900/New' } } }
         if (r.method === 'PUT' && u.pathname === '/wiki/api/v2/pages/123') return { status: 200, body: { id: '123', _links: { webui: '/spaces/ENG/pages/123/Deploy' } } }
-        if (u.pathname === '/wiki/api/v2/pages/123') return { status: 200, body: { id: '123', title: '배포 절차', spaceId: '77', version: { number: 4 }, body: { storage: { value: STORED } } } }
+        if (r.method === 'DELETE' && u.pathname === '/wiki/api/v2/pages/123') return { status: 204, body: '' }
+        if (u.pathname === '/wiki/api/v2/pages/123') return { status: 200, body: { id: '123', title: '배포 절차', status: 'current', spaceId: '77', parentId: '50', version: { number: 4 }, body: { storage: { value: stored.value } } } }
+        if (u.pathname === '/wiki/api/v2/pages/124') return { status: 200, body: { id: '124', title: '지운 것', status: 'trashed' } }
+        if (u.pathname === '/wiki/api/v2/spaces/77') return { status: 200, body: { id: '77', key: 'ENG', name: '개발' } }
+        if (u.pathname === '/wiki/api/v2/pages/123/children' && !u.searchParams.get('cursor')) return { status: 200, body: { results: [{ id: '200', title: 'CO-1', status: 'current' }], _links: { next: '/wiki/api/v2/pages/123/children?limit=1&cursor=abc%3D%3D' } } }
+        if (u.pathname === '/wiki/api/v2/pages/123/children') return { status: 200, body: { results: [{ id: '201', title: 'CO-2', status: 'current' }], _links: {} } }
         return { status: 404, body: {} }
       },
       { stored: SITE },
     )
+  const stored = { value: STORED }
   const sent = (l: ReturnType<typeof confluence>, method: string) => JSON.parse(l.requests.filter((x) => x.method === method).at(-1)!.body!)
 
   it('공간 찾기, 공간 key나 위 페이지로 페이지 만들기(마크다운 꼴을 저장 형식으로)', async () => {
     const l = confluence()
     expect(await l.run('spaces', { query: '인사' })).toEqual({ spaces: [{ key: 'HR', name: '인사', type: 'global' }] })
     const md = '# 배포 <안내>\n\n첫 줄 **굵게** `npm run`\n둘째 줄 [문서](https://acme.atlassian.net/wiki/x)\n\n- 하나\n- 둘\n\n1. 먼저\n2. 다음\n\n| 항목 | 값 |\n| --- | --- |\n| 서버 | a&b |\n\n```\nif (a < b) {}\n]]>\n```'
-    expect(await l.run('createPage', { space: 'ENG', title: '새 페이지', body: md })).toEqual({ id: '900', title: '새 페이지', link: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/900/New' })
+    expect(await l.run('createPage', { space: 'ENG', title: '새 페이지', body: md })).toEqual({ id: '900', title: '새 페이지', version: 1, link: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/900/New' })
     const made = sent(l, 'POST')
     expect(made).toMatchObject({ spaceId: '77', status: 'current', title: '새 페이지', body: { representation: 'storage' } })
     expect(made.body.value).toBe(
@@ -548,6 +554,66 @@ describe('Atlassian: Confluence 쓰기', () => {
     expect(await l.fails('updatePage', { id: '123', body: 'x', mode: 'delete' })).toContain('mode')
     expect(await l.fails('updatePage', { id: '999', body: 'x' })).not.toBe('ok')
     expect(l.requests.every((x) => x.url.startsWith('https://acme.atlassian.net/') && x.auth === 'atlassian')).toBe(true)
+  })
+
+  it('저장 형식 그대로 읽고(판·위 페이지·공간 key와 함께), 그대로 올린다. 서식(칸 색, 매크로)이 남는다', async () => {
+    const l = confluence()
+    const rich = '<table><tbody><tr><td data-highlight-colour="#fff0b3"><p>바뀐 행</p></td></tr></tbody></table><ac:structured-macro ac:name="drawio"><ac:parameter ac:name="diagramName">흐름</ac:parameter></ac:structured-macro>'
+    stored.value = rich
+    expect(await l.run('page', { id: '123', format: 'storage' })).toEqual({ id: '123', title: '배포 절차', link: '', version: 4, parentId: '50', spaceKey: 'ENG', storage: rich, truncated: false })
+    expect(await l.run('page', { id: '123' })).toMatchObject({ text: expect.stringContaining('바뀐 행'), version: 4, truncated: false })
+    expect(await l.fails('page', { id: '123', format: 'html' })).toContain('format')
+    const changed = rich.replace('바뀐 행', '고친 행')
+    await l.run('updatePage', { id: '123', body: changed, format: 'storage', mode: 'replace', version: 4, message: 'CO-7 개정' })
+    expect(sent(l, 'PUT')).toMatchObject({ body: { value: changed }, version: { number: 5, message: 'CO-7 개정' } })
+    await l.run('createPage', { space: 'ENG', title: '테스트', body: rich, format: 'storage' })
+    expect(sent(l, 'POST').body.value).toBe(rich)
+    // 읽은 뒤 누가 고쳤으면(판이 다르면) 올리지 않는다
+    const puts = l.requests.filter((x) => x.method === 'PUT').length
+    expect(await l.fails('updatePage', { id: '123', body: 'x', version: 3 })).toContain('3 → 4')
+    expect(l.requests.filter((x) => x.method === 'PUT').length).toBe(puts)
+    expect(await l.fails('updatePage', { id: '123', body: 'x', version: 0 })).toContain('version')
+    stored.value = STORED
+  })
+
+  it('본문 한도: AI는 20만 자, 플러그인 코드는 5 MB. 읽기는 잘렸다고 알리고, 쓰기는 넘으면 올리지 않는다', async () => {
+    const l = confluence()
+    const plugin = { source: 'plugin' }
+    stored.value = `<p>${'a'.repeat(300000)}</p>`
+    const ai = (await l.run('page', { id: '123', format: 'storage' }, { source: 'ai' })) as { storage: string; truncated: boolean }
+    expect([ai.storage.length, ai.truncated]).toEqual([200000, true])
+    const code = (await l.run('page', { id: '123', format: 'storage' }, plugin)) as { storage: string; truncated: boolean }
+    expect([code.storage, code.truncated]).toEqual([stored.value, false])
+    // 한글은 3바이트: 5 MB를 넘으면 글자를 가르지 않고 5 MB 안으로 자른다
+    stored.value = '가'.repeat(2_000_000)
+    const big = (await l.run('page', { id: '123', format: 'storage' }, plugin)) as { storage: string; truncated: boolean }
+    expect([big.storage.length, big.truncated]).toEqual([Math.floor((5 * 1024 * 1024) / 3), true])
+    stored.value = '😀'.repeat(1_400_000)
+    const emoji = (await l.run('page', { id: '123', format: 'storage' }, plugin)) as { storage: string; truncated: boolean }
+    expect([emoji.storage.length, emoji.truncated]).toEqual([(5 * 1024 * 1024) / 4 * 2, true])
+    stored.value = STORED
+    // 쓰기
+    const posts = () => l.requests.filter((x) => x.method === 'POST').length
+    const before = posts()
+    expect(await l.fails('createPage', { space: 'ENG', title: 'x', body: 'a'.repeat(200001), format: 'storage' }, { source: 'ai' })).toContain('200000')
+    expect(await l.fails('createPage', { space: 'ENG', title: 'x', body: '가'.repeat(1_747_627), format: 'storage' }, plugin)).toContain('5 MB')
+    expect(await l.fails('updatePage', { id: '123', body: '가'.repeat(1_747_627), format: 'storage', mode: 'replace' }, plugin)).toContain('5 MB')
+    expect(posts()).toBe(before)
+    await l.run('createPage', { space: 'ENG', title: 'x', body: 'a'.repeat(1_000_000), format: 'storage' }, plugin)
+    expect(sent(l, 'POST').body.value).toHaveLength(1_000_000)
+  })
+
+  it('휴지통으로 보내기(완전 삭제 없음), 하위 페이지 목록(cursor로 이어 읽기)', async () => {
+    const l = confluence()
+    expect(await l.run('trashPage', { id: '123' })).toEqual({ id: '123', title: '배포 절차', trashed: true })
+    const del = l.requests.find((x) => x.method === 'DELETE')!
+    expect(new URL(del.url).pathname).toBe('/wiki/api/v2/pages/123')
+    expect(new URL(del.url).search).toBe('')
+    expect(await l.fails('trashPage', { id: '124' })).toContain('게시된')
+    expect(await l.run('children', { id: '123', limit: 1 })).toEqual({ pages: [{ id: '200', title: 'CO-1', status: 'current' }], cursor: 'abc==' })
+    expect(await l.run('children', { id: '123', cursor: 'abc==' })).toEqual({ pages: [{ id: '201', title: 'CO-2', status: 'current' }] })
+    expect(new URL(l.requests.at(-1)!.url).searchParams.get('cursor')).toBe('abc==')
+    expect(await l.fails('children', { id: '123', cursor: 'a&b' })).toContain('cursor')
   })
 })
 

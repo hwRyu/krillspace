@@ -12,7 +12,7 @@ import { registerCore } from '../src/main/core/module'
 import { SearchRegistry } from '../src/main/core/search'
 import { registerNotes } from '../src/main/notes/module'
 import { manifestSchema, permissionFor, placesOf, pluginCsp, scriptErrorText, trustsReadOnly } from '../src/main/plugins/manifest'
-import { hashFiles, PluginManager, readManifest, walk, type CodeHost, type HostCallbacks, type HostSpec, type PluginsFile, type WsPolicy } from '../src/main/plugins/manager'
+import { hashFiles, MAX_RESULT, PluginManager, readManifest, walk, type CodeHost, type HostCallbacks, type HostSpec, type PluginsFile, type WsPolicy } from '../src/main/plugins/manager'
 import { registerPlugins } from '../src/main/plugins/module'
 import { makeLogger, makeStore, tmp, waitFor } from './helpers'
 import { team } from './app-helpers'
@@ -418,7 +418,7 @@ describe('코드 플러그인', () => {
   })
 
   it('너무 큰 결과는 돌려주지 않는다', async () => {
-    const s = await setup({ handlers: { count: () => 'x'.repeat(4 * 1024 * 1024 + 1), bad: () => ({ toJSON: () => { throw new Error('no') } }) } })
+    const s = await setup({ handlers: { count: () => 'x'.repeat(MAX_RESULT + 1), bad: () => ({ toJSON: () => { throw new Error('no') } }) } })
     await s.install(bundle(CODE, { 'main.js': '' }))
     await waitFor(() => s.commands.has('plugin.counter.count'))
     expect(await code(s.commands.execute('plugin.counter.count', {}, { opId: 'op', source: 'ui' }))).toBe('PLUGIN-0014')
