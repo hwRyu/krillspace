@@ -2488,6 +2488,8 @@ button.link.pick-tag { border: 0; cursor: pointer; }
 /* 전체 화면으로 보기(fullview.tsx): 그 칸을 그대로 두고 창 전체를 덮게 한다. 끄면 원래 자리. 대화상자·팔레트(z 10)는 그 위에 뜬다 */
 .full-view { position: fixed !important; inset: 0 !important; z-index: 9; width: auto !important; max-width: none !important; min-width: 0 !important; height: auto !important; flex-basis: auto !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: var(--bg); display: flex; flex-direction: column; }
 .full-view[hidden] { display: none !important; }
+/* 왼쪽 아이콘 줄(z 30)은 펼친 메뉴 때문에 높이 떠 있다. 전체 화면일 때는 그 아래로 내려 덮이게 한다 */
+body:has(.full-view:not([hidden])) .rail { z-index: 0; }
 /* 터미널의 AI가 보여 준 칸은 원래 떠 있는 칸이라 그 높이 그대로 */
 .show-panel.full-view { z-index: 35; }
 .work-shows.full-view { padding: 8px 12px; }

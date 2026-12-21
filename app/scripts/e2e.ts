@@ -3816,6 +3816,8 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await page.click('[data-testid=work-show-full]')
   await page.waitForSelector('[data-testid=work-shows].full-view [data-testid=work-show-note]:has-text("first line")')
   await page.screenshot({ path: join(shots, '43f2-work-show-full.png') })
+  // 왼쪽 아이콘 줄이 전체 화면 칸을 가리지 않는다: 왼쪽 위 구석에 보이는 것이 그 칸이다
+  assert.equal(await page.evaluate(() => !!document.elementFromPoint(20, 120)?.closest('.full-view')), true, '왼쪽 메뉴가 전체 화면 위로 보이지 않는다')
   await page.keyboard.press('Escape')
   await page.waitForSelector('[data-testid=work-shows]:not(.full-view) [data-testid=work-show-note]')
   // 노트 탭에서 보기: 복사하지 않고 그 노트를 노트 탭에 연다
@@ -3827,6 +3829,7 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   // 노트도 전체 화면으로 보고 끈다
   await page.click('[data-testid=note-full]')
   await page.waitForSelector('[data-testid=notes-area].full-view')
+  assert.equal(await page.evaluate(() => !!document.elementFromPoint(20, 120)?.closest('.full-view')), true, '노트 전체 화면도 왼쪽 메뉴에 가리지 않는다')
   await page.screenshot({ path: join(shots, '43f3-note-full.png') })
   await page.click('[data-testid=note-full]')
   await page.waitForSelector('[data-testid=notes-area]:not(.full-view)')
