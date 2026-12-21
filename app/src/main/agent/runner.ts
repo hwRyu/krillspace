@@ -957,7 +957,8 @@ export class AgentRunner {
   }
 
   private trim(): void {
-    const done = [...this.runs.values()].filter((x) => x.run.state !== 'running').sort((a, b) => a.run.startedAt - b.run.startedAt)
+    // 한도가 풀리면 자동으로 이어 하기를 기다리는 차례는 남긴다(풀리는 시각에 다시 보내야 한다)
+    const done = [...this.runs.values()].filter((x) => x.run.state !== 'running' && !x.run.limit?.auto).sort((a, b) => a.run.startedAt - b.run.startedAt)
     while (this.runs.size > KEEP_RUNS && done.length) this.runs.delete(done.shift()!.run.id)
   }
 }

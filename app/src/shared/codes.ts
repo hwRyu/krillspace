@@ -1849,7 +1849,7 @@ export const CODES = {
   'AGENT-0034': {
     meaning: '다시 보낼 수 없는 차례',
     when: 'agent.retry·agent.autoRetry: 앱을 다시 켜 다시 보낼 글을 잊었거나(메모리에만 최근 40개), 이미 다시 보냈거나, 아직 도는 중이거나, 풀리는 시각을 몰라 자동 계속을 켤 수 없음',
-    check: 'reason(running, retried, noReset, gone). 입력 칸에 같은 말을 다시 써서 보낸다',
+    check: 'reason(running, retried, noReset, gone). 입력 칸에 같은 말을 다시 써서 보낸다. 자동 계속은 앱이 켜져 있는 동안의 예약이라, 다시 켜면 대화에 남은 auto를 지우고(threads.ts load) 앱이 들고 있지 않은 차례의 끄기는 기록만 고친다(stopAutoRetry)',
     user: "This can't be sent again from here. Type it again in the box below.",
     retryable: false,
   },

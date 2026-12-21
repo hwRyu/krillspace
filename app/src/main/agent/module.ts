@@ -157,7 +157,13 @@ export function registerAgent(
     args: z.object({ id: runId, on: z.boolean() }),
     run: (a, ctx): AgentRun => {
       const run = runner.list().find((r) => r.id === a.id)
-      if (!run?.limit) throw new AppError('AGENT-0004', { run: a.id, reason: 'limit' })
+      if (!run) {
+        // 앱을 다시 켰거나 오래되어 앱이 더 들고 있지 않은 차례: 끄기는 대화의 기록만 고친다. 켜기는 다시 보낼 글이 없어 할 수 없다
+        const kept = a.on ? undefined : threads?.stopAutoRetry(a.id)
+        if (kept) return kept
+        throw new AppError(a.on ? 'AGENT-0034' : 'AGENT-0004', { run: a.id, reason: a.on ? 'gone' : 'limit' })
+      }
+      if (!run.limit) throw new AppError('AGENT-0004', { run: a.id, reason: 'limit' })
       if (a.on && (!run.limit.resetAt || run.limit.retried || !again.has(a.id))) throw new AppError('AGENT-0034', { run: a.id, reason: !run.limit.resetAt ? 'noReset' : run.limit.retried ? 'retried' : 'gone' })
       clearTimeout(timers.get(a.id))
       timers.delete(a.id)

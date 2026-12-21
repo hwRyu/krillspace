@@ -404,6 +404,23 @@ export class AgentThreads {
     return { thread: t.id, ...(t.session ? { resume: t.session } : {}), ...(t.agent ? { agent: t.agent } : {}) }
   }
 
+  /**
+   * 대화에 남은 차례의 "한도가 풀리면 자동으로 이어 하기"를 끈다. 앱이 더 들고 있지 않은 차례(앱을 다시 켰거나 오래됨)를 끌 때.
+   * 그런 차례가 없으면 undefined
+   */
+  stopAutoRetry(runId: string): AgentRun | undefined {
+    for (const t of this.data.threads) {
+      const r = t.runs.find((x) => x.id === runId)
+      if (!r?.limit) continue
+      if (r.limit.auto) {
+        delete r.limit.auto
+        this.touched(t.project)
+      }
+      return { ...r, steps: [...r.steps] }
+    }
+    return undefined
+  }
+
   /** 실행이 바뀔 때마다(시작, 진행, 끝). 대화의 차례가 아니면 무시한다 */
   record(run: AgentRun): void {
     if (!run.thread) return
@@ -498,8 +515,12 @@ export class AgentThreads {
     const parsed = dataShape.safeParse(raw)
     if (!parsed.success) return this.invalid('shape')
     const data = parsed.data as Data
-    // 앱이 꺼질 때 돌던 차례는 멈춘 것으로 본다
-    for (const t of data.threads) for (const r of t.runs) if (r.state === 'running') ((r.state = 'stopped'), (r.endedAt = r.endedAt ?? r.startedAt))
+    // 앱이 꺼질 때 돌던 차례는 멈춘 것으로 본다. 한도가 풀리면 자동으로 이어 하기는 앱이 켜져 있는 동안의 예약이라 다시 켜면 꺼진 것으로 본다
+    for (const t of data.threads)
+      for (const r of t.runs) {
+        if (r.state === 'running') ((r.state = 'stopped'), (r.endedAt = r.endedAt ?? r.startedAt))
+        if (r.limit?.auto) delete r.limit.auto
+      }
     this.data = data
   }
 

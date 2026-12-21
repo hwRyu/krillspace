@@ -85,7 +85,9 @@ describe('대화의 모드', () => {
     expect(third).toMatchObject({ base: 'gpt-6-luna' })
     expect(third.id).toBeUndefined()
     expect(th).toMatchObject({ mode: 'plan', plugins: { mcpOff: ['c0123', 'shop-db'] } })
-    expect(th.runs[0]).toMatchObject({ mode: 'plan', model: 'claude-opus-5-5', limit: { resetAt: 5, auto: true }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] })
+    // 자동 계속(auto)은 앱이 켜져 있는 동안의 예약이라 다시 켜면 꺼진 것으로 읽는다
+    expect(th.runs[0].limit?.auto).toBeUndefined()
+    expect(th.runs[0]).toMatchObject({ mode: 'plan', model: 'claude-opus-5-5', limit: { resetAt: 5 }, todos: [{ text: '찾기', state: 'done' }, { text: '쓰기', state: 'doing' }] })
     expect(th.runs[0].shows).toHaveLength(3)
     expect(again.modeOf('0123456789ab')).toBe('bypass')
   })
@@ -592,5 +594,27 @@ describe('사용 한도에 닿은 차례', () => {
     const third = runner.list().find((r) => r.state === 'failed' && !r.limit?.retried)!
     expect(third.limit).toEqual({})
     await expect(exec('agent.autoRetry', { id: third.id, on: true })).rejects.toMatchObject({ code: 'AGENT-0034' })
+  })
+
+  it('앱을 다시 켜면 자동 계속은 꺼진 것으로 보이고, 앱이 들고 있지 않은 차례도 끌 수 있다(켜기는 AGENT-0034)', async () => {
+    const { threads, file, logger } = store()
+    const b = threads.begin('default', '', '말')
+    const limited = run(b.thread, { state: 'failed', limit: { resetAt: Date.now() + 3_600_000, auto: true } })
+    threads.record(limited)
+    // 앱이 들고 있지 않은 차례(오래되어 정리됨 등): 끄기는 대화의 기록만 고친다
+    const commands = new CommandRegistry(makeLogger())
+    const runner = new AgentRunner({ command: () => 'claude', spawn: () => new FakeProc(), mcp: () => undefined, revoke: () => {}, env: () => ({}), cwd: () => tmp(), tmpDir: join(tmp(), 'runs'), log: makeLogger().module('agent'), changed: () => {} })
+    registerAgent(commands, runner, () => ({ projectId: 'default' }), undefined, threads)
+    const exec = <T>(id: string, args: unknown) => commands.execute(id, args, { opId: 'op', source: 'ui' }) as Promise<T>
+    expect((await exec<AgentRun>('agent.autoRetry', { id: limited.id, on: false })).limit).toEqual({ resetAt: limited.limit!.resetAt })
+    expect(threads.get('default')!.runs[0].limit).toEqual({ resetAt: limited.limit!.resetAt })
+    // 켜기는 다시 보낼 글이 없어 할 수 없다. 없는 차례는 AGENT-0004
+    await expect(exec('agent.autoRetry', { id: limited.id, on: true })).rejects.toMatchObject({ code: 'AGENT-0034' })
+    await expect(exec('agent.autoRetry', { id: 'ffffffffffff', on: false })).rejects.toMatchObject({ code: 'AGENT-0004' })
+    // 다시 켜면: 켜 두었던 자동 계속은 앱이 켜져 있는 동안의 예약이라 꺼진 것으로 읽는다
+    threads.record({ ...limited, limit: { ...limited.limit!, auto: true } })
+    threads.flush()
+    const again = store(file, logger).threads
+    expect(again.get('default')!.runs[0].limit).toEqual({ resetAt: limited.limit!.resetAt })
   })
 })
