@@ -847,7 +847,14 @@ export class MobileGateway {
         const attach = Array.isArray(call.attach) && call.attach.length ? call.attach : undefined
         // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다(PC 화면과 같다)
         if (running && attach) throw new AppError('AGENT-0036', { reason: 'attach' })
-        if (running) return exec('agent.steer', { id: running.id, text })
+        if (running) {
+          try {
+            return await exec('agent.steer', { id: running.id, text })
+          } catch (e) {
+            // 보내는 사이에 답이 끝났으면(ended) 새 말로 보낸다(PC 화면과 같다)
+            if (!(e instanceof AppError && e.code === 'AGENT-0036' && e.context?.reason === 'ended')) throw e
+          }
+        }
         const first = text.split('\n')[0].slice(0, 30)
         return exec('agent.run', { kind: 'task', prompt: taskPrompt(text), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread, ...(attach ? { attach } : {}), ...(call.thread === 'new' && call.agent ? { agent: call.agent } : {}), ...(call.thread === 'new' && call.mode ? { mode: call.mode } : {}) })
       }

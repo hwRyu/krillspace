@@ -790,7 +790,11 @@ export class AgentRunner {
         }
         // Claude Code: 답이 왔으면 입력을 닫는다(닫아야 프로세스가 끝난다)
         if (resulted) ((live.steer = undefined), endInput())
-        if (changed && run.state === 'running') this.d.changed({ ...run, steps: [...run.steps] })
+        if (!changed) return
+        // 답(끝남)이 왔으면 프로그램이 꺼지기를 기다리지 않고 바로 알린다. 꺼지는 데 몇 초 걸리는 사이
+        // 화면이 아직 답하는 중으로 보여, 보낸 말이 이어 말하기로 가서 거절되던 것(AGENT-0036 ended)을 막는다
+        if (run.state !== 'running') ((live.steer = undefined), (run.endedAt ??= this.now()))
+        this.d.changed({ ...run, steps: [...run.steps] })
       })
       proc.stderr.on('data', () => undefined) // 에이전트의 진단 글. 화면에도 로그에도 두지 않는다
       proc.on('error', (e) => {
@@ -931,7 +935,7 @@ export class AgentRunner {
     live.ended = true
     live.steer = undefined
     const { run } = live
-    run.endedAt = this.now()
+    run.endedAt ??= this.now()
     clearTimeout(live.timer)
     try {
       live.proc?.kill()

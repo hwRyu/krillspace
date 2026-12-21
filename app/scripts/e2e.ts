@@ -2808,6 +2808,8 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       'home=$(printf "%s" "$q" | grep -c "it\'s \\$HOME")',
       'nid=$(printf "%s" "$q" | sed -n \'s/.*note_read(id: \\([0-9a-z]*\\)).*/\\1/p\' | head -n 1)',
       String.raw`case "$model" in sonnet) real=claude-sonnet-5-5;; haiku) real=claude-haiku-5-5;; *) real=claude-opus-5-5;; esac; printf '{"type":"system","subtype":"init","session_id":"e2e-session-1","model":"%s"}\n' "$real"`,
+      // 답을 보낸 뒤 몇 초 동안 꺼지지 않는 Claude Code(MCP 서버를 닫는 등): 그 사이에도 화면은 끝남으로 보여야 한다
+      String.raw`if printf "%s" "$q" | grep -q "e2e-slowexit"; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-slowexit-answer"}'; sleep 6; exit 0; fi`,
       // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
       String.raw`if printf "%s" "$q" | grep -q "e2e-steer"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'; IFS= read -r more; m=$(printf '%s' "$more" | grep -o 'e2e-more-[a-z]*' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-steered got=%s"}\n' "$m"; exit 0; fi`,
       // 답을 마크다운으로: 표, 할 일 목록, 코드 블록
@@ -3065,6 +3067,19 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await page.locator('[data-testid=agent-run]:has-text("e2e-steer")').scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(shots, '40e-agent-steer.png') })
   assert.ok(!readFileSync(join(data, 'agent-threads.json'), 'utf8').includes('e2e-more'), '끼어든 말도 잠가 둔다')
+  // 답을 보내고도 프로그램이 몇 초 늦게 꺼질 때: 답이 오면 바로 끝남으로 보이고, 그 사이 보낸 말은 이어 말하기가 아니라 새 말로 간다(AGENT-0036이 뜨지 않는다)
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-slowexit')
+  await page.click('[data-testid=agent-ask-send]')
+  const slowAt = Date.now()
+  await page.waitForSelector('[data-testid=agent-run][data-state=done]:has-text("e2e-slowexit") [data-testid=agent-answer]:has-text("e2e-slowexit-answer")', { timeout: 5_000 })
+  assert.ok(Date.now() - slowAt < 5_000, '프로그램이 꺼지기 전에 답이 보인다')
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-afterdone 이어서')
+  await page.click('[data-testid=agent-ask-send]')
+  await until('끝난 뒤 보낸 말은 새 차례', async () => (await page.locator('[data-testid=agent-conv] [data-testid=agent-run]').count()) === 5)
+  await page.waitForSelector('[data-testid=agent-run]:has-text("e2e-afterdone")')
+  assert.equal(await page.locator('[data-testid=agent-run]:has-text("e2e-slowexit") [data-testid=agent-turn-steer]').count(), 0, '앞 차례에 끼어든 말로 붙지 않는다')
+  assert.equal(await page.locator('.toast.error:has-text("AGENT-0036")').count(), 0, '전하지 못했다는 오류가 뜨지 않는다')
+  await page.waitForSelector('[data-testid=agent-run][data-state=done]:has-text("e2e-afterdone")', { timeout: 20_000 })
   // 왼쪽 칸의 업무 아래에 그 업무의 대화가 보인다. 대화 머리에서 이름을 바꾼다
   await page.waitForSelector('[data-testid=thread-list] [data-testid=thread-item][aria-current=true]:has-text("e2e-agent-question")')
   await page.click('[data-testid=agent-conv-rename]')

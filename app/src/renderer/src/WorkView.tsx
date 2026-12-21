@@ -32,7 +32,7 @@ import { AgentModeButton, MODE_INFO, usePendingMode } from './AgentMode'
 import { ChangeList, changesByRun, useAiChanges } from './AiChanges'
 import { SchedulesView } from './Schedules'
 import { AiHistoryList, useAiConfig } from './AiSettings'
-import { bridge, cmd } from './api'
+import { bridge, cmd, CommandError } from './api'
 import { eventsOn, meetingInfo, spanOf, timeText } from './Calendar'
 import { channelTitle } from './ChatExtras'
 import { isMacUi, keyLabel, matchesKey } from '../../shared/shortcuts'
@@ -927,20 +927,25 @@ export function WorkMain({
   /** 답하는 중이면 보낸 말은 그 차례에 끼어든다(에이전트가 다음 단계에서 읽음). 파일은 함께 보내지 못한다 */
   const steer = (body: string) => {
     if (!runningRun || attach.files.length > 0) return
-    const full = body + refsText(attach.refs)
+    const refs = attach.refs
     attach.sent()
     setText('')
-    void cmd('agent.steer', { id: runningRun.id, text: full }).catch((e) => {
+    void cmd('agent.steer', { id: runningRun.id, text: body + refsText(refs) }).catch((e) => {
+      // 보내는 사이에 답이 끝났으면(ended) 같은 말을 새 말로 보낸다(앞 대화를 이어 받는다)
+      if (e instanceof CommandError && e.error.code === 'AGENT-0036' && e.error.context?.reason === 'ended') return ask(body, refs, [])
       setText((v) => v || body)
       onError(e)
     })
+  }
+  const ask = (body: string, refs: typeof attach.refs, files: string[]) => {
+    const first = body.split('\n')[0].slice(0, 30)
+    askAgent({ kind: 'task', prompt: taskPrompt(body + refsText(refs)), title: `🤖 ${first}`, ...converse, ...(project ? { ask: body } : {}), attach: files, refs: runRefs(refs) })
   }
   const send = (value = text) => {
     const body = value.trim()
     if (body && answering && attach.busy === 0) return steer(body)
     if (!body || answering || attach.busy > 0) return
-    const first = body.split('\n')[0].slice(0, 30)
-    askAgent({ kind: 'task', prompt: taskPrompt(body + refsText(attach.refs)), title: `🤖 ${first}`, ...converse, ...(project ? { ask: body } : {}), attach: attach.files.map((f) => f.id), refs: runRefs(attach.refs) })
+    ask(body, attach.refs, attach.files.map((f) => f.id))
     attach.sent()
     setText('')
     setView(project ? 'chat' : 'results')

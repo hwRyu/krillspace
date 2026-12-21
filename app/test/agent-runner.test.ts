@@ -128,9 +128,12 @@ describe('뒤에서 도는 에이전트', () => {
     p.line({ type: 'result', subtype: 'success', is_error: false, result: '건너뛰고 끝냄' })
     await wait()
     expect(ended).toBe(true)
-    expect(() => t.runner.steer(run.id, '늦음')).toThrow(expect.objectContaining({ code: 'AGENT-0036' }))
+    // 프로그램이 아직 꺼지지 않았어도 답과 끝남을 바로 화면에 알린다(그 사이 보낸 말이 새 말로 가게)
+    expect(t.changed.at(-1)).toMatchObject({ state: 'done', answer: '건너뛰고 끝냄', endedAt: expect.any(Number) })
+    const early = t.changed.at(-1)!.endedAt
+    expect(() => t.runner.steer(run.id, '늦음')).toThrow(expect.objectContaining({ code: 'AGENT-0036', context: expect.objectContaining({ reason: 'ended' }) }))
     await p.end(0)
-    expect(t.runner.list()[0]).toMatchObject({ state: 'done', answer: '건너뛰고 끝냄', steers: [{ text: '남은 것은 건너뛰어' }] })
+    expect(t.runner.list()[0]).toMatchObject({ state: 'done', answer: '건너뛰고 끝냄', steers: [{ text: '남은 것은 건너뛰어' }], endedAt: early })
     // 그 밖의 프로그램: 끼어들기를 받지 못한다
     const o = setup('my-agent')
     const other = o.runner.start('task', '할 일', 't')

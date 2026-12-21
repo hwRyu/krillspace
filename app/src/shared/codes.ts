@@ -1863,7 +1863,7 @@ export const CODES = {
   'AGENT-0036': {
     meaning: '에이전트가 일하는 도중에 보낸 말(끼어들기)을 넣지 못함',
     when: '작업 탭에서 답하는 중에 말을 보냈는데(agent.steer) 그 차례가 이미 끝났거나(ended), 이 에이전트가 도중의 말을 받지 못하거나(unsupported: Claude Code·Codex가 아닌 명령, app-server가 없는 옛 Codex라 exec로 돈 차례), 한 차례에 보낸 말이 너무 많음(many), 폰에서 일하는 중에 보낸 말에 파일을 붙임(attach)',
-    check: 'reason. ended면 답이 끝난 뒤 새 말로 보낸다. unsupported면 Codex를 새 판으로 올리거나(codex app-server가 있어야 함) 끝난 뒤 보낸다. 로그 agent.steered·agent.codex.exec',
+    check: 'reason. ended면 화면·폰은 같은 말을 새 말로 보내므로 사용자에게는 보통 뜨지 않는다(답이 오면 프로그램이 꺼지기 전에 끝남을 바로 알림, runner.ts). 그래도 뜨면 답이 끝난 뒤 새 말로 보낸다. unsupported면 Codex를 새 판으로 올리거나(codex app-server가 있어야 함) 끝난 뒤 보낸다. 로그 agent.steered·agent.codex.exec',
     user: 'Could not pass this to the agent while it was working. Send it again after the answer finishes.',
     retryable: true,
   },

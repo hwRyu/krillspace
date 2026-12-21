@@ -36,7 +36,11 @@ function setup(dir = tmp()) {
   reg('agent.threads', () => [{ id: 'aaaaaaaaaaaa', title: 't' }])
   reg('agent.readThread', (a) => ({ id: a.id, runs: running ? [running] : [] }))
   reg('agent.run', () => ({ id: 'bbbbbbbbbbbb', state: 'running' }))
-  reg('agent.steer', () => ({ ok: 1 }))
+  let steerFail: string | undefined
+  reg('agent.steer', () => {
+    if (steerFail) throw new AppError('AGENT-0036', { reason: steerFail })
+    return { ok: 1 }
+  })
   reg('agent.setThreadMode', () => null)
   reg('agent.setThreadModel', () => null)
   reg('agent.stop', () => null)
@@ -117,7 +121,7 @@ function setup(dir = tmp()) {
   const gw = new MobileGateway({ file, secrets, log: logger.module('mobile'), commands, bus, staticDir, viewerDir, address: () => '127.0.0.1', pcName: () => 'my-pc', lang: () => 'ko' })
   open.push(gw)
   const logText = () => readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join('')
-  return { gw, bus, calls, dir, file, logText, setRunning: (r?: AgentRun) => (running = r), addAiOff: () => (aiOff = true) }
+  return { gw, bus, calls, dir, file, logText, setRunning: (r?: AgentRun) => (running = r), steerFails: (why?: string) => (steerFail = why), addAiOff: () => (aiOff = true) }
 }
 
 /** 폰 웹 앱처럼 잇는다 */
@@ -424,6 +428,13 @@ describe('폰 연결', () => {
     t.setRunning({ id: 'cccccccccccc', state: 'running' } as AgentRun)
     await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '표로' })
     expect(t.calls.at(-1)).toMatchObject({ id: 'agent.steer', args: { id: 'cccccccccccc', text: '표로' } })
+    // 보내는 사이에 답이 끝났으면(ended) 같은 말을 새 말로 보낸다. 다른 까닭은 그대로 알린다
+    t.steerFails('ended')
+    expect((await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '늦은 말' })).ok).toBe(true)
+    expect(t.calls.at(-1)).toMatchObject({ id: 'agent.run', args: { thread: 'aaaaaaaaaaaa', ask: '늦은 말' } })
+    t.steerFails('many')
+    expect((await a.call({ m: 'send', project: 'default', thread: 'aaaaaaaaaaaa', text: '많음' })).error?.code).toBe('AGENT-0036')
+    t.steerFails(undefined)
     // 사용 한도에 닿은 차례: 다시 보내기, 자동으로 이어 하기(PC 카드와 같은 명령)
     expect((await a.call({ m: 'retry', id: 'cccccccccccc' })).ok).toBe(true)
     expect(t.calls.at(-1)).toMatchObject({ id: 'agent.retry', source: 'mobile', args: { id: 'cccccccccccc' } })
