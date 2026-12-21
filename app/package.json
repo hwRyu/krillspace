@@ -1,7 +1,7 @@
 {
   "name": "krillspace",
   "productName": "Krillspace",
-  "version": "0.2.38",
+  "version": "0.2.39",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "통합 업무 앱 (1단계: 앱 틀, 공통 기반, 메모 / 2단계: 파일 검색과 미리보기 / 3단계: 터미널과 AI 연동 / 4단계: 채팅과 P2P 동기화)",
