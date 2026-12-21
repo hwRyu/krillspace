@@ -3818,6 +3818,16 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await page.screenshot({ path: join(shots, '43f2-work-show-full.png') })
   // 왼쪽 아이콘 줄이 전체 화면 칸을 가리지 않는다: 왼쪽 위 구석에 보이는 것이 그 칸이다
   assert.equal(await page.evaluate(() => !!document.elementFromPoint(20, 120)?.closest('.full-view')), true, '왼쪽 메뉴가 전체 화면 위로 보이지 않는다')
+  // 긴 내용은 전체 화면 안에서 스크롤해 끝까지 볼 수 있다: 본문이 창 안에 들어오고, 넘치는 것은 본문이 스크롤한다
+  const fullBody = await page.evaluate(() => {
+    const b = document.querySelector<HTMLElement>('[data-testid=work-shows].full-view [data-testid=work-show-body]')!
+    b.insertAdjacentHTML('beforeend', '<div data-e2e-tall style="height:3000px"></div>')
+    b.scrollTop = 99999
+    const r = { bottom: b.getBoundingClientRect().bottom, inner: innerHeight, scrolled: b.scrollTop }
+    b.querySelector('[data-e2e-tall]')!.remove()
+    return r
+  })
+  assert.ok(fullBody.bottom <= fullBody.inner + 1 && fullBody.scrolled > 0, `전체 화면 본문이 스크롤된다 ${JSON.stringify(fullBody)}`)
   await page.keyboard.press('Escape')
   await page.waitForSelector('[data-testid=work-shows]:not(.full-view) [data-testid=work-show-note]')
   // 노트 탭에서 보기: 복사하지 않고 그 노트를 노트 탭에 연다

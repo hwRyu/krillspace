@@ -2493,6 +2493,8 @@ body:has(.full-view:not([hidden])) .rail { z-index: 0; }
 /* 터미널의 AI가 보여 준 칸은 원래 떠 있는 칸이라 그 높이 그대로 */
 .show-panel.full-view { z-index: 35; }
 .work-shows.full-view { padding: 8px 12px; }
+/* 전체 화면에서는 감싼 칸의 스크롤이 없으므로 본문이 남은 높이를 채우고 스스로 스크롤한다(탭과 단추는 위에 남는다) */
+.work-shows.full-view .work-show-body { flex: 1; overflow: auto; }
 .icon-btn.on[data-testid$='-full'] { color: var(--accent); }
 /* 더 보기 메뉴(MoreMenu.tsx): 아이콘 + 이름 */
 .more-menu { min-width: 220px; }
