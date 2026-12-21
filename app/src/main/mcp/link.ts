@@ -31,7 +31,11 @@ export const ENV_PLUGIN = 'KRILLSPACE_PLUGIN'
 export const ENV_PLUGIN_ALL = 'KRILLSPACE_PLUGIN_ALL'
 /** 그 업무가 쓰는 플러그인이 더한 스킬 등의 자리(plugins/ai.ts). 셸마다 목록을 나누는 법이 달라 자리마다 변수 하나를 쓴다 */
 export const ENV_PLUGIN_EXTRA = ['KRILLSPACE_PLUGIN_1', 'KRILLSPACE_PLUGIN_2', 'KRILLSPACE_PLUGIN_3', 'KRILLSPACE_PLUGIN_4', 'KRILLSPACE_PLUGIN_5', 'KRILLSPACE_PLUGIN_6', 'KRILLSPACE_PLUGIN_7', 'KRILLSPACE_PLUGIN_8'] as const
-/** claude의 하위 명령(대화가 아니다) */
+/**
+ * claude의 하위 명령(대화가 아니다). 여기에는 앱이 아무것도 붙이지 않는다: --mcp-config는 값을 여러 개 받아서
+ * `claude --mcp-config 파일 auth login`이면 auth·login까지 설정 파일 이름으로 읽는다(터미널 로그인 단추가 깨졌던 까닭).
+ * 대화에는 --mcp-config=파일로 붙여 값을 하나만 넘긴다(cmd처럼 가르지 못하는 셸도 뒤의 글을 파일로 읽지 않게)
+ */
 const SUBCOMMANDS = ['mcp', 'config', 'update', 'doctor', 'install', 'setup-token', 'migrate-installer', 'plugin', 'plugins', 'agents', 'auth']
 /** 새 대화가 아닌 실행(이미 정한 대화, 한 번 묻기, 도움말) */
 const NOT_NEW = ['--resume', '-r', '--continue', '-c', '--session-id', '--print', '-p', '--help', '-h', '--version', '-v']
@@ -66,15 +70,15 @@ claude() {
   if [ -n "\${${ENV_CONFIG}:-}" ] && [ -f "\${${ENV_CONFIG}}" ]; then
     __ks_sid=$(__krillspace_sid "$@")
     case "\${1:-}" in
-      ${SUBCOMMANDS.join('|')}) ;;
+      ${SUBCOMMANDS.join('|')}) command claude "$@"; return $?;;
       *) for __ks_p in "\${${ENV_PLUGIN}:-}" "\${${ENV_PLUGIN_ALL}:-}" ${ENV_PLUGIN_EXTRA.map((v) => `"\${${v}:-}"`).join(' ')}; do
         if [ -n "$__ks_p" ] && [ -f "$__ks_p/.claude-plugin/plugin.json" ]; then set -- --plugin-dir "$__ks_p" "$@"; fi
       done;;
     esac
     if [ -n "$__ks_sid" ] && [ -n "\${${ENV_MARK}:-}" ]; then printf '%s\\n' "\${__ks_sid#new:}" > "\${${ENV_MARK}}" 2>/dev/null; fi
     case "$__ks_sid" in
-      new:*) command claude --mcp-config "\${${ENV_CONFIG}}" --session-id "\${__ks_sid#new:}" "$@";;
-      *) command claude --mcp-config "\${${ENV_CONFIG}}" "$@";;
+      new:*) command claude --mcp-config="\${${ENV_CONFIG}}" --session-id "\${__ks_sid#new:}" "$@";;
+      *) command claude --mcp-config="\${${ENV_CONFIG}}" "$@";;
     esac
     __ks_rc=$?
     [ -n "\${${ENV_MARK}:-}" ] && rm -f "\${${ENV_MARK}}"
@@ -160,6 +164,8 @@ export function linkShell(file: string, args: string[], files: LinkFiles, env: R
     const fn = [
       'function claude',
       `  if not set -q ${ENV_CONFIG}; or not test -f "$${ENV_CONFIG}"; command claude $argv; return $status; end`,
+      // 하위 명령에는 아무것도 붙이지 않는다(--mcp-config가 뒤의 글을 파일 이름으로 읽는다)
+      `  if test (count $argv) -gt 0; and contains -- $argv[1] ${SUBCOMMANDS.join(' ')}; command claude $argv; return $status; end`,
       '  set -l sid; set -l new 1; set -l prev ""',
       '  for a in $argv',
       '    if contains -- $prev --resume -r --session-id; set sid $a; set new 0; break; end',
@@ -174,7 +180,7 @@ export function linkShell(file: string, args: string[], files: LinkFiles, env: R
       `  if not begin; test (count $argv) -gt 0; and contains -- $argv[1] ${SUBCOMMANDS.join(' ')}; end`,
       `    for p in $${ENV_PLUGIN_ALL} $${ENV_PLUGIN} ${ENV_PLUGIN_EXTRA.map((v) => `$${v}`).join(' ')}; if test -f "$p/.claude-plugin/plugin.json"; set -a extra --plugin-dir $p; end; end`,
       '  end',
-      `  command claude --mcp-config "$${ENV_CONFIG}" $extra $argv`,
+      `  command claude --mcp-config="$${ENV_CONFIG}" $extra $argv`,
       '  set -l rc $status',
       `  set -q ${ENV_MARK}; and rm -f $${ENV_MARK}`,
       '  return $rc',
@@ -189,6 +195,8 @@ export function linkShell(file: string, args: string[], files: LinkFiles, env: R
       'function global:claude { $c = Get-Command claude -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1; ' +
       "if (-not $c) { Write-Error 'claude: command not found'; return }; " +
       `if (-not ($env:${ENV_CONFIG} -and (Test-Path -LiteralPath $env:${ENV_CONFIG}))) { & $c.Source @args; return }; ` +
+      // 하위 명령(auth login 등)에는 아무것도 붙이지 않는다(--mcp-config가 뒤의 글을 파일 이름으로 읽는다)
+      `if ($args.Count -gt 0 -and ([string]$args[0]) -in ${SUBCOMMANDS.map((x) => `'${x}'`).join(',')}) { & $c.Source @args; return }; ` +
       '$sid = $null; $new = $true; ' +
       'for ($i = 0; $i -lt $args.Count; $i++) { $a = [string]$args[$i]; ' +
       "if ($a -in '--resume','-r','--session-id') { $new = $false; if ($i + 1 -lt $args.Count) { $sid = [string]$args[$i + 1] }; break }; " +
@@ -198,7 +206,7 @@ export function linkShell(file: string, args: string[], files: LinkFiles, env: R
       "$extra = @(); if ($new) { $sid = [guid]::NewGuid().ToString(); $extra = @('--session-id', $sid) }; " +
       `if (-not ($args.Count -gt 0 -and ([string]$args[0]) -in ${SUBCOMMANDS.map((x) => `'${x}'`).join(',')})) { foreach ($p in @($env:${ENV_PLUGIN_ALL}, $env:${ENV_PLUGIN}, ${ENV_PLUGIN_EXTRA.map((v) => `$env:${v}`).join(', ')})) { if ($p -and (Test-Path -LiteralPath (Join-Path $p '.claude-plugin/plugin.json'))) { $extra += @('--plugin-dir', $p) } } }; ` +
       `if ($sid -and $env:${ENV_MARK}) { Set-Content -LiteralPath $env:${ENV_MARK} -Value $sid -ErrorAction SilentlyContinue }; ` +
-      `try { & $c.Source --mcp-config $env:${ENV_CONFIG} @extra @args } finally { if ($env:${ENV_MARK}) { Remove-Item -LiteralPath $env:${ENV_MARK} -ErrorAction SilentlyContinue } } }`
+      `try { & $c.Source "--mcp-config=$env:${ENV_CONFIG}" @extra @args } finally { if ($env:${ENV_MARK}) { Remove-Item -LiteralPath $env:${ENV_MARK} -ErrorAction SilentlyContinue } } }`
     // 사용자의 프롬프트(프로필에서 정한 것 포함)를 감싸 지금 폴더를 알린다
     const osc7 =
       '; $global:__krillspacePrompt = $function:prompt; function global:prompt { $l = $executionContext.SessionState.Path.CurrentLocation; ' +
@@ -207,7 +215,7 @@ export function linkShell(file: string, args: string[], files: LinkFiles, env: R
     return { args: [...args, '-NoExit', '-Command', fn + osc7], env: {} }
   }
   // cmd는 프롬프트 글($E = ESC, $P = 지금 폴더)로 지금 폴더를 알린다. 사용자의 PROMPT는 그 뒤에 그대로
-  if (name === 'cmd') return { args: [...args, '/K', `doskey claude=claude --mcp-config "%${ENV_CONFIG}%" $*`], env: { PROMPT: `$E]7;file://localhost/$P$E\\${env['PROMPT'] || '$P$G'}` } }
+  if (name === 'cmd') return { args: [...args, '/K', `doskey claude=claude "--mcp-config=%${ENV_CONFIG}%" $*`], env: { PROMPT: `$E]7;file://localhost/$P$E\\${env['PROMPT'] || '$P$G'}` } }
   return { args, env: {} }
 }
 

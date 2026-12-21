@@ -667,7 +667,13 @@ describe('터미널의 claude를 앱에 잇기', () => {
     expect(linkShell('/opt/homebrew/bin/fish', ['-l'], f).args.slice(0, 2)).toEqual(['-l', '--init-command'])
     const ps = linkShell('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoLogo'], f).args
     expect(ps.slice(0, 3)).toEqual(['-NoLogo', '-NoExit', '-Command'])
-    expect(ps[3]).toContain('--mcp-config $env:KRILLSPACE_MCP_CONFIG')
+    expect(ps[3]).toContain('"--mcp-config=$env:KRILLSPACE_MCP_CONFIG"')
+    // 하위 명령(터미널 로그인 단추의 auth login)은 그대로 부른다
+    expect(ps[3]).toContain("-in 'mcp','config','update','doctor','install','setup-token','migrate-installer','plugin','plugins','agents','auth') { & $c.Source @args; return }")
+    expect(linkShell('C:\\Windows\\System32\\cmd.exe', [], f).args[1]).toBe('doskey claude=claude "--mcp-config=%KRILLSPACE_MCP_CONFIG%" $*')
+    const fish = linkShell('/opt/homebrew/bin/fish', [], f).args[1]
+    expect(fish).toContain('contains -- $argv[1] mcp config update doctor install setup-token migrate-installer plugin plugins agents auth; command claude $argv; return $status; end')
+    expect(fish).toContain('command claude --mcp-config="$KRILLSPACE_MCP_CONFIG" $extra $argv')
     expect(ps[3]).toContain("'--plugin-dir', $p")
     expect(linkShell('C:\\Windows\\System32\\cmd.exe', [], f).args[0]).toBe('/K')
     // 모르는 셸은 그대로(연결되지 않음)
@@ -676,7 +682,7 @@ describe('터미널의 claude를 앱에 잇기', () => {
 
   // 실제 셸을 띄워 claude 함수가 진짜 claude에 --mcp-config를 붙이는지 본다. 사용자의 설정 파일은 그대로 읽힌다
   const shells = process.platform === 'win32' ? [] : ['/bin/sh', '/bin/bash', '/bin/zsh'].filter((s) => existsSync(s))
-  it.each(shells)('%s: claude를 치면 --mcp-config가 붙고 사용자의 설정도 읽힌다', (sh) => {
+  it.each(shells)('%s: claude를 치면 --mcp-config=가 붙고 사용자의 설정도 읽힌다. 하위 명령(auth login)은 그대로', (sh) => {
     const root = tmp()
     const f = writeLink(join(root, 'agent-link'))
     const home = join(root, 'home')
@@ -693,17 +699,19 @@ describe('터미널의 claude를 앱에 잇기', () => {
     const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, KRILLSPACE_MCP_CONFIG: f.config, KRILLSPACE_CLAUDE_MARK: mark, ...l.env }
     const args = sh.endsWith('/sh') || sh.endsWith('/zsh') ? [...l.args, '-i'] : l.args
     const r = spawnSync(sh, args, { env, input: 'claude --resume x\necho "RC:$USER_RC"\nexit\n', encoding: 'utf8', timeout: 10_000 })
-    expect(r.stdout).toContain(`ARGS:--mcp-config ${f.config} --resume x`)
+    expect(r.stdout).toContain(`ARGS:--mcp-config=${f.config} --resume x`)
     // 이어 하는 대화는 그 ID를 적어 두고, 끝나면 지운다
     expect(r.stdout).toContain('MARK:x')
     expect(existsSync(mark)).toBe(false)
     // 새 대화는 대화 ID를 정해 붙이고 그것을 적는다. 한 번 묻기(-p)와 하위 명령에는 붙이지 않는다
-    const fresh = spawnSync(sh, args, { env, input: 'claude "fix it"\nclaude -p hi\nclaude mcp list\nexit\n', encoding: 'utf8', timeout: 10_000 })
-    const sid = /ARGS:--mcp-config \S+ --session-id ([0-9a-f-]{36}) fix it/.exec(fresh.stdout)?.[1]
+    const fresh = spawnSync(sh, args, { env, input: 'claude "fix it"\nclaude -p hi\nclaude mcp list\nclaude auth login\nexit\n', encoding: 'utf8', timeout: 10_000 })
+    const sid = /ARGS:--mcp-config=\S+ --session-id ([0-9a-f-]{36}) fix it/.exec(fresh.stdout)?.[1]
     expect(sid).toBeDefined()
     expect(fresh.stdout).toContain(`MARK:${sid}`)
-    expect(fresh.stdout).toContain(`ARGS:--mcp-config ${f.config} -p hi`)
-    expect(fresh.stdout).toContain(`ARGS:--mcp-config ${f.config} mcp list`)
+    expect(fresh.stdout).toContain(`ARGS:--mcp-config=${f.config} -p hi`)
+    // 하위 명령에는 아무것도 붙이지 않는다(--mcp-config가 뒤의 auth·login을 파일 이름으로 읽던 것)
+    expect(fresh.stdout).toContain('ARGS:mcp list\n')
+    expect(fresh.stdout).toContain('ARGS:auth login\n')
     expect(existsSync(mark)).toBe(false)
     if (!sh.endsWith('/sh')) expect(r.stdout).toContain('RC:yes')
     // 설정 파일이 없으면(앱을 끈 뒤) 그대로 부른다
@@ -714,8 +722,8 @@ describe('터미널의 claude를 앱에 잇기', () => {
     mkdirSync(join(own, '.claude-plugin'), { recursive: true })
     writeFileSync(join(own, '.claude-plugin', 'plugin.json'), '{"name":"krillspace"}')
     const r3 = spawnSync(sh, args, { env: { ...env, KRILLSPACE_PLUGIN: own, KRILLSPACE_PLUGIN_ALL: join(root, 'none') }, input: 'claude -p hi\nclaude mcp list\nexit\n', encoding: 'utf8', timeout: 10_000 })
-    expect(r3.stdout).toContain(`ARGS:--mcp-config ${f.config} --plugin-dir ${own} -p hi`)
-    expect(r3.stdout).toContain(`ARGS:--mcp-config ${f.config} mcp list`)
+    expect(r3.stdout).toContain(`ARGS:--mcp-config=${f.config} --plugin-dir ${own} -p hi`)
+    expect(r3.stdout).toContain('ARGS:mcp list\n')
   })
 
   it('예전 판이 넣은 이 앱의 항목만 빼고, 다른 서버와 사용자가 고친 항목은 둔다', () => {
