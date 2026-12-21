@@ -131,6 +131,7 @@ interface Commands {
   'term.saved': [Record<string, never>, { tabs: number; open: boolean }]
   'term.panel': [{ open: boolean }, void]
   'term.write': [{ id: string; data: string }, void]
+  'term.clipboard': [Record<string, never>, string]
   'term.resize': [{ id: string; cols: number; rows: number }, void]
   'term.close': [{ id: string }, TermTabs]
   'term.list': [Record<string, never>, TermInfo[]]

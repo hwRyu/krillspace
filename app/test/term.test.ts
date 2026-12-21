@@ -167,10 +167,20 @@ describe('터미널 세션', () => {
       ['term.resize', { id, cols: 80, rows: 24 }],
       ['term.close', { id }],
       ['term.snapshot', { id }],
+      ['term.clipboard', {}],
     ] as const) {
       expect(await codeOf(t.run(cmd, args, 'ai')), cmd).toBe('CORE-0011')
     }
     expect(t.ptys[0].written).toEqual([])
+  })
+
+  it('붙여넣기: 화면만 클립보드 글을 받는다(AI에게는 열지 않는다)', async () => {
+    const t = setup()
+    t.picks.clip = 'git status\n'
+    expect(await t.run('term.clipboard', {})).toBe('git status\n')
+    expect(await codeOf(t.run('term.clipboard', {}, 'ai'))).toBe('CORE-0011')
+    // 화면 밖(AI·플러그인)에 보이는 도구 목록에도 없다
+    expect(t.commands.outsideTools().some((x) => x.id === 'term.clipboard')).toBe(false)
   })
 
   it('로그에 입력, 출력, 환경 변수 값을 남기지 않고, 입력 명령은 기록을 쌓지 않는다', async () => {

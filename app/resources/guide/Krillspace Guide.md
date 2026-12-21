@@ -189,6 +189,7 @@ Some of these (new event, create channel and so on) can be done from the command
 - It is a real shell inside the app (a login shell on Mac, PowerShell on Windows; change it in **Settings > Terminal**).
 - It has tabs, split panes and groups (grouping tabs by job). When you restart the app, the layout and folders come back (programs that were running do not restart).
 - The dot before a tab: a blue dot means working, an orange dot means waiting for you, and a green dot means it finished while you were not looking.
+- **Copy and paste**: drag to select text, then right-click > **Copy**, **Paste**, **Select all**. On Mac use ⌘C and ⌘V. On Windows, **Ctrl+C** copies when text is selected (with nothing selected it still stops the program). Ctrl+Shift+C also copies, and **Ctrl+V** or Ctrl+Shift+V pastes. Inside programs that use the mouse, such as claude, hold Option (Mac) or Shift (Windows) while dragging to select.
 - ⌘/Ctrl+click a file path in terminal text to open that file in the preview.
   - Even when a narrow terminal splits a long path across two lines, it is treated as one path.
   - Even when the path is incomplete (broken at a space in a folder name, or relative to a different folder), the app looks for a file with the same name under that terminal's folder and opens it. If several files share the name, it picks the one whose path overlaps the most, then the one modified most recently.

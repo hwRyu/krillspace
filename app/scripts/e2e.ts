@@ -1388,6 +1388,45 @@ async function main() {
     await until('넣은 것 되돌림', async () => (await editorText(page)) === before)
     await page.click('[data-testid=terminal] .xterm')
   }
+  // 복사·붙여넣기: 글 위의 오른쪽 단추 메뉴(복사, 붙여넣기, 모두 선택). 윈도우·리눅스는 고른 글이 있을 때 Ctrl+C가 복사, Ctrl+V가 붙여넣기.
+  // 클립보드에 글자만 있거나 비어 있을 때만 하고, 끝나면 원래 글자로 되돌린다
+  const termClip = await app.evaluate(({ clipboard }) => ({ formats: clipboard.availableFormats(), text: clipboard.readText() }))
+  if (termClip.formats.every((f) => f.startsWith('text/'))) {
+    const clip = () => app.evaluate(({ clipboard }) => clipboard.readText())
+    const row = page.locator('[data-testid=terminal] .xterm-rows > div', { hasText: /^e2e-42\s*$/ }).first()
+    const box = (await row.boundingBox())!
+    // 고른 글이 없으면 복사는 꺼져 있다
+    await app.evaluate(({ clipboard }) => clipboard.writeText('e2e-clip-old'))
+    await page.click('[data-testid=terminal] .xterm-screen', { button: 'right', position: { x: 5, y: 5 } })
+    await page.waitForSelector('[data-testid=term-body-menu]')
+    await page.click('[data-testid=term-select-all]')
+    await page.waitForSelector('[data-testid=term-body-menu]', { state: 'detached' })
+    await page.mouse.click(box.x + 10, box.y + box.height / 2, { button: 'right' })
+    await page.click('[data-testid=term-copy]')
+    await until('모두 골라 복사', async () => (await clip()).includes('e2e-42') && (await clip()).includes('vault'))
+    await page.screenshot({ path: join(shots, '13a-terminal-copied.png') })
+    // 붙여넣기: 메뉴로 클립보드 글을 입력 줄에 넣는다(셸이 받아 실행)
+    await app.evaluate(({ clipboard }) => clipboard.writeText('echo e2e-pasted-$((3*5))'))
+    await page.click('[data-testid=terminal] .xterm-screen', { button: 'right', position: { x: 5, y: 5 } })
+    await page.screenshot({ path: join(shots, '13b-terminal-menu.png') })
+    await page.click('[data-testid=term-paste]')
+    await page.keyboard.press('Enter')
+    await until('붙여 넣은 명령 출력', async () => /e2e-pasted-15/.test(await termText(page)))
+    if (process.platform !== 'darwin') {
+      // 고른 글이 있으면 Ctrl+C는 복사(멈추기 신호를 보내지 않는다), Ctrl+V는 붙여넣기
+      await page.mouse.move(box.x + 1, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 5 })
+      await page.mouse.up()
+      await page.keyboard.press('Control+C')
+      await until('Ctrl+C로 복사', async () => (await clip()).includes('e2e-42'))
+      await app.evaluate(({ clipboard }) => clipboard.writeText('echo e2e-ctrlv-$((2*4))'))
+      await page.keyboard.press('Control+V')
+      await page.keyboard.press('Enter')
+      await until('Ctrl+V로 붙여 넣은 명령 출력', async () => /e2e-ctrlv-8/.test(await termText(page)))
+    }
+    await app.evaluate(({ clipboard }, text) => (text ? clipboard.writeText(text) : clipboard.clear()), termClip.text)
+  } else console.log('· (건너뜀) 터미널 복사·붙여넣기: 클립보드에 글자가 아닌 내용이 있어 건드리지 않음')
 
   step('터미널의 셸은 앱에 연결할 주소와 토큰을 환경 변수로 받는다. 화면은 토큰을 볼 수 없다')
   await page.keyboard.type('printf %s "$KRILLSPACE_MCP_URL $KRILLSPACE_MCP_TOKEN $KRILLSPACE_TERM_ID" > conn.txt\n')

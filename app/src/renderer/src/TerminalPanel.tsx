@@ -85,6 +85,14 @@ const panesOf = (n: TermNode): string[] => ('pane' in n ? [n.pane] : [...panesOf
 const withRatio = (n: TermNode, split: string, ratio: number): TermNode =>
   'pane' in n ? n : n.split === split ? { ...n, ratio } : { ...n, a: withRatio(n.a, split, ratio), b: withRatio(n.b, split, ratio) }
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
+/** 고른 글을 클립보드에(줄 끝 빈칸은 뺀다) */
+const copyTerm = (term: Terminal) => {
+  const text = term.getSelection().replace(/[ \t]+$/gm, '')
+  if (text) void navigator.clipboard.writeText(text)
+}
+/** 클립보드 글을 터미널에 붙여 넣는다(여러 줄은 터미널의 붙여넣기 방식으로, 셸이 한 번에 받는다) */
+const pasteTerm = (term: Terminal, onError: (e: unknown) => void) =>
+  void cmd('term.clipboard', {}).then((text) => text && term.paste(text), onError)
 
 export const TerminalPanel = forwardRef<TerminalHandle, Props>(function TerminalPanel(props, ref) {
   const [sessions, setSessions] = useState<TermInfo[]>([])
@@ -95,6 +103,18 @@ export const TerminalPanel = forwardRef<TerminalHandle, Props>(function Terminal
   const [renamingGroup, setRenamingGroup] = useState<{ id: string; text: string } | null>(null)
   /** 탭·묶음의 오른쪽 단추 메뉴 */
   const [tabMenu, setTabMenu] = useState<{ kind: 'tab' | 'group'; id: string; x: number; y: number } | null>(null)
+  /** 터미널 글 위의 오른쪽 단추 메뉴(복사, 붙여넣기, 모두 선택) */
+  const [bodyMenu, setBodyMenu] = useState<{ term: Terminal; x: number; y: number; sel: boolean } | null>(null)
+  useEffect(() => {
+    if (!bodyMenu) return
+    const shut = () => setBodyMenu(null)
+    window.addEventListener('mousedown', shut)
+    window.addEventListener('blur', shut)
+    return () => {
+      window.removeEventListener('mousedown', shut)
+      window.removeEventListener('blur', shut)
+    }
+  }, [bodyMenu])
   useEffect(() => {
     if (!tabMenu) return
     const shut = () => setTabMenu(null)
@@ -196,6 +216,28 @@ export const TerminalPanel = forwardRef<TerminalHandle, Props>(function Terminal
     term.loadAddon(fit)
     term.open(host)
     const v: View = { term, fit, host, exited: false }
+    // 복사·붙여넣기. mac은 편집 메뉴의 Cmd+C·Cmd+V가 그대로 된다. 윈도우·리눅스는 고른 글이 있을 때 Ctrl+C가 복사(고른 글이 없으면
+    // 그대로 ^C로 멈추기), Ctrl+Shift+C도 복사, Ctrl+V·Ctrl+Shift+V는 붙여넣기(윈도우 터미널과 같다)
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown' || bridge.platform === 'darwin' || !e.ctrlKey || e.altKey || e.metaKey) return true
+      const k = e.key.toLowerCase()
+      if (k === 'c' && (e.shiftKey || term.hasSelection())) {
+        e.preventDefault()
+        copyTerm(term)
+        term.clearSelection()
+        return false
+      }
+      if (k === 'v') {
+        e.preventDefault()
+        pasteTerm(term, cb.current.onError)
+        return false
+      }
+      return true
+    })
+    host.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      setBodyMenu({ term, x: Math.max(4, Math.min(e.clientX, window.innerWidth - 190)), y: e.clientY, sel: term.hasSelection() })
+    })
     // 글 속의 앱 링크와 파일 경로: Cmd/Ctrl+클릭하면 앱에서 연다(AI가 만든 문서·그림을 바로 보게)
     term.registerLinkProvider({
       provideLinks: (y, done) => {
@@ -865,6 +907,21 @@ export const TerminalPanel = forwardRef<TerminalHandle, Props>(function Terminal
         </aside>
       )}
       <div className="term-main">
+      {bodyMenu && (
+        <div className="channel-menu term-menu" role="menu" data-testid="term-body-menu" style={{ position: 'fixed', left: bodyMenu.x, top: bodyMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
+          <button role="menuitem" data-testid="term-copy" disabled={!bodyMenu.sel} onClick={() => (copyTerm(bodyMenu.term), setBodyMenu(null), bodyMenu.term.focus())}>
+            {t('Copy')}
+            <kbd>{bridge.platform === 'darwin' ? '⌘C' : 'Ctrl+C'}</kbd>
+          </button>
+          <button role="menuitem" data-testid="term-paste" onClick={() => (pasteTerm(bodyMenu.term, props.onError), setBodyMenu(null), bodyMenu.term.focus())}>
+            {t('Paste')}
+            <kbd>{bridge.platform === 'darwin' ? '⌘V' : 'Ctrl+V'}</kbd>
+          </button>
+          <button role="menuitem" data-testid="term-select-all" onClick={() => (bodyMenu.term.selectAll(), setBodyMenu(null), bodyMenu.term.focus())}>
+            {t('Select all')}
+          </button>
+        </div>
+      )}
       {tabMenu && (
         <div className="channel-menu term-menu" role="menu" data-testid="term-menu" style={{ position: 'fixed', left: tabMenu.x, top: tabMenu.y }} onMouseDown={(e) => e.stopPropagation()}>
           <button

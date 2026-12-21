@@ -105,6 +105,7 @@ export const main: Record<string, string> = {
   'Terminal tabs from last time': '지난번 터미널 탭',
   'Show or hide terminal panel': '터미널 패널 표시/숨기기',
   'Type in terminal': '터미널에 입력',
+  'Read the clipboard to paste into the terminal': '터미널에 붙여 넣을 클립보드 글 읽기',
   'Resize terminal': '터미널 크기 조절',
   'Close terminal': '터미널 닫기',
   'Restore terminal screen': '터미널 화면 복원',

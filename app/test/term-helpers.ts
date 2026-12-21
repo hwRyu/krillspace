@@ -100,8 +100,8 @@ export function setup(
   })
   const commands = new CommandRegistry(logger)
   const links = new LinkRegistry()
-  const picks = { folder: undefined as string | undefined }
-  registerTerm(term, commands, links, { bus, pickFolder: async () => picks.folder, channelDir: opts.channelDir ?? (() => process.cwd()) })
+  const picks = { folder: undefined as string | undefined, clip: '' }
+  registerTerm(term, commands, links, { bus, pickFolder: async () => picks.folder, channelDir: opts.channelDir ?? (() => process.cwd()), clipboardText: () => picks.clip })
   const run = (id: string, args: unknown, source: 'ui' | 'ai' = 'ui') => commands.execute(id, args, { opId: 'op1', source })
   return { term, ptys, events, ended, commands, links, logger, run, bus, picks }
 }

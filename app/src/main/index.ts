@@ -1,7 +1,7 @@
 // 메인 프로세스. 공통 기반을 만들고, 모듈을 등록하고, 창을 연다.
 // 화면은 Node에 접근하지 못한다(컨텍스트 격리, 샌드박스). 화면이 할 수 있는 일은 명령 호출뿐이다.
 
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Notification, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Notification, Tray } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { rename as fsRename } from 'node:fs/promises'
 import { basename, delimiter, dirname, join } from 'node:path'
@@ -854,6 +854,7 @@ async function main() {
   })
   registerTerm(term, commands, links, {
     bus,
+    clipboardText: () => clipboard.readText(),
     pickFolder: async () => {
       const r = await dialog.showOpenDialog(win!, { title: t('Folder to open terminal in'), properties: ['openDirectory'] })
       return r.canceled ? undefined : r.filePaths[0]

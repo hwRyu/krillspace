@@ -19,6 +19,8 @@ export interface TermModuleDeps {
   pickFolder(): Promise<string | undefined>
   /** 채널 AI가 일할 폴더(채널에 이은 폴더, 없으면 노트 폴더). AI가 읽을 수 없는 워크스페이스면 오류 */
   channelDir(ws: string, channel: string): string
+  /** OS 클립보드의 글(터미널에 붙여 넣기). 화면은 클립보드를 읽을 권한이 없어 메인이 읽어 준다 */
+  clipboardText(): string
 }
 
 export function registerTerm(term: TermManager, commands: CommandRegistry, links: LinkRegistry, d: TermModuleDeps): void {
@@ -185,6 +187,19 @@ export function registerTerm(term: TermManager, commands: CommandRegistry, links
     args: z.object({ open: z.boolean() }),
     run: (a) => term.setPanel(a.open),
   })
+  // 터미널의 붙여넣기(Ctrl+V, 오른쪽 단추 메뉴): 클립보드 글을 돌려준다. 화면에서만 부르고 AI에게는 열지 않는다(클립보드에는 암호 등이 있을 수 있다)
+  commands.register({
+    id: 'term.clipboard',
+    title: 'Read the clipboard to paste into the terminal',
+    module: 'term',
+    readOnly: true,
+    uiOnly: true,
+    noAi: true,
+    quiet: true,
+    args: z.object({}),
+    run: () => d.clipboardText().slice(0, MAX_INPUT),
+  })
+
   commands.register({
     id: 'term.write',
     title: 'Type in terminal',

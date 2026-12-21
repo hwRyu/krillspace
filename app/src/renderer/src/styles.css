@@ -773,6 +773,9 @@ h3 + .people-search { margin-bottom: 6px; }
 .channel-menu button { text-align: left; padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: var(--text); font-size: 13px; }
 .channel-menu button:hover { background: var(--hover, rgba(127, 127, 127, 0.15)); }
 .channel-menu button:disabled { opacity: 0.45; cursor: default; background: none; }
+/* 터미널 글 메뉴: 단축키는 오른쪽에 흐리게 */
+.term-menu button { display: flex; align-items: center; gap: 16px; }
+.term-menu button kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--muted); background: none; border: 0; padding: 0; }
 .channel-menu-label { padding: 4px 10px; font-size: 11px; }
 
 /* 아이콘 단추와 마우스를 올리면 뜨는 이름 */
