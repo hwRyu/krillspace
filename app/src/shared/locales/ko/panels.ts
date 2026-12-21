@@ -332,8 +332,8 @@ export const panels: Record<string, string> = {
   'Allowed workspaces': '허용한 워크스페이스',
   'None': '없음',
   'Built-in plugins': '기본 제공 플러그인',
-  'These plugins ship with the app. They start turned off. Review the permissions below and turn one on: its settings page appears under "Plugins" on the left, and a plugin with its own tab adds that tab to the left rail.':
-    '앱에 포함된 플러그인입니다. 처음에는 꺼져 있습니다. 아래 권한을 확인하고 켜면 설정·로그인 화면이 왼쪽 "플러그인" 탭에 생기고, 자기 탭이 있는 플러그인은 왼쪽 줄에 그 탭이 더해집니다.',
+  'These plugins ship with the app. They start turned off. Open a card (⌄) to review its permissions, then turn it on: its settings page appears under "Plugins" on the left, and a plugin with its own tab adds that tab to the left rail.':
+    '앱에 포함된 플러그인입니다. 처음에는 꺼져 있습니다. 카드를 펼쳐(⌄) 권한을 확인하고 켜면 설정·로그인 화면이 왼쪽 "플러그인" 탭에 생기고, 자기 탭이 있는 플러그인은 왼쪽 줄에 그 탭이 더해집니다.',
   'Developer mode': '개발자 모드',
   'Install and run unsigned plugins': '서명되지 않은 플러그인 설치 및 실행',
   'Plugins signed by a publisher you trust run without developer mode. Developer mode also installs and runs unsigned plugins and plugins from publishers you do not trust. Install only plugins you made or trust. Turning this off stops those plugins.': '신뢰하는 제작자가 서명한 플러그인은 개발자 모드 없이 실행됩니다. 개발자 모드를 켜면 서명되지 않은 플러그인과 신뢰하지 않는 제작자의 플러그인도 설치하고 실행할 수 있습니다. 직접 만들었거나 신뢰할 수 있는 플러그인만 설치하세요. 끄면 이러한 플러그인은 중지됩니다.',

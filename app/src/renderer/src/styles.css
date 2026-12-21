@@ -627,6 +627,15 @@ h3 + .people-search { margin-bottom: 6px; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* 접힌 플러그인 카드의 설명: 두 줄까지만, 누르면 펼친다 */
+.plugin-desc.short {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  cursor: pointer;
+  color: var(--muted);
+}
 .plugin-perms {
   margin: 4px 0;
   padding-left: 18px;

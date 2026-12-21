@@ -101,6 +101,9 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
   const replace = (next: PluginInfo) => setList((l) => l?.map((x) => (x.id === next.id ? next : x)) ?? l)
   // 고른 폴더의 설명서(plugin.json)가 틀렸을 때 고칠 곳. 플러그인을 만드는 사람이 보고 고친다
   const [issues, setIssues] = useState<string[] | null>(null)
+  /** 펼친 카드: 접힌 카드는 이름 줄과 설명 두 줄, 알릴 것(문제·오류·필요한 것 없음)과 고르는 것(워크스페이스·사이트 로그인)만 보인다 */
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (id: string) => setOpened((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])))
   const pick = async () => {
     setBusy(true)
     setIssues(null)
@@ -145,8 +148,10 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
 
   const item = (p: PluginInfo) => {
     const builtin = p.signature === 'builtin'
+    const shown = opened.has(p.id)
+    const needsOk = !p.requires?.some((r) => r.state !== 'ok')
     return (
-      <li key={p.id} className="plugin-item" data-testid="plugin-item">
+      <li key={p.id} className={`plugin-item${shown ? ' open' : ''}`} data-testid="plugin-item">
         <div className="plugin-row">
           <label>
             <input type="checkbox" data-testid="plugin-enable" checked={p.enabled} onChange={(e) => void setEnabled(p, e.target.checked)} />
@@ -164,6 +169,7 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
             </span>
           )}
           <span className="grow" />
+          <IconButton icon={shown ? 'chevronUp' : 'chevronDown'} label={shown ? t('Show less') : t('Show details')} data-testid="plugin-more" aria-expanded={shown} onClick={() => toggle(p.id)} />
           {p.code && p.enabled && (
             <button className="link" data-testid="plugin-restart" onClick={() => cmd('plugin.restart', { id: p.id }).then(replace, onError)}>
               {t('Restart')}
@@ -184,8 +190,18 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
             </button>
           )}
         </div>
-        {p.description && <p className="plugin-desc">{t(p.description)}</p>}
-        {p.requires?.length ? (
+        {p.description &&
+          (shown ? (
+            <p className="plugin-desc" data-testid="plugin-desc">
+              {t(p.description)}
+            </p>
+          ) : (
+            // 접힌 카드: 두 줄까지만. 누르면 펼친다
+            <p className="plugin-desc short" data-testid="plugin-desc" onClick={() => toggle(p.id)}>
+              {t(p.description)}
+            </p>
+          ))}
+        {p.requires?.length && (shown || !needsOk) ? (
           <p className={p.requires.some((r) => r.state !== 'ok') ? 'warn' : 'faint'} data-testid="plugin-requires">
             {t('Needs: {list}', { list: p.requires.map((r) => (r.state === 'ok' ? (r.name ?? r.id) : requireLine(r))).join(' · ') })}
           </p>
@@ -205,14 +221,18 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
             )}
           </p>
         )}
-        <ul className="plugin-perms">
-          {p.permissions.length === 0 && <li className="faint">{t('No permissions')}</li>}
-          {p.permissions.map((perm) => (
-            <li key={perm}>{permissionText(perm)}</li>
-          ))}
-        </ul>
-        {p.ai && <p className="faint" data-testid="plugin-ai">{pluginAiText(p.ai)}</p>}
-        {p.commands.length > 0 && <p className="faint">{t('Commands: {list}', { list: p.commands.map((c) => (c.readOnly ? commandTitle(c.title) : t('{title} (approval when AI calls it)', { title: commandTitle(c.title) }))).join(', ') })}</p>}
+        {shown && (
+          <>
+            <ul className="plugin-perms" data-testid="plugin-perms">
+              {p.permissions.length === 0 && <li className="faint">{t('No permissions')}</li>}
+              {p.permissions.map((perm) => (
+                <li key={perm}>{permissionText(perm)}</li>
+              ))}
+            </ul>
+            {p.ai && <p className="faint" data-testid="plugin-ai">{pluginAiText(p.ai)}</p>}
+            {p.commands.length > 0 && <p className="faint">{t('Commands: {list}', { list: p.commands.map((c) => (c.readOnly ? commandTitle(c.title) : t('{title} (approval when AI calls it)', { title: commandTitle(c.title) }))).join(', ') })}</p>}
+          </>
+        )}
         {p.permissions.some((x) => x.startsWith('chat.')) && (
           <div className="plugin-ws">
             <span className="faint">{t('Allowed workspaces')}</span>
@@ -278,7 +298,7 @@ export function PluginsPanel({ s, apply, onError, flash, onGuide }: { s: AppSett
       {builtins.length > 0 && (
         <>
           <h3>{t('Built-in plugins')}</h3>
-          <p className="faint">{t('These plugins ship with the app. They start turned off. Review the permissions below and turn one on: its settings page appears under "Plugins" on the left, and a plugin with its own tab adds that tab to the left rail.')}</p>
+          <p className="faint">{t('These plugins ship with the app. They start turned off. Open a card (⌄) to review its permissions, then turn it on: its settings page appears under "Plugins" on the left, and a plugin with its own tab adds that tab to the left rail.')}</p>
           <ul className="plugin-list" data-testid="plugin-builtins">
             {builtins.map(item)}
           </ul>
