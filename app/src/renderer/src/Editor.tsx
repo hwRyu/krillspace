@@ -39,7 +39,8 @@ const highlight = HighlightStyle.define([
 ])
 
 export const editorTheme = EditorView.theme({
-  '&': { height: '100%', fontSize: '15px', color: 'var(--text)', backgroundColor: 'transparent' },
+  // 편집기 안의 쌓임 순서(찾기 창 z-index 300, 줄 번호 200 등)가 앱의 메뉴·툴팁(60·100)을 덮지 않게 편집기를 따로 쌓는다
+  '&': { height: '100%', fontSize: '15px', color: 'var(--text)', backgroundColor: 'transparent', isolation: 'isolate' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--sans)', lineHeight: '1.7', overflow: 'auto' },
   '.cm-content': { padding: '8px 0 40vh', maxWidth: 'var(--doc-width)', margin: '0 auto', caretColor: 'var(--accent)' },
