@@ -340,7 +340,8 @@ export interface AgentTodo {
 
 /**
  * AI가 맡긴 일 하나: 서브에이전트(agent) 또는 뒤에서 돌린 셸(shell). 단계 목록 아래에 그 AI의 하위로 보인다.
- * tools: 그 일이 쓴 도구 수, ms: 걸린 시간, last: 하는 중이면 마지막으로 쓴 도구
+ * tools: 그 일이 쓴 도구 수, ms: 걸린 시간, last: 하는 중이면 마지막으로 쓴 도구,
+ * type: 서브에이전트의 종류(Explore 등, 정한 것만), note: 하는 중이면 그 서브에이전트가 마지막으로 쓴 글(끝나면 지움)
  */
 export interface AgentTask {
   id: string
@@ -350,6 +351,8 @@ export interface AgentTask {
   tools?: number
   ms?: number
   last?: string
+  type?: string
+  note?: string
 }
 
 /** 맡기는 칸에 올려 둔 파일(아직 보내지 않음) */

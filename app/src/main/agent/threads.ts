@@ -17,7 +17,7 @@ import type { JsonFile } from '../core/store'
 import type { Secrets } from '../mcp/allow'
 import { MODEL_ID } from './models'
 import { MAX_SHOW_TEXT, MAX_SHOW_TITLE, MAX_SHOWS } from './runner'
-import { MAX_TASK_TEXT, MAX_TASKS, MAX_TODO_TEXT, MAX_TODOS } from './todos'
+import { MAX_TASK_NOTE, MAX_TASK_TEXT, MAX_TASKS, MAX_TODO_TEXT, MAX_TODOS } from './todos'
 
 /** 대화 하나에 두는 차례 수(넘으면 오래된 것부터 화면에서 뺀다. 에이전트는 계속 기억한다) */
 export const MAX_TURNS = 100
@@ -117,6 +117,8 @@ const runShape = z
             tools: z.number().int().min(0).optional(),
             ms: z.number().int().min(0).optional(),
             last: z.string().max(60).optional(),
+            type: z.string().max(40).optional(),
+            note: z.string().max(MAX_TASK_NOTE).optional(),
           })
           .strict(),
       )

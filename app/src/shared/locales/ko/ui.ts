@@ -2477,6 +2477,7 @@ export const ui: Record<string, string> = {
   "Handed off {done}/{total}": "맡긴 일 {done}/{total}",
   "Handed off": "맡긴 일",
   "Command running in the background": "뒤에서 도는 명령",
+  "Kind of subagent": "서브에이전트 종류",
   "{n} tools": "도구 {n}번",
   "{m}m {s}s": "{m}분 {s}초",
   "AI for this conversation": "이 대화를 맡을 AI",

@@ -83,6 +83,7 @@ export function claudeTodoResult(run: AgentRun, id: unknown, content: unknown): 
 
 export const MAX_TASKS = 30
 export const MAX_TASK_TEXT = 200
+export const MAX_TASK_NOTE = 300
 
 const TASK_KINDS: Record<string, AgentTask['kind']> = { local_agent: 'agent', remote_agent: 'agent', local_workflow: 'agent', named_agent: 'agent', in_process_teammate: 'agent', local_bash: 'shell' }
 const TASK_ENDS: Record<string, AgentTask['state']> = { completed: 'done', failed: 'failed', stopped: 'stopped', killed: 'stopped' }
@@ -115,7 +116,11 @@ export function claudeTaskCall(run: AgentRun, name: string, id: unknown, input: 
   const a = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const bg = a.run_in_background === true
   let t: AgentTask | undefined
-  if (name === 'Agent' || name === 'Task') t = { id: id.slice(0, 100), kind: 'agent', text: str(a.description, MAX_TASK_TEXT) || str(a.prompt, 80) || name, state: 'doing' }
+  if (name === 'Agent' || name === 'Task') {
+    t = { id: id.slice(0, 100), kind: 'agent', text: str(a.description, MAX_TASK_TEXT) || str(a.prompt, 80) || name, state: 'doing' }
+    const type = str(a.subagent_type, 40)
+    if (type) t.type = type
+  }
   else if (name === 'Bash' && bg) t = { id: id.slice(0, 100), kind: 'shell', text: str(a.description, MAX_TASK_TEXT) || str(a.command, 80) || name, state: 'doing' }
   if (!t) return false
   if (bg) bookOf(run).background.add(t.id)
@@ -164,6 +169,7 @@ export function claudeTaskEvent(run: AgentRun, e: Record<string, unknown>): bool
   if (e.subtype === 'task_notification') {
     t.state = TASK_ENDS[String(e.status)] ?? 'done'
     delete t.last
+    delete t.note
     return true
   }
   return false
@@ -176,6 +182,15 @@ export function closeTasks(run: AgentRun): void {
     t.state = run.state === 'done' ? 'done' : 'stopped'
     delete t.last
   }
+  for (const t of run.tasks ?? []) delete t.note
+}
+
+/** 서브에이전트가 쓴 글: 그 일이 하는 중이면 그 줄 아래에 보일 마지막 글로. 맡긴 일이 아니면 false(진행 글로 보인다) */
+export function claudeTaskNote(run: AgentRun, parent: unknown, text: string): boolean {
+  const t = findTask(run, typeof parent === 'string' ? parent : undefined)
+  if (!t || t.kind !== 'agent') return false
+  if (t.state === 'doing') t.note = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TASK_NOTE)
+  return true
 }
 
 /** 아직 하는 중인 맡긴 일이 있는가 */

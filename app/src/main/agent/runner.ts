@@ -18,7 +18,7 @@ import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
 import { codexHookConfig, codexOwn, type CodexOwn } from './codexown'
-import { claudeTaskCall, claudeTaskEvent, claudeTaskResult, claudeTodo, claudeTodoResult, closeTasks, setTodos, tasksPending, TODO_NOTE } from './todos'
+import { claudeTaskCall, claudeTaskEvent, claudeTaskNote, claudeTaskResult, claudeTodo, claudeTodoResult, closeTasks, setTodos, tasksPending, TODO_NOTE } from './todos'
 
 /**
  * 언제 멈추는가(설정 > AI의 "긴 작업", limit이 없으면 이것).
@@ -432,8 +432,8 @@ export function applyLine(run: AgentRun, line: string): boolean {
         if (!e.parent_tool_use_id && claudeTaskCall(run, c.name, c.id, c.input)) changed = true
         changed = addStep(run, c.name.startsWith(APP_TOOLS) ? c.name.slice(APP_TOOLS.length) : c.name) || changed
       } else if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
-        // 일하는 도중에 쓴 글(서브에이전트의 것도)은 진행 글로만 보인다. 답은 차례가 끝날 때 온 result
-        run.progress = c.text.trim().slice(0, MAX_PROGRESS)
+        // 맡긴 서브에이전트의 글은 그 줄 아래에, 그 밖에 일하는 도중에 쓴 글은 진행 글로만 보인다. 답은 차례가 끝날 때 온 result
+        if (!claudeTaskNote(run, e.parent_tool_use_id, c.text)) run.progress = c.text.trim().slice(0, MAX_PROGRESS)
         changed = true
       }
     }

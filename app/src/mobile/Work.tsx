@@ -285,12 +285,16 @@ function Todos({ run, open }: { run: AgentRun; open: boolean }) {
               const meta = taskMeta(x, run)
               return (
                 <li key={x.id} className={`m-task ${state}`}>
-                  <span className="m-task-mark" role="img" aria-label={TASK_STATE[state]()}>
-                    {state === 'done' ? <Icon name="check" size={10} /> : state === 'failed' ? <Icon name="close" size={10} /> : state === 'doing' ? <span className="m-dot running" /> : null}
-                  </span>
-                  {x.kind === 'shell' && <Icon name="terminal" size={14} />}
-                  <span className="m-task-text">{x.text}</span>
-                  {meta && <span className="m-task-meta">{meta}</span>}
+                  <div className="m-task-row">
+                    <span className="m-task-mark" role="img" aria-label={TASK_STATE[state]()}>
+                      {state === 'done' ? <Icon name="check" size={10} /> : state === 'failed' ? <Icon name="close" size={10} /> : state === 'doing' ? <span className="m-dot running" /> : null}
+                    </span>
+                    {x.kind === 'shell' && <Icon name="terminal" size={14} />}
+                    <span className="m-task-text">{x.text}</span>
+                    {x.type && <span className="m-task-type">{x.type}</span>}
+                    {meta && <span className="m-task-meta">{meta}</span>}
+                  </div>
+                  {state === 'doing' && x.note && <div className="m-task-note">{x.note}</div>}
                 </li>
               )
             })}

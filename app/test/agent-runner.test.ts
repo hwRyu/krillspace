@@ -366,7 +366,7 @@ describe('뒤에서 도는 에이전트', () => {
     const id = t.runner.list()[0].id
     // 뒤에서 돌린 서브에이전트 둘과 셸 하나, 그 자리에서 끝나는 서브에이전트 하나
     p.line({ type: 'assistant', message: { content: [
-      { type: 'tool_use', id: 'tu1', name: 'Agent', input: { description: 'LE 화면 정리', prompt: '...', run_in_background: true } },
+      { type: 'tool_use', id: 'tu1', name: 'Agent', input: { description: 'LE 화면 정리', prompt: '...', subagent_type: 'Explore', run_in_background: true } },
       { type: 'tool_use', id: 'tu2', name: 'Agent', input: { description: 'PP 화면 정리', prompt: '...', run_in_background: true } },
       { type: 'tool_use', id: 'tu3', name: 'Bash', input: { command: 'npm test', description: '시험 돌리기', run_in_background: true } },
       { type: 'tool_use', id: 'tu4', name: 'Agent', input: { description: '메타 DB 확인', prompt: '...' } },
@@ -380,9 +380,13 @@ describe('뒤에서 도는 에이전트', () => {
     // 뒤에서 돌린 것은 도구의 답(시작했다는 알림)이 와도 끝나지 않고, 그 자리의 서브에이전트는 답이 오면 끝난다
     p.line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'Async agent launched' }, { type: 'tool_result', tool_use_id: 'tu4', content: 'ok' }] } })
     p.line({ type: 'system', subtype: 'task_progress', task_id: 'a1', tool_use_id: 'tu1', usage: { tool_uses: 12, duration_ms: 65_000 }, last_tool_name: 'Grep' })
+    // 맡긴 서브에이전트의 글은 그 줄의 마지막 글로(진행 글이 아니다), 모르는 곳의 글은 진행 글로
+    p.line({ type: 'assistant', parent_tool_use_id: 'tu1', message: { content: [{ type: 'text', text: '  Now\n COMMON.  ' }] } })
+    p.line({ type: 'assistant', parent_tool_use_id: 'zz', message: { content: [{ type: 'text', text: '다른 곳' }] } })
     await wait()
+    expect(t.changed.at(-1)!.progress).toBe('다른 곳')
     expect(t.changed.at(-1)!.tasks).toEqual([
-      { id: 'tu1', kind: 'agent', text: 'LE 화면 9개 정리', state: 'doing', tools: 12, ms: 65_000, last: 'Grep' },
+      { id: 'tu1', kind: 'agent', text: 'LE 화면 9개 정리', state: 'doing', tools: 12, ms: 65_000, last: 'Grep', type: 'Explore', note: 'Now COMMON.' },
       { id: 'tu2', kind: 'agent', text: 'PP 화면 정리', state: 'doing' },
       { id: 'tu3', kind: 'shell', text: '시험 돌리기', state: 'doing' },
       { id: 'tu4', kind: 'agent', text: '메타 DB 확인', state: 'done' },
@@ -392,7 +396,7 @@ describe('뒤에서 도는 에이전트', () => {
     p.line({ type: 'system', subtype: 'task_notification', task_id: 'b1', tool_use_id: 'tu3', status: 'failed' })
     await wait()
     expect(t.changed.at(-1)).toMatchObject({ state: 'running', waiting: true })
-    expect(t.changed.at(-1)!.tasks!.map((x) => [x.id, x.state, x.tools, x.last])).toEqual([
+    expect(t.changed.at(-1)!.tasks!.map((x) => [x.id, x.state, x.tools, x.last ?? x.note])).toEqual([
       ['tu1', 'done', 40, undefined],
       ['tu2', 'doing', undefined, undefined],
       ['tu3', 'failed', undefined, undefined],

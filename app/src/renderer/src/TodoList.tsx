@@ -43,18 +43,30 @@ export function TodoList({ run, open }: { run: AgentRun; open: boolean }) {
               const meta = taskMeta(x, run)
               return (
                 <li key={x.id} className={`agent-task ${state}`} data-state={state} data-kind={x.kind} data-testid="agent-task">
-                  <span className="agent-task-mark" role="img" aria-label={TASK_STATE[state]()}>
-                    {state === 'done' ? <Icon name="check" /> : state === 'failed' ? <Icon name="close" /> : state === 'doing' ? <span className="term-dot working" /> : null}
-                  </span>
-                  {x.kind === 'shell' && (
-                    <span className="agent-task-kind" data-tip={t('Command running in the background')}>
-                      <Icon name="terminal" />
+                  <div className="agent-task-row">
+                    <span className="agent-task-mark" role="img" aria-label={TASK_STATE[state]()}>
+                      {state === 'done' ? <Icon name="check" /> : state === 'failed' ? <Icon name="close" /> : state === 'doing' ? <span className="term-dot working" /> : null}
                     </span>
+                    {x.kind === 'shell' && (
+                      <span className="agent-task-kind" data-tip={t('Command running in the background')}>
+                        <Icon name="terminal" />
+                      </span>
+                    )}
+                    <span className="agent-task-text" title={x.text}>
+                      {x.text}
+                    </span>
+                    {x.type && (
+                      <span className="agent-task-type" data-testid="agent-task-type" data-tip={t('Kind of subagent')}>
+                        {x.type}
+                      </span>
+                    )}
+                    {meta && <span className="agent-task-meta">{meta}</span>}
+                  </div>
+                  {state === 'doing' && x.note && (
+                    <div className="agent-task-note" data-testid="agent-task-note" title={x.note}>
+                      {x.note}
+                    </div>
                   )}
-                  <span className="agent-task-text" title={x.text}>
-                    {x.text}
-                  </span>
-                  {meta && <span className="agent-task-meta">{meta}</span>}
                 </li>
               )
             })}
