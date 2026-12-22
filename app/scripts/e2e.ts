@@ -5564,12 +5564,13 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await phone.locator('[data-testid=m-refs] .m-back').click()
   await phoneAsk.pressSequentially('@')
   await phone.click('[data-testid=m-ref]:has-text("@개발팀")')
-  assert.equal(await phoneAsk.inputValue(), 'e2e-phone-ref 정리해 줘 ', '고르면 친 @도 빠진다')
+  assert.equal(await phoneAsk.inputValue(), 'e2e-phone-ref 정리해 줘 @개발팀 ', '사람·그룹은 글에 @이름으로 남는다')
   assert.equal(await phone.locator('[data-testid=m-ref-chip]').count(), 2)
   await phone.screenshot({ path: join(shots, '17z2-phone-work-refs.png') })
   await phone.click('.m-tab:not([hidden]) .m-send')
-  // 채널은 대화에 이름으로 남고(사람은 남기지 않는다), 보내면 칩은 비워진다
+  // 채널도 사람도 대화에 이름으로 남고, 보내면 칩은 비워진다
   await phone.waitForSelector('.m-turn:has(.m-ask:has-text("e2e-phone-ref")) .m-steer-tag:has-text("배포")')
+  await phone.waitForSelector('.m-turn:has(.m-ask:has-text("e2e-phone-ref")) .m-steer-tag:has-text("@개발팀")')
   assert.equal(await phone.locator('[data-testid=m-ref-chip]').count(), 0)
   await phone.waitForSelector('.m-turn.done:has(.m-ask:has-text("e2e-phone-ref"))', { timeout: 20_000 })
   await phoneTab.locator('.m-back').click()

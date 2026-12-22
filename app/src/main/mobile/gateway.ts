@@ -863,10 +863,10 @@ export class MobileGateway {
         const thread = call.thread === 'new' ? null : ((await exec('agent.readThread', { project: call.project, id: call.thread })) as AgentThread | null)
         const running = thread?.runs.find((r) => r.state === 'running')
         const attach = Array.isArray(call.attach) && call.attach.length ? call.attach : undefined
-        // #·@로 붙인 것: 맞지 않는 것은 버린다. 글 끝에 읽을 링크로 적고, 실행 기록에는 앱에서 열 수 있는 링크만(사람은 빼고) 남긴다(PC와 같다)
+        // #·@로 붙인 것: 맞지 않는 것은 버린다. 글 끝에 읽을 링크로 적고, 실행 기록에도 남긴다(사람·그룹은 이름만, PC와 같다)
         const refs = Array.isArray(call.refs) ? call.refs.slice(0, 20).flatMap((r) => { const ok = refShape.safeParse(r); return ok.success ? [ok.data] : [] }) : []
         const body = text + refsText(refs)
-        const runRefs = refs.filter((r) => r.kind !== 'person' && r.kind !== 'group').map((r) => ({ title: r.title, link: r.link.split('?')[0] }))
+        const runRefs = refs.map((r) => ({ title: r.title, link: r.link.split('?')[0] }))
         // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다(PC 화면과 같다)
         if (running && attach) throw new AppError('AGENT-0036', { reason: 'attach' })
         if (running) {

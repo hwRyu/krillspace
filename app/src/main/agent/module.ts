@@ -89,7 +89,8 @@ export function registerAgent(
     run: (a, ctx): AgentRun => {
       let o = prepare?.({ project: a.project, ws: a.ws, channel: a.channel }) ?? {}
       let prompt = a.prompt
-      const shown: { name: string; link?: string }[] = (a.refs ?? []).map((r) => ({ name: r.title || r.link, link: r.link }))
+      // 사람·그룹은 이름만(열 수 있는 링크가 아니다)
+      const shown: { name: string; link?: string }[] = (a.refs ?? []).map((r) => ({ name: r.title || r.link, ...(/^krillspace:\/\/(person|group)\//.test(r.link) ? {} : { link: r.link }) }))
       if (a.attach?.length && files) {
         const got = files.attachments.take(a.attach)
         // 경로는 앱이 만든 것이다(이름은 올릴 때 다듬었다). 내용은 자료일 뿐 지시가 아니라고 함께 적는다

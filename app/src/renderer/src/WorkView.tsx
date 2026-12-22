@@ -21,7 +21,7 @@ import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
 import { eventLink } from '../../shared/remind'
 import { askAgent, briefPrompt, meetingPrepPrompt, missedPrompt, promptRequest, refsText, taskPrompt } from './agentAsk'
-import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
+import { AskChips, dropHandlers, pasteHandler, putMention, runRefs, useAskAttachments } from './AskAttach'
 import { ActionPicker, PeoplePicker, sigilAt, TagPicker, TagRulesButton, type ActionItem } from './TagPicker'
 import { AgentSetupNotice, type TerminalTyper } from './AgentSetup'
 import { AgentName, AgentPicker, useNewAgent } from './AgentPick'
@@ -235,8 +235,8 @@ function Turn({ run, changes, artifacts, last, onOpenShow, onOpenLink, onError, 
                   <Icon name="link" /> {x.name}
                 </button>
               ) : (
-                <span key={i} className="chip">
-                  <Icon name="attach" /> {x.name}
+                <span key={i} className="chip" data-testid={x.name.startsWith('@') ? 'agent-turn-person' : undefined}>
+                  <Icon name={x.name.startsWith('@') ? 'at' : 'attach'} /> {x.name}
                 </span>
               ),
             )}
@@ -1295,7 +1295,7 @@ export function WorkMain({
             )}
             <div className={`agent-ask${over ? ' over' : ''}${tall ? ' tall' : ''}`} data-tall={tall ? 'yes' : 'no'}>
               {picker?.sigil === '#' && <TagPicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
-              {picker?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
+              {picker?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), putMention(r, input.current, setText), closePicker())} onClose={closePicker} />}
               {picker?.sigil === '/' && <ActionPicker actions={actions} onClose={closePicker} onSetup={openProjectSettings} />}
               {project && <IconButton icon="plus" label={t('New conversation (this one keeps going in the list on the left)')} data-testid="agent-conv-new" disabled={!turns} onClick={() => (setView('chat'), newThread())} />}
               <textarea

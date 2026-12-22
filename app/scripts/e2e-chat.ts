@@ -465,6 +465,13 @@ async function main() {
   await a.page.keyboard.press('Escape')
   await a.page.waitForSelector('[data-testid=person-picker]', { state: 'detached' })
   assert.equal(await a.page.inputValue('[data-testid=agent-ask-input]'), '@')
+  await a.page.fill('[data-testid=agent-ask-input]', '이 사람 글 정리 ')
+  await a.page.keyboard.press('@')
+  await a.page.locator('[data-testid=person-picker] [data-testid=tag-hit]:has-text("@")').first().click()
+  await a.page.waitForSelector('[data-testid=person-picker]', { state: 'detached' })
+  assert.match(await a.page.inputValue('[data-testid=agent-ask-input]'), /^이 사람 글 정리 @\S/, '고른 사람이 글에 @이름으로 들어간다')
+  await a.page.waitForSelector('[data-testid=ask-ref]:has-text("@")')
+  await a.page.click('[data-testid=ask-ref]:has-text("@") [data-testid=ask-ref-remove]')
   await a.page.fill('[data-testid=agent-ask-input]', '')
   // AI에게 숨긴 채널은 흐리게 보이고 눌러도 붙지 않는다
   await value(a.page, 'chat.setAiHidden', { ws, channel: channelId, hidden: true })

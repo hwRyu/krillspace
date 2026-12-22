@@ -358,15 +358,18 @@ export function Composer({
   const [tag, setTag] = useState<{ sigil: '#' | '@'; typed: boolean } | null>(null)
   const addRef = (r: RefLine) => {
     if (!refs) return
-    if (tag?.typed) {
-      const cut = text.slice(0, -1)
-      setText(cut)
-      setCaret(cut.length)
+    // 사람·그룹은 글 안에 "@이름 "으로 남긴다(AI가 글 속 @이름이 그 사람임을 알고, 대화에도 보인다). #은 친 글자를 지우고 이름표로만
+    const mention = r.kind === 'person' || r.kind === 'group' ? `${r.title.split(' · ')[0]} ` : ''
+    const base = tag?.typed ? text.slice(0, -1) : text
+    const next = mention ? `${base}${base && !/\s$/.test(base) ? ' ' : ''}${mention}` : base
+    if (next !== text) {
+      setText(next)
+      setCaret(next.length)
     }
     // 같은 것을 다시 고르면 그 자리의 것을 바꾼다(채널의 기간을 바꿔 고를 때)
     refs.set(refs.list.some((x) => x.link === r.link) ? refs.list.map((x) => (x.link === r.link ? r : x)) : refs.list.length >= MAX_REFS ? refs.list : [...refs.list, r])
     setTag(null)
-    moveTo.current = tag?.typed ? text.length - 1 : text.length
+    moveTo.current = next.length
   }
   const typed = (v: string, at: number) => {
     // 글 끝에서(앞이 비었거나 빈칸) #·@를 치면 고르기 화면(PC 작업 탭과 같다)

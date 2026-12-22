@@ -382,7 +382,7 @@ function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: A
     <section className={`m-turn ${run.state}`}>
       <div className="m-ask">
         {run.ask ?? run.title}
-        {run.attach?.length ? <span className="m-steer-tag">📎 {run.attach.map((a) => a.name).join(', ')}</span> : null}
+        {run.attach?.length ? <span className="m-steer-tag">{run.attach.map((a) => (a.name.startsWith('@') ? a.name : `📎 ${a.name}`)).join(', ')}</span> : null}
       </div>
       {run.steers?.map((s, i) => (
         <div key={i} className={`m-ask m-steer${s.failed ? ' failed' : ''}`}>

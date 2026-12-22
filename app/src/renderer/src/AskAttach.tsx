@@ -39,8 +39,27 @@ export interface AskRef {
   thread?: string
 }
 
-/** 실행 기록에 남길 붙임: 앱에서 열 수 있는 링크만(양식은 그 채널로). 사람·업무 대화는 남기지 않는다 */
-export const runRefs = (refs: AskRef[]) => refs.filter((r) => r.kind !== 'person' && r.kind !== 'group' && r.kind !== 'thread').map((r) => ({ title: refTitle(r), link: r.link.split('?')[0] }))
+/**
+ * 사람·그룹을 고르면 글 안의 커서 자리에 "@이름 "을 넣는다(채팅과 같다). 글 속 @이름이 끝에 적힌 붙임의 그 사람임을 AI가 알고,
+ * 보낸 대화에도 누구에게 맡긴 일인지 보인다. 다른 것(#)은 이름표로만 붙는다
+ */
+export function putMention(r: AskRef, el: HTMLTextAreaElement | null, setText: (f: (v: string) => string) => void): void {
+  if (r.kind !== 'person' && r.kind !== 'group') return
+  const name = `${r.title.split(' · ')[0]} `
+  const at = el ? el.selectionStart : null
+  let caret = 0
+  setText((v) => {
+    const i = at ?? v.length
+    const before = v.slice(0, i)
+    const pad = before && !/\s$/.test(before) ? ' ' : ''
+    caret = before.length + pad.length + name.length
+    return before + pad + name + v.slice(i)
+  })
+  requestAnimationFrame(() => el?.setSelectionRange(caret, caret))
+}
+
+/** 실행 기록에 남길 붙임(양식은 그 채널로). 사람·그룹도 이름으로 남는다(대화에 누구를 붙였는지 보이게, 링크로 열지는 않는다). 업무 대화는 남기지 않는다 */
+export const runRefs = (refs: AskRef[]) => refs.filter((r) => r.kind !== 'thread').map((r) => ({ title: refTitle(r), link: r.link.split('?')[0] }))
 
 /** 칩과 보낸 글에 보일 이름(채널은 기간을 붙인다) */
 export const refTitle = (r: AskRef) => (r.range ? `${r.title} · ${rangeLabel(r.range)}` : r.title)

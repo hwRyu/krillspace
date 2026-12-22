@@ -11,7 +11,7 @@ import type { AgentRun, AgentThread, AgentThreadInfo, AiConfigView, AiProject } 
 import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
 import { refsText, taskPrompt } from './agentAsk'
-import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
+import { AskChips, dropHandlers, pasteHandler, putMention, runRefs, useAskAttachments } from './AskAttach'
 import { bridge, cmd, CommandError } from './api'
 import { Icon, IconButton } from './Icon'
 import { RunProgress, toolCount } from './RunProgress'
@@ -72,7 +72,7 @@ function Turn({ run, thread, onError }: { run: AgentRun; thread: AgentThread; on
           <span className="agent-turn-attach" data-testid="asker-turn-attach">
             {run.attach.map((x, i) => (
               <span key={i} className="chip">
-                <Icon name={x.link ? 'link' : 'attach'} /> {x.name}
+                <Icon name={x.link ? 'link' : x.name.startsWith('@') ? 'at' : 'attach'} /> {x.name}
               </span>
             ))}
           </span>
@@ -303,7 +303,7 @@ export function QuickAsk() {
           />
         )}
         {tag?.sigil === '#' && <TagPicker onPick={(r) => (attach.addRef(r), closeTag())} onClose={closeTag} />}
-        {tag?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), closeTag())} onClose={closeTag} />}
+        {tag?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), putMention(r, input.current, setText), closeTag())} onClose={closeTag} />}
         {!picking && <IconButton icon="hash" label={t('Point to a channel, message, form, note, file or event (or type #)')} data-testid="asker-tag" aria-pressed={tag?.sigil === '#'} onClick={() => setTag((v) => (v?.sigil === '#' ? null : { sigil: '#', key: false }))} />}
         {!picking && <TagRulesButton />}
         {!picking && <IconButton icon="agent" label={answering ? t('The AI is still answering') : `${t('Ask')} (Enter)`} data-testid="asker-send" disabled={!text.trim() || busy || answering || attach.busy > 0} onClick={send} />}
