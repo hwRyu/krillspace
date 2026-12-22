@@ -354,7 +354,9 @@ export const claudeInput = (text: string): string => `${JSON.stringify({ type: '
 
 /**
  * Claude Code가 되돌려 보낸 사용자의 말(--replay-user-messages)의 글. 끼어든 말이 에이전트에 닿았는지 본다.
- * 도구 결과(tool_result)를 담은 user 줄은 아니다
+ * 도구 결과(tool_result)를 담은 user 줄은 아니다.
+ * 진짜 Claude Code로 확인함(2026-12-22): 입력을 읽을 때가 아니라, 하던 도구가 끝나고 그 말을 대화에 넣을 때 돌려보낸다
+ * ({type:'user', isReplay:true, message.content: 보낸 글}). 그래서 '받음'은 이번 답에 들어갔다는 뜻이다
  */
 export function claudeReplayText(line: string): string | undefined {
   let e: { type?: unknown; isReplay?: unknown; message?: { content?: unknown } }
