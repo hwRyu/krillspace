@@ -38,7 +38,7 @@ const highlight = HighlightStyle.define([
   { tag: tags.list, color: 'var(--text)' },
 ])
 
-const theme = EditorView.theme({
+export const editorTheme = EditorView.theme({
   '&': { height: '100%', fontSize: '15px', color: 'var(--text)', backgroundColor: 'transparent' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--sans)', lineHeight: '1.7', overflow: 'auto' },
@@ -71,7 +71,7 @@ const theme = EditorView.theme({
 })
 
 /** 찾기 창의 말(CodeMirror의 영어 문구 → 화면 언어) */
-const searchPhrases = () =>
+export const searchPhrases = () =>
   EditorState.phrases.of({
     Find: t('Find'),
     Replace: t('Replace'),
@@ -378,7 +378,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
           syntaxHighlighting(classHighlighter),
           EditorView.lineWrapping,
           ...(props.readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: '0' }) /* 읽기 전용이어도 눌러 포커스를 받아 Cmd/Ctrl+F가 든다 */] : [placeholder(t('Start writing in Markdown'))]),
-          theme,
+          editorTheme,
           EditorView.updateListener.of((u) => {
             if (!props.readOnly) trackMenu(u)
             if (!u.docChanged) return

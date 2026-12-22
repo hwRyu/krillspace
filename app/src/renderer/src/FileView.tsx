@@ -6,6 +6,7 @@ import type { FilePreview, ViewerStage } from '../../shared/api'
 import { bridge, cmd } from './api'
 import { t, getLang } from '../../shared/i18n'
 import { Editor, type EditorHandle } from './Editor'
+import { CodeView, type CodeViewHandle } from './CodeView'
 import { formatSize, KIND_LABEL } from './FilesPane'
 import { IconButton } from './Icon'
 import { FullButton } from './fullview'
@@ -93,8 +94,9 @@ export function FileView(props: Props) {
       () => props.flash(t('No file at that link: {path}', { path: link })),
     )
   }
-  // MD 파일 안 찾기(돋보기 단추)
+  // MD·글 파일 안 찾기(돋보기 단추)
   const md = useRef<EditorHandle>(null)
+  const code = useRef<CodeViewHandle>(null)
   const leaveFull = () => props.full?.full && props.full.onToggle()
   const linkInto = async (then: (markdown: string) => void | Promise<void>) => {
     try {
@@ -119,7 +121,7 @@ export function FileView(props: Props) {
           {file && (
             <>
               {/* 자주 쓰는 것만 늘어놓고 나머지는 맨 오른쪽 "더 보기" 메뉴에 */}
-              {file.kind === 'markdown' && <IconButton icon="search" label={t('Find in this file')} data-testid="file-find" onClick={() => md.current?.toggleFind()} />}
+              {(file.kind === 'markdown' || (file.kind === 'text' && file.text !== undefined)) && <IconButton icon="search" label={t('Find in this file')} data-testid="file-find" onClick={() => (md.current ?? code.current)?.toggleFind()} />}
               {props.full && <FullButton full={props.full.full} onToggle={props.full.onToggle} testid="file-full" />}
               <IconButton icon="external" label={t('Open')} data-testid="file-open" onClick={() => void act(cmd('file.open', { id: props.id }))} />
               <MoreMenu
@@ -151,7 +153,7 @@ export function FileView(props: Props) {
       </header>
       <div className={`preview-body kind-${file?.kind ?? 'loading'}`}>
         {!file && <p className="faint">{failed ? t('Cannot preview.') : t('Loading…')}</p>}
-        {file && <Body file={file} isMac={isMac} onKey={() => {}} editor={md} onOpenLink={openLink} />}
+        {file && <Body file={file} isMac={isMac} onKey={() => {}} editor={md} code={code} onOpenLink={openLink} />}
       </div>
       {file && file.backlinks.length > 0 && (
         <div className="backlinks">
@@ -229,7 +231,7 @@ function DocFrame({ file, onKey }: { file: FilePreview; onKey(key: string): void
   )
 }
 
-function Body({ file, isMac, onKey, editor, onOpenLink }: { file: FilePreview; isMac: boolean; onKey(key: string): void; editor?: React.Ref<EditorHandle>; onOpenLink(link: string): void }) {
+function Body({ file, isMac, onKey, editor, code, onOpenLink }: { file: FilePreview; isMac: boolean; onKey(key: string): void; editor?: React.Ref<EditorHandle>; code?: React.Ref<CodeViewHandle>; onOpenLink(link: string): void }) {
   if (file.doc && file.url) return <DocFrame key={file.id} file={file} onKey={onKey} />
   switch (file.kind) {
     case 'image':
@@ -251,7 +253,7 @@ function Body({ file, isMac, onKey, editor, onOpenLink }: { file: FilePreview; i
     case 'text':
       return (
         <>
-          <pre>{file.text}</pre>
+          <CodeView key={file.id} ref={code} text={file.text ?? ''} name={file.name} />
           {(file.truncated || file.encoding !== 'utf-8') && (
             <p className="preview-note">{[file.truncated ? t('The file is large, so only the beginning is shown.') : '', file.encoding !== 'utf-8' ? t('Character encoding: {encoding}', { encoding: file.encoding ?? '' }) : ''].filter(Boolean).join(' ')}</p>
           )}
