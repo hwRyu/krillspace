@@ -902,6 +902,14 @@ async function main() {
   await page.locator('[data-testid=file-preview]').screenshot({ path: join(shots, '09b-text-find.png') })
   await page.click('[data-testid=file-preview] [data-testid=file-find]')
   await page.waitForSelector('[data-testid=file-preview] .cm-search', { state: 'detached' })
+  // 머리의 경로를 누르면 파일의 전체 경로를 복사한다(사용자의 클립보드가 글자뿐일 때만 보고 되돌린다)
+  const pathClip = await app.evaluate(({ clipboard }) => ({ formats: clipboard.availableFormats(), text: clipboard.readText() }))
+  if (pathClip.formats.every((f) => f.startsWith('text/'))) {
+    await page.click('[data-testid=file-preview] [data-testid=file-path-copy]')
+    await until('경로 복사', async () => (await app.evaluate(({ clipboard }) => clipboard.readText())) === join(filesDir, '받은 것', '견적 설명.txt'))
+    await page.waitForSelector('.toast:has-text("경로를 복사했습니다")')
+    await app.evaluate(({ clipboard }, text) => (text ? clipboard.writeText(text) : clipboard.clear()), pathClip.text)
+  }
   assert.equal(await page.locator('.overlay').count(), 0, '미리보기는 창이 아니라 본문에 뜬다')
 
   step('미리보기: 그림, 마크다운, PDF, 아직 지원하지 않는 문서')

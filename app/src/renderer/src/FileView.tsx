@@ -112,8 +112,23 @@ export function FileView(props: Props) {
         <div className="preview-name">
           <strong>{file?.name ?? '…'}</strong>
           {file && (
-            <span className="faint" title={file.dir}>
-              {[KIND_LABEL[file.kind], file.kind === 'folder' ? '' : formatSize(file.size), file.dir].filter(Boolean).join(' · ')}
+            <span className="faint preview-meta">
+              <span>{[KIND_LABEL[file.kind], file.kind === 'folder' ? '' : formatSize(file.size)].filter(Boolean).join(' · ')}</span>
+              {file.dir && (
+                <>
+                  <span>·</span>
+                  {/* 누르면 이 파일의 전체 경로를 복사한다 */}
+                  <button
+                    type="button"
+                    className="preview-path"
+                    data-testid="file-path-copy"
+                    data-tip={`${t('Copy path')}: ${file.dir}`}
+                    onClick={() => void act(cmd('file.props', { id: props.id }).then((p) => navigator.clipboard.writeText(p.path)).then(() => props.flash(t('Path copied'))))}
+                  >
+                    {file.dir}
+                  </button>
+                </>
+              )}
             </span>
           )}
         </div>
