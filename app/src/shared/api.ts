@@ -306,6 +306,8 @@ export interface AgentRun {
   model?: string
   /** AI가 세운 단계 목록(차례로). 일하는 동안 바뀐다. 간단한 일이면 없음 */
   todos?: AgentTodo[]
+  /** AI가 맡긴 일(서브에이전트·뒤에서 돌린 셸). 맡긴 차례로. 없으면 없음 */
+  tasks?: AgentTask[]
   /** AI가 이 차례에 사용자에게 보여 준 것(ui.show). 그림은 답 아래에 펼치고, 나머지는 카드로 보인다 */
   shows?: AgentShow[]
   /** 에이전트가 일하는 도중에 사용자가 보낸 말(끼어들기, agent.steer). failed: 에이전트에 전하지 못함(차례가 막 끝남 등) */
@@ -334,6 +336,20 @@ export type AgentShow =
 export interface AgentTodo {
   text: string
   state: 'todo' | 'doing' | 'done'
+}
+
+/**
+ * AI가 맡긴 일 하나: 서브에이전트(agent) 또는 뒤에서 돌린 셸(shell). 단계 목록 아래에 그 AI의 하위로 보인다.
+ * tools: 그 일이 쓴 도구 수, ms: 걸린 시간, last: 하는 중이면 마지막으로 쓴 도구
+ */
+export interface AgentTask {
+  id: string
+  kind: 'agent' | 'shell'
+  text: string
+  state: 'doing' | 'done' | 'failed' | 'stopped'
+  tools?: number
+  ms?: number
+  last?: string
 }
 
 /** 맡기는 칸에 올려 둔 파일(아직 보내지 않음) */

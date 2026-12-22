@@ -167,6 +167,23 @@ button { font: inherit; color: inherit; }
 .m-todos li.done .m-todo-mark { border-color: #2e9d5b; background: #2e9d5b; color: #fff; }
 .m-todos li.doing .m-todo-mark { border-color: var(--accent); }
 .m-todo-mark svg { stroke-width: 3; }
+.m-tasks { margin: 10px 0 2px 8px; padding-left: 12px; border-left: 2px solid var(--line); }
+.m-todos summary + .m-tasks { margin-top: 8px; }
+.m-tasks-head { margin-bottom: 6px; color: var(--muted); font-size: 12.5px; }
+.m-tasks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.m-task { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; line-height: 1.35; }
+.m-todos li.m-task { font-weight: 400; }
+.m-todos li.m-task.doing .m-task-text { font-weight: 500; }
+.m-task.done, .m-task.stopped { color: var(--muted); }
+.m-task > svg { flex: none; color: var(--muted); }
+.m-task-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border: 1.5px solid var(--line); border-radius: 50%; }
+.m-task-mark svg { stroke-width: 3.2; }
+.m-task.done .m-task-mark { border-color: #2e9d5b; background: #2e9d5b; color: #fff; }
+.m-task.doing .m-task-mark { border-color: var(--accent); }
+.m-task.failed .m-task-mark { border-color: #d0453a; background: #d0453a; color: #fff; }
+.m-task.stopped .m-task-mark { border-style: dashed; }
+.m-task-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-task-meta { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .m-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
 .m-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; }
 .m-chip img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }

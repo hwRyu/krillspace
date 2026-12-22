@@ -18,7 +18,7 @@ import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
 import { codexHookConfig, codexOwn, type CodexOwn } from './codexown'
-import { claudeTodo, claudeTodoResult, setTodos, TODO_NOTE } from './todos'
+import { claudeTaskCall, claudeTaskEvent, claudeTaskResult, claudeTodo, claudeTodoResult, closeTasks, setTodos, tasksPending, TODO_NOTE } from './todos'
 
 /**
  * 언제 멈추는가(설정 > AI의 "긴 작업", limit이 없으면 이것).
@@ -428,6 +428,8 @@ export function applyLine(run: AgentRun, line: string): boolean {
       }
       if (c?.type === 'tool_use' && typeof c.name === 'string') {
         if (c.input && typeof c.input === 'object' && (c.input as { run_in_background?: unknown }).run_in_background === true) background.add(run)
+        // 이 대화의 AI가 맡긴 일(서브에이전트·뒤에서 돌린 셸)은 맡긴 일 목록에도(서브에이전트가 다시 맡긴 것은 넣지 않는다)
+        if (!e.parent_tool_use_id && claudeTaskCall(run, c.name, c.id, c.input)) changed = true
         changed = addStep(run, c.name.startsWith(APP_TOOLS) ? c.name.slice(APP_TOOLS.length) : c.name) || changed
       } else if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
         // 일하는 도중에 쓴 글(서브에이전트의 것도)은 진행 글로만 보인다. 답은 차례가 끝날 때 온 result
@@ -438,8 +440,13 @@ export function applyLine(run: AgentRun, line: string): boolean {
     return changed
   }
   if (e.type === 'user' && Array.isArray(e.message?.content)) {
-    for (const c of e.message!.content as { type?: unknown; tool_use_id?: unknown; content?: unknown }[]) if (c?.type === 'tool_result') claudeTodoResult(run, c.tool_use_id, c.content)
-    return false
+    let changed = false
+    for (const c of e.message!.content as { type?: unknown; tool_use_id?: unknown; content?: unknown; is_error?: unknown }[]) {
+      if (c?.type !== 'tool_result') continue
+      claudeTodoResult(run, c.tool_use_id, c.content)
+      if (claudeTaskResult(run, c.tool_use_id, c.is_error)) changed = true
+    }
+    return changed
   }
   if (e.type === 'result') {
     const text = typeof e.result === 'string' ? e.result.trim().slice(0, MAX_ANSWER) : ''
@@ -458,11 +465,13 @@ export function applyLine(run: AgentRun, line: string): boolean {
     }
     // 차례마다 온 답은 덮지 않고 이어 붙인다(뒤에서 돌던 작업이 끝나 차례가 다시 열리면 답이 여러 번 온다)
     if (text && !NO_REPLY.test(text) && !run.answer.endsWith(text)) run.answer = (run.answer ? `${run.answer}${ANSWER_SEP}${text}` : text).slice(0, MAX_ANSWER)
-    // 뒤에서 도는 작업을 시켰으면 프로세스가 끝날 때까지 도는 중(기다리는 중)으로 둔다
-    if (background.has(run)) run.waiting = true
+    // 뒤에서 도는 작업을 시켰거나 맡긴 일이 아직 하는 중이면 프로세스가 끝날 때까지 도는 중(기다리는 중)으로 둔다
+    if (background.has(run) || tasksPending(run)) run.waiting = true
     else run.state = 'done'
     return true
   }
+  // 맡긴 일의 시작·진행·끝
+  if (e.type === 'system' && typeof e.subtype === 'string' && e.subtype.startsWith('task_')) return claudeTaskEvent(run, ev as Record<string, unknown>)
   return e.type === 'system'
 }
 
@@ -1033,6 +1042,7 @@ export class AgentRunner {
     // 답 없이 끝났으면(멈춤·실패) 마지막 진행 글을 답 자리에 남긴다
     if (!run.answer && run.progress) run.answer = run.progress
     delete run.progress
+    closeTasks(run)
     delete run.waiting
     run.endedAt ??= this.now()
     clearTimeout(live.timer)

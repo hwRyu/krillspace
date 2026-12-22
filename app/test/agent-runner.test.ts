@@ -358,6 +358,63 @@ describe('뒤에서 도는 에이전트', () => {
     }
   })
 
+  it('맡긴 일: 서브에이전트와 뒤에서 돌린 셸을 작업 이벤트로 모으고, 이벤트가 없는 판은 도구 호출과 답으로 채운다', async () => {
+    const t = setup()
+    t.runner.start('question', '화면 정리', '❓')
+    await wait()
+    const p = t.procs[0]
+    const id = t.runner.list()[0].id
+    // 뒤에서 돌린 서브에이전트 둘과 셸 하나, 그 자리에서 끝나는 서브에이전트 하나
+    p.line({ type: 'assistant', message: { content: [
+      { type: 'tool_use', id: 'tu1', name: 'Agent', input: { description: 'LE 화면 정리', prompt: '...', run_in_background: true } },
+      { type: 'tool_use', id: 'tu2', name: 'Agent', input: { description: 'PP 화면 정리', prompt: '...', run_in_background: true } },
+      { type: 'tool_use', id: 'tu3', name: 'Bash', input: { command: 'npm test', description: '시험 돌리기', run_in_background: true } },
+      { type: 'tool_use', id: 'tu4', name: 'Agent', input: { description: '메타 DB 확인', prompt: '...' } },
+      { type: 'tool_use', id: 'tu5', name: 'Bash', input: { command: 'ls' } },
+    ] } })
+    // 서브에이전트가 다시 맡긴 것은 넣지 않는다
+    p.line({ type: 'assistant', parent_tool_use_id: 'tu1', message: { content: [{ type: 'tool_use', id: 'sub1', name: 'Agent', input: { description: '안쪽 일' } }] } })
+    p.line({ type: 'system', subtype: 'task_started', task_id: 'a1', tool_use_id: 'tu1', description: 'LE 화면 9개 정리', task_type: 'local_agent' })
+    p.line({ type: 'system', subtype: 'task_started', task_id: 'b1', tool_use_id: 'tu3', description: '시험 돌리기', task_type: 'local_bash' })
+    p.line({ type: 'system', subtype: 'task_started', task_id: 'x1', description: '다른 종류', task_type: 'local_command' })
+    // 뒤에서 돌린 것은 도구의 답(시작했다는 알림)이 와도 끝나지 않고, 그 자리의 서브에이전트는 답이 오면 끝난다
+    p.line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'Async agent launched' }, { type: 'tool_result', tool_use_id: 'tu4', content: 'ok' }] } })
+    p.line({ type: 'system', subtype: 'task_progress', task_id: 'a1', tool_use_id: 'tu1', usage: { tool_uses: 12, duration_ms: 65_000 }, last_tool_name: 'Grep' })
+    await wait()
+    expect(t.changed.at(-1)!.tasks).toEqual([
+      { id: 'tu1', kind: 'agent', text: 'LE 화면 9개 정리', state: 'doing', tools: 12, ms: 65_000, last: 'Grep' },
+      { id: 'tu2', kind: 'agent', text: 'PP 화면 정리', state: 'doing' },
+      { id: 'tu3', kind: 'shell', text: '시험 돌리기', state: 'doing' },
+      { id: 'tu4', kind: 'agent', text: '메타 DB 확인', state: 'done' },
+    ])
+    p.line({ type: 'result', subtype: 'success', is_error: false, result: '맡겼다' })
+    p.line({ type: 'system', subtype: 'task_notification', task_id: 'a1', status: 'completed', usage: { tool_uses: 40, duration_ms: 190_000 } })
+    p.line({ type: 'system', subtype: 'task_notification', task_id: 'b1', tool_use_id: 'tu3', status: 'failed' })
+    await wait()
+    expect(t.changed.at(-1)).toMatchObject({ state: 'running', waiting: true })
+    expect(t.changed.at(-1)!.tasks!.map((x) => [x.id, x.state, x.tools, x.last])).toEqual([
+      ['tu1', 'done', 40, undefined],
+      ['tu2', 'doing', undefined, undefined],
+      ['tu3', 'failed', undefined, undefined],
+      ['tu4', 'done', undefined, undefined],
+    ])
+    // 끝남을 알리지 않은 일은 프로세스가 정상으로 끝나면 끝남으로
+    await p.end(0)
+    await wait()
+    expect(t.runner.list().find((x) => x.id === id)!.tasks!.map((x) => x.state)).toEqual(['done', 'done', 'failed', 'done'])
+  })
+
+  it('맡긴 일: 차례가 멈추면 하던 일은 멈춤으로 남는다', async () => {
+    const t = setup()
+    t.runner.start('question', 'x', '❓')
+    await wait()
+    t.procs[0].line({ type: 'system', subtype: 'task_started', task_id: 'a1', tool_use_id: 'tu1', description: '긴 일', task_type: 'local_agent' })
+    await wait()
+    t.runner.stop(t.runner.list()[0].id)
+    await wait()
+    expect(t.runner.list()[0].tasks).toEqual([{ id: 'tu1', kind: 'agent', text: '긴 일', state: 'stopped' }])
+  })
+
   it('도구 수는 200개를 넘어도 끝까지 세고(이름은 200개까지), 답 없이 끝나면 마지막 진행 글을 답 자리에 남긴다', async () => {
     const t = setup()
     t.runner.start('question', '많이', '❓')

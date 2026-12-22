@@ -2911,10 +2911,7 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       'nid=$(printf "%s" "$q" | sed -n \'s/.*note_read(id: \\([0-9a-z]*\\)).*/\\1/p\' | head -n 1)',
       String.raw`case "$model" in sonnet) real=claude-sonnet-5-5;; haiku) real=claude-haiku-5-5;; *) real=claude-opus-5-5;; esac; printf '{"type":"system","subtype":"init","session_id":"e2e-session-1","model":"%s"}\n' "$real"`,
       // 뒤에서 도는 작업(서브에이전트)을 시킨 Claude Code: 첫 답 뒤에도 꺼지지 않고, 서브에이전트의 글과 다음 차례의 답, "답할 것 없음"이 이어 온다
-      String.raw`if printf "%s" "$q" | grep -q "e2e-bgwait"; then printf '%s
-' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-start"},{"type":"tool_use","name":"Agent","input":{"run_in_background":true}}]}}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-first"}'; sleep 3; printf '%s
-' '{"type":"assistant","parent_tool_use_id":"t1","message":{"content":[{"type":"text","text":"Now e2e-sub"}]}}'; sleep 3; printf '%s
-' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-more"}]}}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-second"}' '{"type":"result","subtype":"success","is_error":false,"result":"No response requested."}'; sleep 1; exit 0; fi`,
+      String.raw`if printf "%s" "$q" | grep -q "e2e-bgwait"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-start"},{"type":"tool_use","id":"tu1","name":"Agent","input":{"description":"e2e-sub-job","prompt":"x","run_in_background":true}},{"type":"tool_use","id":"tu2","name":"Bash","input":{"description":"e2e-shell-job","command":"sleep 1","run_in_background":true}}]}}' '{"type":"system","subtype":"task_started","task_id":"a1","tool_use_id":"tu1","description":"e2e-sub-job","task_type":"local_agent"}' '{"type":"system","subtype":"task_started","task_id":"b1","tool_use_id":"tu2","description":"e2e-shell-job","task_type":"local_bash"}' '{"type":"system","subtype":"task_progress","task_id":"a1","tool_use_id":"tu1","usage":{"tool_uses":3,"duration_ms":2000},"last_tool_name":"Grep"}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-first"}'; sleep 3; printf '%s\n' '{"type":"assistant","parent_tool_use_id":"tu1","message":{"content":[{"type":"text","text":"Now e2e-sub"}]}}' '{"type":"system","subtype":"task_notification","task_id":"b1","tool_use_id":"tu2","status":"completed","usage":{"duration_ms":2500}}'; sleep 3; printf '%s\n' '{"type":"system","subtype":"task_notification","task_id":"a1","tool_use_id":"tu1","status":"completed","usage":{"tool_uses":7,"duration_ms":65000}}' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-more"}]}}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-second"}' '{"type":"result","subtype":"success","is_error":false,"result":"No response requested."}'; sleep 1; exit 0; fi`,
       // 답을 보낸 뒤 몇 초 동안 꺼지지 않는 Claude Code(MCP 서버를 닫는 등): 그 사이에도 화면은 끝남으로 보여야 한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-slowexit"; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-slowexit-answer"}'; sleep 6; exit 0; fi`,
       // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
@@ -3213,6 +3210,13 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   assert.ok(((await page.locator(`${bg} [data-testid=agent-progress]`).boundingBox())?.height ?? 999) < 70, '진행 줄은 작게')
   await page.waitForSelector(`${bg} [data-testid=agent-progress]:has-text("Now e2e-sub")`, { timeout: 10_000 })
   assert.ok(!(await page.locator(`${bg} [data-testid=agent-answer]`).innerText()).includes('e2e-sub'), '서브에이전트의 글은 답에 들어가지 않는다')
+  // 맡긴 일: 단계 상자 안에 AI의 하위로(서브에이전트와 뒤의 셸). 셸은 먼저 끝났고 서브에이전트는 하는 중
+  await page.waitForSelector(`${bg} [data-testid=agent-tasks] [data-testid=agent-task][data-kind=shell][data-state=done]:has-text("e2e-shell-job")`, { timeout: 10_000 })
+  await page.waitForSelector(`${bg} [data-testid=agent-task][data-kind=agent][data-state=doing]:has-text("e2e-sub-job"):has-text("Grep")`)
+  assert.equal(await page.locator(`${bg} [data-testid=agent-task]`).count(), 2, '맡긴 일 둘')
+  await page.waitForSelector(`${bg} [data-testid=agent-todos] summary:has-text("맡긴 일 1/2")`)
+  assert.ok(((await page.locator(`${bg} [data-testid=agent-task]`).first().boundingBox())?.height ?? 99) < 30, '맡긴 일은 한 줄씩')
+  await page.locator(`${bg} [data-testid=agent-todos]`).screenshot({ path: join(shots, '40h-agent-tasks.png') })
   await page.locator(bg).scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(shots, '40f-agent-bg-waiting.png') })
   await page.waitForSelector(`${bg}[data-state=done] [data-testid=agent-answer]:has-text("e2e-bg-second")`, { timeout: 20_000 })
@@ -3220,6 +3224,9 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   assert.ok(bgAnswer.includes('e2e-bg-first') && bgAnswer.includes('e2e-bg-second'), '차례마다 온 답이 모두 남는다')
   assert.ok(!bgAnswer.includes('No response requested') && !bgAnswer.includes('e2e-bg-more'), '답할 것 없다는 말과 진행 글은 답에 붙지 않는다')
   assert.equal(await page.locator(`${bg} [data-testid=agent-progress]`).count(), 0, '끝나면 진행 줄이 사라진다')
+  // 마지막 차례가 아니게 되면 상자는 접힌다(줄은 그대로 있다)
+  await page.waitForSelector(`${bg} [data-testid=agent-task][data-kind=agent][data-state=done]:has-text("도구 7번 · 1분 5초")`, { state: 'attached' })
+  await page.waitForSelector(`${bg} [data-testid=agent-todos] summary:has-text("맡긴 일 2/2")`)
   await page.waitForSelector('[data-testid=agent-run]:has-text("e2e-afterbg")', { timeout: 10_000 })
   await page.waitForSelector('[data-testid=agent-queued]', { state: 'detached' })
   assert.equal(await page.locator(`${bg} [data-testid=agent-turn-steer]`).count(), 0, '기다리는 동안 보낸 말은 앞 차례에 붙지 않는다')

@@ -1,7 +1,7 @@
 // AI가 세운 단계 목록: 에이전트의 할 일 도구가 내보내는 것을 실행(run.todos)에 옮겨, 대화에 체크 목록으로 보인다.
 // - Claude Code: TodoWrite(부를 때마다 목록 전체) 또는 TaskCreate·TaskUpdate(하나씩. 번호는 도구의 답에 있다). 판에 따라 다르다.
 // - Codex: app-server의 turn/plan/updated, exec의 todo_list(둘 다 목록 전체).
-import type { AgentRun, AgentTodo } from '../../shared/api'
+import type { AgentRun, AgentTask, AgentTodo } from '../../shared/api'
 
 export const MAX_TODOS = 50
 export const MAX_TODO_TEXT = 300
@@ -75,3 +75,108 @@ export function claudeTodoResult(run: AgentRun, id: unknown, content: unknown): 
   const m = /Task #(\S+) created/.exec(s)
   if (m) b.ids.set(m[1], at)
 }
+
+// ---- 맡긴 일(서브에이전트·뒤에서 돌린 셸) ----
+// Claude Code는 작업마다 system 이벤트를 낸다: task_started(task_id, tool_use_id, description, task_type),
+// task_progress(usage.tool_uses·duration_ms, last_tool_name), task_notification(status: completed·failed·stopped).
+// 이 이벤트가 없는 판을 위해 Agent·Task 도구 호출과 그 답으로도 채운다(같은 tool_use_id면 한 항목).
+
+export const MAX_TASKS = 30
+export const MAX_TASK_TEXT = 200
+
+const TASK_KINDS: Record<string, AgentTask['kind']> = { local_agent: 'agent', remote_agent: 'agent', local_workflow: 'agent', named_agent: 'agent', in_process_teammate: 'agent', local_bash: 'shell' }
+const TASK_ENDS: Record<string, AgentTask['state']> = { completed: 'done', failed: 'failed', stopped: 'stopped', killed: 'stopped' }
+
+interface TaskBook {
+  /** task_id → 항목의 tool_use_id(항목의 id) */
+  ids: Map<string, string>
+  /** 뒤에서 돌린 것(도구의 답이 와도 끝난 것이 아니다) */
+  background: Set<string>
+}
+const taskBooks = new WeakMap<AgentRun, TaskBook>()
+const bookOf = (run: AgentRun): TaskBook => {
+  let b = taskBooks.get(run)
+  if (!b) taskBooks.set(run, (b = { ids: new Map(), background: new Set() }))
+  return b
+}
+const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined)
+const findTask = (run: AgentRun, id: string | undefined) => (id ? run.tasks?.find((x) => x.id === id) : undefined)
+
+function addTask(run: AgentRun, t: AgentTask): boolean {
+  if ((run.tasks?.length ?? 0) >= MAX_TASKS) return false
+  run.tasks = [...(run.tasks ?? []), t]
+  return true
+}
+
+/** 이 대화의 AI가 부른 도구가 일을 맡기는 것(Agent·Task, 뒤에서 돌리는 Bash)이면 항목을 둔다 */
+export function claudeTaskCall(run: AgentRun, name: string, id: unknown, input: unknown): boolean {
+  if (typeof id !== 'string' || !id || findTask(run, id)) return false
+  const a = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const bg = a.run_in_background === true
+  let t: AgentTask | undefined
+  if (name === 'Agent' || name === 'Task') t = { id: id.slice(0, 100), kind: 'agent', text: str(a.description, MAX_TASK_TEXT) || str(a.prompt, 80) || name, state: 'doing' }
+  else if (name === 'Bash' && bg) t = { id: id.slice(0, 100), kind: 'shell', text: str(a.description, MAX_TASK_TEXT) || str(a.command, 80) || name, state: 'doing' }
+  if (!t) return false
+  if (bg) bookOf(run).background.add(t.id)
+  return addTask(run, t)
+}
+
+/** 도구의 답: 그 자리에서 끝나는 일(뒤에서 돌리지 않은 서브에이전트)은 끝남으로 */
+export function claudeTaskResult(run: AgentRun, id: unknown, isError: unknown): boolean {
+  const t = findTask(run, typeof id === 'string' ? id : undefined)
+  if (!t || t.state !== 'doing' || taskBooks.get(run)?.background.has(t.id)) return false
+  t.state = isError === true ? 'failed' : 'done'
+  return true
+}
+
+/** Claude Code의 작업 이벤트(system의 task_*). 반영하면 true */
+export function claudeTaskEvent(run: AgentRun, e: Record<string, unknown>): boolean {
+  const book = bookOf(run)
+  const taskId = str(e.task_id, 100)
+  const useId = str(e.tool_use_id, 100)
+  const key = useId || (taskId ? book.ids.get(taskId) : undefined) || (taskId ? `task:${taskId}` : '')
+  if (!key) return false
+  if (taskId) book.ids.set(taskId, key)
+  const usage = (e.usage && typeof e.usage === 'object' ? e.usage : {}) as Record<string, unknown>
+  let t = findTask(run, key)
+  if (e.subtype === 'task_started') {
+    const kind = TASK_KINDS[String(e.task_type)]
+    if (!kind) return false
+    const text = str(e.description, MAX_TASK_TEXT) || str(e.prompt, 80)
+    if (t) {
+      if (text) t.text = text
+      t.kind = kind
+      return true
+    }
+    return addTask(run, { id: key, kind, text: text || (kind === 'shell' ? 'Shell' : 'Agent'), state: 'doing' })
+  }
+  if (!t) return false
+  const tools = num(usage.tool_uses)
+  const ms = num(usage.duration_ms)
+  if (tools !== undefined) t.tools = tools
+  if (ms !== undefined) t.ms = ms
+  if (e.subtype === 'task_progress') {
+    const last = str(e.last_tool_name, 60)
+    if (last) t.last = last
+    return true
+  }
+  if (e.subtype === 'task_notification') {
+    t.state = TASK_ENDS[String(e.status)] ?? 'done'
+    delete t.last
+    return true
+  }
+  return false
+}
+
+/** 실행이 끝남: 아직 하는 중인 일은 프로세스와 함께 끝났다(정상이면 끝남, 아니면 멈춤) */
+export function closeTasks(run: AgentRun): void {
+  for (const t of run.tasks ?? []) {
+    if (t.state !== 'doing') continue
+    t.state = run.state === 'done' ? 'done' : 'stopped'
+    delete t.last
+  }
+}
+
+/** 아직 하는 중인 맡긴 일이 있는가 */
+export const tasksPending = (run: AgentRun): boolean => !!run.tasks?.some((x) => x.state === 'doing')

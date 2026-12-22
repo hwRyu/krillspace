@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { agentLabel } from '../shared/agentKind'
 import { AGENT_KINDS, AGENT_NAMES, type AgentAttachment, type AgentKind, type AgentMode, type AgentRun, type AgentThread, type AgentThreadInfo, type ArtifactInfo, type NewThreadAgent } from '../shared/api'
 import { t } from '../shared/i18n'
+import { TASK_STATE, taskMeta, tasksDone, taskState } from '../shared/agentTasks'
 import { TurnShows } from './Shows'
 import { ArtifactList, TurnArtifacts, useArtifacts } from './Artifacts'
 import { Md } from './md'
@@ -250,26 +251,52 @@ function Conversation({ project, id, given, onOpen, onLabel, models, onModels }:
 const STATE: Record<AgentRun['state'], () => string> = { running: () => t('Working…'), done: () => '', failed: () => t('Failed'), stopped: () => t('Stopped') }
 
 /** AI가 세운 단계 목록: 끝난 것을 체크해 보인다(PC의 TodoList.tsx와 같다) */
+/** AI가 세운 단계와 AI가 맡긴 일(서브에이전트·뒤의 셸). 앱 화면의 TodoList와 같은 모양: 맡긴 일은 왼쪽 안내선으로 들여 쓴다 */
 function Todos({ run, open }: { run: AgentRun; open: boolean }) {
-  const list = run.todos
-  if (!list?.length) return null
+  const list = run.todos ?? []
+  const tasks = run.tasks ?? []
+  if (!list.length && !tasks.length) return null
   const done = list.filter((x) => x.state === 'done').length
+  const handed = tasksDone(run)
   return (
     <details className="m-todos" open={open} data-testid="m-todos" data-done={done}>
-      <summary>{t('Steps {done}/{total}', { done, total: list.length })}</summary>
-      <ol>
-        {list.map((x, i) => {
-          const state = x.state === 'doing' && run.state !== 'running' ? 'todo' : x.state
-          return (
-            <li key={i} className={state}>
-              <span className="m-todo-mark" role="img" aria-label={state === 'done' ? t('Finished') : state === 'doing' ? t('In progress') : t('Not started')}>
-                {state === 'done' ? <Icon name="check" size={12} /> : state === 'doing' ? <span className="m-dot running" /> : null}
-              </span>
-              <span>{x.text}</span>
-            </li>
-          )
-        })}
-      </ol>
+      <summary>{[list.length ? t('Steps {done}/{total}', { done, total: list.length }) : '', tasks.length ? t('Handed off {done}/{total}', { done: handed, total: tasks.length }) : ''].filter(Boolean).join(' · ')}</summary>
+      {list.length > 0 && (
+        <ol>
+          {list.map((x, i) => {
+            const state = x.state === 'doing' && run.state !== 'running' ? 'todo' : x.state
+            return (
+              <li key={i} className={state}>
+                <span className="m-todo-mark" role="img" aria-label={state === 'done' ? t('Finished') : state === 'doing' ? t('In progress') : t('Not started')}>
+                  {state === 'done' ? <Icon name="check" size={12} /> : state === 'doing' ? <span className="m-dot running" /> : null}
+                </span>
+                <span>{x.text}</span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {tasks.length > 0 && (
+        <div className="m-tasks" data-testid="m-tasks">
+          {list.length > 0 && <div className="m-tasks-head">{t('Handed off')}</div>}
+          <ul>
+            {tasks.map((x) => {
+              const state = taskState(x, run)
+              const meta = taskMeta(x, run)
+              return (
+                <li key={x.id} className={`m-task ${state}`}>
+                  <span className="m-task-mark" role="img" aria-label={TASK_STATE[state]()}>
+                    {state === 'done' ? <Icon name="check" size={10} /> : state === 'failed' ? <Icon name="close" size={10} /> : state === 'doing' ? <span className="m-dot running" /> : null}
+                  </span>
+                  {x.kind === 'shell' && <Icon name="terminal" size={14} />}
+                  <span className="m-task-text">{x.text}</span>
+                  {meta && <span className="m-task-meta">{meta}</span>}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
     </details>
   )
 }

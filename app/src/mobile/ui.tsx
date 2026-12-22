@@ -87,6 +87,7 @@ function Leave() {
 
 const PATHS: Record<string, ReactNode> = {
   close: <path d="M18 6 6 18M6 6l12 12" />,
+  terminal: <path d="M3 5h18v14H3zM7 10l3 2-3 2M12 15h5" />,
   work: <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />,
   chat: <path d="M4 5h16v11H9.5L5 20v-4H4z" />,
   calendar: (
