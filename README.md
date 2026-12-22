@@ -383,7 +383,60 @@ Krillspace opens the `.md` files in your folder as they are. Changes made by ano
 | Request Board | A board of requests from a channel |
 | Schedule & Deadlines | Schedules and deadlines |
 
-You can write your own. One plugin can add app tabs, channel tabs, project screens, tools the AI can call, and guidelines for the AI. The permissions it uses are shown before you install it. The [plugin guide](app/resources/guide/Krillspace%20Plugin%20Guide.md) explains how, and you can also hand it to an AI and have it write the plugin.
+You can write your own. A plugin is one folder with a `plugin.json` and HTML and JS files. No build tools are needed. The [plugin guide](app/resources/guide/Krillspace%20Plugin%20Guide.md) explains how, and you can also hand it to an AI and have it write the plugin.
+
+#### What plugins can extend
+
+One plugin can do several of these at once.
+
+**Places for a screen**
+
+| Place | Where it shows |
+| --- | --- |
+| App tab | Its own tab in the left rail |
+| Channel tab | Next to "Messages" above a channel. A checklist or board for that channel |
+| Project tab | Next to "Conversation" in the Work tab. That project's board or issue list |
+| Side panel | A narrow panel beside the conversation. Reference material, progress |
+| Widget above the conversation | A low strip that stays above the conversation. Task status, progress |
+| Input box button | Next to the input box in Work, chat and notes. A window where you pick something to fill in |
+| Settings | Sign-in and connection settings, and values that differ per project |
+
+**Adding to a project's AI**
+
+- Gives the AI of projects that use the plugin guidelines, skills, subagents, slash commands and MCP servers. Other projects don't get them.
+- Slash commands show in the input box's `/` list with the plugin's name (for example `/myteam:ticket <number>`).
+- Values that differ per project (company address, team code, token) are entered in the project's settings window and filled into MCP server settings and guidelines. Secrets such as tokens are locked away by the app.
+- Plugin code can add tools the AI calls. When the AI calls a tool from a plugin with write or outside-request permissions, the app asks for approval.
+- Hooks run commands on this computer before or after the AI uses a tool, or when it finishes.
+- All of this works the same with Claude Code and Codex.
+
+**Connecting to the app's data**
+
+- Puts events, to-dos and files from outside services into the app's calendar, to-do list and search.
+- Reads and writes notes, chat, files, events and to-dos, within the permissions you allowed.
+- Reads files in the project's working folder (progress documents, for example) and shows them on screen.
+- Offers its own data to the `#` picker and note links, and reads data other plugins offer.
+- Schedules work for the AI at set times, at intervals, on event reminders or on channel posts.
+
+**Outside services and intranet sites**
+
+- Sends requests only to addresses declared in its manifest. OAuth sign-in and API keys are held by the app and attached for the plugin; the plugin code doesn't see them.
+- For intranet sites with no API (groupware, service desks), it reads page text once you have signed in in the app's browser.
+- On those sites it can also click buttons, type text and take screenshots. You approve each site.
+
+**Example: one plugin for a team's request process**
+
+- A request board as a project tab, and the current step in the side panel.
+- `/myteam:request <number>` has the AI take the request, make a working folder and ask for confirmation at each step.
+- An MCP server for the ticket system, using the company address entered for each project.
+- Request text from an intranet service desk with no API, read through the app's browser.
+- A weekly report the AI is scheduled to write on Friday afternoon.
+
+**Safety**
+
+- The install window shows every place it will appear and every permission it asks for. It only does what you allowed.
+- Screens run in an isolated frame and code in a hidden window; neither can reach the app's screens or other plugins.
+- Plugins signed by a publisher you trust install as they are. Unsigned ones need developer mode.
 
 ### Also
 
