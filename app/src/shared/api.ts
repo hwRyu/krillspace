@@ -266,10 +266,16 @@ export interface AgentRun {
   state: 'running' | 'done' | 'failed' | 'stopped'
   startedAt: number
   endedAt?: number
-  /** 에이전트가 부른 도구(앱 도구는 앞의 mcp__krillspace__를 뗀 이름) */
+  /** 에이전트가 부른 도구(앱 도구는 앞의 mcp__krillspace__를 뗀 이름). 앞의 200개까지 */
   steps: string[]
-  /** 답(끝나기 전에는 지금까지 쓴 글) */
+  /** 부른 도구의 수(steps는 200개까지만 둔다). 없으면 steps의 수 */
+  tools?: number
+  /** 답. 차례가 끝날 때 온 답이며, 뒤에서 돌던 작업이 끝나 차례가 다시 열리면 이어 붙는다 */
   answer: string
+  /** 도는 중에 에이전트(서브에이전트 포함)가 마지막으로 쓴 글. 끝나면 없음(답이 없으면 답 자리로 옮긴다) */
+  progress?: string
+  /** 답은 왔고 뒤에서 도는 작업(셸·서브에이전트)이 끝나기를 기다리는 중. 이때 보낸 말은 끝난 뒤 이어서 보낸다 */
+  waiting?: boolean
   /** 터미널에서 이어 할 수 있는 대화 ID(Claude Code의 session_id) */
   session?: string
   error?: SerializedError

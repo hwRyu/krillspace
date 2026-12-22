@@ -419,8 +419,9 @@ export class McpServer {
     try {
       // 읽기도 묻게 한 기능이면 부르기 전에 승인을 받는다(쓰기 명령은 execute가 묻는다)
       if (access === 'ask') await ctx.confirm!(params['arguments'] ?? {}, { id: tool.id, title: tool.title, origin: tool.origin, module: tool.module } as never)
-      // 쓰기 명령: 되돌릴 수 있게 바꾸기 전의 상태를 읽어 둔다(읽지 못해도 명령은 돈다)
-      const keep = tool.readOnly ? undefined : this.d.changes
+      // 쓰기 명령: 되돌릴 수 있게 바꾸기 전의 상태를 읽어 둔다(읽지 못해도 명령은 돈다).
+      // 플러그인이 읽기라고 밝힌 명령은 권한 때문에 쓰기로 묻지만 바꾼 것 목록에는 넣지 않는다
+      const keep = tool.readOnly || tool.saysReadOnly ? undefined : this.d.changes
       const before = keep ? await keep.before(tool.id, params['arguments'] ?? {}).catch(() => undefined) : undefined
       const value = await this.d.commands.execute(tool.id, params['arguments'] ?? {}, ctx)
       const change = keep ? await keep.after({ term, command: tool.id, title: tool.title, args: params['arguments'] ?? {}, value, before, link: this.linkOf(tool.module, value, params['arguments']) }).catch(() => undefined) : undefined

@@ -177,7 +177,7 @@ function Conversation({ project, id, given, onOpen, onLabel, models, onModels }:
   useEffect(() => () => (onLabel(''), onModels(false)), [onLabel, onModels])
   const running = runs.find((r) => r.state === 'running')
   const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
-  useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.steers?.length])
+  useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.progress, running?.waiting, running?.steers?.length])
   const send = (text: string, files: string[]) =>
     client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}), ...(id === 'new' && agent ? { agent } : {}), ...(id === 'new' ? { mode } : {}) }).then(
       (r) => {
@@ -354,7 +354,7 @@ function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: A
           {run.steps.length > 0 && (
             <span className="m-faint">
               {' '}
-              {t('Used {n} tools', { n: run.steps.length })}: {steps}
+              {t('Used {n} tools', { n: run.tools ?? run.steps.length })}: {steps}
             </span>
           )}
           {run.state === 'running' && (
@@ -365,7 +365,15 @@ function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: A
         </div>
         <Todos run={run} open={last || run.state === 'running'} />
         {run.limit ? <LimitCard run={run} /> : run.error && <p className="m-err">{run.error.user}</p>}
-        {run.limit ? null : run.answer ? <Md text={run.answer} /> : run.state === 'running' ? <p className="m-faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        {run.limit ? null : run.answer ? <Md text={run.answer} /> : null}
+        {/* 도는 중의 진행: 뒤의 작업을 기다리는 중이거나, 에이전트가 마지막으로 쓴 글(답과 따로) */}
+        {!run.limit && run.state === 'running' && (run.waiting || run.progress ? (
+          <p className="m-faint m-progress" data-waiting={run.waiting ? 'yes' : 'no'}>
+            {run.waiting ? t('Waiting for work running in the background') : ''}
+            {run.waiting && run.progress ? ' · ' : ''}
+            {run.progress ?? ''}
+          </p>
+        ) : run.answer ? null : <p className="m-faint">{t('Looking through your notes, chat and files…')}</p>)}
         <TurnShows items={run.shows} />
         <TurnArtifacts run={run.id} items={artifacts} />
         {onProceed && run.mode === 'plan' && run.state === 'done' && run.answer && (

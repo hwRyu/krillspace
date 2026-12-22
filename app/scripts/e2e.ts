@@ -2910,6 +2910,11 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       'home=$(printf "%s" "$q" | grep -c "it\'s \\$HOME")',
       'nid=$(printf "%s" "$q" | sed -n \'s/.*note_read(id: \\([0-9a-z]*\\)).*/\\1/p\' | head -n 1)',
       String.raw`case "$model" in sonnet) real=claude-sonnet-5-5;; haiku) real=claude-haiku-5-5;; *) real=claude-opus-5-5;; esac; printf '{"type":"system","subtype":"init","session_id":"e2e-session-1","model":"%s"}\n' "$real"`,
+      // 뒤에서 도는 작업(서브에이전트)을 시킨 Claude Code: 첫 답 뒤에도 꺼지지 않고, 서브에이전트의 글과 다음 차례의 답, "답할 것 없음"이 이어 온다
+      String.raw`if printf "%s" "$q" | grep -q "e2e-bgwait"; then printf '%s
+' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-start"},{"type":"tool_use","name":"Agent","input":{"run_in_background":true}}]}}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-first"}'; sleep 3; printf '%s
+' '{"type":"assistant","parent_tool_use_id":"t1","message":{"content":[{"type":"text","text":"Now e2e-sub"}]}}'; sleep 3; printf '%s
+' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-more"}]}}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-second"}' '{"type":"result","subtype":"success","is_error":false,"result":"No response requested."}'; sleep 1; exit 0; fi`,
       // 답을 보낸 뒤 몇 초 동안 꺼지지 않는 Claude Code(MCP 서버를 닫는 등): 그 사이에도 화면은 끝남으로 보여야 한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-slowexit"; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-slowexit-answer"}'; sleep 6; exit 0; fi`,
       // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
@@ -3194,6 +3199,33 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   assert.equal(await page.locator('[data-testid=agent-run]:has-text("e2e-slowexit") [data-testid=agent-turn-steer]').count(), 0, '앞 차례에 끼어든 말로 붙지 않는다')
   assert.equal(await page.locator('.toast.error:has-text("AGENT-0036")').count(), 0, '전하지 못했다는 오류가 뜨지 않는다')
   await page.waitForSelector('[data-testid=agent-run][data-state=done]:has-text("e2e-afterdone")', { timeout: 20_000 })
+  // 뒤에서 도는 작업을 시킨 차례: 첫 답이 와도 도는 중(기다리는 중)으로 두고, 차례마다 온 답을 이어 붙이며, 진행 글은 답과 따로 보인다.
+  // 기다리는 동안 보낸 말은 에이전트에 끼울 수 없으니 끝난 뒤 새 차례로 간다
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-bgwait')
+  await page.click('[data-testid=agent-ask-send]')
+  const bg = '[data-testid=agent-run]:has-text("e2e-bgwait")'
+  await page.waitForSelector(`${bg}[data-state=running] [data-testid=agent-answer]:has-text("e2e-bg-first")`, { timeout: 10_000 })
+  await page.waitForSelector(`${bg}[data-state=running] [data-testid=agent-progress][data-waiting=yes]`)
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-afterbg 이어서')
+  await page.click('[data-testid=agent-ask-send]')
+  await page.waitForSelector('[data-testid=agent-queued]:has-text("e2e-afterbg")')
+  assert.ok(((await page.locator('[data-testid=agent-queued]').boundingBox())?.height ?? 999) < 60, '끝나면 보낼 말은 입력 칸 위의 한 줄')
+  assert.ok(((await page.locator(`${bg} [data-testid=agent-progress]`).boundingBox())?.height ?? 999) < 70, '진행 줄은 작게')
+  await page.waitForSelector(`${bg} [data-testid=agent-progress]:has-text("Now e2e-sub")`, { timeout: 10_000 })
+  assert.ok(!(await page.locator(`${bg} [data-testid=agent-answer]`).innerText()).includes('e2e-sub'), '서브에이전트의 글은 답에 들어가지 않는다')
+  await page.locator(bg).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '40f-agent-bg-waiting.png') })
+  await page.waitForSelector(`${bg}[data-state=done] [data-testid=agent-answer]:has-text("e2e-bg-second")`, { timeout: 20_000 })
+  const bgAnswer = await page.locator(`${bg} [data-testid=agent-answer]`).innerText()
+  assert.ok(bgAnswer.includes('e2e-bg-first') && bgAnswer.includes('e2e-bg-second'), '차례마다 온 답이 모두 남는다')
+  assert.ok(!bgAnswer.includes('No response requested') && !bgAnswer.includes('e2e-bg-more'), '답할 것 없다는 말과 진행 글은 답에 붙지 않는다')
+  assert.equal(await page.locator(`${bg} [data-testid=agent-progress]`).count(), 0, '끝나면 진행 줄이 사라진다')
+  await page.waitForSelector('[data-testid=agent-run]:has-text("e2e-afterbg")', { timeout: 10_000 })
+  await page.waitForSelector('[data-testid=agent-queued]', { state: 'detached' })
+  assert.equal(await page.locator(`${bg} [data-testid=agent-turn-steer]`).count(), 0, '기다리는 동안 보낸 말은 앞 차례에 붙지 않는다')
+  await page.waitForSelector('[data-testid=agent-run][data-state=done]:has-text("e2e-afterbg")', { timeout: 20_000 })
+  await page.locator(bg).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(shots, '40g-agent-bg-done.png') })
   // 왼쪽 칸의 업무 아래에 그 업무의 대화가 보인다. 대화 머리에서 이름을 바꾼다
   await page.waitForSelector('[data-testid=thread-list] [data-testid=thread-item][aria-current=true]:has-text("e2e-agent-question")')
   await page.click('[data-testid=agent-conv-rename]')

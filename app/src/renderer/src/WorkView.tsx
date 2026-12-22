@@ -37,6 +37,7 @@ import { eventsOn, meetingInfo, spanOf, timeText } from './Calendar'
 import { channelTitle } from './ChatExtras'
 import { isMacUi, keyLabel, matchesKey } from '../../shared/shortcuts'
 import { Icon, IconButton } from './Icon'
+import { RunProgress, toolCount } from './RunProgress'
 import { Markdown } from './Markdown'
 import { commandTitle } from './Palette'
 import { PathLinks } from './PathLinks'
@@ -146,13 +147,14 @@ function RunCard({ run, changes, open, onToggle, onOpenLink, onError, onContinue
         <div className="agent-run-body">
           {run.steps.length > 0 && (
             <p className="faint agent-steps" data-testid="agent-steps">
-              {t('Used {n} tools', { n: run.steps.length })}: {last.join(', ')}
+              {t('Used {n} tools', { n: toolCount(run) })}: {last.join(', ')}
               {run.steps.length > last.length ? '…' : ''}
             </p>
           )}
           <TodoList run={run} open />
           {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
-          {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+          {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : null}
+          {!run.limit && <RunProgress run={run} placeholder={t('Looking through your notes, chat and files…')} />}
           {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
         </div>
       )}
@@ -265,7 +267,7 @@ function Turn({ run, changes, artifacts, last, onOpenShow, onOpenLink, onError, 
           )}
           {run.steps.length > 0 && (
             <span className="faint agent-steps" data-testid="agent-steps" title={run.steps.join(', ')}>
-              {t('Used {n} tools', { n: run.steps.length })}: {last3.join(', ')}
+              {t('Used {n} tools', { n: toolCount(run) })}: {last3.join(', ')}
               {run.steps.length > last3.length ? '…' : ''}
             </span>
           )}
@@ -277,7 +279,8 @@ function Turn({ run, changes, artifacts, last, onOpenShow, onOpenLink, onError, 
         </div>
         <TodoList run={run} open={last || run.state === 'running'} />
         {run.limit ? <LimitCard run={run} onError={onError} /> : run.error && <p className="agent-error">{run.error.user}</p>}
-        {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        {run.limit ? null : run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : null}
+          {!run.limit && <RunProgress run={run} placeholder={t('Looking through your notes, chat and files…')} />}
         <TurnShows items={run.shows} onOpen={onOpenShow} />
         <TurnArtifacts run={run.id} items={artifacts} onOpenLink={onOpenLink} />
         {changes && <ChangeList changes={changes} onOpenLink={onOpenLink} onError={onError} />}
@@ -398,7 +401,7 @@ function Conversation({ thread, changes, artifacts, onOpenShow, onOpenLink, onEr
   useEffect(() => {
     const el = pane()
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight
-  }, [last?.answer.length, last?.state])
+  }, [last?.answer.length, last?.progress, last?.waiting, last?.state])
   return (
     <section className="agent-conv" data-testid="agent-conv" aria-label={t('Conversation')}>
       <ConvHead thread={thread} onError={onError} />
@@ -963,15 +966,23 @@ export function WorkMain({
     setText((v) => `/${name} ${v.replace(/^\/\S*\s*/, '')}`)
     setTimeout(() => input.current?.focus())
   }
+  /**
+   * 답은 왔고 뒤에서 도는 작업을 기다리는 중에 보낸 말: 에이전트에 끼울 수 없으므로 차례가 끝나면 이어서 보낸다.
+   * 그 사이에 더 보내면 이어 붙인다. 다른 대화로 옮기면 버리고 입력 칸에 되돌린다
+   */
+  const [queued, setQueued] = useState<{ thread: string | undefined; body: string; refs: typeof attach.refs } | null>(null)
+  const queue = (body: string, refs: typeof attach.refs) => setQueued((q) => (q ? { ...q, body: `${q.body}\n\n${body}`, refs: [...q.refs, ...refs] } : { thread: thread?.id, body, refs }))
   /** 답하는 중이면 보낸 말은 그 차례에 끼어든다(에이전트가 다음 단계에서 읽음). 파일은 함께 보내지 못한다 */
   const steer = (body: string) => {
     if (!runningRun || attach.files.length > 0) return
     const refs = attach.refs
     attach.sent()
     setText('')
+    if (runningRun.waiting) return queue(body, refs)
     void cmd('agent.steer', { id: runningRun.id, text: body + refsText(refs) }).catch((e) => {
-      // 보내는 사이에 답이 끝났으면(ended) 같은 말을 새 말로 보낸다(앞 대화를 이어 받는다)
+      // 보내는 사이에 답이 끝났으면(ended) 같은 말을 새 말로 보낸다(앞 대화를 이어 받는다). 뒤의 작업을 기다리는 중이면(waiting) 끝난 뒤 보낸다
       if (e instanceof CommandError && e.error.code === 'AGENT-0036' && e.error.context?.reason === 'ended') return ask(body, refs, [])
+      if (e instanceof CommandError && e.error.code === 'AGENT-0036' && e.error.context?.reason === 'waiting') return queue(body, refs)
       setText((v) => v || body)
       onError(e)
     })
@@ -980,6 +991,18 @@ export function WorkMain({
     const first = body.split('\n')[0].slice(0, 30)
     askAgent({ kind: 'task', prompt: taskPrompt(body + refsText(refs)), title: `🤖 ${first}`, ...converse, ...(project ? { ask: body } : {}), attach: files, refs: runRefs(refs) })
   }
+  useEffect(() => {
+    if (!queued) return
+    // 다른 대화로 옮김: 보내지 않고 입력 칸에 되돌린다
+    if (queued.thread !== thread?.id) {
+      setText((v) => v || queued.body)
+      return setQueued(null)
+    }
+    if (answering) return
+    setQueued(null)
+    ask(queued.body, queued.refs, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 차례가 끝나거나 대화가 바뀔 때만
+  }, [queued, answering, thread?.id])
   const send = (value = text) => {
     const body = value.trim()
     if (body && answering && attach.busy === 0) return steer(body)
@@ -1260,6 +1283,15 @@ export function WorkMain({
               </div>
             )}
             <AskChips a={attach} />
+            {queued && (
+              <div className="agent-queued" data-testid="agent-queued">
+                <Icon name="clock" />
+                <span className="agent-queued-text">
+                  <span className="faint">{t('Sends when the AI finishes')}</span> {queued.body}
+                </span>
+                <IconButton icon="close" label={t('Cancel sending and put it back in the box')} data-testid="agent-queued-cancel" onClick={() => (setText((v) => v || queued.body), setQueued(null))} />
+              </div>
+            )}
             <div className={`agent-ask${over ? ' over' : ''}${tall ? ' tall' : ''}`} data-tall={tall ? 'yes' : 'no'}>
               {picker?.sigil === '#' && <TagPicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
               {picker?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
@@ -1270,7 +1302,7 @@ export function WorkMain({
                 data-testid="agent-ask-input"
                 rows={1}
                 value={text}
-                placeholder={answering ? t('Tell the AI while it works (it reads this at its next step)') : turns ? t('Reply to keep this conversation going') : t('e.g. Get me ready for tomorrow\'s meeting · What did I miss in #general? · Turn this week\'s notes into tasks')}
+                placeholder={runningRun?.waiting ? t('The AI is waiting for background work. What you send now goes when it finishes') : answering ? t('Tell the AI while it works (it reads this at its next step)') : turns ? t('Reply to keep this conversation going') : t('e.g. Get me ready for tomorrow\'s meeting · What did I miss in #general? · Turn this week\'s notes into tasks')}
                 onChange={(e) => setText(e.target.value)}
                 onPaste={pasteHandler(attach)}
                 onKeyDown={(e) => {
@@ -1299,7 +1331,7 @@ export function WorkMain({
                 <IconButton icon="at" label={t('Point to a person or group (or type @)')} data-testid="agent-ask-ref" aria-pressed={picker?.sigil === '@'} onClick={() => togglePicker('@')} />
                 <IconButton icon="slash" label={t('Run a suggestion or prompt (or type /)')} data-testid="agent-ask-action" aria-pressed={picker?.sigil === '/'} onClick={() => togglePicker('/')} />
                 <TagRulesButton />
-                <IconButton icon="agent" label={answering ? (attach.files.length > 0 ? t('Files can be sent after the answer finishes') : t('Tell the AI while it works: it reads this at its next step and keeps going') + hint(askKey)) : t('Send to the agent: it answers questions with links and does tasks with your approval') + hint(askKey)} data-testid="agent-ask-send" disabled={!text.trim() || attach.busy > 0 || (answering && attach.files.length > 0)} onClick={() => send()} />
+                <IconButton icon="agent" label={answering ? (attach.files.length > 0 ? t('Files can be sent after the answer finishes') : runningRun?.waiting ? t('Sends when the AI finishes') : t('Tell the AI while it works: it reads this at its next step and keeps going') + hint(askKey)) : t('Send to the agent: it answers questions with links and does tasks with your approval') + hint(askKey)} data-testid="agent-ask-send" disabled={!text.trim() || attach.busy > 0 || (answering && attach.files.length > 0)} onClick={() => send()} />
               </div>
             </div>
           </div>

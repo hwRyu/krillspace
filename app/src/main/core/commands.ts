@@ -88,6 +88,11 @@ export interface CommandDef<S extends z.ZodType = z.ZodType, R = unknown> {
   fields?(args: z.infer<S>, ctx: CommandContext): ApprovalInfo['fields']
   /** 아주 자주 불리는 명령(터미널 입력). 성공은 debug 수준으로만 기록한다 */
   quiet?: boolean
+  /**
+   * 플러그인이 읽기만 한다고 밝혔지만 쓰기·바깥 요청 권한이 있어 앱이 쓰기로 다루는 명령(readOnly는 거짓).
+   * 승인과 AI 기록은 쓰기와 같고, AI가 바꾼 것(되돌리기 목록)에는 넣지 않는다
+   */
+  saysReadOnly?: boolean
   /** AI에게 도구로 보일 때의 설명. 없으면 title만 보인다 */
   help?: string
   /** 도구의 인자 정의(JSON Schema)를 직접 준다. 외부 MCP의 도구처럼 zod 스키마가 없는 명령. 없으면 args에서 만든다 */
@@ -164,13 +169,13 @@ export class CommandRegistry {
 
   /** AI에게 여는 명령(화면 전용이 아닌 것)과 그 설명 */
   /** 화면 밖(AI·플러그인)에서 부를 수 있는 명령. AI에게 열지 않은 것(noAi)도 들어간다(플러그인 명령 부록) */
-  outsideTools(): { id: string; title: string; help?: string; readOnly: boolean; module: string; origin: string; alwaysAsk?: boolean; allowPlugin?: string; noAi?: boolean }[] {
+  outsideTools(): { id: string; title: string; help?: string; readOnly: boolean; module: string; origin: string; alwaysAsk?: boolean; allowPlugin?: string; noAi?: boolean; saysReadOnly?: boolean }[] {
     return [...this.defs.values()]
       .filter((d) => !d.uiOnly)
-      .map((d) => ({ id: d.id, title: d.title, help: d.help, readOnly: d.readOnly, module: d.module, origin: d.origin ?? 'app', ...(d.alwaysAsk ? { alwaysAsk: true } : {}), ...(d.allowPlugin ? { allowPlugin: d.allowPlugin } : {}), ...(d.noAi ? { noAi: true } : {}) }))
+      .map((d) => ({ id: d.id, title: d.title, help: d.help, readOnly: d.readOnly, module: d.module, origin: d.origin ?? 'app', ...(d.alwaysAsk ? { alwaysAsk: true } : {}), ...(d.allowPlugin ? { allowPlugin: d.allowPlugin } : {}), ...(d.noAi ? { noAi: true } : {}), ...(d.saysReadOnly ? { saysReadOnly: true } : {}) }))
   }
 
-  aiTools(): { id: string; title: string; help?: string; readOnly: boolean; module: string; origin: string; alwaysAsk?: boolean; allowPlugin?: string }[] {
+  aiTools(): { id: string; title: string; help?: string; readOnly: boolean; module: string; origin: string; alwaysAsk?: boolean; allowPlugin?: string; saysReadOnly?: boolean }[] {
     return this.outsideTools()
       .filter((d) => !d.noAi)
       .map(({ noAi: _n, ...rest }) => rest)

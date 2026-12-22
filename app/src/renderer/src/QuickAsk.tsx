@@ -14,6 +14,7 @@ import { refsText, taskPrompt } from './agentAsk'
 import { AskChips, dropHandlers, pasteHandler, runRefs, useAskAttachments } from './AskAttach'
 import { bridge, cmd, CommandError } from './api'
 import { Icon, IconButton } from './Icon'
+import { RunProgress, toolCount } from './RunProgress'
 import { Markdown } from './Markdown'
 import { TurnShows } from './TurnShows'
 import { PathLinks } from './PathLinks'
@@ -83,7 +84,7 @@ function Turn({ run, thread, onError }: { run: AgentRun; thread: AgentThread; on
           {run.state !== 'done' && <span className={`agent-state ${run.state}`}>{run.state === 'running' ? t('Working…') : run.state === 'failed' ? t('Failed') : t('Stopped')}</span>}
           {run.steps.length > 0 && (
             <span className="faint agent-steps" title={run.steps.join(', ')}>
-              {t('Used {n} tools', { n: run.steps.length })}
+              {t('Used {n} tools', { n: toolCount(run) })}
             </span>
           )}
           <span className="spacer" />
@@ -92,7 +93,8 @@ function Turn({ run, thread, onError }: { run: AgentRun; thread: AgentThread; on
         </div>
         <TodoList run={run} open={run.state === 'running'} />
         {run.error && <p className="agent-error">{run.error.user}</p>}
-        {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through your notes, chat and files…')}</p> : null}
+        {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onError={onError} /> : null}
+        {!run.limit && <RunProgress run={run} placeholder={t('Looking through your notes, chat and files…')} />}
         {/* 이 창에는 문서를 보이는 칸이 없다: 노트·파일은 앱 창에서, 글은 앱 창의 그 대화에서 */}
         <TurnShows items={run.shows} onOpen={(x) => void (x.kind === 'markdown' ? cmd('ask.open', { project: thread.project, id: thread.id }) : cmd('ask.link', { link: x.link })).catch(onError)} />
       </div>
@@ -188,7 +190,7 @@ export function QuickAsk() {
   useEffect(() => {
     const el = turns.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [thread?.id, thread?.runs.length, tail?.answer.length, tail?.state])
+  }, [thread?.id, thread?.runs.length, tail?.answer.length, tail?.progress, tail?.state])
   useEffect(() => {
     list.current?.querySelector('.selected')?.scrollIntoView({ block: 'nearest' })
   }, [sel, picking])

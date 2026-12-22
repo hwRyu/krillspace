@@ -357,3 +357,6 @@ button.m-sub { max-width: 100%; padding: 2px 0; border: 0; background: none; fon
 .m-switch:checked::before { transform: translateX(18px); }
 .m-sched-do { display: flex; gap: 8px; margin-top: 8px; }
 .m-sched-do button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-size: 14px; }
+
+/* 도는 중의 진행 글: 세 줄까지 */
+.m-progress { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

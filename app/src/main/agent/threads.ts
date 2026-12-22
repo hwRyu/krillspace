@@ -90,6 +90,7 @@ const runShape = z
     startedAt: z.number().int().min(0),
     endedAt: z.number().int().min(0).optional(),
     steps: z.array(z.string().max(200)).max(MAX_STEPS),
+    tools: z.number().int().min(0).optional(),
     answer: z.string().max(MAX_KEPT_ANSWER),
     session: z.string().max(100).optional(),
     error: errShape.optional(),
@@ -426,8 +427,10 @@ export class AgentThreads {
     if (!run.thread) return
     const t = this.data.threads.find((x) => x.id === run.thread)
     if (!t) return
+    // 진행 글과 기다림은 도는 동안에만(저장하지 않는다)
+    const { progress: _p, waiting: _w, ...rest } = run
     const kept: AgentRun = {
-      ...run,
+      ...rest,
       steps: run.steps.slice(-MAX_STEPS),
       answer: run.answer.slice(0, MAX_KEPT_ANSWER),
       ...(run.ask ? { ask: run.ask.slice(0, MAX_ASK) } : {}),

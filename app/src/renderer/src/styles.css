@@ -1497,6 +1497,13 @@ button.brief-main:hover { background: var(--hover); }
 .agent-limit-head svg { width: 16px; height: 16px; color: #d9902f; }
 .agent-limit-when { margin: 6px 0 2px; font-size: 13px; }
 .agent-limit-said { margin: 2px 0 6px; font-size: 12px; white-space: pre-wrap; }
+/* 도는 중의 진행 글(답과 따로): 세 줄까지 */
+.agent-progress { margin: 4px 0 6px; font-size: 12px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.agent-progress svg { width: 13px; height: 13px; vertical-align: -2px; }
+/* 뒤의 작업을 기다리는 동안 보낸 말: 끝나면 보낸다 */
+.agent-queued { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 4px 6px 4px 10px; border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; }
+.agent-queued > svg { width: 14px; height: 14px; flex: none; }
+.agent-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-limit-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .agent-limit-foot .spacer { flex: 1; }
 .agent-limit-foot .check { font-size: 12.5px; }

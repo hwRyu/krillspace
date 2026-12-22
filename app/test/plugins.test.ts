@@ -430,6 +430,8 @@ describe('코드 플러그인', () => {
     await s.install(bundle({ ...CODE, permissions: ['notes.read', 'net:https://api.example.com'] }, { 'main.js': '' }))
     await waitFor(() => s.commands.has('plugin.counter.count'))
     expect(s.commands.list().find((c) => c.id === 'plugin.counter.count')!.readOnly).toBe(false)
+    // 승인은 쓰기처럼 받되, 읽기라고 밝혔으니 AI가 바꾼 것 목록에는 넣지 않는다
+    expect(s.commands.outsideTools().find((c) => c.id === 'plugin.counter.count')!.saysReadOnly).toBe(true)
     expect(s.hosts[0]!.spec.net).toEqual(['https://api.example.com'])
   })
 

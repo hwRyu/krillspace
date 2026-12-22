@@ -94,7 +94,7 @@ describe('뒤에서 도는 에이전트', () => {
     p.line({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__krillspace__search_all', input: {} }] } })
     p.line({ type: 'assistant', message: { content: [{ type: 'text', text: '찾는 중' }, { type: 'tool_use', name: 'Read', input: {} }] } })
     await wait()
-    expect(t.changed.at(-1)).toMatchObject({ state: 'running', steps: ['search_all', 'Read'], answer: '찾는 중' })
+    expect(t.changed.at(-1)).toMatchObject({ state: 'running', steps: ['search_all', 'Read'], answer: '', progress: '찾는 중' })
     p.line({ type: 'result', subtype: 'success', is_error: false, result: '답: 예산은 100 krillspace://note/abc' })
     await p.end(0)
 
@@ -289,6 +289,90 @@ describe('뒤에서 도는 에이전트', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('Claude Code: 뒤에서 도는 작업을 시켰으면 답이 와도 끝날 때까지 기다리고, 차례마다 온 답을 이어 붙이며, 진행 글은 따로 둔다', async () => {
+    const t = setup()
+    t.runner.start('question', '화면 정리', '❓')
+    await wait()
+    const p = t.procs[0]
+    const id = t.runner.list()[0].id
+    p.line({ type: 'assistant', message: { content: [{ type: 'text', text: '나눠 맡기겠다' }, { type: 'tool_use', name: 'Agent', input: { prompt: 'LE', run_in_background: true } }] } })
+    await wait()
+    expect(t.changed.at(-1)).toMatchObject({ state: 'running', answer: '', progress: '나눠 맡기겠다', steps: ['Agent'] })
+    p.line({ type: 'result', subtype: 'success', is_error: false, result: 'LE 9개를 만들었다' })
+    await wait()
+    expect(t.changed.at(-1)).toMatchObject({ state: 'running', waiting: true, answer: 'LE 9개를 만들었다' })
+    expect(t.changed.at(-1)!.progress).toBeUndefined()
+    expect(t.changed.at(-1)!.endedAt).toBeUndefined()
+    // 기다리는 동안 보낸 말은 전하지 못한다(화면이 끝난 뒤 보낸다)
+    expect(() => t.runner.steer(id, '이것도')).toThrow(expect.objectContaining({ code: 'AGENT-0036', context: expect.objectContaining({ reason: 'waiting' }) }))
+    // 서브에이전트의 글은 진행 글로만, 여전히 기다린다
+    p.line({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'text', text: 'Now COMMON.' }] } })
+    await wait()
+    expect(t.changed.at(-1)).toMatchObject({ state: 'running', waiting: true, progress: 'Now COMMON.', answer: 'LE 9개를 만들었다' })
+    // 이 대화의 AI가 다시 씀: 기다림이 끝난다
+    p.line({ type: 'assistant', message: { content: [{ type: 'text', text: 'PP를 정리한다' }] } })
+    await wait()
+    expect(t.changed.at(-1)!.waiting).toBeUndefined()
+    p.line({ type: 'result', subtype: 'success', is_error: false, result: 'PP 8개를 만들었다' })
+    p.line({ type: 'assistant', message: { content: [{ type: 'text', text: 'No response requested.' }] } })
+    p.line({ type: 'result', subtype: 'success', is_error: false, result: 'No response requested.' })
+    await wait()
+    expect(t.changed.at(-1)).toMatchObject({ state: 'running', waiting: true, answer: 'LE 9개를 만들었다\n\n---\n\nPP 8개를 만들었다' })
+    // 끝남은 프로세스가 끝날 때 한 번
+    expect(t.changed.some((r) => r.state !== 'running')).toBe(false)
+    await p.end(0)
+    await wait()
+    const done = t.runner.list().find((x) => x.id === id)!
+    expect(done).toMatchObject({ state: 'done', answer: 'LE 9개를 만들었다\n\n---\n\nPP 8개를 만들었다' })
+    expect(done.endedAt).toBeDefined()
+    expect(done.waiting).toBeUndefined()
+    expect(done.progress).toBeUndefined()
+  })
+
+  it('Claude Code: 뒤에서 도는 작업이 없으면 답이 오자마자 끝나고, 끝난 뒤에 글이 오면(뜻밖의 경우) 다시 도는 중으로 돌려 시간 제한 감시도 다시 건다', async () => {
+    vi.useFakeTimers()
+    try {
+      const t = setup(undefined, () => ({ mode: 'idle', min: 1 }))
+      t.runner.start('question', '스펙 정리', '❓')
+      await vi.advanceTimersByTimeAsync(10)
+      const p = t.procs[0]
+      p.line({ type: 'result', subtype: 'success', is_error: false, result: '첫 답' })
+      await vi.advanceTimersByTimeAsync(10)
+      expect(t.changed.at(-1)).toMatchObject({ state: 'done', answer: '첫 답' })
+      expect(t.changed.at(-1)!.endedAt).toBeDefined()
+      // 끝난 것으로 보이는 동안에는 감시가 멈춘다
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      p.line({ type: 'assistant', message: { content: [{ type: 'text', text: 'Now COMMON.' }] } })
+      await vi.advanceTimersByTimeAsync(10)
+      const r = t.changed.at(-1)!
+      expect(r).toMatchObject({ state: 'running', answer: '첫 답', progress: 'Now COMMON.' })
+      expect(r.endedAt).toBeUndefined()
+      // 시간 제한 감시도 다시 돈다: 1분 동안 아무것도 오지 않으면 멈추고, 답은 남는다
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+      expect(t.runner.list()[0]).toMatchObject({ state: 'failed', answer: '첫 답', error: { code: 'AGENT-0002' } })
+      expect(p.killed).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('도구 수는 200개를 넘어도 끝까지 세고(이름은 200개까지), 답 없이 끝나면 마지막 진행 글을 답 자리에 남긴다', async () => {
+    const t = setup()
+    t.runner.start('question', '많이', '❓')
+    await wait()
+    const p = t.procs[0]
+    for (let i = 0; i < 205; i++) p.line({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: {} }] } })
+    p.line({ type: 'assistant', message: { content: [{ type: 'text', text: '절반쯤 했다' }] } })
+    await wait()
+    expect(t.changed.at(-1)).toMatchObject({ tools: 205, progress: '절반쯤 했다', answer: '' })
+    expect(t.changed.at(-1)!.steps).toHaveLength(200)
+    t.runner.stop(t.runner.list()[0].id)
+    await wait()
+    const r = t.runner.list()[0]
+    expect(r).toMatchObject({ state: 'stopped', answer: '절반쯤 했다', tools: 205 })
+    expect(r.progress).toBeUndefined()
   })
 
   it('stream-json 줄 읽기: 형식 밖의 줄과 이상한 대화 ID는 무시한다', () => {

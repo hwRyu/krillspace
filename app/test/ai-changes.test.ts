@@ -171,6 +171,16 @@ describe('AI가 바꾼 것', () => {
     expect(t.changes.list().map((c) => c.command)).toEqual(['web.act'])
   })
 
+  it('읽기라고 밝혔지만 권한 때문에 쓰기로 다루는 명령(saysReadOnly)은 승인·AI 기록은 쓰기처럼, 바꾼 것에는 넣지 않는다', async () => {
+    const t = await setup()
+    t.commands.register({ id: 'spec.read', title: 'Read a development spec', module: 'spec', readOnly: false, saysReadOnly: true, args: z.object({}), run: () => ({ text: '스펙' }) })
+    t.commands.register({ id: 'spec.save', title: 'Save a development spec', module: 'spec', readOnly: false, args: z.object({}), run: () => ({ saved: true }) })
+    expect(await t.call('spec_read', {})).toEqual({ text: '스펙' })
+    await t.call('spec_save', {})
+    expect(t.changes.list().map((c) => c.command)).toEqual(['spec.save'])
+    expect(t.records.map((r) => r.command)).toEqual(['spec.read', 'spec.save'])
+  })
+
   it('너무 긴 글은 두지 않는다(그 건은 되돌릴 수 없다)', async () => {
     const t = await setup()
     const n = t.store.create('긴 노트', '짧음')

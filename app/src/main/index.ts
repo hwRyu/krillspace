@@ -891,7 +891,8 @@ async function main() {
     limit: () => agentLimitOf(settings),
     spawn: (l) => agentSpawn(l),
     mcp: (run) => (mcp.url ? { url: mcp.url, token: mcp.issueToken(`agent-${run}`) } : undefined),
-    revoke: (run) => mcp.revoke(`agent-${run}`),
+    // 프로세스가 끝났을 때만 온다(답이 온 뒤에도 일이 이어질 수 있다): 그때 늘 묻기도 푼다
+    revoke: (run) => (guardedRuns.delete(run), mcp.revoke(`agent-${run}`)),
     env: () => baseEnv(),
     cwd: () => store.vaultDir,
     tmpDir: join(dataDir, 'agent-runs'),
@@ -903,15 +904,19 @@ async function main() {
       const at = run.state !== 'running' && run.thread ? agentThreads.where(run.thread) : undefined
       bus.emit({ name: 'agent.changed', run, ...(at ? { project: at.project } : {}) })
       // 끝난 실행 하나를 AI 기록에 남긴다
-      if (run.state !== 'running') guardedRuns.delete(run.id)
+      // 답 뒤에 일이 이어졌다: 다시 끝나면 그때 또 알린다(AI 기록은 한 번만)
+      if (run.state === 'running') recordedRuns.delete(run.id)
       if (run.state !== 'running' && !recordedRuns.has(run.id)) {
         recordedRuns.add(run.id)
         if (run.thread) answered?.(run)
+        if (historyRuns.has(run.id)) return
+        historyRuns.add(run.id)
         aiHistory.add({ via: 'run', command: 'agent.run', title: run.title, approval: 'none', ok: run.state === 'done', ...(run.error ? { code: run.error.code } : {}), run: run.id })
       }
     },
   })
   const recordedRuns = new Set<string>()
+  const historyRuns = new Set<string>()
   // 예약: 정한 때에 앱이 맡긴다. 결과는 그 업무의 대화로 남는다(예약마다 대화 하나, 차례마다 새로 시작)
   const agentSchedules = new AgentSchedules({
     file: new JsonFile<AiConfigFile>(join(dataDir, 'agent-schedules.json'), () => ({ v: 1 }), log),

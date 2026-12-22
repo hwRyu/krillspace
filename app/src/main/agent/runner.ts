@@ -33,6 +33,22 @@ const LIMIT_CHECK_MS = 30_000
 export const KEEP_RUNS = 20
 const MAX_ANSWER = 200_000
 const MAX_STEPS = 200
+/** 일하는 도중의 진행 글(마지막 것 하나) */
+const MAX_PROGRESS = 2_000
+/** 차례 사이의 구분(답을 이어 붙일 때) */
+const ANSWER_SEP = '\n\n---\n\n'
+/** Claude Code가 뒤에서 끝난 작업의 알림에 "따로 답할 것 없음"으로 내는 답: 앞의 답에 붙이지 않는다 */
+const NO_REPLY = /^\(?no response requested\.?\)?$/i
+/** 뒤에서 도는 작업(run_in_background인 셸·서브에이전트)을 시킨 실행. 시킨 적이 있으면 답이 와도 프로세스가 끝날 때까지 기다린다 */
+const background = new WeakSet<AgentRun>()
+
+/** 부른 도구 하나: 수는 끝까지 세고 이름은 MAX_STEPS개까지 둔다. 이름을 더했으면 true */
+function addStep(run: AgentRun, name: string): boolean {
+  run.tools = (run.tools ?? run.steps.length) + 1
+  if (run.steps.length >= MAX_STEPS) return true
+  run.steps.push(name)
+  return true
+}
 /** 한 차례에 남기는 보여 준 것의 수와, 그 글의 길이(대화 기록에 저장되므로 앞부분만) */
 export const MAX_SHOWS = 48
 export const MAX_SHOW_TITLE = 200
@@ -229,15 +245,13 @@ export function applyCodexEvent(run: AgentRun, msg: { method?: unknown; params?:
       return { changed: false, turn: idOf(obj(p.turn)?.id) }
     case 'item/started': {
       const it = obj(p.item)
-      if (!it || run.steps.length >= MAX_STEPS) return { changed: false }
+      if (!it) return { changed: false }
       if (it.type === 'mcpToolCall') {
         const tool = typeof it.tool === 'string' ? it.tool : 'mcp'
-        run.steps.push(it.server === 'krillspace' ? tool : `${typeof it.server === 'string' ? it.server : 'mcp'}__${tool}`.slice(0, 80))
-        return { changed: true }
+        return { changed: addStep(run, it.server === 'krillspace' ? tool : `${typeof it.server === 'string' ? it.server : 'mcp'}__${tool}`.slice(0, 80)) }
       }
       const step = it.type === 'commandExecution' ? 'Bash' : it.type === 'fileChange' ? 'Edit' : it.type === 'webSearch' ? 'WebSearch' : it.type === 'subAgentActivity' && it.kind === 'started' ? 'Agent' : undefined
-      if (step) run.steps.push(step)
-      return { changed: !!step }
+      return { changed: step ? addStep(run, step) : false }
     }
     // 단계 목록(update_plan)
     case 'turn/plan/updated':
@@ -297,15 +311,13 @@ export function applyCodexLine(run: AgentRun, line: string): boolean {
       return true
     }
     // 진행: 도구 이름만(시작할 때 한 번)
-    if (e.type !== 'item.started' || run.steps.length >= MAX_STEPS) return false
+    if (e.type !== 'item.started') return false
     if (it.type === 'mcp_tool_call') {
       const tool = typeof it.tool === 'string' ? it.tool : 'mcp'
-      run.steps.push(it.server === 'krillspace' ? tool : `${typeof it.server === 'string' ? it.server : 'mcp'}__${tool}`.slice(0, 80))
-      return true
+      return addStep(run, it.server === 'krillspace' ? tool : `${typeof it.server === 'string' ? it.server : 'mcp'}__${tool}`.slice(0, 80))
     }
     const step = it.type === 'command_execution' ? 'Bash' : it.type === 'file_change' ? 'Edit' : it.type === 'web_search' ? 'WebSearch' : undefined
-    if (step) run.steps.push(step)
-    return !!step
+    return step ? addStep(run, step) : false
   }
   if (e.type === 'turn.completed') {
     run.state = 'done'
@@ -393,6 +405,18 @@ export function applyLine(run: AgentRun, line: string): boolean {
   if (e.type === 'system' && e.subtype === 'init') setModel(run, e.model)
   if (e.type === 'assistant' && Array.isArray(e.message?.content)) {
     let changed = false
+    // 답(result) 뒤에도 일이 이어진다: 뒤에서 돌던 서브에이전트·셸이 끝나면 Claude Code가 차례를 다시 연다.
+    // 보통은 기다리는 중(waiting)이라 도는 중 그대로이고, 끝남으로 본 뒤에 오면(뜻밖의 경우) 다시 도는 중으로 돌린다
+    if (run.state === 'done') {
+      run.state = 'running'
+      delete run.endedAt
+      changed = true
+    }
+    // 이 대화의 AI가 다시 쓰기 시작함(서브에이전트의 글은 아님): 기다림이 끝났다
+    if (!e.parent_tool_use_id && run.waiting) {
+      delete run.waiting
+      changed = true
+    }
     for (const c of e.message!.content as { type?: unknown; name?: unknown; text?: unknown; id?: unknown; input?: unknown }[]) {
       if (c?.type === 'tool_use' && typeof c.name === 'string') {
         // 서브에이전트의 목록은 보이지 않는다(이 대화의 목록을 덮지 않게)
@@ -402,12 +426,12 @@ export function applyLine(run: AgentRun, line: string): boolean {
           continue
         }
       }
-      if (c?.type === 'tool_use' && typeof c.name === 'string' && run.steps.length < MAX_STEPS) {
-        run.steps.push(c.name.startsWith(APP_TOOLS) ? c.name.slice(APP_TOOLS.length) : c.name)
-        changed = true
+      if (c?.type === 'tool_use' && typeof c.name === 'string') {
+        if (c.input && typeof c.input === 'object' && (c.input as { run_in_background?: unknown }).run_in_background === true) background.add(run)
+        changed = addStep(run, c.name.startsWith(APP_TOOLS) ? c.name.slice(APP_TOOLS.length) : c.name) || changed
       } else if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
-        // 끝나기 전에는 마지막으로 쓴 글을 보인다(답은 result가 정함)
-        run.answer = c.text.slice(0, MAX_ANSWER)
+        // 일하는 도중에 쓴 글(서브에이전트의 것도)은 진행 글로만 보인다. 답은 차례가 끝날 때 온 result
+        run.progress = c.text.trim().slice(0, MAX_PROGRESS)
         changed = true
       }
     }
@@ -418,15 +442,25 @@ export function applyLine(run: AgentRun, line: string): boolean {
     return false
   }
   if (e.type === 'result') {
-    if (typeof e.result === 'string') run.answer = e.result.slice(0, MAX_ANSWER)
+    const text = typeof e.result === 'string' ? e.result.trim().slice(0, MAX_ANSWER) : ''
+    delete run.progress
     if (e.is_error === true) {
+      // 앞 차례의 답은 남기고, 답이 없을 때만 오류 글을 답 자리에
+      if (!run.answer) run.answer = text
       run.state = 'failed'
+      delete run.waiting
       // 로그인이 풀린 경우(401, 토큰 취소·만료)는 고칠 방법을 알려 주는 코드로. 사용 한도에 닿았으면 풀리는 시각을 둔다(화면이 다시 시도·자동 계속 카드로 보인다)
-      const limit = limitHit(run.answer)
+      const limit = limitHit(text)
       if (limit) run.limit = limit
-      const code = failCode(run.answer, limit)
+      const code = failCode(text, limit)
       run.error = new AppError(code, { sub: typeof e.subtype === 'string' ? e.subtype.slice(0, 40) : undefined }).serialize()
-    } else run.state = 'done'
+      return true
+    }
+    // 차례마다 온 답은 덮지 않고 이어 붙인다(뒤에서 돌던 작업이 끝나 차례가 다시 열리면 답이 여러 번 온다)
+    if (text && !NO_REPLY.test(text) && !run.answer.endsWith(text)) run.answer = (run.answer ? `${run.answer}${ANSWER_SEP}${text}` : text).slice(0, MAX_ANSWER)
+    // 뒤에서 도는 작업을 시켰으면 프로세스가 끝날 때까지 도는 중(기다리는 중)으로 둔다
+    if (background.has(run)) run.waiting = true
+    else run.state = 'done'
     return true
   }
   return e.type === 'system'
@@ -479,6 +513,8 @@ interface Live {
   run: AgentRun
   proc?: SpawnedAgent
   timer?: NodeJS.Timeout
+  /** 시간 제한 감시를 다시 건다(답 뒤에 일이 이어질 때) */
+  rewatch?: () => void
   config?: string
   system?: string
   /** Codex: 이 실행에만 쓰는 폴더(서브에이전트와 훅)와 app-server가 뜨지 않을 때의 exec 인자 */
@@ -814,14 +850,18 @@ export class AgentRunner {
             if (onServerLine(line)) changed = true
           } else if (how === 'claude' && run.steers?.length && markRead(claudeReplayText(line))) {
             changed = true
-          } else if (how === 'exec' ? applyCodexLine(run, line) : applyLine(run, line)) {
-            changed = true
-            if (how === 'claude' && run.state !== 'running') resulted = true
+          } else {
+            const waited = run.waiting
+            if (how === 'exec' ? applyCodexLine(run, line) : applyLine(run, line)) {
+              changed = true
+              if (how === 'claude' && (run.state !== 'running' || (run.waiting && !waited))) resulted = true
+            }
           }
         }
         // Claude Code: 답이 왔으면 입력을 닫는다(닫아야 프로세스가 끝난다)
         if (resulted) ((live.steer = undefined), endInput())
         if (!changed) return
+        if (run.state === 'running' && live.timer === undefined) live.rewatch?.()
         // 답(끝남)이 왔으면 프로그램이 꺼지기를 기다리지 않고 바로 알린다. 꺼지는 데 몇 초 걸리는 사이
         // 화면이 아직 답하는 중으로 보여, 보낸 말이 이어 말하기로 가서 거절되던 것(AGENT-0036 ended)을 막는다
         if (run.state !== 'running') ((live.steer = undefined), (run.endedAt ??= this.now()))
@@ -840,6 +880,11 @@ export class AgentRunner {
         if (how === 'server' && buf.trim()) onServerLine(buf.trim())
         if (how === 'server' && fallback()) return
         if (run.state !== 'running') return this.finish(live)
+        // 답을 받고 뒤에서 도는 작업을 기다리던 Claude Code가 끝남: 이제 끝났다
+        if (how === 'claude' && run.waiting) {
+          run.state = 'done'
+          return this.finish(live)
+        }
         if ((how === 'plain' || how === 'exec') && code === 0 && (how === 'plain' || run.answer)) {
           run.state = 'done'
           return this.finish(live)
@@ -871,6 +916,7 @@ export class AgentRunner {
     if (run.state !== 'running') return { ...run }
     // 설정의 기준에 따라 멈춘다. 기준은 볼 때마다 읽는다(도는 중에 바꿔도 따른다)
     const watch = () => {
+      live.timer = undefined
       if (run.state !== 'running') return
       const limit = this.d.limit?.() ?? DEFAULT_LIMIT
       const now = this.now()
@@ -880,7 +926,10 @@ export class AgentRunner {
       if (limit.mode === 'idle' && idle >= ms) return this.fail(live, new AppError('AGENT-0002', { run: id, ms: now - run.startedAt, idleMs: idle, min: limit.min, steps: run.steps.length }))
       live.timer = setTimeout(watch, LIMIT_CHECK_MS)
     }
-    live.timer = setTimeout(watch, LIMIT_CHECK_MS)
+    live.rewatch = () => {
+      if (!live.ended) live.timer = setTimeout(watch, LIMIT_CHECK_MS)
+    }
+    live.rewatch()
     return { ...run }
   }
 
@@ -902,6 +951,8 @@ export class AgentRunner {
     if (!live) throw new AppError('AGENT-0004', { run: id.slice(0, 16) })
     const { run } = live
     if (run.state !== 'running') throw new AppError('AGENT-0036', { run: id, reason: 'ended' })
+    // 답은 왔고 뒤에서 도는 작업을 기다리는 중: 에이전트의 입력은 닫혔다(화면이 끝난 뒤 보낼 말로 둔다)
+    if (run.waiting) throw new AppError('AGENT-0036', { run: id, reason: 'waiting' })
     if (!live.steer) throw new AppError('AGENT-0036', { run: id, reason: 'unsupported' })
     if ((run.steers?.length ?? 0) >= MAX_STEERS) throw new AppError('AGENT-0036', { run: id, reason: 'many', max: MAX_STEERS })
     const item: AgentSteer = { text: text.slice(0, MAX_STEER), at: this.now(), ack: 'waiting' }
@@ -979,6 +1030,10 @@ export class AgentRunner {
     const { run } = live
     // 받았다는 알림 없이 차례가 끝난 끼어든 말
     for (const s of run.steers ?? []) if (s.ack === 'waiting') s.ack = 'unknown'
+    // 답 없이 끝났으면(멈춤·실패) 마지막 진행 글을 답 자리에 남긴다
+    if (!run.answer && run.progress) run.answer = run.progress
+    delete run.progress
+    delete run.waiting
     run.endedAt ??= this.now()
     clearTimeout(live.timer)
     try {

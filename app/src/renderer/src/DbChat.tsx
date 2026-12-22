@@ -7,6 +7,7 @@ import { t } from '../../shared/i18n'
 import { bridge, cmd } from './api'
 import type { AskRef } from './AskAttach'
 import { Icon, IconButton } from './Icon'
+import { RunProgress, toolCount } from './RunProgress'
 import { sigilAt, TagPicker, TagRulesButton } from './TagPicker'
 import { Answer, RUN_STATE } from './WorkView'
 
@@ -40,7 +41,7 @@ function DbTurn({ run, onInsert, onOpenLink, onError }: { run: AgentRun; onInser
           {run.state !== 'done' && <span className={`agent-state ${run.state}`}>{RUN_STATE[run.state]()}</span>}
           {run.steps.length > 0 && (
             <span className="faint agent-steps" title={run.steps.join(', ')}>
-              {t('Used {n} tools', { n: run.steps.length })}
+              {t('Used {n} tools', { n: toolCount(run) })}
             </span>
           )}
           <span className="spacer" />
@@ -48,7 +49,8 @@ function DbTurn({ run, onInsert, onOpenLink, onError }: { run: AgentRun; onInser
           {run.state !== 'running' && run.answer && <IconButton icon="copy" label={t('Copy the answer')} onClick={() => void navigator.clipboard.writeText(run.answer)} />}
         </div>
         {run.error && <p className="agent-error">{run.error.user}</p>}
-        {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : run.state === 'running' ? <p className="faint">{t('Looking through the database…')}</p> : null}
+        {run.answer ? <Answer text={run.answer} from={`agent-${run.id}`} onOpenLink={onOpenLink} onError={onError} /> : null}
+        {!run.limit && <RunProgress run={run} placeholder={t('Looking through the database…')} />}
         {blocks.length > 0 && (
           <div className="db-chat-sql">
             {blocks.map((sql, i) => (
@@ -101,7 +103,7 @@ export function DbChat({ source, onInsert, onClose, onOpenLink, onError }: { sou
   useEffect(() => {
     const el = list.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [thread?.id, thread?.runs.length, last?.answer.length])
+  }, [thread?.id, thread?.runs.length, last?.answer.length, last?.progress])
   const running = last?.state === 'running'
   const send = async () => {
     const ask = text.trim()
