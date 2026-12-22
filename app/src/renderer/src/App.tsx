@@ -304,14 +304,22 @@ export function App() {
   boardOpenRef.current = boardOpen
   useEffect(() => {
     const states = new Map<string, boolean>()
+    /** 종에 이미 남긴 실행(같은 실행의 바뀜이 여러 번 와도 한 번만 남긴다) */
+    const told = new Set<string>()
     const off = bridge.onEvent((e) => {
       if (e.name === 'agent.changed') {
-        // 다른 화면에 있는 사이에 답이 오면 알리고, 작업 탭에 점을 띄운다
-        if (e.run.state !== 'running' && !boardOpenRef.current) {
-          states.set(`run:${e.run.id}`, true)
+        // 다른 화면에 있거나 창을 보고 있지 않은(최소화·다른 앱) 사이에 답이 오면 종에 남긴다. 작업 탭의 점과 잠깐 뜨는 알림은 다른 화면에 있을 때만
+        const away = !boardOpenRef.current
+        if (e.run.state === 'running') told.delete(e.run.id)
+        else if ((away || !document.hasFocus()) && !told.has(e.run.id)) {
+          told.add(e.run.id)
+          if (told.size > 200) told.delete(told.values().next().value!)
           const text = e.run.state === 'done' ? t('The agent answered: {title}', { title: e.run.title }) : t('The agent stopped: {title}', { title: e.run.title })
-          setNotice(text)
-          setTimeout(() => setNotice((n) => (n === text ? '' : n)), 4000)
+          if (away) {
+            states.set(`run:${e.run.id}`, true)
+            setNotice(text)
+            setTimeout(() => setNotice((n) => (n === text ? '' : n)), 4000)
+          }
           // 종에도 남긴다: 누르면 그 대화를 연다(어느 업무의 대화인지 모르면 작업 탭만 연다)
           const at = e.project && e.run.thread ? { project: e.project, id: e.run.thread } : undefined
           alertsRef.current.push({

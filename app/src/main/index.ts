@@ -1526,6 +1526,16 @@ async function main() {
       return r.canceled ? undefined : r.filePaths[0]
     },
   })
+  // 띄운 시스템 알림을 붙잡아 둔다. 놓으면 Electron이 치우면서 누름 처리가 사라져, 윈도우 알림 센터에 남은 것을 눌러도 그 자리로 가지 않는다.
+  // 누르면 놓는다. 맥은 닫혀도 놓는다(윈도우는 알림 센터로 들어갈 때도 close가 오므로 놓지 않는다). 오래된 것부터 최대 50개
+  const heldNotes = new Set<Notification>()
+  const hold = (note: Notification): Notification => {
+    heldNotes.add(note)
+    if (heldNotes.size > 50) heldNotes.delete(heldNotes.values().next().value!)
+    note.on('click', () => heldNotes.delete(note))
+    if (process.platform !== 'win32') note.on('close', () => heldNotes.delete(note))
+    return note
+  }
   // 시스템 알림: 창을 보고 있지 않을 때만 띄운다. KRILLSPACE_NOTIFY=0이면 띄우지 않는다(시험용)
   const notifier =
     process.env['KRILLSPACE_NOTIFY'] === '0'
@@ -1535,7 +1545,7 @@ async function main() {
           if (process.env['KRILLSPACE_NOTIFY'] === undefined && settings.notify === false) return
           // 창을 보고 있을 때만 앱 안의 알림으로 갈음한다. 최소화하거나 트레이로 숨긴 창은 포커스가 남아 있어도 보고 있지 않은 것이다(Windows)
           if (!Notification.isSupported() || (win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized())) return
-          const note = new Notification({ title: n.title, body: n.body })
+          const note = hold(new Notification({ title: n.title, body: n.body }))
           note.on('click', () => {
             if (!win || win.isDestroyed()) return
             if (win.isMinimized()) win.restore()
@@ -1554,7 +1564,7 @@ async function main() {
     if (!Notification.isSupported() || asker?.visible() || (win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized())) return
     const at = run.thread ? agentThreads.where(run.thread) : undefined
     if (!at) return
-    const note = new Notification({ title: run.state === 'done' ? t('The AI answered') : t('The AI stopped without an answer'), body: at.title })
+    const note = hold(new Notification({ title: run.state === 'done' ? t('The AI answered') : t('The AI stopped without an answer'), body: at.title }))
     note.on('click', () => {
       if (!win || win.isDestroyed()) return
       if (win.isMinimized()) win.restore()

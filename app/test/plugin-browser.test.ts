@@ -94,7 +94,8 @@ describe('웹 읽기', () => {
     expect(() => t.web.openUrl('javascript:alert(1)')).toThrow(AppError)
   })
   it('기다리는 시간은 플러그인 명령 제한(60초) 안에서 끝나게 45초까지(차례를 기다린 시간 포함)', async () => {
-    const t = setup()
+    // 시계를 멈춰 둔다(느린 기계에서 1ms가 흘러 44999가 되지 않게)
+    const t = setup(undefined, { now: () => 1_000_000 })
     await t.web.read(plugin, { url: SITE, timeoutMs: 60_000 })
     expect(t.calls[0].timeoutMs).toBe(WEB_READ_BUDGET_MS)
     expect(WEB_READ_BUDGET_MS).toBeLessThan(CALL_MS - 10_000)
