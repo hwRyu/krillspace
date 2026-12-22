@@ -1,4 +1,4 @@
-// 폰 웹 앱의 바탕: 연결 상태, 아래 탭(작업·채팅·일정·노트·파일), 위의 승인 요청과 오류 띠, 앱 링크로 탭 사이 이동
+// 폰 웹 앱의 바탕: 연결 상태, 아래 탭(작업·채팅·일정·노트·파일·플러그인), 위의 승인 요청과 오류 띠, 앱 링크로 탭 사이 이동
 import { useCallback, useEffect, useState } from 'react'
 import type { ApprovalInfo } from '../shared/api'
 import { isLongLink } from '../shared/approvalLink'
@@ -9,11 +9,12 @@ import { ChatTab, useWorkspaces, type ChatTarget } from './Chat'
 import type { MobileClient } from './client'
 import { FilesTab, type FileTarget } from './Files'
 import { NotesTab, type NoteTarget } from './Notes'
+import { PluginsTab } from './Plugins'
 import { PushOffer, PushProvider } from './Push'
 import { Ctx, Icon, useApp, type AppCtx } from './ui'
 import { WorkTab, type Given, type WorkTarget } from './Work'
 
-type Tab = 'work' | 'chat' | 'calendar' | 'notes' | 'files'
+type Tab = 'work' | 'chat' | 'calendar' | 'notes' | 'files' | 'plugins'
 const TAB_KEY = 'krillspace-mobile-tab'
 const TABS: { id: Tab; label: () => string }[] = [
   { id: 'work', label: () => t('Work') },
@@ -21,6 +22,7 @@ const TABS: { id: Tab; label: () => string }[] = [
   { id: 'calendar', label: () => t('Calendar') },
   { id: 'notes', label: () => t('Notes') },
   { id: 'files', label: () => t('Files') },
+  { id: 'plugins', label: () => t('Plugins') },
 ]
 const LINK = /^krillspace:\/\/(note|wsnote|channel|file|artifact)\/([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/
 
@@ -158,6 +160,9 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget, fileTar
       </div>
       <div className="m-tab" hidden={tab !== 'files'}>
         <FilesTab target={fileTarget} onGive={(file) => (setGiven({ file, n: Date.now() }), setTab('work'))} />
+      </div>
+      <div className="m-tab" hidden={tab !== 'plugins'}>
+        <PluginsTab />
       </div>
       <nav className="m-nav">
         {TABS.map((x) => (

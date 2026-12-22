@@ -7,6 +7,23 @@
 const I18N = (() => {
   const KO = {
     Databases: '데이터베이스', // i18n-ok
+    'Saved queries': '저장한 쿼리', // i18n-ok
+    'Press Cmd/Ctrl+S in a query tab to save it here.': '쿼리 탭에서 Cmd/Ctrl+S를 누르면 여기에 저장됩니다.', // i18n-ok
+    'Open and run': '열고 실행', // i18n-ok
+    'Name and description': '이름과 설명', // i18n-ok
+    'Name and description…': '이름과 설명…', // i18n-ok
+    'Open': '열기', // i18n-ok
+    'Copy the SQL': 'SQL 복사', // i18n-ok
+    'Write a query first.': '먼저 쿼리를 쓰세요.', // i18n-ok
+    'Save query': '쿼리 저장', // i18n-ok
+    'Save query (Cmd/Ctrl+S)': '쿼리 저장 (Cmd/Ctrl+S)', // i18n-ok
+    'Saves to {name}. The AI and your phone can use it too.': '{name}에 저장합니다. AI와 폰에서도 쓸 수 있습니다.', // i18n-ok
+    'Saved “{name}”.': '“{name}”을(를) 저장했습니다.', // i18n-ok
+    'Delete “{name}”?': '“{name}”을(를) 지울까요?', // i18n-ok
+    'The saved query is removed. Open query tabs stay as they are.': '저장한 쿼리를 지웁니다. 열어 둔 쿼리 탭은 그대로 남습니다.', // i18n-ok
+    'Description': '설명', // i18n-ok
+    'What it shows and when to use it. The AI reads this too.': '무엇을 보여 주는지, 언제 쓰는지 적어 두세요. AI도 이 글을 읽습니다.', // i18n-ok
+    'Save as new': '새로 저장', // i18n-ok
     'Blocked: this function isn’t checked for the AI on this data source.': '막음: 이 데이터 소스에서 AI가 쓸 수 있게 체크한 함수가 아닙니다.', // i18n-ok
     'Blocked: this names another database on the server. The AI reads only this data source’s database.': '막음: 서버의 다른 데이터베이스를 가리킵니다. AI는 이 데이터 소스의 데이터베이스만 읽습니다.', // i18n-ok
     'Procedures and functions the AI may run': 'AI가 실행할 수 있는 프로시저·함수', // i18n-ok

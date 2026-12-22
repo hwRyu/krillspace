@@ -1,5 +1,7 @@
 // DB 플러그인의 명령. 화면은 기본 제공 플러그인 db(plugins-src/db)이고, 연결과 실행은 여기(앱 본체)에서 한다.
-// - AI 도구가 되는 것: db.sources, db.objects, db.columns, db.definition, db.search, db.query(조회만), db.callProcedure(매번 승인)
+// - AI 도구가 되는 것: db.sources, db.objects, db.columns, db.definition, db.search, db.query(조회만), db.callProcedure(매번 승인),
+//   db.savedQueries, db.runSavedQuery(조회만), db.saveQuery(승인)
+// - 저장한 쿼리: 데이터 소스마다 이름·설명을 붙여 둔 SQL. DB 탭에서 열고, AI와 폰은 조회로만 실행한다
 // - 화면(과 db 플러그인)만: 데이터 소스 저장·지우기·연결 시험·데이터베이스 목록, 폴더, 프로시저 체크, 멈추기, 세션 닫기
 // AI에게 가는 결과 행은 데이터 소스의 aiRows(기본 200)까지. 화면은 UI_ROWS(1000)까지.
 // 로그에는 소스 ID, 문장 수, 행 수, 걸린 시간, 막힌 까닭만 남긴다(SQL 글과 값, 서버의 오류 글은 남기지 않는다).
@@ -11,7 +13,7 @@ import type { ModuleLogger } from '../core/log'
 import { connect, openTunnel, toServerError, type Conn, type ResultSet } from './drivers'
 import { columnsSql, databasesSql, definitionSql, ident, OBJECT_TYPES, objectsSql, parseColumns, parseDatabases, parseDefinition, parseObjects, parseSearch, parseWritable, searchSql, writableSql, type DbObject } from './meta'
 import { UI_ROWS, type DbSessions, type RunResult } from './session'
-import { folderPath, PROJECT_KEY, SOURCE_ID, sourceInput, DEFAULT_PORT, type DbSources, type StoredSource } from './sources'
+import { folderPath, PROJECT_KEY, QUERY_ID, SOURCE_ID, savedQueryInput, sourceInput, DEFAULT_PORT, type DbSources, type StoredSource } from './sources'
 import { influxColumns, influxDatabasesQuery, influxDefinition, influxObjects, influxWritable, isInflux, parseInfluxDatabases, type InfluxRun } from './influx'
 
 export const DB_PLUGIN = 'db'
@@ -58,9 +60,10 @@ export function byPlugin(ctx: CommandContext): boolean {
   return ctx.source === 'plugin' && !(ctx.builtin === true && ctx.plugin === DB_PLUGIN)
 }
 
-/** 그 맥락의 세션 이름: 화면은 ui:<탭>, AI는 ai:<터미널 세션>, 다른 플러그인은 plugin:<ID>(플러그인마다 따로) */
+/** 그 맥락의 세션 이름: 화면은 ui:<탭>, AI는 ai:<터미널 세션>, 다른 플러그인은 plugin:<ID>(플러그인마다 따로), 폰은 mobile */
 function sessionOf(ctx: CommandContext, tab?: string): string {
   if (ctx.source === 'ai') return `ai:${(ctx.term ?? 'x').slice(0, 64)}`
+  if (ctx.source === 'mobile') return 'mobile'
   if (byPlugin(ctx)) return `plugin:${(ctx.plugin ?? 'x').slice(0, 32)}`
   return `ui:${tab ?? 'main'}`
 }
@@ -135,7 +138,7 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
     })
   const base = { module: 'db', allowPlugin: DB_PLUGIN } as const
   /** 로그의 who: 화면, AI, 다른 플러그인(ID는 남기지 않고 종류만) */
-  const whoOf = (ctx: CommandContext) => (ctx.source === 'ai' ? 'ai' : byPlugin(ctx) ? 'plugin' : 'ui')
+  const whoOf = (ctx: CommandContext) => (ctx.source === 'ai' ? 'ai' : byPlugin(ctx) ? 'plugin' : ctx.source === 'mobile' ? 'mobile' : 'ui')
   /** AI 실행이 묶인 데이터 소스 */
   const scope = (ctx: CommandContext): string | undefined => (ctx.source === 'ai' && ctx.term ? d.scopeOf?.(ctx.term) : undefined)
   /** 작업 탭·터미널의 AI: 그 업무가 고른 데이터 소스(고르지 않았으면 undefined = 모두). DB 칸의 실행은 scope가 정한다 */
@@ -464,13 +467,94 @@ export function registerDb(d: DbModuleDeps, registry: CommandRegistry): { object
       // 다른 플러그인은 AI와 같게: 행은 aiRows까지, 프로시저는 매번 승인을 거치는 db.callProcedure로만
       const ai = ctx.source === 'ai' || byPlugin(ctx)
       const maxRows = Math.min(a.maxRows ?? (ai ? src.aiRows : UI_ROWS), ai ? src.aiRows : UI_ROWS)
-      // 화면에서는 체크한 프로시저를 바로 부를 수 있다(사용자가 직접 쓴 글). AI는 매번 승인을 거치는 db_callProcedure로만
+      // 화면에서는 체크한 프로시저를 바로 부를 수 있다(사용자가 직접 쓴 글). AI는 매번 승인을 거치는 db_callProcedure로만, 폰은 조회만이라 프로시저도 막는다
       // AI는 체크한 사용자 정의 함수만 쓴다: 이 데이터 소스의 함수 목록을 넘긴다
       const functions = ai ? new Set((await objects(src.id)).filter((o) => o.type === 'function').map((o) => `${o.schema}.${o.name}`.toLowerCase())) : undefined
       const others = ai && src.kind === 'mysql' ? await otherDatabases(src) : undefined
-      const r = await d.sessions.run(a.source, sessionOf(ctx, a.session), a.sql, { maxRows, procs: !ai, ...(functions ? { functions } : {}), ...(others ? { otherDatabases: others } : {}) })
+      const r = await d.sessions.run(a.source, sessionOf(ctx, a.session), a.sql, { maxRows, procs: !ai && ctx.source !== 'mobile', ...(functions ? { functions } : {}), ...(others ? { otherDatabases: others } : {}) })
       logRun(src, whoOf(ctx), r)
       return r
+    },
+  })
+
+  // ── 저장한 쿼리 ──
+  /** 그 맥락이 볼 수 있는 데이터 소스 ID들 */
+  const visible = (ctx: CommandContext): string[] => {
+    const only = scope(ctx)
+    const mine = projectList(ctx)
+    return d.sources
+      .list()
+      .map((s) => s.id)
+      .filter((id) => (only ? id === only : mine ? mine.includes(id) : true))
+  }
+  /** 조회로만 실행한다(AI·다른 플러그인·폰·화면 모두). 화면에서 고쳐 쓰는 실행은 쿼리 탭의 db.execute */
+  const runRead = async (src: StoredSource, sql: string, ctx: CommandContext, want?: number) => {
+    const ai = ctx.source === 'ai' || byPlugin(ctx)
+    const maxRows = Math.min(want ?? (ai ? src.aiRows : UI_ROWS), ai ? src.aiRows : UI_ROWS)
+    const functions = ai ? new Set((await objects(src.id)).filter((o) => o.type === 'function').map((o) => `${o.schema}.${o.name}`.toLowerCase())) : undefined
+    const others = ai && src.kind === 'mysql' ? await otherDatabases(src) : undefined
+    const r = await d.sessions.run(src.id, sessionOf(ctx), sql, { maxRows, procs: !ai && ctx.source !== 'mobile', ...(functions ? { functions } : {}), ...(others ? { otherDatabases: others } : {}) })
+    logRun(src, whoOf(ctx), r)
+    return r
+  }
+
+  commands.register({
+    ...base,
+    id: 'db.savedQueries',
+    title: 'List saved queries',
+    readOnly: true,
+    help: '사용자가 데이터 소스마다 이름과 설명을 붙여 저장해 둔 쿼리 목록(source, id, name, description, sql). source를 주면 그 데이터 소스의 것만. 사용자가 저장한 쿼리의 이름으로 부탁하면 여기서 찾아 db_runSavedQuery로 실행한다. 글을 고쳐 써야 하면 sql을 바탕으로 db_query',
+    args: z.object({ source: source.optional() }),
+    run: async (a, ctx) => {
+      const ids = a.source ? [pick(ctx, a.source).id] : visible(ctx)
+      return ids.flatMap((id) => {
+        const name = d.sources.get(id).name
+        return d.sources.queries(id).map((q) => ({ source: id, sourceName: name, id: q.id, name: q.name, description: q.description, sql: q.sql, updatedAt: q.updatedAt }))
+      })
+    },
+  })
+
+  commands.register({
+    ...base,
+    id: 'db.runSavedQuery',
+    title: 'Run a saved query',
+    readOnly: true,
+    help: '저장한 쿼리(db_savedQueries의 id)를 그 데이터 소스에서 실행한다. db_query와 같게 조회만 되고, 결과 행은 aiRows까지',
+    args: z.object({ source, id: z.string().regex(QUERY_ID), maxRows: z.number().int().min(1).max(UI_ROWS).optional() }),
+    run: async (a, ctx) => {
+      const src = pick(ctx, a.source)
+      const q = d.sources.query(src.id, a.id)
+      return { query: { id: q.id, name: q.name }, ...(await runRead(src, q.sql, ctx, a.maxRows)) }
+    },
+  })
+
+  commands.register({
+    ...base,
+    id: 'db.saveQuery',
+    title: 'Save a query',
+    readOnly: false,
+    help: '쿼리를 데이터 소스에 이름(name)과 설명(description)을 붙여 저장한다. 사용자가 저장해 달라고 할 때만. id를 주면 그 저장한 쿼리를 고친다. 저장하기 전에 사용자에게 승인을 묻는다',
+    args: savedQueryInput.extend({ source }),
+    target: (a) => a.name,
+    check: (a, ctx) => void pick(ctx, a.source),
+    run: async (a, ctx) => {
+      const src = pick(ctx, a.source)
+      const { source: _s, ...input } = a
+      void _s
+      return { source: src.id, ...d.sources.saveQuery(src.id, input) }
+    },
+  })
+
+  commands.register({
+    ...base,
+    id: 'db.removeQuery',
+    title: 'Remove a saved query',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({ source, id: z.string().regex(QUERY_ID) }),
+    run: async (a) => {
+      d.sources.removeQuery(a.source, a.id)
+      return { ok: true }
     },
   })
 

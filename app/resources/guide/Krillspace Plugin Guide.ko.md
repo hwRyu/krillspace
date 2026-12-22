@@ -1919,6 +1919,30 @@ DB의 안전 장치가 그대로 걸립니다(6장): 조회만(임시 테이블�
 - `session`? — string (기본 "main")
 - `maxRows`? — integer 1–1000
 
+#### `db.runSavedQuery` (읽기)
+
+저장한 쿼리(db.savedQueries의 id)를 그 데이터 소스에서 실행한다. db.query와 같게 조회만 되고, 결과 행은 aiRows까지
+
+- `source` — string
+- `id` — string
+- `maxRows`? — integer 1–1000
+
+#### `db.savedQueries` (읽기)
+
+사용자가 데이터 소스마다 이름과 설명을 붙여 저장해 둔 쿼리 목록(source, id, name, description, sql). source를 주면 그 데이터 소스의 것만. 사용자가 저장한 쿼리의 이름으로 부탁하면 여기서 찾아 db.runSavedQuery로 실행한다. 글을 고쳐 써야 하면 sql을 바탕으로 db.query
+
+- `source`? — string
+
+#### `db.saveQuery` (쓰기)
+
+쿼리를 데이터 소스에 이름(name)과 설명(description)을 붙여 저장한다. 사용자가 저장해 달라고 할 때만. id를 주면 그 저장한 쿼리를 고친다. 저장하기 전에 사용자에게 승인을 묻는다
+
+- `id`? — string
+- `name` — string (80자까지)
+- `description`? — string (1000자까지) (기본 "")
+- `sql` — string
+- `source` — string
+
 #### `db.search` (읽기)
 
 글자로 스키마·테이블·뷰·프로시저·함수·트리거를 찾는다: 이름, 본문(정의), 열 이름에서. 본문에서 맞으면 그 줄(line, snippet)을 함께 준다. 어떤 테이블을 쓰는 프로시저를 찾을 때 테이블 이름으로 찾는다

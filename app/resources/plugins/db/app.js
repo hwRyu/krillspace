@@ -63,6 +63,7 @@ const PATHS = {
   addColumn: ['M3 5h11v14H3z', 'M8.5 5v14', 'M19 9v6', 'M16 12h6'],
   pin: ['M9 4h6l-1 6 4 3H6l4-3z', 'M12 13v8'],
   count: ['M5 9h14', 'M5 15h14', 'M10 4l-2 16', 'M16 4l-2 16'],
+  bookmark: ['M6 3h12v18l-6-4.5L6 21z'],
 }
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg'
@@ -89,6 +90,58 @@ function iconButton(name, title, onClick, testid) {
   })
   return b
 }
+// ---------------- 툴팁 ----------------
+// 이 화면은 격리된 프레임에서 돌아 OS 툴팁(title)이 뜨지 않는다. title을 data-tip으로 옮기고(둘 다 뜨지 않게) 앱 본체와 같은 모양으로 직접 띄운다
+const tipBox = el('div', 'tip')
+tipBox.hidden = true
+tipBox.setAttribute('role', 'tooltip')
+tipBox.dataset.testid = 'db-tip'
+let tipFor = null
+let tipTimer = 0
+function tipOf(node) {
+  const t = node.getAttribute('title')
+  if (t) {
+    node.dataset.tip = t
+    node.removeAttribute('title')
+    if (!node.hasAttribute('aria-label') && !node.textContent.trim()) node.setAttribute('aria-label', t)
+  }
+  return node.dataset.tip || ''
+}
+function hideTip() {
+  clearTimeout(tipTimer)
+  tipFor = null
+  tipBox.hidden = true
+}
+function showTip(node) {
+  const text = tipOf(node)
+  if (!text || !node.isConnected) return
+  if (!tipBox.isConnected) document.body.appendChild(tipBox)
+  tipBox.textContent = text
+  tipBox.hidden = false
+  const r = node.getBoundingClientRect()
+  const b = tipBox.getBoundingClientRect()
+  const below = r.bottom + 6 + b.height <= window.innerHeight
+  tipBox.style.left = `${Math.max(4, Math.min(r.left + r.width / 2 - b.width / 2, window.innerWidth - b.width - 4))}px`
+  tipBox.style.top = `${below ? r.bottom + 6 : Math.max(4, r.top - 6 - b.height)}px`
+}
+document.addEventListener('mouseover', (e) => {
+  const node = e.target instanceof Element ? e.target.closest('[title], [data-tip]') : null
+  if (node === tipFor) return
+  hideTip()
+  if (!node || !tipOf(node)) return
+  tipFor = node
+  tipTimer = setTimeout(() => tipFor === node && showTip(node), 400)
+})
+// 프레임 밖으로 나가면(빠르게 나가면 mouseleave가 오지 않을 때가 있다) relatedTarget이 없는 mouseout이 온다
+document.addEventListener('mouseout', (e) => {
+  if (!e.relatedTarget) hideTip()
+})
+document.documentElement.addEventListener('mouseleave', hideTip)
+document.addEventListener('visibilitychange', hideTip)
+for (const ev of ['mousedown', 'keydown', 'wheel']) document.addEventListener(ev, hideTip, true)
+window.addEventListener('blur', hideTip)
+document.addEventListener('scroll', hideTip, true)
+
 function setIcon(btn, name) {
   btn.textContent = ''
   btn.appendChild(icon(name))
@@ -144,6 +197,9 @@ const state = {
   /** 자동 완성에 쓰는 이름: { 'schema.table': [열…] } */
   completion: {},
   tabs: [],
+  /** 고른 데이터 소스에 저장한 쿼리(db.savedQueries) */
+  queries: [],
+  queriesOpen: true,
   active: '',
   tabSeq: 0,
 }
@@ -176,7 +232,7 @@ async function remember() {
     const open = [...new Set(sql.map((t) => t.source))]
     await call('krillspace.storage.set', { key: 'last', value: { source: state.source, open: open.slice(0, 30) } })
     for (const id of new Set([...state.touched, ...open])) {
-      const drafts = sql.filter((t) => t.source === id).map((t) => ({ title: t.title, sql: t.editor.text().slice(0, 50000), ...(t.pinned ? { pinned: true } : {}) }))
+      const drafts = sql.filter((t) => t.source === id).map((t) => ({ title: t.title, sql: t.editor.text().slice(0, 50000), ...(t.pinned ? { pinned: true } : {}), ...(t.saved ? { saved: t.saved } : {}) }))
       await call('krillspace.storage.set', { key: `drafts:${id}`, value: drafts.slice(0, 30) })
     }
   } catch {
@@ -569,6 +625,7 @@ async function restoreTabs(id, orEmpty, quiet) {
     for (const d of drafts) {
       const t = newSqlTab(d.sql || '', d.title, id, quiet)
       if (t && d.pinned) setPinned(t, true)
+      if (t && typeof d.saved === 'string') t.saved = d.saved
       first = first || t
     }
     return first
@@ -593,6 +650,7 @@ async function loadObjects(refresh) {
   // 다른 데이터 소스로 바꿀 때만 비운다(같은 것을 다시 읽으면 펼친 곳을 그대로 둔다)
   if ($('tree').dataset.source !== id) ($('tree').textContent = '', (state.treeOpen = null))
   $('tree').dataset.source = id
+  void loadQueries()
   try {
     const r = await call('db.objects', { source: id, refresh: !!refresh })
     if (state.source !== id) return
@@ -696,6 +754,141 @@ function renderTree() {
     tree.appendChild(d)
   }
   if (!shown) tree.appendChild(el('div', 'msg', f ? tr('No names match.') : tr('No objects.')))
+}
+
+// ---------------- 저장한 쿼리 ----------------
+// 데이터 소스마다 이름·설명을 붙여 저장한 SQL. 왼쪽 트리 맨 위에 두고, 누르면 쿼리 탭으로 연다. AI(db_savedQueries)와 폰도 쓴다
+async function loadQueries() {
+  const id = state.source
+  if (!id) return
+  if ($('queries').dataset.source !== id) ((state.queries = []), renderQueries())
+  $('queries').dataset.source = id
+  try {
+    const list = await call('db.savedQueries', { source: id })
+    if (state.source !== id) return
+    state.queries = list
+  } catch {
+    if (state.source !== id) return
+    state.queries = []
+  }
+  renderQueries()
+}
+
+function renderQueries() {
+  const box = $('queries')
+  box.textContent = ''
+  if (!state.source) return
+  const list = state.queries
+  const d = el('details')
+  d.dataset.testid = 'db-queries-group'
+  const sum = el('summary')
+  sum.appendChild(icon('bookmark'))
+  sum.appendChild(el('span', 'nm', tr('Saved queries')))
+  sum.appendChild(el('span', 'count', String(list.length)))
+  d.appendChild(sum)
+  for (const q of list) d.appendChild(queryRow(q))
+  if (!list.length) d.appendChild(el('div', 'msg small', tr('Press Cmd/Ctrl+S in a query tab to save it here.')))
+  d.open = state.queriesOpen
+  d.addEventListener('toggle', () => (state.queriesOpen = d.open))
+  box.appendChild(d)
+}
+
+function queryRow(q) {
+  const row = el('div', 'item query')
+  row.dataset.testid = 'db-query'
+  row.dataset.name = q.name
+  row.title = q.description ? `${q.name}\n${q.description}` : q.name
+  row.appendChild(icon('bookmark'))
+  row.appendChild(el('span', 'name', q.name))
+  if (q.description) row.appendChild(el('span', 'args', q.description.split('\n')[0]))
+  const acts = el('span', 'acts')
+  acts.appendChild(iconButton('play', 'Open and run', () => openQuery(q, true), 'db-query-run'))
+  acts.appendChild(iconButton('edit', 'Name and description', () => openSaveDlg(null, q), 'db-query-edit'))
+  row.appendChild(acts)
+  row.addEventListener('click', () => openQuery(q, false))
+  row.addEventListener('contextmenu', (e) =>
+    openMenu(e, [
+      { id: 'query-open', label: 'Open', icon: 'insert', run: () => openQuery(q, false) },
+      { id: 'query-run', label: 'Open and run', icon: 'play', run: () => openQuery(q, true) },
+      { id: 'query-edit', label: 'Name and description…', icon: 'edit', run: () => openSaveDlg(null, q) },
+      { id: 'query-copy', label: 'Copy the SQL', icon: 'copy', run: () => copyText(q.sql) },
+      '-',
+      { id: 'query-delete', label: 'Delete', icon: 'trash', danger: true, run: () => void removeQuery(q) },
+    ]),
+  )
+  return row
+}
+
+/** 저장한 쿼리를 쿼리 탭으로(이미 열어 둔 탭이 있으면 그 탭). andRun이면 탭 전체를 실행 */
+function openQuery(q, andRun) {
+  const old = state.tabs.find((t) => t.kind === 'sql' && t.saved === q.id && t.source === q.source)
+  const t = old || newSqlTab(q.sql, q.name, q.source)
+  if (!t) return
+  t.saved = q.id
+  if (old) activate(old.id)
+  rememberSoon()
+  if (andRun) void run(t, 'all')
+}
+
+/** 저장 창. t: 그 쿼리 탭의 글을 저장(그 탭이 저장한 쿼리에서 왔으면 고쳐 쓰기와 새로 저장을 고른다). q만: 이름·설명만 고친다 */
+function openSaveDlg(t, q) {
+  const source = t ? t.source : q.source
+  const s = srcOf(source)
+  if (!s) return
+  const sql = t ? t.editor.text() : q.sql
+  if (!sql.trim()) return toast(tr('Write a query first.'))
+  const old = q || (t && t.saved ? state.queries.find((x) => x.id === t.saved && x.source === source) : undefined)
+  const dlg = $('save-dlg')
+  const form = $('save-form')
+  $('save-title').textContent = tr(t ? 'Save query' : 'Name and description')
+  $('save-where').textContent = tr('Saves to {name}. The AI and your phone can use it too.', { name: s.name })
+  // 이름 없는 탭(쿼리 1)의 이름은 넣지 않는다
+  const plain = new RegExp(`^${tr('Query {n}', { n: '\\d+' })}$`)
+  form.qname.value = old ? old.name : t && !plain.test(t.title) ? t.title : ''
+  form.qdesc.value = old ? old.description : ''
+  $('save-new').hidden = !(t && old)
+  const save = async (asNew) => {
+    const name = form.qname.value.trim()
+    if (!name) return form.qname.focus()
+    try {
+      const r = await call('db.saveQuery', { source, ...(old && !asNew ? { id: old.id } : {}), name, description: form.qdesc.value.trim(), sql })
+      dlg.close()
+      if (t) {
+        t.saved = r.id
+        t.title = r.name
+        t.label.textContent = r.name
+        paintSource(t)
+      } else
+        for (const x of state.tabs) if (x.kind === 'sql' && x.saved === r.id && x.source === source && x.label) ((x.title = r.name), (x.label.textContent = r.name), paintSource(x))
+      rememberSoon()
+      toast(tr('Saved “{name}”.', { name: r.name }))
+      if (source === state.source) await loadQueries()
+    } catch (e) {
+      toast(errText(e))
+    }
+  }
+  $('save-ok').onclick = () => void save(false)
+  $('save-new').onclick = () => void save(true)
+  dlg.showModal()
+  form.qname.focus()
+  form.qname.select()
+}
+$('save-form').addEventListener('submit', (e) => e.preventDefault())
+$('save-form').qname.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) (e.preventDefault(), $('save-ok').click())
+})
+$('save-cancel').addEventListener('click', () => $('save-dlg').close())
+
+async function removeQuery(q) {
+  if (!(await confirmAsk(tr('Delete “{name}”?', { name: q.name }), tr('The saved query is removed. Open query tabs stay as they are.'), tr('Delete')))) return
+  try {
+    await call('db.removeQuery', { source: q.source, id: q.id })
+    for (const t of state.tabs) if (t.saved === q.id) delete t.saved
+    rememberSoon()
+    if (q.source === state.source) await loadQueries()
+  } catch (e) {
+    toast(errText(e))
+  }
 }
 
 // ---------------- 오른쪽 클릭 메뉴 ----------------
@@ -1451,6 +1644,7 @@ function newSqlTab(text, title, sourceId, quiet) {
   bar.appendChild(stopBtn)
   bar.appendChild(el('span', 'sep'))
   bar.appendChild(iconButton('reset', 'New session (drops this tab’s temporary tables)', () => resetSession(t), 'db-reset'))
+  bar.appendChild(iconButton('bookmark', 'Save query (Cmd/Ctrl+S)', () => openSaveDlg(t), 'db-save'))
   // 이 탭이 실행되는 데이터 소스(탭 머리와 같은 색 점)
   const barDot = el('span', 'src-dot')
   bar.appendChild(barDot)
@@ -1667,17 +1861,23 @@ const RISK_TEXT = {
 }
 /** 되돌리기 어려운 실행을 묻는 창 */
 function confirmRun(words, sql) {
+  return confirmAsk(tr('This can’t be undone. Run it?'), words.map((w) => tr(RISK_TEXT[w] || w)).join(' '), tr('Run'), sql.length > 1200 ? `${sql.slice(0, 1200)}\n…` : sql)
+}
+/** 묻는 창: 제목, 글, 누를 단추 이름, (있으면) SQL */
+function confirmAsk(title, text, ok, sql) {
   return new Promise((resolve) => {
     const dlg = $('confirm-dlg')
-    $('confirm-title').textContent = tr('This can’t be undone. Run it?')
-    $('confirm-text').textContent = words.map((w) => tr(RISK_TEXT[w] || w)).join(' ')
-    $('confirm-sql').textContent = sql.length > 1200 ? `${sql.slice(0, 1200)}\n…` : sql
-    const done = (ok) => {
+    $('confirm-title').textContent = title
+    $('confirm-text').textContent = text
+    $('confirm-ok').textContent = ok
+    $('confirm-sql').hidden = !sql
+    $('confirm-sql').textContent = sql || ''
+    const done = (yes) => {
       $('confirm-ok').onclick = null
       $('confirm-cancel').onclick = null
       dlg.onclose = null
       if (dlg.open) dlg.close()
-      resolve(ok)
+      resolve(yes)
     }
     $('confirm-ok').onclick = () => done(true)
     $('confirm-cancel').onclick = () => done(false)
@@ -2280,6 +2480,14 @@ $('find').addEventListener('click', () => openFind())
 document.addEventListener(
   'keydown',
   (e) => {
+    // Cmd/Ctrl+S: 보던 쿼리 탭을 저장한 쿼리로
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault()
+      e.stopPropagation()
+      const t = state.tabs.find((x) => x.id === state.active && x.kind === 'sql')
+      if (t && !$('save-dlg').open) openSaveDlg(t)
+      return
+    }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F')) {
       e.preventDefault()
       e.stopPropagation()

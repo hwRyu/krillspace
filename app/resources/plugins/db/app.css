@@ -296,3 +296,10 @@ select.find-source { min-width: 220px; max-width: min(520px, 100%); padding: 3px
 .tab.on { box-shadow: inset 0 2px 0 var(--src, var(--accent)); }
 .toolbar .src-dot { margin: 0 2px 0 6px; }
 .toolbar .label { color: var(--text); }
+/* 저장한 쿼리: 객체 트리 위의 묶음 하나 */
+.tree.queries { padding-bottom: 0; }
+.tree.queries:empty { display: none; }
+.tree.queries > details > summary svg.i, .item.query svg.i { color: var(--accent, var(--muted)); }
+.tree.queries .msg { margin: 2px 6px 6px 22px; }
+/* 툴팁: 앱 본체의 .tooltip과 같은 모양(격리된 프레임이라 OS 툴팁이 뜨지 않는다) */
+.tip { position: fixed; z-index: 1000; max-width: min(420px, 90vw); padding: 3px 8px; border-radius: 6px; background: #222; color: #fff; font-size: 12px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }

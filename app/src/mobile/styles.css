@@ -384,3 +384,17 @@ button.m-sub { max-width: 100%; padding: 2px 0; border: 0; background: none; fon
 
 /* 도는 중의 진행 글: 세 줄까지 */
 .m-progress { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* 플러그인 탭: 데이터베이스의 저장한 쿼리 */
+.m-row-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.m-db-source { margin: 14px 18px 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.m-db-desc { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.m-db-sql { margin: 8px 0; }
+.m-db-run { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0; }
+.m-db-set { margin: 12px 0; }
+.m-db-set .m-table { margin-top: 4px; max-height: 60vh; overflow: auto; }
+.m-db-set td { white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
+.m-db-set th { position: sticky; top: 0; background: var(--panel); white-space: nowrap; text-align: left; }
+.m-null { color: var(--muted); font-style: italic; }
+.m-db-pick { margin: 0 0 10px; }
+textarea.m-db-sql { display: block; width: 100%; min-height: 140px; max-height: 50vh; field-sizing: content; resize: vertical; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: 15px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.m-db-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

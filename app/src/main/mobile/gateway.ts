@@ -21,10 +21,11 @@ import type { AgentThread, AiConfigView, AiInspect, CalendarEventsView, ChannelI
 import type { ChannelForm } from '../../shared/forms'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
+import type { RunResult } from '../db/session'
 import { refsText } from '../../shared/askRefs'
 import { refShape } from '../agent/schedules'
 import { AppError } from '../../shared/codes'
-import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MOBILE_FILE_MAX, MOBILE_FILE_PART, MOBILE_SLOW, MobileChannel, pairingUrl, toHex, type MobileAiPlace, type MobileCall, type MobileEvent, type MobileFileInfo, type MobileFileRow, type MobileFiles, type MobilePerson, type MobileProof, type MobilePushSub, type MobileRequest, type MobileSlash, type MobileTags } from '../../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MOBILE_FILE_MAX, MOBILE_FILE_PART, MOBILE_SLOW, MobileChannel, pairingUrl, toHex, type MobileAiPlace, type MobileCall, type MobileDbQuery, type MobileDbResult, type MobileDbSource, MOBILE_DB_SQL, type MobilePlugin, MOBILE_DB_CELL, MOBILE_DB_ROWS, type MobileEvent, type MobileFileInfo, type MobileFileRow, type MobileFiles, type MobilePerson, type MobileProof, type MobilePushSub, type MobileRequest, type MobileSlash, type MobileTags } from '../../shared/mobileWire'
 import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
@@ -969,6 +970,23 @@ export class MobileGateway {
           }),
         )
       }
+      // ── 플러그인 탭 ──
+      case 'plugins': {
+        const list = (await exec('plugin.list', {})) as { id: string; name: string; enabled: boolean }[]
+        return list.filter((p) => p.id === 'db' && p.enabled).map((p): MobilePlugin => ({ id: 'db', name: p.name }))
+      }
+      case 'dbQueries':
+        return ((await exec('db.savedQueries', {})) as MobileDbQuery[]).map((q): MobileDbQuery => ({ source: q.source, sourceName: q.sourceName, id: q.id, name: q.name, description: q.description, sql: q.sql }))
+      case 'dbRun':
+        return mobileDbResult((await exec('db.runSavedQuery', { source: call.source, id: call.id, maxRows: MOBILE_DB_ROWS })) as RunResult)
+      case 'dbSources':
+        return ((await exec('db.sources', {})) as MobileDbSource[]).map((x): MobileDbSource => ({ id: x.id, name: x.name, kind: x.kind, database: x.database }))
+      case 'dbQuery': {
+        // 폰에서 쓴 글도 조회로만(db.query가 source 'mobile'이면 프로시저도 막는다)
+        const sql = typeof call.sql === 'string' && call.sql.length <= MOBILE_DB_SQL ? call.sql : undefined
+        if (!sql?.trim()) throw new AppError('CORE-0002', { command: 'mobile.dbQuery' })
+        return mobileDbResult((await exec('db.query', { source: call.source, sql, maxRows: MOBILE_DB_ROWS })) as RunResult)
+      }
       case 'refSearch': {
         const query = s(call.query, 200)?.trim()
         return query ? exec('search.all', { query, limit: 30 }) : []
@@ -1207,4 +1225,16 @@ export class MobileGateway {
   private changed(): void {
     this.d.bus.emit({ name: 'mobile.changed' })
   }
+}
+
+/** DB 실행 결과를 폰에 보낼 모양으로: 긴 칸은 자르고, 막힌 까닭의 글(SQL 조각이 들 수 있다)은 보내지 않는다 */
+function mobileDbResult(r: RunResult): MobileDbResult {
+  const cell = (v: unknown) => (typeof v === 'string' && v.length > MOBILE_DB_CELL ? v.slice(0, MOBILE_DB_CELL) + '…' : (v as string | number | boolean | null))
+  const out: MobileDbResult = {
+    sets: r.sets.map((s) => ({ columns: s.columns, rows: s.rows.map((row) => row.map(cell)), total: s.total, truncated: s.truncated, ...(s.affected !== undefined ? { affected: s.affected } : {}) })),
+    count: r.count,
+    ms: r.ms,
+  }
+  if (r.error) out.error = { kind: r.error.blocked ? 'blocked' : r.error.timeout ? 'timeout' : 'error', message: r.error.blocked ? '' : r.error.message.slice(0, 2000), statement: r.error.statement }
+  return out
 }

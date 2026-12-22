@@ -303,6 +303,8 @@ export const LOG_EVENTS = [
   'db.databases',
   'db.source.removed',
   'db.procs.saved',
+  'db.savedQuery.saved',
+  'db.savedQuery.removed',
   'db.ssh.hostKey',
   'db.connected',
   'db.failed',

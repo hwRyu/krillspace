@@ -1144,6 +1144,20 @@ export const CODES = {
     user: "The folder can't go there.",
     retryable: false,
   },
+  'DB-0014': {
+    meaning: '저장한 쿼리를 찾지 못함',
+    when: '없는(지워진) 저장한 쿼리 ID로 부름(source, query)',
+    check: 'DB 화면 왼쪽의 저장한 쿼리 목록. AI라면 db_savedQueries로 ID를 다시 받는다',
+    user: "Couldn't find that saved query. It may have been removed.",
+    retryable: false,
+  },
+  'DB-0015': {
+    meaning: '저장한 쿼리가 너무 많음',
+    when: '데이터 소스 하나에 쿼리를 300개 넘게 저장하려 함(count)',
+    check: '쓰지 않는 저장한 쿼리를 지운다',
+    user: 'You can save up to 300 queries per data source. Remove one you no longer use.',
+    retryable: false,
+  },
 
   // ---- PLUGIN: 플러그인(5단계) ----
   'PLUGIN-0001': {

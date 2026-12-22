@@ -19,6 +19,7 @@
         </div>
         <div id="explorer" class="explorer" data-testid="db-explorer"></div>
         <div id="objects" class="objects">
+          <div id="queries" class="tree queries" data-testid="db-queries"></div>
           <div id="tree" class="tree" data-testid="db-tree"></div>
         </div>
         <div id="side-status" class="side-status faint"></div>
@@ -137,6 +138,21 @@
           <span class="grow"></span>
           <button type="button" id="confirm-cancel" data-testid="db-confirm-cancel">Cancel</button>
           <button type="button" id="confirm-ok" class="strong danger" data-testid="db-confirm-ok">Run</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="save-dlg" class="dlg narrow" data-testid="db-save-dlg">
+      <form id="save-form" method="dialog" autocomplete="off">
+        <h2 id="save-title">Save query</h2>
+        <p id="save-where" class="faint small" data-testid="db-save-where"></p>
+        <label class="field">Name<input name="qname" required maxlength="80" data-testid="db-save-name" /></label>
+        <label class="field">Description<textarea name="qdesc" rows="3" maxlength="1000" placeholder="What it shows and when to use it. The AI reads this too." data-testid="db-save-desc"></textarea></label>
+        <div class="buttons">
+          <span class="grow"></span>
+          <button type="button" id="save-cancel">Cancel</button>
+          <button type="button" id="save-new" data-testid="db-save-new">Save as new</button>
+          <button type="button" id="save-ok" class="strong" data-testid="db-save-ok">Save</button>
         </div>
       </form>
     </dialog>

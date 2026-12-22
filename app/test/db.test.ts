@@ -56,7 +56,7 @@ function fakeConn(kind: Dialect, answer: (sql: string) => ResultSet[] | Error = 
 }
 
 function setup(kind: Dialect, answer?: (sql: string) => ResultSet[] | Error) {
-  const { sources } = sourcesAt()
+  const { sources, file } = sourcesAt()
   const fake = fakeConn(kind, answer)
   let opened = 0
   const sessions = new DbSessions({
@@ -68,7 +68,7 @@ function setup(kind: Dialect, answer?: (sql: string) => ResultSet[] | Error) {
     },
   })
   const src = sources.save({ name: 'main', kind, host: 'db.example', database: 'app', user: 'reader', password: 'pw' })
-  return { sources, sessions, src, ran: fake.ran, opened: () => opened }
+  return { sources, sessions, src, file, ran: fake.ran, opened: () => opened }
 }
 
 describe('데이터 소스', () => {
@@ -345,14 +345,76 @@ describe('명령', () => {
     await expect(commands.execute('db.execute', { source: id, sql: 'SELECT 1' }, ctx({ source: 'ai', term: 't' }))).rejects.toMatchObject({ code: 'CORE-0011' })
     expect(commands.aiTools().some((t) => t.id === 'db.execute')).toBe(false)
   })
-  it('AI에게는 조회·목록·정의·검색과 프로시저 실행이 도구로 보이고, 저장·체크는 보이지 않는다', () => {
+  it('AI에게는 조회·목록·정의·검색과 프로시저 실행, 저장한 쿼리가 도구로 보이고, 데이터 소스 저장·체크는 보이지 않는다', () => {
     const { commands } = app()
     const tools = commands
       .aiTools()
       .filter((t) => t.module === 'db')
       .map((t) => t.id)
       .sort()
-    expect(tools).toEqual(['db.callProcedure', 'db.columns', 'db.definition', 'db.objects', 'db.query', 'db.search', 'db.sources'])
+    expect(tools).toEqual(['db.callProcedure', 'db.columns', 'db.definition', 'db.objects', 'db.query', 'db.runSavedQuery', 'db.saveQuery', 'db.savedQueries', 'db.search', 'db.sources'])
+  })
+  it('저장한 쿼리: 화면은 저장·고치기·지우기, AI는 저장할 때 묻고 조회로만 실행, 폰도 조회로만. 업무가 고르지 않은 데이터 소스의 것은 보이지 않는다', async () => {
+    const s = setup('postgres')
+    const other = s.sources.save({ name: 'other', kind: 'postgres', host: 'h2', database: 'x' })
+    const commands = new CommandRegistry(makeLogger())
+    registerDb({ sources: s.sources, sessions: s.sessions, log: makeLogger().module('db'), projectOf: () => 'abcdef012345' }, commands)
+    const ui = ctx({ source: 'plugin', plugin: 'db', builtin: true, permit: () => false })
+    const saved = (await commands.execute('db.saveQuery', { source: s.src.id, name: 'Daily orders', description: 'Orders per day', sql: 'SELECT 1' }, ui)) as { id: string; name: string }
+    expect(saved.id).toMatch(/^[0-9a-f]{8}$/)
+    // 고치면 ID는 그대로, 이름 차례로 보인다
+    await commands.execute('db.saveQuery', { source: s.src.id, id: saved.id, name: 'Daily orders', description: 'Orders per day, last 30 days', sql: 'SELECT 2' }, ui)
+    await commands.execute('db.saveQuery', { source: s.src.id, name: 'A first', sql: 'SELECT 3' }, ui)
+    await commands.execute('db.saveQuery', { source: other.id, name: 'Other one', sql: 'SELECT 4' }, ui)
+    const mine = (await commands.execute('db.savedQueries', { source: s.src.id }, ui)) as { name: string; description: string; sql: string; sourceName: string }[]
+    expect(mine.map((q) => q.name)).toEqual(['A first', 'Daily orders'])
+    expect(mine[1]).toMatchObject({ description: 'Orders per day, last 30 days', sql: 'SELECT 2', sourceName: 'main' })
+    // 빈 이름·빈 글은 저장하지 않는다
+    await expect(commands.execute('db.saveQuery', { source: s.src.id, name: ' ', sql: 'SELECT 1' }, ui)).rejects.toMatchObject({ code: 'CORE-0002' })
+    await expect(commands.execute('db.saveQuery', { source: s.src.id, name: 'x', sql: '  ' }, ui)).rejects.toMatchObject({ code: 'CORE-0002' })
+    // 다시 읽어도 그대로(파일에 남는다), 다른 저장(폴더·프로시저)이 지우지 않는다
+    s.sources.setProcs(s.src.id, ['public.p'])
+    s.sources.folderOp({ kind: 'add', path: 'ops' })
+    s.sources.moveTo(s.src.id, 'ops')
+    expect(s.sources.queries(s.src.id)).toHaveLength(2)
+    // AI: 업무가 고른 데이터 소스의 것만, 실행은 조회로만(바꾸는 글은 막는다)
+    s.sources.setProjectSources('abcdef012345', [s.src.id])
+    const ai = ctx({ source: 'ai', term: 'tp' })
+    const forAi = (await commands.execute('db.savedQueries', {}, ai)) as { source: string }[]
+    expect(new Set(forAi.map((q) => q.source))).toEqual(new Set([s.src.id]))
+    const otherQ = s.sources.queries(other.id)[0]!
+    await expect(commands.execute('db.runSavedQuery', { source: other.id, id: otherQ.id }, ai)).rejects.toMatchObject({ code: 'DB-0013' })
+    const r = (await commands.execute('db.runSavedQuery', { source: s.src.id, id: saved.id }, ai)) as RunResult & { query: { name: string } }
+    expect(r.error).toBeUndefined()
+    expect(r.query.name).toBe('Daily orders')
+    expect(s.ran).toContain('SELECT 2')
+    const del = s.sources.saveQuery(s.src.id, { name: 'Clean up', sql: 'DELETE FROM orders' })
+    const blocked = (await commands.execute('db.runSavedQuery', { source: s.src.id, id: del.id }, ctx({ source: 'mobile' }))) as RunResult
+    expect(blocked.error?.blocked).toBeDefined()
+    expect(s.ran.includes('DELETE FROM orders')).toBe(false)
+    // 폰에서 직접 쓴 글도 조회만: 체크한 프로시저도 부르지 못한다(PC 화면에서는 된다)
+    s.sources.setProcs(s.src.id, ['public.cleanup'])
+    const phone = (await commands.execute('db.query', { source: s.src.id, sql: 'CALL public.cleanup()' }, ctx({ source: 'mobile' }))) as RunResult
+    expect(phone.error?.blocked?.reason).toBe('procTool')
+    expect(s.ran.some((x) => x.includes('cleanup'))).toBe(false)
+    const read = (await commands.execute('db.query', { source: s.src.id, sql: 'SELECT 7' }, ctx({ source: 'mobile' }))) as RunResult
+    expect(read.error).toBeUndefined()
+    expect(s.ran).toContain('SELECT 7')
+    // AI가 저장하면 승인을 묻는다. 지우기는 화면 전용
+    let asked = ''
+    await commands.execute('db.saveQuery', { source: s.src.id, name: 'From AI', sql: 'SELECT 5' }, ctx({ source: 'ai', term: 'tp', confirm: async (_a, def) => void (asked = def.target ?? '') }))
+    expect(asked).toBe('From AI')
+    await expect(commands.execute('db.removeQuery', { source: s.src.id, id: saved.id }, ai)).rejects.toMatchObject({ code: 'CORE-0011' })
+    await commands.execute('db.removeQuery', { source: s.src.id, id: saved.id }, ui)
+    await expect(commands.execute('db.runSavedQuery', { source: s.src.id, id: saved.id }, ui)).rejects.toMatchObject({ code: 'DB-0014' })
+    // 데이터 소스를 지우면 그 저장한 쿼리도
+    s.sources.remove(other.id)
+    expect(JSON.stringify(JSON.parse(readFileSync(s.file, 'utf8')).queries)).not.toContain(other.id)
+  })
+  it('저장한 쿼리는 데이터 소스마다 300개까지(DB-0015)', () => {
+    const { sources, src } = setup('mysql')
+    for (let i = 0; i < 300; i++) sources.saveQuery(src.id, { name: `q${i}`, sql: 'SELECT 1' })
+    expect(() => sources.saveQuery(src.id, { name: 'one more', sql: 'SELECT 1' })).toThrowError(expect.objectContaining({ code: 'DB-0015' }))
   })
   it('기본 제공 db 플러그인만 화면 전용 명령을 부른다. 같은 ID로 설치한 플러그인과 다른 플러그인은 못 부른다', async () => {
     const { commands } = app()
@@ -478,6 +540,7 @@ describe('명령', () => {
     expect(text).toContain(`source "${v.id}"`)
     expect(text).toContain('capped at 50 rows')
     expect(text).toContain('CREATE ... AS SELECT is blocked')
+    expect(text).toContain('db_runSavedQuery')
     expect(text.split('\n')[0]).toContain('"prod \\"main\\""')
   })
 })

@@ -21,6 +21,10 @@ export const DEFAULT_TIMEOUT_SEC = 60
 export const MAX_SOURCES = 100
 export const MAX_PROCS = 5000
 export const MAX_FOLDERS = 200
+/** 데이터 소스 하나에 저장할 수 있는 쿼리 수, 쿼리 글의 길이 */
+export const MAX_QUERIES = 300
+export const MAX_QUERY_SQL = 200_000
+export const QUERY_ID = /^[0-9a-f]{8}$/
 
 export const SOURCE_ID = /^[0-9a-f]{12}$/
 /** 업무 ID(기본 업무는 default) */
@@ -76,7 +80,32 @@ export interface DbSourcesFile {
   folders?: string[]
   /** 업무마다 그 업무의 AI가 쓸 데이터 소스(업무 ID → 데이터 소스 ID들). 없는 업무는 모든 데이터 소스 */
   projects?: Record<string, string[]>
+  /** 데이터 소스마다 저장한 쿼리(데이터 소스 ID → 목록). 데이터 소스를 지우면 함께 지운다 */
+  queries?: Record<string, SavedQuery[]>
 }
+
+/** 저장한 쿼리: 이름과 설명을 붙여 두고 DB 탭·AI·폰에서 불러 쓴다 */
+export interface SavedQuery {
+  id: string
+  name: string
+  description: string
+  sql: string
+  createdAt: number
+  updatedAt: number
+}
+
+export const savedQueryInput = z.object({
+  id: z.string().regex(QUERY_ID).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{Cc}]*$/u),
+  description: z.string().trim().max(1000).default(''),
+  sql: z.string().min(1).max(MAX_QUERY_SQL).refine((v) => v.trim().length > 0, 'sql'),
+})
+export type SavedQueryInput = z.input<typeof savedQueryInput>
 
 /** 화면·AI에 보이는 모양(비밀 값은 빼고 있는지만) */
 export interface SourceView extends Omit<StoredSource, 'secret' | 'sslCa'> {
@@ -155,7 +184,15 @@ export class DbSources {
       const projects: Record<string, string[]> = {}
       if (f?.projects && typeof f.projects === 'object')
         for (const [k, v] of Object.entries(f.projects).slice(0, 500)) if (PROJECT_KEY.test(k) && Array.isArray(v)) projects[k] = v.filter((x) => typeof x === 'string' && SOURCE_ID.test(x)).slice(0, MAX_SOURCES)
-      this.cache = { v: 1, sources: list.map(normalize), folders, projects }
+      const queries: Record<string, SavedQuery[]> = {}
+      if (f?.queries && typeof f.queries === 'object')
+        for (const [k, v] of Object.entries(f.queries).slice(0, MAX_SOURCES * 2))
+          if (SOURCE_ID.test(k) && Array.isArray(v))
+            queries[k] = v
+              .filter((q) => q && typeof q.id === 'string' && QUERY_ID.test(q.id) && typeof q.name === 'string' && typeof q.sql === 'string')
+              .slice(0, MAX_QUERIES)
+              .map((q) => ({ id: q.id, name: q.name.slice(0, 80), description: typeof q.description === 'string' ? q.description.slice(0, 1000) : '', sql: q.sql.slice(0, MAX_QUERY_SQL), createdAt: Number(q.createdAt) || 0, updatedAt: Number(q.updatedAt) || 0 }))
+      this.cache = { v: 1, sources: list.map(normalize), folders, projects, queries }
     }
     return this.cache
   }
@@ -207,7 +244,7 @@ export class DbSources {
     const s = f.sources.find((x) => x.id === id)
     if (!s) throw new AppError('DB-0001', { source: id })
     const next: StoredSource = { ...s, ...(folder ? { folder } : { folder: undefined }), updatedAt: (this.d.now ?? Date.now)() }
-    this.write({ v: 1, sources: f.sources.map((x) => (x.id === id ? next : x)), folders: f.folders, projects: f.projects })
+    this.write({ ...f, sources: f.sources.map((x) => (x.id === id ? next : x)) })
     this.d.log.info('db.source.moved', { source: id })
     return this.view(next)
   }
@@ -334,7 +371,9 @@ export class DbSources {
   remove(id: string): void {
     const f = this.read()
     if (!f.sources.some((s) => s.id === id)) throw new AppError('DB-0001', { source: id })
-    this.write({ v: 1, sources: f.sources.filter((s) => s.id !== id), folders: f.folders, projects: f.projects })
+    const { [id]: _gone, ...queries } = f.queries ?? {}
+    void _gone
+    this.write({ ...f, sources: f.sources.filter((s) => s.id !== id), queries })
     this.d.log.info('db.source.removed', { source: id })
     this.d.changed?.(id)
   }
@@ -345,9 +384,46 @@ export class DbSources {
     const s = f.sources.find((x) => x.id === id)
     if (!s) throw new AppError('DB-0001', { source: id })
     const list = [...new Set(procs.map((p) => p.trim().toLowerCase()).filter((p) => /^[^.\s][^\p{Cc}]{0,256}\.[^\p{Cc}]{1,256}$/u.test(p)))].sort().slice(0, MAX_PROCS)
-    this.write({ v: 1, sources: f.sources.map((x) => (x.id === id ? { ...x, procs: list, updatedAt: (this.d.now ?? Date.now)() } : x)), folders: f.folders, projects: f.projects })
+    this.write({ ...f, sources: f.sources.map((x) => (x.id === id ? { ...x, procs: list, updatedAt: (this.d.now ?? Date.now)() } : x)) })
     this.d.log.info('db.procs.saved', { source: id, count: list.length })
     return list
+  }
+
+  /** 그 데이터 소스에 저장한 쿼리(이름 차례) */
+  queries(id: string): SavedQuery[] {
+    this.get(id)
+    return [...(this.read().queries?.[id] ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  query(id: string, queryId: string): SavedQuery {
+    const q = this.read().queries?.[this.get(id).id]?.find((x) => x.id === queryId)
+    if (!q) throw new AppError('DB-0014', { source: id, query: queryId.slice(0, 8) })
+    return q
+  }
+
+  /** 쿼리를 저장한다. id가 있으면 그것을 고치고, 없으면 새로 */
+  saveQuery(id: string, input: SavedQueryInput): SavedQuery {
+    const a = savedQueryInput.parse(input)
+    this.get(id)
+    const f = this.read()
+    const list = f.queries?.[id] ?? []
+    const now = (this.d.now ?? Date.now)()
+    const old = a.id ? list.find((x) => x.id === a.id) : undefined
+    if (a.id && !old) throw new AppError('DB-0014', { source: id, query: a.id })
+    if (!old && list.length >= MAX_QUERIES) throw new AppError('DB-0015', { source: id, count: list.length })
+    let qid = old?.id ?? randomBytes(4).toString('hex')
+    while (!old && list.some((x) => x.id === qid)) qid = randomBytes(4).toString('hex')
+    const q: SavedQuery = { id: qid, name: a.name, description: a.description, sql: a.sql, createdAt: old?.createdAt ?? now, updatedAt: now }
+    this.write({ ...f, queries: { ...(f.queries ?? {}), [id]: old ? list.map((x) => (x.id === q.id ? q : x)) : [...list, q] } })
+    this.d.log.info('db.savedQuery.saved', { source: id, query: q.id, created: !old, count: old ? list.length : list.length + 1 })
+    return q
+  }
+
+  removeQuery(id: string, queryId: string): void {
+    this.query(id, queryId)
+    const f = this.read()
+    this.write({ ...f, queries: { ...(f.queries ?? {}), [id]: (f.queries?.[id] ?? []).filter((x) => x.id !== queryId) } })
+    this.d.log.info('db.savedQuery.removed', { source: id, query: queryId })
   }
 
   /** 처음 본 SSH 서버 키를 기억한다 */
@@ -355,7 +431,7 @@ export class DbSources {
     const f = this.read()
     const s = f.sources.find((x) => x.id === id)
     if (!s?.ssh || s.ssh.hostKey) return
-    this.write({ v: 1, sources: f.sources.map((x) => (x.id === id && x.ssh ? { ...x, ssh: { ...x.ssh, hostKey } } : x)), folders: f.folders, projects: f.projects })
+    this.write({ ...f, sources: f.sources.map((x) => (x.id === id && x.ssh ? { ...x, ssh: { ...x.ssh, hostKey } } : x)) })
     this.d.log.info('db.ssh.hostKey', { source: id })
   }
 }

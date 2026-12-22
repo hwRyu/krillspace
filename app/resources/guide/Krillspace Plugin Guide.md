@@ -1921,6 +1921,30 @@ Runs SQL on a data source. Only queries that read are allowed (SELECT, WITH, SHO
 - `session`? — string (default "main")
 - `maxRows`? — integer 1–1000
 
+#### `db.runSavedQuery` (read)
+
+Runs a saved query (an id from db.savedQueries) on its data source. Like db.query, only queries run, and the result rows stop at aiRows.
+
+- `source` — string
+- `id` — string
+- `maxRows`? — integer 1–1000
+
+#### `db.savedQueries` (read)
+
+Queries the user saved on each data source with a name and description (source, id, name, description, sql). With source, only that data source's. When the user asks for a saved query by name, find it here and run it with db.runSavedQuery. To change the text, start from sql and use db.query.
+
+- `source`? — string
+
+#### `db.saveQuery` (write)
+
+Saves a query on a data source with a name and description. Only when the user asks for it. With id, changes that saved query. Asks the user for approval before saving.
+
+- `id`? — string
+- `name` — string (up to 80 characters)
+- `description`? — string (up to 1000 characters) (default "")
+- `sql` — string
+- `source` — string
+
 #### `db.search` (read)
 
 Finds schemas, tables, views, procedures, functions and triggers by text: in the name, the body (definition) and column names. If the body matches, that line is given too (line, snippet). To find the procedures that use a table, search for the table name

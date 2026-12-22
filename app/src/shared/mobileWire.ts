@@ -112,6 +112,25 @@ export class MobileChannel {
 /** 처음 주고받는 글(잠그지 않음) */
 export type MobileHello = { t: 'hello'; v: 1; challenge: string }
 export type MobileAuth = { t: 'auth'; nonce: string } & ({ ticket: string } | { device: string })
+/** 폰의 플러그인 탭에 보일 것 */
+export type MobilePlugin = { id: 'db'; name: string }
+/** 데이터베이스의 저장한 쿼리 하나 */
+export type MobileDbQuery = { source: string; sourceName: string; id: string; name: string; description: string; sql: string }
+/** 폰에서 실행한 결과: 결과마다 앞의 MOBILE_DB_ROWS 행까지. error.kind: blocked(조회가 아님), timeout, error(DB가 낸 오류) */
+export type MobileDbResult = {
+  sets: { columns: string[]; rows: (string | number | boolean | null)[][]; total: number; truncated: boolean; affected?: number }[]
+  count: number
+  ms: number
+  error?: { kind: 'blocked' | 'timeout' | 'error'; message: string; statement: number }
+}
+/** 폰에 보내는 행 수와 칸 하나의 글자 수 */
+/** 폰에서 고를 수 있는 데이터 소스(연결 주소·계정은 주지 않는다) */
+export type MobileDbSource = { id: string; name: string; kind: string; database: string }
+export const MOBILE_DB_ROWS = 200
+/** 폰에서 직접 쓴 SQL의 길이 한도 */
+export const MOBILE_DB_SQL = 100_000
+export const MOBILE_DB_CELL = 500
+
 /** 폰이 잠가서 보내는 첫 메시지 */
 export type MobileProof = { proof: typeof MOBILE_PROTO; label?: string }
 /** 메인이 잠가서 답하는 첫 메시지. credential은 처음 연결 때만(폰이 저장해 다음부터 쓴다) */
@@ -179,6 +198,14 @@ export type MobileCall =
   | { m: 'aiPlaces' }
   | { m: 'refSearch'; query: string }
   | { m: 'refMessages'; ws: string; channel: string; since: string; query?: string }
+  // 플러그인 탭: 폰에서 쓸 수 있는 플러그인(→ MobilePlugin[]). 지금은 데이터베이스의 저장한 쿼리
+  | { m: 'plugins' }
+  /** 저장한 쿼리(→ MobileDbQuery[]), 조회로만 실행(→ MobileDbResult) */
+  | { m: 'dbQueries' }
+  | { m: 'dbRun'; source: string; id: string }
+  /** 데이터 소스 목록(→ MobileDbSource[]), 폰에서 쓴 SQL을 조회로만 실행(→ MobileDbResult) */
+  | { m: 'dbSources' }
+  | { m: 'dbQuery'; source: string; sql: string }
   // 일정
   | { m: 'events'; from: string; to: string }
   // 노트(읽기만)
