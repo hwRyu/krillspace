@@ -76,7 +76,7 @@ const whenShape = z.discriminatedUnion('kind', [
 const modeShape = z.enum(['plan', 'bypass'])
 const idShape = z.string().regex(/^[0-9a-f]{12}$/)
 /** #·@로 붙인 것 하나(화면의 AskRef에서 글로 바꿀 때 쓰는 것만). 링크는 앱 안의 것만 */
-const refShape = z
+export const refShape = z
   .object({
     title: z.string().max(300),
     link: z.string().max(2000).regex(/^krillspace:\/\//),

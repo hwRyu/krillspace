@@ -24,6 +24,9 @@ const TABS: { id: Tab; label: () => string }[] = [
 ]
 const LINK = /^krillspace:\/\/(note|wsnote|channel|file|artifact)\/([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/
 
+/** 위 오류 줄이 저절로 사라지기까지 */
+const ERROR_MS = 8000
+
 export function App({ client }: { client: MobileClient }) {
   // 연결 전 화면도 PC의 말로(지난번에 받은 것, 처음이면 폰의 언어)
   useState(() => isLang(client.lang) && setLang(client.lang))
@@ -47,6 +50,16 @@ export function App({ client }: { client: MobileClient }) {
     if (state === 'ready') setCodeTried(false)
   }, [state])
   const fail = useCallback((e: unknown) => setError(e instanceof Error && e.message !== 'offline' ? e.message : ''), [])
+  // 위의 오류 줄은 잠깐만: 8초 뒤, 다른 탭으로 옮기거나 다시 이어지면 사라진다(눌러도, × 로도 닫힌다)
+  useEffect(() => {
+    if (!error) return
+    const timer = setTimeout(() => setError(''), ERROR_MS)
+    return () => clearTimeout(timer)
+  }, [error])
+  useEffect(() => setError(''), [tab])
+  useEffect(() => {
+    if (state === 'ready') setError('')
+  }, [state])
   const [chatTarget, setChatTarget] = useState<ChatTarget>()
   const [noteTarget, setNoteTarget] = useState<NoteTarget>()
   const [fileTarget, setFileTarget] = useState<FileTarget>()
@@ -121,8 +134,11 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget, fileTar
     <div className="m-app">
       {state !== 'ready' && <Reconnecting />}
       {error && (
-        <div className="m-banner err" onClick={clearError}>
-          {error}
+        <div className="m-banner err" role="alert" data-testid="m-error" onClick={clearError}>
+          <span className="grow">{error}</span>
+          <button className="m-icon-btn" aria-label={t('Close')} data-testid="m-error-close" onClick={clearError}>
+            <Icon name="close" size={18} />
+          </button>
         </div>
       )}
       <PushOffer />

@@ -462,9 +462,9 @@ export const CODES = {
     retryable: false,
   },
   'FS-0005': {
-    meaning: '복사·옮기기·이름 바꾸기·새 폴더를 끝내지 못함',
-    when: '파일 시스템 오류(권한, 디스크 공간, 쓰는 중인 파일). 여러 개일 때 앞의 done개는 이미 끝남',
-    check: '로그 fs.failed의 op, done, total과 cause의 sysCode(EACCES, ENOSPC, EBUSY)',
+    meaning: '복사·옮기기·이름 바꾸기·새 폴더·압축을 끝내지 못함',
+    when: '파일 시스템 오류(권한, 디스크 공간, 쓰는 중인 파일). 여러 개일 때 앞의 done개는 이미 끝남. 압축(op zip)은 넣을 항목이 5만 개를 넘으면(reason tooMany) 멈추고 만들던 zip을 지운다',
+    check: '로그 fs.failed의 op(copy, move, zip 등), done, total과 cause의 sysCode(EACCES, ENOSPC, EBUSY)',
     user: "Couldn't finish. Some items may already have been copied or moved.",
     retryable: true,
   },

@@ -15,12 +15,13 @@ type FoundMessage = { id: string; link: string; at: number; authorName: string; 
 
 const labelOf = (c: Channel['c']) => (c.kind === 'dm' ? `@${channelTitle(c)}` : channelTitle(c))
 
-export function useAiPlaces(): MobileAiPlace[] | null {
+/** on이 거짓이면 아직 읽지 않는다(작업 탭은 고르기 화면을 처음 열 때 읽는다) */
+export function useAiPlaces(on = true): MobileAiPlace[] | null {
   const { client, state, fail } = useApp()
   const [places, setPlaces] = useState<MobileAiPlace[] | null>(null)
   useEffect(() => {
-    if (state === 'ready') void client.call<MobileAiPlace[]>({ m: 'aiPlaces' }).then(setPlaces, fail)
-  }, [client, state, fail])
+    if (on && state === 'ready') void client.call<MobileAiPlace[]>({ m: 'aiPlaces' }).then(setPlaces, fail)
+  }, [client, state, fail, on])
   return places
 }
 

@@ -1,6 +1,9 @@
 // DB 화면(기본 제공 플러그인 db). 앱 탭의 격리 프레임에서 돈다. 앱과는 postMessage로만 말한다.
 // 연결·실행·검사는 앱 본체(src/main/db)가 한다: 이 화면은 db.* 명령을 부르고 결과를 그린다.
-// - 왼쪽: 데이터 소스 탐색기(폴더 → 데이터 소스, 끌어서 옮긴다), 고른 데이터 소스 아래에 객체 트리(스키마 → 테이블·뷰·프로시저·함수·트리거), 이름·본문·열 검색
+// - 왼쪽: 데이터 소스 탐색기(폴더 → 데이터 소스, 끌어서 옮긴다), 고른 데이터 소스 아래에 객체 트리(스키마 → 테이블·뷰·프로시저·함수·트리거). 위 칸은 폴더·데이터 소스 이름 거르기
+// - 탭은 데이터 소스와 상관없이 함께 남는다. 탭마다 제 데이터 소스(t.source)가 있고 색 점과 이름으로 보이며, 실행은 늘 그 데이터 소스로 간다.
+//   탭을 고르면 왼쪽도 그 데이터 소스로 바뀐다(cur()가 보이는 탭의 데이터 소스와 같게)
+// - 찾기 탭(고정, 하나): 탭 안에서 데이터 소스를 골라 이름·본문·열 이름에서 글자를 찾는다(db.search)
 // - 가운데: SQL 탭(탭마다 DB 세션 하나, 임시 테이블은 그 탭에 남는다)과 정의 탭(읽기만)
 // - 앱의 AI 칸과: 고른 데이터 소스를 알리고(dbSource), AI가 쓴 SQL을 받아 편집기에 넣는다(dbInsert)
 // DB에서 온 이름과 값은 모두 textContent로만 그린다.
@@ -53,6 +56,7 @@ const PATHS = {
   select: ['M5 5l7 7-7 7', 'M13 19h6'],
   folder: ['M3 6h6l2 2h10v11H3z'],
   newFolder: ['M3 6h6l2 2h10v11H3z', 'M12 11v5', 'M9.5 13.5h5'],
+  search: ['M10.5 4a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13z', 'M20 20l-4.8-4.8'],
   database: ['M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z', 'M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6', 'M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
   playAll: ['M4 5l8 7-8 7z', 'M12 5l8 7-8 7z'],
@@ -130,6 +134,12 @@ const state = {
   objectsOpen: true,
   /** 폴더 줄의 +로 더할 때 넣을 폴더 */
   addTo: '',
+  /** 객체 트리에서 펼친 스키마·묶음. null이면 처음 모양 */
+  treeOpen: null,
+  /** 이번에 쿼리 탭을 열었던 데이터 소스(닫아서 없어져도 기억을 비우도록) */
+  touched: new Set(),
+  /** 탭을 고른 차례(데이터 소스를 고르면 그 소스에서 마지막에 본 탭으로) */
+  useSeq: 0,
   objects: [],
   /** 자동 완성에 쓰는 이름: { 'schema.table': [열…] } */
   completion: {},
@@ -159,11 +169,16 @@ const full = (o) => {
 }
 
 // 기억: 마지막 데이터 소스와 탭의 글(이 플러그인의 저장 칸)
+// 탭은 데이터 소스와 상관없이 남으므로, 이번에 탭을 열었던 데이터 소스(state.touched)마다 그 쿼리 탭들을 기억한다
 async function remember() {
   try {
-    const drafts = state.tabs.filter((t) => t.kind === 'sql' && t.source === state.source).map((t) => ({ title: t.title, sql: t.editor.text().slice(0, 50000), ...(t.pinned ? { pinned: true } : {}) }))
-    await call('krillspace.storage.set', { key: 'last', value: { source: state.source } })
-    if (state.source) await call('krillspace.storage.set', { key: `drafts:${state.source}`, value: drafts.slice(0, 30) })
+    const sql = state.tabs.filter((t) => t.kind === 'sql')
+    const open = [...new Set(sql.map((t) => t.source))]
+    await call('krillspace.storage.set', { key: 'last', value: { source: state.source, open: open.slice(0, 30) } })
+    for (const id of new Set([...state.touched, ...open])) {
+      const drafts = sql.filter((t) => t.source === id).map((t) => ({ title: t.title, sql: t.editor.text().slice(0, 50000), ...(t.pinned ? { pinned: true } : {}) }))
+      await call('krillspace.storage.set', { key: `drafts:${id}`, value: drafts.slice(0, 30) })
+    }
   } catch {
     // 기억하지 못해도 화면은 돈다
   }
@@ -186,6 +201,7 @@ async function loadSources(pick) {
   const [sources, folders] = await Promise.all([call('db.sources', {}), call('db.folders', {})])
   state.sources = sources
   state.folders = folders
+  for (const t of state.tabs) (t.fillSources && t.fillSources(), paintSource(t))
   $('empty').hidden = state.sources.length > 0
   if (!state.sources.length) {
     state.source = ''
@@ -213,27 +229,59 @@ function saveOpen() {
   void call('krillspace.storage.set', { key: 'openFolders', value: [...state.open].slice(0, 200) }).catch(() => {})
 }
 
+// ---------------- 이름 거르기(위 칸) ----------------
+const filterText = () => $('filter').value.trim().toLowerCase()
+const hasText = (t, f) => !!t && t.toLowerCase().includes(f)
+/** 거르는 중이면 보일 폴더·데이터 소스: 이름(데이터베이스 이름)이 맞거나 맞는 폴더 안에 있을 때. 맞는 것의 윗 폴더도. 객체(테이블 등)는 거르지 않는다(찾기 탭에서) */
+function visibleSet(f) {
+  if (!f) return null
+  const folders = new Set()
+  const sources = new Set()
+  const folderHit = (p) => parentsOf(p).some((x) => hasText(leafOf(x), f))
+  for (const p of state.folders) if (folderHit(p)) for (const x of parentsOf(p)) folders.add(x)
+  for (const s of state.sources) {
+    if (hasText(s.name, f) || hasText(s.database, f) || (s.folder && folderHit(s.folder))) {
+      sources.add(s.id)
+      if (s.folder) for (const x of parentsOf(s.folder)) folders.add(x)
+    }
+  }
+  return { folders, sources }
+}
+
 function renderExplorer() {
   const box = $('explorer')
   const keep = $('objects')
+  // 다시 그려도 보던 자리는 그대로(폴더를 펼치거나 접었다고 맨 위나 맨 아래로 뛰지 않게)
+  const top = box.scrollTop
   box.textContent = ''
+  const f = filterText()
+  const show = visibleSet(f)
   const walk = (folder, depth) => {
-    const subs = state.folders.filter((p) => parentOf(p) === folder)
+    // 새 폴더 이름 칸은 그 폴더 바로 아래 맨 앞에
+    if (state.creating === folder) box.appendChild(newFolderRow(folder, depth))
+    const subs = state.folders.filter((p) => parentOf(p) === folder && (!show || show.folders.has(p))).sort((a, b) => leafOf(a).localeCompare(leafOf(b)))
     for (const p of subs) {
-      box.appendChild(folderRow(p, depth))
-      if (state.open.has(p)) walk(p, depth + 1)
+      box.appendChild(folderRow(p, depth, !!show))
+      if (show || state.open.has(p) || state.creating === p) walk(p, depth + 1)
     }
-    for (const s of state.sources.filter((x) => (x.folder || '') === folder).sort((a, b) => a.name.localeCompare(b.name))) {
-      box.appendChild(sourceRow(s, depth))
+    for (const s of state.sources.filter((x) => (x.folder || '') === folder && (!show || show.sources.has(x.id))).sort((a, b) => a.name.localeCompare(b.name))) {
+      const row = sourceRow(s, depth, f)
       if (s.id === state.source && state.objectsOpen) {
+        // 고른 데이터 소스 줄과 그 객체 트리를 한 묶음에: 트리를 내려 봐도 그 줄이 위에 붙어 있다
+        const group = el('div', 'src-group')
+        group.appendChild(row)
         keep.style.marginLeft = `${depth * 12}px`
-        box.appendChild(keep)
-      }
+        group.appendChild(keep)
+        box.appendChild(group)
+      } else box.appendChild(row)
     }
   }
   walk('', 0)
-  if (state.creating !== null) box.appendChild(newFolderRow(state.creating))
-  if (!state.sources.length && !state.folders.length && state.creating === null) box.appendChild(el('div', 'explorer-empty', tr('No data sources yet.')))
+  if (show && !show.folders.size && !show.sources.size) box.appendChild(el('div', 'explorer-empty', tr('No names match.')))
+  else if (!state.sources.length && !state.folders.length && state.creating === null) box.appendChild(el('div', 'explorer-empty', tr('No data sources yet.')))
+  box.scrollTop = top
+  const naming = box.querySelector('input.rename')
+  if (naming) naming.scrollIntoView({ block: 'nearest' })
   // 객체 나무가 들어갈 자리가 없으면(고른 것을 접었으면) 숨겨 둔다
   if (!keep.isConnected) {
     keep.style.marginLeft = ''
@@ -246,23 +294,27 @@ function countIn(p) {
   return state.sources.filter((s) => s.folder && (s.folder === p || s.folder.startsWith(p + '/'))).length
 }
 
-function folderRow(p, depth) {
+function folderRow(p, depth, filtering) {
   const row = el('div', 'src-row folder')
   row.dataset.testid = 'db-folder'
   row.dataset.path = p
   row.style.paddingLeft = `${6 + depth * 12}px`
   row.draggable = true
-  const open = state.open.has(p)
-  row.appendChild(el('span', 'caret', open ? '▾' : '▸'))
+  const open = filtering || state.open.has(p)
+  const empty = !state.folders.some((x) => parentOf(x) === p) && !state.sources.some((s) => (s.folder || '') === p)
+  if (!empty) row.setAttribute('aria-expanded', String(open))
+  row.appendChild(el('span', `caret${empty ? ' none' : open ? ' open' : ''}`))
   row.appendChild(icon('folder'))
-  const nm = el('span', 'nm', leafOf(p))
+  const nm = el('span', 'nm')
+  nm.appendChild(marked(leafOf(p), filterText()))
   row.appendChild(nm)
   const n = countIn(p)
   if (n) row.appendChild(el('span', 'count', String(n)))
   const acts = el('span', 'acts')
-  acts.appendChild(iconButton('plus', 'Add a data source here', () => ((state.addTo = p), openSource(null)), 'db-folder-add'))
-  acts.appendChild(iconButton('newFolder', 'New folder inside', () => startNewFolder(p), 'db-folder-new'))
-  acts.appendChild(iconButton('edit', 'Rename', () => startRename(row, nm, p), 'db-folder-rename'))
+  const stop = (fn) => (e) => (e && e.stopPropagation && e.stopPropagation(), fn())
+  acts.appendChild(iconButton('plus', 'Add a data source here', stop(() => ((state.addTo = p), openSource(null))), 'db-folder-add'))
+  acts.appendChild(iconButton('newFolder', 'New folder inside', stop(() => startNewFolder(p)), 'db-folder-new'))
+  acts.appendChild(iconButton('edit', 'Rename', stop(() => startRename(row, nm, p)), 'db-folder-rename'))
   let armed = 0
   const del = iconButton(
     'trash',
@@ -286,11 +338,19 @@ function folderRow(p, depth) {
   acts.appendChild(del)
   row.appendChild(acts)
   row.addEventListener('click', () => {
+    if (filtering) return
     if (state.open.has(p)) state.open.delete(p)
     else state.open.add(p)
     saveOpen()
     renderExplorer()
   })
+  row.addEventListener('contextmenu', (e) =>
+    openMenu(e, [
+      { id: 'folder-add', label: 'Add a data source here', icon: 'plus', run: () => ((state.addTo = p), openSource(null)) },
+      { id: 'folder-new', label: 'New folder inside', icon: 'newFolder', run: () => startNewFolder(p) },
+      { id: 'folder-rename', label: 'Rename', icon: 'edit', run: () => startRename(row, nm, p) },
+    ]),
+  )
   row.addEventListener('dragstart', (e) => {
     e.dataTransfer.setData(DRAG_FOLDER, p)
     e.dataTransfer.effectAllowed = 'move'
@@ -299,17 +359,20 @@ function folderRow(p, depth) {
   return row
 }
 
-function sourceRow(s, depth) {
+function sourceRow(s, depth, f) {
   const row = el('div', `src-row source${s.id === state.source ? ' on' : ''}`)
   row.dataset.testid = 'db-source'
   row.dataset.id = s.id
   row.style.paddingLeft = `${6 + depth * 12}px`
   row.draggable = true
   row.title = `${s.name} · ${s.kind} · ${s.host}${s.database ? ` / ${s.database}` : ''}`
-  row.appendChild(el('span', 'caret', s.id === state.source ? (state.objectsOpen ? '▾' : '▸') : ''))
+  // 모든 데이터 소스는 펼칠 수 있다: 고르지 않은 것도 ▸로 보인다
+  const open = s.id === state.source && state.objectsOpen
+  row.setAttribute('aria-expanded', String(open))
+  row.appendChild(el('span', `caret${open ? ' open' : ''}`))
   row.appendChild(icon('database'))
-  row.appendChild(el('span', 'nm', s.name))
-  row.appendChild(el('span', 'sub', s.database || ''))
+  row.appendChild(el('span', 'nm')).appendChild(marked(s.name, f || ''))
+  row.appendChild(el('span', 'sub')).appendChild(marked(s.database || '', f || ''))
   const acts = el('span', 'acts')
   acts.appendChild(iconButton('edit', 'Data source settings', () => openSource(s), 'db-edit'))
   if (!isInflux(s)) acts.appendChild(iconButton('procs', 'Procedures and functions the AI may run', () => void picked(s.id).then(openProcs), 'db-procs'))
@@ -328,6 +391,7 @@ function sourceRow(s, depth) {
   row.addEventListener('contextmenu', (e) =>
     openMenu(e, [
       { id: 'src-query', label: 'New query tab', icon: 'plus', run: () => void picked(s.id).then(() => newSqlTab('')) },
+      { id: 'src-find', label: 'Find text in this data source…', icon: 'search', run: () => openFind(undefined, s.id) },
       !isInflux(s) && { id: 'src-table', label: 'New table…', icon: 'table', run: () => void picked(s.id).then(() => templateTab('newTable', { schema: state.defaultSchema || s.database || 'dbo' })) },
       '-',
       !isInflux(s) && { id: 'src-procs', label: 'Procedures and functions the AI may run…', icon: 'procs', run: () => void picked(s.id).then(openProcs) },
@@ -403,17 +467,19 @@ async function folderOp(op) {
   }
 }
 
-/** 새 폴더 이름 넣는 줄(parent 안에) */
+/** 새 폴더 이름 넣는 줄(parent 안 맨 앞에) */
 function startNewFolder(parent) {
   state.creating = parent || ''
   if (parent) state.open.add(parent)
+  // 거르는 중이면 그 폴더가 안 보일 수 있으니 거르기를 푼다
+  if (filterText()) $('filter').value = ''
   renderExplorer()
 }
-function newFolderRow(parent) {
-  const row = el('div', 'src-row folder')
-  const depth = parent ? parent.split('/').length : 0
+function newFolderRow(parent, depth) {
+  const row = el('div', 'src-row folder creating')
+  row.dataset.testid = 'db-folder-creating'
   row.style.paddingLeft = `${6 + depth * 12}px`
-  row.appendChild(el('span', 'caret', ''))
+  row.appendChild(el('span', 'caret none'))
   row.appendChild(icon('folder'))
   const input = el('input', 'rename')
   input.dataset.testid = 'db-folder-name'
@@ -436,7 +502,7 @@ function newFolderRow(parent) {
   })
   input.addEventListener('blur', () => void finish(true))
   input.addEventListener('click', (e) => e.stopPropagation())
-  setTimeout(() => input.focus(), 0)
+  setTimeout(() => (input.focus({ preventScroll: true }), input.scrollIntoView({ block: 'nearest' })), 0)
   return row
 }
 
@@ -468,28 +534,46 @@ function startRename(row, nm, p) {
   input.select()
 }
 
-async function selectSource(id) {
-  if (state.source && state.source !== id) await remember()
+/** 데이터 소스를 고른다. 다른 소스의 탭은 그대로 남는다.
+ *  opts.fromTab: 탭을 골라서 온 것(탭은 건드리지 않는다). 아니면 그 소스에서 마지막에 본 탭으로 가고, 탭이 없으면 기억한 글이나 빈 탭 하나 */
+async function selectSource(id, opts = {}) {
+  if (!state.sources.some((s) => s.id === id)) return
+  const changed = state.source !== id
   state.source = id
   state.objectsOpen = true
+  // 접힌 폴더 안이면 펼쳐서 그 줄이 보이게(탭을 골라 왔을 때도 왼쪽에서 어느 데이터 소스인지 보인다)
+  const w = cur()
+  if (w && w.folder) for (const p of parentsOf(w.folder)) state.open.add(p)
   renderExplorer()
-  post({ type: 'dbSource', source: id, name: cur() ? cur().name : '' })
-  // 탭: 이 소스의 것만 보인다. 없으면 기억한 글이나 빈 탭 하나
-  for (const t of state.tabs) t.tabEl.hidden = t.source !== id
-  if (!state.tabs.some((t) => t.source === id)) {
-    const drafts = await recall(`drafts:${id}`)
-    if (Array.isArray(drafts) && drafts.length)
-      for (const d of drafts) {
-        const t = newSqlTab(d.sql || '', d.title)
-        if (t && d.pinned) setPinned(t, true)
-      }
-    else newSqlTab('')
-  } else activate(state.tabs.find((t) => t.source === id && t.id === state.active) ? state.active : state.tabs.find((t) => t.source === id).id)
-  for (const t of state.tabs) if (t.kind === 'sql' && t.source === id) t.editor.setDialect(cur().kind)
-  $('search').value = ''
-  showHits(false)
-  void remember()
-  await loadObjects(false)
+  if (changed) {
+    const row = $('explorer').querySelector('.src-row.source.on')
+    if (row) row.scrollIntoView({ block: 'nearest' })
+  }
+  if (changed) post({ type: 'dbSource', source: id, name: cur() ? cur().name : '' })
+  if (!opts.fromTab) {
+    const own = state.tabs.filter((t) => t.source === id && t.kind !== 'find')
+    if (!own.length) await restoreTabs(id, true)
+    else if (!own.some((t) => t.id === state.active)) activate(own.reduce((a, b) => ((b.used || 0) > (a.used || 0) ? b : a)).id)
+  }
+  if (changed) {
+    rememberSoon()
+    await loadObjects(false)
+  }
+}
+
+/** 그 데이터 소스의 기억한 쿼리 탭을 연다. orEmpty면 기억한 것이 없을 때 빈 탭 하나. quiet면 고르지 않는다 */
+async function restoreTabs(id, orEmpty, quiet) {
+  const drafts = await recall(`drafts:${id}`)
+  if (Array.isArray(drafts) && drafts.length) {
+    let first
+    for (const d of drafts) {
+      const t = newSqlTab(d.sql || '', d.title, id, quiet)
+      if (t && d.pinned) setPinned(t, true)
+      first = first || t
+    }
+    return first
+  }
+  return orEmpty ? newSqlTab('', undefined, id) : undefined
 }
 
 /** 스키마 이름 없이 쓰는 스키마: 흔한 기본(dbo, public)이 있으면 그것, 없으면 객체가 가장 많은 스키마 */
@@ -507,7 +591,7 @@ async function loadObjects(refresh) {
   if (!id) return
   sideStatus(tr('Loading…'))
   // 다른 데이터 소스로 바꿀 때만 비운다(같은 것을 다시 읽으면 펼친 곳을 그대로 둔다)
-  if ($('tree').dataset.source !== id) $('tree').textContent = ''
+  if ($('tree').dataset.source !== id) ($('tree').textContent = '', (state.treeOpen = null))
   $('tree').dataset.source = id
   try {
     const r = await call('db.objects', { source: id, refresh: !!refresh })
@@ -534,14 +618,12 @@ function sideStatus(text) {
 }
 
 // ---------------- 객체 트리 ----------------
+/** 처음 펼친 모양: 기본 스키마(dbo, public, 그 DB)만 펼치고, 그 안의 테이블 묶음은 짧을 때만(긴 목록이 다른 데이터 소스를 밀어내지 않게) */
+const FIRST_OPEN_TABLES = 30
 function renderTree() {
   const tree = $('tree')
-  // 다시 그려도 펼쳐 둔 곳과 스크롤 자리는 그대로(체크 하나 바꿨다고 트리가 접히지 않게)
-  const had = tree.querySelector('details') !== null
-  const openSchemas = new Set([...tree.querySelectorAll('details[data-schema]')].filter((d) => d.open).map((d) => d.dataset.schema))
-  const openTypes = new Set([...tree.querySelectorAll('details[data-schema] > details[data-type]')].filter((d) => d.open).map((d) => `${d.parentElement.dataset.schema}\0${d.dataset.type}`))
-  const scrollBox = tree.closest('.side-scroll') || tree.parentElement
-  const scrollTop = scrollBox ? scrollBox.scrollTop : 0
+  // 위 칸은 폴더·데이터 소스 이름만 거른다(객체 글자 찾기는 찾기 탭)
+  const f = ''
   tree.textContent = ''
   const schemas = new Map()
   for (const o of state.objects) {
@@ -549,15 +631,28 @@ function renderTree() {
     if (o.type !== 'schema') schemas.get(o.schema).push(o)
   }
   const s = cur()
-  // 기본 스키마(dbo, public, 그 DB)는 처음부터 펼친다
   const home = s ? (s.kind === 'mssql' ? 'dbo' : s.kind === 'postgres' ? 'public' : s.database) : ''
   const one = schemas.size === 1
-  for (const [schema, list] of schemas) {
+  if (!state.treeOpen) {
+    state.treeOpen = { schemas: new Set(), types: new Set() }
+    for (const [schema, list] of schemas)
+      if (one || schema === home) {
+        state.treeOpen.schemas.add(schema)
+        if (list.filter((o) => o.type === 'table').length <= FIRST_OPEN_TABLES) state.treeOpen.types.add(`${schema}\0table`)
+      }
+  }
+  const open = state.treeOpen
+  let shown = 0
+  for (const [schema, all] of schemas) {
+    // 거르는 중: 스키마 이름이 맞으면 다 보이고, 아니면 이름이 맞는 객체만. 맞는 곳은 펼친다(펼친 기억은 바꾸지 않는다)
+    const list = f && !hasText(schema, f) ? all.filter((o) => hasText(o.name, f)) : all
+    if (f && !list.length) continue
+    shown++
     const d = el('details')
     d.dataset.schema = schema
     const sum = el('summary')
     sum.appendChild(icon('schema'))
-    sum.appendChild(el('span', '', schema))
+    sum.appendChild(el('span', 'nm')).appendChild(marked(schema, f))
     sum.appendChild(el('span', 'count', String(list.length)))
     sum.addEventListener('contextmenu', (e) => schemaMenu(e, schema))
     d.appendChild(sum)
@@ -576,24 +671,31 @@ function renderTree() {
         gs.addEventListener('contextmenu', (e) => schemaMenu(e, schema, type))
         g.appendChild(gs)
         let gFilled = false
-        g.addEventListener('toggle', () => {
-          if (!g.open || gFilled) return
+        const gFill = () => {
+          if (gFilled) return
           gFilled = true
-          for (const o of items) g.appendChild(itemRow(o))
+          for (const o of items) g.appendChild(itemRow(o, f))
+        }
+        const key = `${schema}\0${type}`
+        g.addEventListener('toggle', () => {
+          if (g.open) gFill()
+          if (!f) g.open ? open.types.add(key) : open.types.delete(key)
         })
-        if (had ? openTypes.has(`${schema}\0${type}`) : type === 'table' && (one || schema === home) && items.length <= 300) g.open = true
+        if (f || open.types.has(key)) (g.open = true), gFill()
         d.appendChild(g)
       }
     }
-    d.addEventListener('toggle', () => d.open && fill())
-    if (had ? openSchemas.has(schema) : one || schema === home) {
+    d.addEventListener('toggle', () => {
+      if (d.open) fill()
+      if (!f) d.open ? open.schemas.add(schema) : open.schemas.delete(schema)
+    })
+    if (f || open.schemas.has(schema)) {
       d.open = true
       fill()
     }
     tree.appendChild(d)
   }
-  if (!schemas.size) tree.appendChild(el('div', 'msg', tr('No objects.')))
-  if (had && scrollBox) scrollBox.scrollTop = scrollTop
+  if (!shown) tree.appendChild(el('div', 'msg', f ? tr('No names match.') : tr('No objects.')))
 }
 
 // ---------------- 오른쪽 클릭 메뉴 ----------------
@@ -833,12 +935,12 @@ function allowed(o) {
   return !!s && (o.type === 'procedure' || o.type === 'function') && s.procs.includes(`${o.schema}.${o.name}`.toLowerCase())
 }
 
-function itemRow(o) {
+function itemRow(o, f) {
   const row = el('div', 'item')
   row.dataset.testid = `db-item-${o.type}`
   row.dataset.name = o.name
   row.appendChild(icon(o.type))
-  row.appendChild(el('span', 'name', o.name))
+  row.appendChild(el('span', 'name')).appendChild(marked(o.name, f || ''))
   if (o.args !== undefined && o.type !== 'trigger') row.appendChild(el('span', 'args', `(${o.args})`))
   if (o.table) row.appendChild(el('span', 'args', `→ ${o.table}`))
   if (allowed(o)) {
@@ -887,70 +989,281 @@ function itemRow(o) {
   return row
 }
 
-// ---------------- 검색 ----------------
-let searchTimer = 0
-let searchSeq = 0
-function showHits(on) {
-  $('hits').hidden = !on
-  $('tree').hidden = on
-}
-async function search(text) {
-  const my = ++searchSeq
-  if (text.trim().length < 2) {
-    showHits(false)
-    return
-  }
-  showHits(true)
-  const box = $('hits')
-  box.textContent = ''
-  box.appendChild(el('div', 'msg', tr('Searching…')))
-  try {
-    const r = await call('db.search', { source: state.source, text: text.trim(), limit: 300 })
-    if (my !== searchSeq) return
-    box.textContent = ''
-    if (!r.hits.length) box.appendChild(el('div', 'msg', tr('Nothing found.')))
-    for (const h of r.hits) box.appendChild(hitRow(h, text.trim()))
-    if (r.truncated) box.appendChild(el('div', 'msg', tr('Showing the first {n}. Search for something more specific.', { n: r.hits.length })))
-  } catch (e) {
-    if (my !== searchSeq) return
-    box.textContent = ''
-    box.appendChild(el('div', 'error', errText(e)))
-  }
-}
+// ---------------- 찾기 탭(이름·본문·열 이름에서 글자 찾기) ----------------
+/** 글 속의 needle을 모두 <mark>로(대소문자 무시). 글은 textContent로만 */
 function marked(text, needle) {
   const span = el('span')
-  const i = text.toLowerCase().indexOf(needle.toLowerCase())
-  if (i < 0) {
+  const n = (needle || '').toLowerCase()
+  if (!n) {
     span.textContent = text
     return span
   }
-  span.appendChild(document.createTextNode(text.slice(0, i)))
-  span.appendChild(el('mark', '', text.slice(i, i + needle.length)))
-  span.appendChild(document.createTextNode(text.slice(i + needle.length)))
+  const low = text.toLowerCase()
+  let pos = 0
+  for (let i = low.indexOf(n); i >= 0; i = low.indexOf(n, pos)) {
+    if (i > pos) span.appendChild(document.createTextNode(text.slice(pos, i)))
+    span.appendChild(el('mark', '', text.slice(i, i + n.length)))
+    pos = i + n.length
+  }
+  if (pos < text.length) span.appendChild(document.createTextNode(text.slice(pos)))
   return span
 }
-function hitRow(h, needle) {
-  const row = el('div', 'hit')
-  row.dataset.testid = 'db-hit'
-  const top = el('div', 'top')
-  top.appendChild(icon(h.type))
-  top.appendChild(marked(h.name ? `${h.schema}.${h.name}` : h.schema, needle))
-  row.appendChild(top)
-  const where =
-    h.match === 'column' ? tr('Column {name}', { name: h.column }) : h.match === 'definition' ? (h.line ? tr('In the body, line {n}', { n: h.line }) : tr('In the body')) : tr(TYPE_LABEL[h.type] || h.type)
-  row.appendChild(el('div', 'where', where))
-  if (h.snippet) row.appendChild(el('div', 'snip')).appendChild(marked(h.snippet, needle))
-  row.addEventListener('click', () => {
-    if (h.type === 'schema') return
-    if (h.match === 'column') return void insertText(q(h.column))
-    void openDefinition(h, h.line)
+
+const FIND_TYPES = ['schema', 'table', 'view', 'procedure', 'function', 'trigger']
+const FIND_TYPE_LABEL = { ...TYPE_LABEL, schema: 'Schemas' }
+/** 찾기 탭의 결과를 누르면: 그 데이터 소스를 왼쪽에서 고른 뒤(탭은 그대로) 연다 */
+const useSource = (id) => (id === state.source ? Promise.resolve() : selectSource(id, { fromTab: true }))
+const FIND_MATCHES = [
+  ['name', 'Names'],
+  ['definition', 'Bodies'],
+  ['column', 'Column names'],
+]
+const FIND_LIMIT = 300
+
+/** 찾기 탭(하나, 고정)을 연다. 있으면 그 탭으로. sourceId를 주면 그 데이터 소스에서, text를 주면 그 글로 찾는다 */
+function openFind(text, sourceId) {
+  const s = sourceId ? srcOf(sourceId) : cur()
+  const old = state.tabs.find((x) => x.kind === 'find')
+  if (old) {
+    activate(old.id)
+    if (s && s.id !== old.source) old.setSource(s.id)
+    if (text) (old.input.value = text), void old.go()
+    setTimeout(() => (old.input.focus(), old.input.select()), 0)
+    return old
+  }
+  if (!state.sources.length) return undefined
+  const n = ++state.tabSeq
+  const t = { id: `t${n}`, kind: 'find', source: (s || state.sources[0]).id, title: tr('Find'), types: new Set(), off: new Set(), hits: [], text: '' }
+  const pane = el('div', 'pane find')
+  pane.dataset.testid = 'db-find'
+  const head = el('div', 'find-head')
+  const box = el('label', 'find-box')
+  box.appendChild(icon('search'))
+  const input = el('input', 'find-input')
+  input.type = 'search'
+  input.spellcheck = false
+  input.placeholder = tr('Text to find in names, bodies (definitions) and column names')
+  input.dataset.testid = 'db-find-input'
+  box.appendChild(input)
+  head.appendChild(box)
+  // 찾을 데이터 소스: 탭 안에서 고른다(왼쪽에서 고른 것과 따로)
+  const where = el('label', 'find-where')
+  where.appendChild(el('span', 'src-dot'))
+  where.appendChild(el('span', 'chips-label faint', tr('Data source')))
+  const pick = el('select', 'find-source')
+  pick.dataset.testid = 'db-find-source'
+  where.appendChild(pick)
+  head.appendChild(where)
+  const fillSources = () => {
+    pick.textContent = ''
+    const list = [...state.sources].sort((a, b) => `${a.folder || ''}/${a.name}`.localeCompare(`${b.folder || ''}/${b.name}`))
+    for (const x of list) {
+      const o = el('option', '', `${x.folder ? `${x.folder.replace(/\//g, ' / ')} / ` : ''}${x.name}${x.database ? ` · ${x.database}` : ''}`)
+      o.value = x.id
+      pick.appendChild(o)
+    }
+    if (!srcOf(t.source) && list.length) t.source = list[0].id
+    pick.value = t.source
+    where.querySelector('.src-dot').style.background = sourceColor(t.source)
+  }
+  pick.addEventListener('change', () => setSource(pick.value))
+  function setSource(id) {
+    t.source = id
+    fillSources()
+    paintSource(t)
+    t.hits = []
+    void go()
+  }
+  // 종류(서버에서 거른다)와 맞은 곳(받은 것을 거른다)
+  const chips = el('div', 'find-chips')
+  const typeChips = el('div', 'chips')
+  typeChips.appendChild(el('span', 'chips-label faint', tr('Kind')))
+  const allChip = el('button', 'chip on', tr('All'))
+  allChip.type = 'button'
+  allChip.dataset.testid = 'db-find-type-all'
+  typeChips.appendChild(allChip)
+  const typeBtns = FIND_TYPES.map((type) => {
+    const b = el('button', 'chip', tr(FIND_TYPE_LABEL[type]))
+    b.type = 'button'
+    b.dataset.testid = `db-find-type-${type}`
+    b.addEventListener('click', () => {
+      t.types.has(type) ? t.types.delete(type) : t.types.add(type)
+      syncChips()
+      go()
+    })
+    typeChips.appendChild(b)
+    return [type, b]
   })
-  return row
+  allChip.addEventListener('click', () => {
+    t.types.clear()
+    syncChips()
+    go()
+  })
+  const matchChips = el('div', 'chips')
+  matchChips.appendChild(el('span', 'chips-label faint', tr('Found in')))
+  const matchBtns = FIND_MATCHES.map(([m, label]) => {
+    const b = el('button', 'chip on')
+    b.type = 'button'
+    b.dataset.testid = `db-find-match-${m}`
+    b.appendChild(el('span', '', tr(label)))
+    b.appendChild(el('span', 'n'))
+    b.addEventListener('click', () => {
+      t.off.has(m) ? t.off.delete(m) : t.off.add(m)
+      syncChips()
+      draw()
+    })
+    matchChips.appendChild(b)
+    return [m, b]
+  })
+  chips.appendChild(typeChips)
+  chips.appendChild(matchChips)
+  head.appendChild(chips)
+  pane.appendChild(head)
+  const list = el('div', 'find-results')
+  list.dataset.testid = 'db-find-results'
+  pane.appendChild(list)
+  const foot = el('div', 'find-foot faint')
+  pane.appendChild(foot)
+
+  function syncChips() {
+    allChip.classList.toggle('on', !t.types.size)
+    for (const [type, b] of typeBtns) b.classList.toggle('on', t.types.has(type))
+    for (const [m, b] of matchBtns) {
+      b.classList.toggle('on', !t.off.has(m))
+      b.setAttribute('aria-pressed', String(!t.off.has(m)))
+      const c = t.hits.filter((h) => h.match === m).length
+      b.querySelector('.n').textContent = t.text ? String(c) : ''
+    }
+  }
+  function note(text, cls) {
+    list.textContent = ''
+    list.appendChild(el('div', `find-note ${cls || 'faint'}`, text))
+  }
+  // 한 객체의 맞은 곳을 한 묶음으로: 머리(종류 아이콘·스키마.이름·종류)를 누르면 정의를, 줄을 누르면 그 줄을 연다
+  function draw() {
+    syncChips()
+    if (!t.text) {
+      foot.textContent = ''
+      return note(tr('Type at least 2 characters. Finds the text in object names, in the bodies of views, procedures, functions and triggers, and in column names.'))
+    }
+    const shown = t.hits.filter((h) => !t.off.has(h.match))
+    if (!shown.length) return note(t.hits.length ? tr('Nothing found in the places you picked.') : tr('Nothing found.'))
+    list.textContent = ''
+    const groups = new Map()
+    for (const h of shown) {
+      const key = `${h.type}\0${h.schema}\0${h.name || ''}`
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(h)
+    }
+    for (const hs of groups.values()) list.appendChild(findGroup(hs, t.text, t.source))
+    foot.textContent = t.truncated ? tr('Showing the first {n}. Search for something more specific.', { n: t.hits.length }) : tr('{n} places in {m} objects', { n: shown.length, m: groups.size })
+  }
+  let timer = 0
+  let seq = 0
+  async function go() {
+    clearTimeout(timer)
+    const text = input.value.trim()
+    const my = ++seq
+    if (text.length < 2) {
+      t.text = ''
+      t.hits = []
+      return draw()
+    }
+    note(tr('Searching…'))
+    foot.textContent = ''
+    try {
+      const src = t.source
+      const r = await call('db.search', { source: src, text, limit: FIND_LIMIT, ...(t.types.size ? { types: [...t.types] } : {}) })
+      if (src !== t.source) return
+      if (my !== seq) return
+      t.text = text
+      t.hits = r.hits
+      t.truncated = r.truncated
+      draw()
+    } catch (e) {
+      if (my !== seq) return
+      t.text = ''
+      t.hits = []
+      syncChips()
+      note(errText(e), 'error')
+    }
+  }
+  input.addEventListener('input', () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void go(), 350)
+  })
+  input.addEventListener('keydown', (e) => {
+    if (e.isComposing) return
+    if (e.key === 'Enter') (e.preventDefault(), void go())
+    if (e.key === 'Escape' && input.value) (e.preventDefault(), (input.value = ''), void go())
+  })
+  t.pane = pane
+  t.input = input
+  t.go = go
+  t.setSource = setSource
+  t.fillSources = fillSources
+  fillSources()
+  // 탭 공통 처리(닫기·고르기)가 부르는 것만 갖춘다
+  t.editor = { text: () => '', focus: () => input.focus(), destroy: () => clearTimeout(timer), insert: () => {}, setSchema: () => {}, setDialect: () => {} }
+  draw()
+  addTab(t)
+  // 찾기 탭은 고정해 둔다(맨 앞, "다른 탭 닫기"에도 남는다)
+  setPinned(t, true)
+  if (text) (input.value = text), void go()
+  return t
+}
+
+/** 본문 줄: 앞 들여쓰기는 떼고, 맞은 곳이 뒤쪽이면 앞을 …로 줄여 맞은 곳이 보이게 */
+function around(text, needle) {
+  const s = text.replace(/^\s+/, '')
+  const i = s.toLowerCase().indexOf((needle || '').toLowerCase())
+  return i > 48 ? `…${s.slice(i - 32)}` : s
+}
+
+function findGroup(hs, needle, sourceId) {
+  const open = (fn) => () => void useSource(sourceId).then(fn)
+  const h0 = hs[0]
+  const box = el('div', 'find-group')
+  box.dataset.testid = 'db-find-group'
+  const head = el('div', 'find-obj')
+  head.dataset.testid = 'db-hit'
+  head.appendChild(icon(h0.type))
+  head.appendChild(el('span', 'nm')).appendChild(marked(h0.name ? `${h0.schema}.${h0.name}` : h0.schema, needle))
+  head.appendChild(el('span', 'kind faint', tr(TYPE_LABEL[h0.type] || h0.type)))
+  if (h0.type !== 'schema') {
+    const acts = el('span', 'acts')
+    acts.appendChild(iconButton('insert', 'Paste the name into the query window', open(() => insertText(full(h0)))))
+    acts.appendChild(iconButton(EDITABLE.has(h0.type) ? 'edit' : 'doc', EDITABLE.has(h0.type) ? 'Edit the definition' : 'Show the definition', open(() => openDefinition(h0))))
+    head.appendChild(acts)
+    head.addEventListener('click', open(() => openDefinition(h0)))
+  }
+  box.appendChild(head)
+  for (const h of hs) {
+    if (h.match === 'name' && hs.length > 1) continue
+    const line = el('div', `find-line ${h.match}`)
+    line.dataset.testid = 'db-find-line'
+    const where =
+      h.match === 'column' ? tr('Column') : h.match === 'definition' ? (h.line ? tr('Line {n}', { n: h.line }) : tr('Body')) : tr('Name')
+    line.appendChild(el('span', 'where', where))
+    const body = el('span', 'snip')
+    if (h.match === 'column') body.appendChild(marked(h.column || '', needle))
+    else if (h.snippet) body.appendChild(marked(around(h.snippet, needle), needle))
+    else body.appendChild(marked(h.name || h.schema, needle))
+    line.appendChild(body)
+    if (h.match === 'column') {
+      line.title = tr('Paste the column name into the query window')
+      line.addEventListener('click', open(() => insertText(q(h.column))))
+    } else if (h.type !== 'schema') line.addEventListener('click', open(() => openDefinition(h, h.line)))
+    box.appendChild(line)
+  }
+  return box
 }
 
 // ---------------- 탭 ----------------
 function activate(id) {
   state.active = id
+  const cur0 = state.tabs.find((t) => t.id === id)
+  if (cur0) cur0.used = ++state.useSeq
   for (const t of state.tabs) {
     const on = t.id === id
     t.tabEl.classList.toggle('on', on)
@@ -958,15 +1271,50 @@ function activate(id) {
     // 탭 이름을 고치는 중이면(두 번 누름) 편집기로 옮기지 않는다: 늦게 온 포커스가 이름 칸을 닫는다
     if (on) setTimeout(() => !document.querySelector('input.tab-rename') && t.editor.focus(), 0)
   }
+  // 탭의 데이터 소스를 왼쪽에서도 고른다(찾기 탭은 여러 데이터 소스를 오가므로 그대로)
+  if (cur0 && cur0.kind !== 'find' && cur0.source !== state.source) void selectSource(cur0.source, { fromTab: true })
 }
 
-function addTab(t) {
+// ---------------- 탭의 데이터 소스 표시 ----------------
+const srcOf = (id) => state.sources.find((s) => s.id === id)
+/** 데이터 소스마다 다른 색: 탭과 도구 막대의 점. 서로 잘 구별되는 9색을 데이터 소스 목록의 차례대로(앞의 9개는 겹치지 않는다) */
+const SOURCE_COLORS = ['#3b82f6', '#e8590c', '#2f9e44', '#c2255c', '#7048e8', '#0c8599', '#e67700', '#5c940d', '#495057']
+function sourceColor(id) {
+  const i = state.sources.findIndex((s) => s.id === id)
+  return SOURCE_COLORS[(i < 0 ? 0 : i) % SOURCE_COLORS.length]
+}
+/** 탭 머리와 도구 막대에 그 탭의 데이터 소스를 다시 쓴다(이름이 바뀌거나 찾기 탭의 소스를 바꿨을 때) */
+function paintSource(t) {
+  const s = srcOf(t.source)
+  const name = s ? s.name : tr('(Removed data source)')
+  const color = s ? sourceColor(s.id) : 'var(--muted)'
+  if (t.srcEl) {
+    t.srcEl.textContent = name
+    t.srcEl.hidden = t.kind === 'find' && !s
+  }
+  if (t.dotEl) t.dotEl.style.background = color
+  if (t.tabEl) {
+    t.tabEl.style.setProperty('--src', color)
+    t.tabEl.title = `${t.title} — ${name}${s && s.database ? ` · ${s.database}` : ''}`
+  }
+  if (t.label2) t.label2.textContent = sessionLabel(t)
+  if (t.barDot) t.barDot.style.background = color
+}
+
+/** quiet: 탭만 더하고 고르지 않는다(다시 켤 때 다른 데이터 소스의 탭을 되살릴 때) */
+function addTab(t, quiet) {
   state.tabs.push(t)
   const tab = el('div', 'tab')
-  tab.dataset.testid = t.kind === 'sql' ? 'db-tab-sql' : 'db-tab-def'
-  tab.title = t.title
+  tab.dataset.testid = `db-tab-${t.kind}`
+  tab.dataset.source = t.source || ''
+  // 어느 데이터 소스의 탭인지: 색 점 + 이름(작게). 다른 데이터 소스의 탭을 잘못 알고 실행하지 않게
+  const dot = el('span', 'src-dot')
+  tab.appendChild(dot)
   const label = el('span', 't', t.title)
   tab.appendChild(label)
+  const srcName = el('span', 'src-name')
+  srcName.dataset.testid = 'db-tab-source'
+  tab.appendChild(srcName)
   const pinMark = icon('pin')
   pinMark.classList.add('pinmark')
   tab.appendChild(pinMark)
@@ -978,13 +1326,21 @@ function addTab(t) {
   $('tabs').appendChild(tab)
   t.tabEl = tab
   t.label = label
+  t.dotEl = dot
+  t.srcEl = srcName
+  if (t.source) state.touched.add(t.source)
+  paintSource(t)
   $('panes').appendChild(t.pane)
+  if (quiet) {
+    t.pane.hidden = true
+    return
+  }
   activate(t.id)
   tab.scrollIntoView({ inline: 'nearest' })
 }
 
-/** 이 데이터 소스의 탭(보이는 차례대로) */
-const sourceTabs = () => state.tabs.filter((x) => x.source === state.source)
+/** 탭 막대의 탭 모두(데이터 소스와 상관없이, 보이는 차례대로) */
+const sourceTabs = () => state.tabs
 
 /** 고정한 탭은 맨 앞에 두고, 닫기 단추 대신 핀이 보이며, "다른 탭 닫기"·"모두 닫기"에서 남는다 */
 function setPinned(t, on) {
@@ -1015,7 +1371,7 @@ function renameTab(t) {
     if (save && v) {
       t.title = v
       t.label.textContent = v
-      t.tabEl.title = v
+      paintSource(t)
       rememberSoon()
     }
     input.remove()
@@ -1045,12 +1401,13 @@ function tabMenu(e, t) {
   openMenu(e, [
     { id: 'tab-new', label: 'New query tab', icon: 'plus', run: () => newSqlTab('') },
     t.kind === 'sql' && { id: 'tab-dup', label: 'Duplicate', icon: 'copy', run: () => newSqlTab(t.editor.text(), `${t.title} (2)`) },
-    { id: 'tab-rename', label: 'Rename', icon: 'edit', run: () => renameTab(t) },
+    t.kind !== 'find' && { id: 'tab-rename', label: 'Rename', icon: 'edit', run: () => renameTab(t) },
     { id: 'tab-pin', label: t.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setPinned(t, !t.pinned) },
     '-',
     { id: 'tab-close', label: 'Close', icon: 'close', run: () => closeTab(t.id) },
     { id: 'tab-close-others', label: 'Close other tabs', icon: 'close', disabled: !others.length, run: () => closeMany(others) },
     { id: 'tab-close-right', label: 'Close tabs to the right', icon: 'close', disabled: !right.length, run: () => closeMany(right) },
+    { id: 'tab-close-source', label: 'Close tabs of this data source', icon: 'close', disabled: !t.source || !tabs.some((x) => x.source === t.source && !x.pinned && x.kind !== 'find'), run: () => closeMany(tabs.filter((x) => x.source === t.source && !x.pinned && x.kind !== 'find')) },
     { id: 'tab-close-all', label: 'Close all tabs', icon: 'close', disabled: !tabs.some((x) => !x.pinned), run: () => closeMany(tabs.filter((x) => !x.pinned)) },
   ])
 }
@@ -1068,14 +1425,15 @@ function closeTab(id) {
   t.tabEl.remove()
   t.pane.remove()
   state.tabs.splice(i, 1)
-  const left = state.tabs.filter((x) => x.source === state.source)
-  if (!left.length) newSqlTab('')
-  else if (state.active === id) activate(left[Math.min(i, left.length - 1)].id)
+  // 남은 탭이 없으면 고른 데이터 소스의 빈 쿼리 탭 하나. 닫은 것이 보던 탭이면 옆 탭으로(데이터 소스와 상관없이)
+  if (!state.tabs.length) newSqlTab('')
+  else if (state.active === id) activate(state.tabs[Math.min(i, state.tabs.length - 1)].id)
   rememberSoon()
 }
 
-function newSqlTab(text, title) {
-  const s = cur()
+/** sourceId를 주지 않으면 고른 데이터 소스의 탭. quiet면 고르지 않는다 */
+function newSqlTab(text, title, sourceId, quiet) {
+  const s = sourceId ? srcOf(sourceId) : cur()
   if (!s) return undefined
   const n = ++state.tabSeq
   const t = { id: `t${n}`, kind: 'sql', source: s.id, session: `q${n}`, title: title || tr('Query {n}', { n }), running: false, result: null }
@@ -1093,8 +1451,13 @@ function newSqlTab(text, title) {
   bar.appendChild(stopBtn)
   bar.appendChild(el('span', 'sep'))
   bar.appendChild(iconButton('reset', 'New session (drops this tab’s temporary tables)', () => resetSession(t), 'db-reset'))
+  // 이 탭이 실행되는 데이터 소스(탭 머리와 같은 색 점)
+  const barDot = el('span', 'src-dot')
+  bar.appendChild(barDot)
   const label = el('span', 'label grow', '')
+  label.dataset.testid = 'db-tab-target'
   bar.appendChild(label)
+  t.barDot = barDot
   pane.appendChild(bar)
   const host = el('div', 'ed')
   pane.appendChild(host)
@@ -1114,19 +1477,19 @@ function newSqlTab(text, title) {
   t.editor = DBEditor.create(host, {
     doc: text,
     dialect: s.kind,
-    schema: state.completion,
-    defaultSchema: state.defaultSchema,
+    schema: s.id === state.source ? state.completion : {},
+    defaultSchema: s.id === state.source ? state.defaultSchema : undefined,
     placeholder: tr('Write SQL. Cmd/Ctrl+Enter runs the statement at the cursor (statements are separated by blank lines), Cmd/Ctrl+Shift+Enter runs everything.'),
     onRun: (mode) => run(t, mode),
     onChange: rememberSoon,
   })
   label.textContent = sessionLabel(t)
-  addTab(t)
+  addTab(t, quiet)
   return t
 }
 
-function sessionLabel() {
-  const s = cur()
+function sessionLabel(t) {
+  const s = t ? srcOf(t.source) : cur()
   return s ? `${s.name} · ${s.database || s.host}` : ''
 }
 
@@ -1249,8 +1612,10 @@ async function applyDef(t) {
 }
 
 function activeSql() {
-  const t = state.tabs.find((x) => x.id === state.active && x.kind === 'sql')
-  return t || state.tabs.find((x) => x.kind === 'sql' && x.source === state.source) || newSqlTab('')
+  // 고른 데이터 소스의 쿼리 탭만(다른 데이터 소스의 탭에 글을 넣지 않게): 보던 탭, 아니면 그 소스에서 마지막에 본 탭, 없으면 새 탭
+  const own = state.tabs.filter((x) => x.kind === 'sql' && x.source === state.source)
+  const t = own.find((x) => x.id === state.active) || own.sort((a, b) => (b.used || 0) - (a.used || 0))[0]
+  return t || newSqlTab('')
 }
 
 function insertText(text) {
@@ -1343,7 +1708,7 @@ async function run(t, mode = 'current') {
       return
     }
     renderResult(t, r)
-    if (!r.error && changesSchema(sql)) void loadObjects(true)
+    if (!r.error && changesSchema(sql) && t.source === state.source) void loadObjects(true)
   } catch (e) {
     t.results.textContent = ''
     t.results.appendChild(el('div', 'error', errText(e)))
@@ -1872,13 +2237,17 @@ async function boot() {
   I18N.translatePage(document.body)
   setIcon($('add'), 'plus')
   setIcon($('new-folder'), 'newFolder')
+  setIcon($('find'), 'search')
   dropTarget($('explorer'), '')
   setIcon($('new-tab'), 'plus')
   try {
     const last = await recall('last')
     const open = await recall('openFolders')
     if (Array.isArray(open)) state.open = new Set(open.filter((x) => typeof x === 'string'))
+    // 지난번에 탭을 열어 두었던 데이터 소스들의 탭을 되살린다(고른 것은 loadSources가 연다)
+    const others = last && Array.isArray(last.open) ? last.open.filter((x) => typeof x === 'string' && x !== last.source) : []
     await loadSources(last && last.source)
+    for (const id of others) if (srcOf(id) && !state.tabs.some((t) => t.source === id)) await restoreTabs(id, false, true)
   } catch (e) {
     $('empty').hidden = false
     $('empty').appendChild(el('div', 'error', errText(e)))
@@ -1889,17 +2258,38 @@ $('new-folder').addEventListener('click', () => startNewFolder(''))
 $('add').addEventListener('click', () => ((state.addTo = ''), openSource(null)))
 $('empty-add').addEventListener('click', () => ((state.addTo = ''), openSource(null)))
 $('new-tab').addEventListener('click', () => newSqlTab(''))
-$('search').addEventListener('input', () => {
-  clearTimeout(searchTimer)
-  const v = $('search').value
-  searchTimer = setTimeout(() => void search(v), 350)
+// 위 칸: 이름 거르기(데이터 소스·폴더와 고른 데이터 소스의 객체). 글자 찾기는 찾기 탭에서
+let filterTimer = 0
+$('filter').addEventListener('input', () => {
+  clearTimeout(filterTimer)
+  // 거르는 글이 바뀌면 맨 위부터 보인다
+  filterTimer = setTimeout(() => (renderExplorer(), ($('explorer').scrollTop = 0)), 120)
 })
-$('search').addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    $('search').value = ''
-    void search('')
+$('filter').addEventListener('keydown', (e) => {
+  if (e.isComposing) return
+  if (e.key === 'Escape' && $('filter').value) {
+    e.preventDefault()
+    $('filter').value = ''
+    renderExplorer()
+    const on = $('explorer').querySelector('.src-row.source.on')
+    if (on) on.scrollIntoView({ block: 'nearest' })
   }
 })
+$('find').addEventListener('click', () => openFind())
+// Cmd/Ctrl+Shift+F: 찾기 탭(편집기 안에서도)
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F')) {
+      e.preventDefault()
+      e.stopPropagation()
+      const t = state.tabs.find((x) => x.id === state.active && x.kind === 'sql')
+      const sel = t ? t.editor.selectedText().trim() : ''
+      openFind(sel && sel.length <= 200 && !sel.includes('\n') ? sel : undefined)
+    }
+  },
+  true,
+)
 
 let booted = false
 window.addEventListener('message', (e) => {

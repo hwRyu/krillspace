@@ -200,6 +200,9 @@ interface PaneState {
 let tabSeq = 0
 const newTab = (id: string, name: string): Tab => ({ key: `tab${++tabSeq}`, id, name, back: [], fwd: [] })
 
+/** 운영 체제 클립보드에 쓰는 중인 것(칸이 여럿이어도 하나) */
+let osClipWriting: Promise<unknown> = Promise.resolve()
+
 export interface FileExplorerHandle {
   focus(): void
 }
@@ -645,11 +648,46 @@ function Pane(p: {
       () => (move ? t('Moved {count}', { count: ids.length }) : t('Copied {count}', { count: ids.length })),
     )
   }
+  /** 복사·잘라 두기: 앱 안에 두고, 운영 체제 클립보드에도 파일로 둔다(Finder·탐색기에서 붙여 넣을 수 있게) */
+  const copyFiles = (cut: boolean) => {
+    const hs = picked()
+    if (!hs.length) return
+    setMenu(null)
+    setClip({ ids: hs.map((h) => h.id), cut })
+    osClipWriting = cmd('fs.clipCopy', { ids: hs.map((h) => h.id) }).catch(() => undefined)
+    p.flash(cut ? t('Cut {count}. Paste with {key}V in a folder.', { count: hs.length, key: mod() }) : t('Copied {count}. Paste with {key}V in a folder.', { count: hs.length, key: mod() }))
+  }
+  /** 붙여 넣기: 클립보드에 Finder·탐색기에서 복사한 파일이 있으면 그것을, 아니면 앱에서 복사·잘라 둔 것을 */
   const paste = () => {
     const c = nav.clip
-    if (!c || !here) return
-    transfer(c.ids, here, c.cut)
-    if (c.cut) setClip(null)
+    if (!here) return
+    setMenu(null)
+    // 윈도우는 클립보드에 쓰는 데 잠깐 걸린다: 방금 복사한 것을 붙여 넣을 때 앞의 것을 읽지 않게 기다린다
+    void osClipWriting
+      .then(() => cmd('fs.paste', { to: here, ...(c ? { ids: c.ids, cut: c.cut } : {}) }))
+      .then(
+      (r) => {
+        if (r.from === 'app' && c?.cut) setClip(null)
+        if (r.from === 'none') return p.flash(t('Nothing to paste. Copy files first.'))
+        fsChanged()
+        p.flash(r.from === 'app' && c?.cut ? t('Moved {count}', { count: r.done }) : t('Copied {count}', { count: r.done }))
+      },
+      (e) => p.flash(errText(e), true),
+    )
+  }
+  /** 압축하기: 고른 것들을 같은 폴더에 zip 파일 하나로 */
+  const compress = () => {
+    const hs = picked()
+    if (!hs.length || searching === undefined) return
+    setMenu(null)
+    p.flash(t('Compressing…'))
+    void cmd('fs.zip', { ids: hs.map((h) => h.id) }).then(
+      (made) => {
+        fsChanged()
+        p.flash(t('Compressed into {name}', { name: made.name }))
+      },
+      (e) => p.flash(errText(e), true),
+    )
   }
   const trash = () => {
     const hs = picked()
@@ -738,7 +776,10 @@ function Pane(p: {
       if (view && !searching) setTyping(view.full)
       return
     }
-    if (e.key === 'ArrowDown') (stop(), moveTo(cursor + 1, e.shiftKey))
+    // 하나씩 고르기(윈도우 탐색기처럼): Ctrl+↑↓는 고른 것을 그대로 두고 커서만, Ctrl(맥은 ⌘도)+Space는 커서 줄을 넣고 뺀다
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) (stop(), setCursor(Math.max(0, Math.min(cursor + (e.key === 'ArrowDown' ? 1 : -1), rows.length - 1))))
+    else if ((e.ctrlKey || e.metaKey) && e.key === ' ' && rows[cursor]) (stop(), setChosen(pickRows(ids, chosen, cursor, anchor, 'toggle')), setAnchor(cursor))
+    else if (e.key === 'ArrowDown') (stop(), moveTo(cursor + 1, e.shiftKey))
     else if (e.key === 'ArrowUp' && (cmdKey && mac() ? true : e.altKey)) (stop(), go(view?.parent))
     else if (e.key === 'ArrowUp') {
       stop()
@@ -761,7 +802,7 @@ function Pane(p: {
     else if (cmdKey && e.shiftKey && k === 'n') (stop(), newFolder())
     else if (cmdKey && e.shiftKey && k === 'c') (stop(), copyPaths())
     else if (cmdKey && k === 'a') (stop(), setChosen(new Set(ids)))
-    else if (cmdKey && (k === 'c' || k === 'x') && rows.length) (stop(), setClip({ ids: picked().map((h) => h.id), cut: k === 'x' }), p.flash(k === 'x' ? t('Cut {count}. Paste with {key}V in a folder.', { count: picked().length, key: mod() }) : t('Copied {count}. Paste with {key}V in a folder.', { count: picked().length, key: mod() })))
+    else if (cmdKey && (k === 'c' || k === 'x') && rows.length) (stop(), copyFiles(k === 'x'))
     else if (cmdKey && k === 'v') (stop(), paste())
     else if (cmdKey && k === 'y' && mac()) (stop(), run(async () => picked()[0] && cmd('file.quickLook', { id: picked()[0].id })))
     else if (e.key === 'Escape') chosen.size ? setChosen(new Set()) : focusFind()
@@ -1213,7 +1254,7 @@ function Pane(p: {
               <button role="menuitem" data-testid="file-menu-newfolder" disabled={!here} onClick={() => newFolder()}>
                 <Icon name="folderPlus" /> <span>{t('New folder')}</span> <kbd>{mod()}{shift()}N</kbd>
               </button>
-              <button role="menuitem" data-testid="file-menu-paste" disabled={!nav.clip || !here} onClick={() => (setMenu(null), paste())}>
+              <button role="menuitem" data-testid="file-menu-paste" disabled={!here} onClick={() => paste()}>
                 <Icon name="copy" /> <span>{t('Paste')}</span> <kbd>{mod()}V</kbd>
               </button>
               <button role="menuitem" onClick={() => (setMenu(null), fsChanged())}>
@@ -1253,17 +1294,20 @@ function Pane(p: {
                 <Icon name="folderOpen" /> <span>{mac() ? t('Show in Finder') : t('Show in File Explorer')}</span> <kbd>{mod()}{shift()}Enter</kbd>
               </button>
               <div className="menu-sep" />
-              <button role="menuitem" data-testid="file-menu-copy" onClick={() => (setMenu(null), setClip({ ids: picked().map((h) => h.id), cut: false }), p.flash(t('Copied {count}. Paste with {key}V in a folder.', { count: picked().length, key: mod() })))}>
+              <button role="menuitem" data-testid="file-menu-copy" onClick={() => copyFiles(false)}>
                 <Icon name="copy" /> <span>{t('Copy')}</span> <kbd>{mod()}C</kbd>
               </button>
-              <button role="menuitem" data-testid="file-menu-cut" onClick={() => (setMenu(null), setClip({ ids: picked().map((h) => h.id), cut: true }), p.flash(t('Cut {count}. Paste with {key}V in a folder.', { count: picked().length, key: mod() })))}>
+              <button role="menuitem" data-testid="file-menu-cut" onClick={() => copyFiles(true)}>
                 <Icon name="attach" /> <span>{t('Cut')}</span> <kbd>{mod()}X</kbd>
               </button>
-              {nav.clip && here && (
-                <button role="menuitem" data-testid="file-menu-paste" onClick={() => (setMenu(null), paste())}>
+              {here && (
+                <button role="menuitem" data-testid="file-menu-paste" onClick={() => paste()}>
                   <Icon name="copy" /> <span>{t('Paste')}</span> <kbd>{mod()}V</kbd>
                 </button>
               )}
+              <button role="menuitem" data-testid="file-menu-zip" onClick={compress}>
+                <Icon name="archive" /> <span>{t('Compress')}</span>
+              </button>
               {p.other && (
                 <>
                   <button role="menuitem" data-testid="file-menu-copy-other" onClick={() => transfer(picked().map((h) => h.id), p.other!.id, false)}>

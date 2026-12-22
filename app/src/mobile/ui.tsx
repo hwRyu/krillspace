@@ -4,6 +4,7 @@ import { t } from '../shared/i18n'
 import type { AgentAttachment } from '../shared/api'
 import { MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, toHex } from '../shared/mobileWire'
 import { filterCands, triggerQuery, type MentionCand } from '../shared/tags'
+import { rangeLabel, type RefLine } from '../shared/askRefs'
 import type { ConnState, MobileClient } from './client'
 
 export interface AppCtx {
@@ -292,8 +293,23 @@ export interface ComposerAction {
   icon: string
   /** 기본이 아닌 것을 골라 둠(색으로 보인다) */
   on?: boolean
-  run(): void
+  /** 단추로 보이지 않고 / 목록에만 */
+  slashOnly?: boolean
+  /** 흐리게 보일 설명(/ 목록) */
+  hint?: string
+  /** 고르면 입력 칸을 이 글로 바꾼다(run 대신) */
+  insert?: string
+  run?(): void
 }
+
+/** 작업 탭처럼 #·@로 붙인 것을 칩으로 따로 들고 보낼 때: 고르기 화면(RefPicker)은 부르는 쪽이 그린다(서로 부르지 않게) */
+export interface ComposerRefs {
+  list: RefLine[]
+  set(list: RefLine[]): void
+  picker(sigil: '#' | '@', onPick: (r: RefLine) => void, onBack: () => void): ReactNode
+}
+/** 한 번에 붙일 수 있는 수(서버의 예약과 같은 한도) */
+const MAX_REFS = 10
 
 /**
  * 입력 칸: 글, 파일 붙이기 단추(있으면), 보내기.
@@ -305,6 +321,7 @@ export function Composer({
   attach,
   tags,
   actions = [],
+  refs,
   onSend,
 }: {
   placeholder: string
@@ -313,7 +330,8 @@ export function Composer({
   tags?: { people: MentionCand[]; refs: MentionCand[] }
   /** 단추로도 보인다 */
   actions?: ComposerAction[]
-  onSend(text: string, files: string[]): Promise<unknown>
+  refs?: ComposerRefs
+  onSend(text: string, files: string[], refs: RefLine[]): Promise<unknown>
 }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -336,14 +354,41 @@ export function Composer({
     moveTo.current = q!.from + s.length
     setCaret(moveTo.current)
   }
-  const slash = disabled || !tags || caret !== text.length ? null : (/^\/([^\s/]*)$/.exec(text)?.[1].toLowerCase() ?? null)
-  const todo = slash === null ? [] : [...actions, ...(attach ? [{ key: 'attach', label: t('Attach files or photos'), keys: 'file attach upload 파일 사진 첨부 올리기', icon: 'clip', run: attach.pick }] : [])].filter((a) => a.label.toLowerCase().includes(slash) || a.keys.includes(slash)) // i18n-ok
+  // #·@ 고르기 화면(refs가 있을 때). typed: 글자를 쳐서 연 것(고르면 그 글자를 지운다, 그냥 닫으면 남긴다)
+  const [tag, setTag] = useState<{ sigil: '#' | '@'; typed: boolean } | null>(null)
+  const addRef = (r: RefLine) => {
+    if (!refs) return
+    if (tag?.typed) {
+      const cut = text.slice(0, -1)
+      setText(cut)
+      setCaret(cut.length)
+    }
+    // 같은 것을 다시 고르면 그 자리의 것을 바꾼다(채널의 기간을 바꿔 고를 때)
+    refs.set(refs.list.some((x) => x.link === r.link) ? refs.list.map((x) => (x.link === r.link ? r : x)) : refs.list.length >= MAX_REFS ? refs.list : [...refs.list, r])
+    setTag(null)
+    moveTo.current = tag?.typed ? text.length - 1 : text.length
+  }
+  const typed = (v: string, at: number) => {
+    // 글 끝에서(앞이 비었거나 빈칸) #·@를 치면 고르기 화면(PC 작업 탭과 같다)
+    const m = refs && !disabled && v.length === text.length + 1 && v.startsWith(text) && at === v.length ? /(?:^|\s)([#@])$/.exec(v) : null
+    setText(v)
+    setCaret(at)
+    if (m) setTag({ sigil: m[1] as '#' | '@', typed: true })
+  }
+  const slash = disabled || (!tags && !refs) || caret !== text.length ? null : (/^\/([^\s/]*)$/.exec(text)?.[1].toLowerCase() ?? null)
+  const todo = slash === null ? [] : [...actions, ...(attach ? [{ key: 'attach', label: t('Attach files or photos'), keys: 'file attach upload 파일 사진 첨부 올리기', icon: 'clip', run: attach.pick }] : [])].filter((a) => a.label.toLowerCase().includes(slash) || a.keys.toLowerCase().includes(slash)) // i18n-ok
+  const runTodo = (a: ComposerAction) => {
+    if (a.insert === undefined) return (setText(''), setCaret(0), a.run?.())
+    setText(a.insert)
+    moveTo.current = a.insert.length
+    setCaret(a.insert.length)
+  }
   const ready = !disabled && !busy && !attach?.busy && (text.trim().length > 0 || (attach?.ids.length ?? 0) > 0)
   const send = () => {
     if (!ready) return
     setBusy(true)
-    void onSend(text.trim(), attach?.ids ?? [])
-      .then(() => (setText(''), attach?.clear()))
+    void onSend(text.trim(), attach?.ids ?? [], refs?.list ?? [])
+      .then(() => (setText(''), attach?.clear(), refs?.set([])))
       .catch(() => undefined)
       .finally(() => setBusy(false))
   }
@@ -359,13 +404,26 @@ export function Composer({
             </li>
           ))}
           {todo.map((a) => (
-            <li key={a.key} role="option" aria-selected={false} onClick={() => (setText(''), setCaret(0), a.run())}>
+            <li key={a.key} role="option" aria-selected={false} data-testid="m-slash-item" onClick={() => runTodo(a)}>
               <Icon name={a.icon} size={18} /> {a.label}
+              {a.hint && <small>{a.hint}</small>}
             </li>
           ))}
         </ul>
       )}
       {attach?.chips}
+      {refs && refs.list.length > 0 && (
+        <div className="m-chips">
+          {refs.list.map((r) => (
+            <span key={r.link} className="m-chip" data-testid="m-ref-chip">
+              <span className="m-chip-name">{r.range ? `${r.title} · ${rangeLabel(r.range)}` : r.title}</span>
+              <button aria-label={t('Remove')} onClick={() => refs.set(refs.list.filter((x) => x.link !== r.link))}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="m-input">
         {attach && (
           <button className="m-clip" aria-label={t('Attach files or photos')} onClick={attach.pick} disabled={disabled}>
@@ -373,7 +431,12 @@ export function Composer({
           </button>
         )}
         {attach?.picker}
-        {actions.map((a) => (
+        {refs && (
+          <button className="m-clip m-sigil" aria-label={t('Point to a place, resource or person (# or @)')} disabled={disabled} onClick={() => setTag({ sigil: '#', typed: false })} data-testid="m-ref-open">
+            #
+          </button>
+        )}
+        {actions.filter((a) => !a.slashOnly).map((a) => (
           <button key={a.key} className={a.on ? 'm-clip on' : 'm-clip'} aria-label={a.label} disabled={disabled} onClick={a.run} data-testid={`m-act-${a.key}`}>
             <Icon name={a.icon} />
           </button>
@@ -384,7 +447,7 @@ export function Composer({
           rows={1}
           disabled={disabled}
           placeholder={placeholder}
-          onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
+          onChange={(e) => typed(e.target.value, e.target.selectionStart)}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send()
@@ -394,6 +457,7 @@ export function Composer({
           ↑
         </button>
       </div>
+      {tag && refs?.picker(tag.sigil, addRef, () => (setTag(null), area.current?.focus()))}
     </footer>
   )
 }

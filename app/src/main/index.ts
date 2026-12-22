@@ -40,6 +40,7 @@ import { getLang, setLang, t } from '../shared/i18n'
 import { JsonFile } from './core/store'
 import { keepLinkedFiles, registerFiles } from './files/module'
 import { registerFileOps, type ExplorerFile } from './files/manage'
+import { OsClipboard } from './files/osclip'
 import { extOf, PREVIEW_SCHEME, PreviewServer } from './files/preview'
 import { VIEWER_SCHEME, ViewerAssets } from './files/viewer-assets'
 import { DocExtractor } from './files/extract'
@@ -593,6 +594,8 @@ async function main() {
         return fake ? fsRename(path, join(fake, `${Date.now()}-${basename(path)}`)) : shell.trashItem(path)
       },
       session: new JsonFile<ExplorerFile>(join(dataDir, 'explorer.json'), () => ({ v: 1, active: 0, panes: [] }), log),
+      // Finder·탐색기와 파일 복사·붙여 넣기를 주고받는다
+      osClip: new OsClipboard(clipboard),
       places: () => {
         if (envRoots) return envRoots.map((path, i) => ({ key: `root${i}`, path }))
         const out: { key: string; path: string; name?: string }[] = [

@@ -5,9 +5,10 @@
 // 로그에는 개수와 ID만 남긴다(이름·경로는 남기지 않는다).
 
 import { z } from 'zod'
-import { constants } from 'node:fs'
-import { access, cp, mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { constants, createReadStream, createWriteStream } from 'node:fs'
+import { access, cp, lstat, mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, sep } from 'node:path'
+import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import { AppError } from '../../shared/codes'
 import type { ExplorerSession, FileHit, FolderView, Place } from '../../shared/api'
 import type { CommandRegistry } from '../core/commands'
@@ -27,6 +28,16 @@ export interface FileOpsDeps {
   places(): { key: string; path: string; name?: string }[]
   /** 칸마다 열어 둔 폴더(다시 켜도 그대로 열리게). 경로는 이 기기의 이 파일에만 둔다 */
   session: JsonFile<ExplorerFile>
+  /** 운영 체제 클립보드의 파일 목록(osclip.ts). 없으면 앱 안에서만 복사·붙여 넣는다 */
+  osClip?: { write(paths: string[]): Promise<void>; read(): Promise<string[]> }
+}
+
+/** 압축 한 번에 넣을 항목 수(폴더 안까지) */
+export const ZIP_MAX_ENTRIES = 50_000
+/** 경로가 같은가(맥·윈도우는 대소문자를 가리지 않는다) */
+const samePath = (a: string, b: string) => {
+  const n = (s: string) => (process.platform === 'linux' ? s : s.toLowerCase()).normalize('NFC').replace(/[\\/]+$/, '')
+  return n(a) === n(b)
 }
 
 /** explorer.json: 칸마다 탭의 폴더 경로와 고른 탭, 지금 칸 */
@@ -261,12 +272,13 @@ export function registerFileOps(d: FileOpsDeps, commands: CommandRegistry): void
     },
   })
 
-  const transfer = (move: boolean) => async (a: { ids: string[]; to: string }) => {
-    const to = await folderOf(a.to)
+  const transfer = (move: boolean) => async (a: { ids: string[]; to: string }) => copyPaths(a.ids.map((fid) => reg.get(fid).path), await folderOf(a.to), move, a.ids)
+  /** 경로들을 to 폴더로 복사하거나 옮긴다. ids는 옮길 때 그 파일의 ID(그대로 둔다) */
+  const copyPaths = async (paths: string[], to: string, move: boolean, ids?: string[]) => {
     const out: string[] = []
     let skipped = 0
-    for (const [i, fid] of a.ids.entries()) {
-      const from = reg.get(fid).path
+    for (const [i, from] of paths.entries()) {
+      const fid = ids?.[i] ?? ''
       try {
         if (inside(from, to)) throw new AppError('FS-0004', {})
         if (move && dirname(from) === to) {
@@ -290,7 +302,7 @@ export function registerFileOps(d: FileOpsDeps, commands: CommandRegistry): void
           out.push(reg.handle(target))
         }
       } catch (e) {
-        failed(move ? 'move' : 'copy', e, i, a.ids.length)
+        failed(move ? 'move' : 'copy', e, i, paths.length)
       }
     }
     d.log.info(move ? 'fs.moved' : 'fs.copied', { count: out.length, skipped })
@@ -383,6 +395,127 @@ export function registerFileOps(d: FileOpsDeps, commands: CommandRegistry): void
       }
       d.log.info('fs.trashed', { count: done })
       return { done }
+    },
+  })
+
+  // ── 운영 체제 클립보드(Finder·탐색기와 주고받기) ──
+  commands.register({
+    id: 'fs.clipCopy',
+    title: 'Put files on the system clipboard',
+    module: 'file',
+    readOnly: true,
+    uiOnly: true,
+    args: z.object({ ids }),
+    run: async (a) => {
+      if (!d.osClip) return { ok: false }
+      try {
+        await d.osClip.write(a.ids.map((fid) => reg.get(fid).path))
+        return { ok: true }
+      } catch (e) {
+        // 앱 안의 복사는 그대로 된다: 알리지 않고 남기기만
+        d.log.warn('fs.clipboard', { op: 'write', count: a.ids.length, cause: describeCause(e) })
+        return { ok: false }
+      }
+    },
+  })
+  commands.register({
+    id: 'fs.paste',
+    title: 'Paste files',
+    module: 'file',
+    readOnly: false,
+    uiOnly: true,
+    // ids·cut: 앱 안에서 복사하거나 잘라 둔 것. 클립보드에 다른 파일(Finder·탐색기에서 복사한 것)이 있으면 그것을 복사한다
+    args: z.object({ to: id, ids: ids.optional(), cut: z.boolean().optional() }),
+    run: async (a) => {
+      const to = await folderOf(a.to)
+      let os: string[] = []
+      if (d.osClip)
+        try {
+          os = await d.osClip.read()
+        } catch (e) {
+          d.log.warn('fs.clipboard', { op: 'read', cause: describeCause(e) })
+        }
+      const mine = (a.ids ?? []).flatMap((fid) => {
+        try {
+          return [reg.get(fid).path]
+        } catch {
+          return []
+        }
+      })
+      // 앱에서 복사한 것이 그대로 클립보드에 있으면 앱의 것으로(잘라 두기는 옮긴다)
+      const same = mine.length > 0 && os.length === mine.length && os.every((p) => mine.some((m) => samePath(m, p)))
+      if (os.length && !same) return { ...(await copyPaths(os, to, false)), from: 'os' as const }
+      if (a.ids?.length) return { ...(await copyPaths(a.ids.map((fid) => reg.get(fid).path), to, !!a.cut, a.ids)), from: 'app' as const }
+      return { done: 0, ids: [] as string[], from: 'none' as const }
+    },
+  })
+
+  // ── 압축하기: 고른 것들을 같은 폴더에 .zip으로(하나면 그 이름, 여럿이면 Archive.zip) ──
+  commands.register({
+    id: 'fs.zip',
+    title: 'Compress to a zip file',
+    module: 'file',
+    readOnly: false,
+    uiOnly: true,
+    args: z.object({ ids }),
+    run: async (a) => {
+      const paths = a.ids.map((fid) => reg.get(fid).path)
+      const dir = dirname(paths[0])
+      const one = paths.length === 1 ? basename(paths[0]).normalize('NFC') : ''
+      const stem = one ? (extname(one) && extname(one) !== one && !(await stat(paths[0])).isDirectory() ? one.slice(0, -extname(one).length) : one) : 'Archive'
+      const target = join(dir, await freeName(dir, `${stem}.zip`))
+      let files = 0
+      let bytes = 0
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const outFile = createWriteStream(target, { flags: 'wx' })
+          let failedOnce = false
+          const fail = (e: unknown) => {
+            if (failedOnce) return
+            failedOnce = true
+            outFile.destroy()
+            reject(e)
+          }
+          outFile.on('error', fail)
+          const zip = new Zip((err, chunk, final) => {
+            if (err) return fail(err)
+            outFile.write(chunk)
+            if (final) outFile.end(() => resolve())
+          })
+          let entries = 0
+          const addFile = async (path: string, name: string) => {
+            if (++entries > ZIP_MAX_ENTRIES) throw new AppError('FS-0005', { op: 'zip', reason: 'tooMany', done: 0, total: entries })
+            const st = await lstat(path)
+            if (st.isSymbolicLink()) return // 바로 가기는 넣지 않는다(밖의 것을 끌어오지 않게)
+            if (st.isDirectory()) {
+              const dirEntry = new ZipPassThrough(`${name}/`)
+              dirEntry.mtime = st.mtime
+              zip.add(dirEntry)
+              dirEntry.push(new Uint8Array(0), true)
+              for (const child of (await readdir(path)).sort()) await addFile(join(path, child), `${name}/${child.normalize('NFC')}`)
+              return
+            }
+            const entry = new ZipDeflate(name, { level: 6 })
+            entry.mtime = st.mtime
+            zip.add(entry)
+            for await (const buf of createReadStream(path)) {
+              entry.push(buf as Uint8Array)
+              bytes += (buf as Buffer).length
+            }
+            entry.push(new Uint8Array(0), true)
+            files++
+          }
+          void (async () => {
+            for (const p of paths) await addFile(p, basename(p).normalize('NFC'))
+            zip.end()
+          })().catch(fail)
+        })
+      } catch (e) {
+        await rm(target, { force: true }).catch(() => undefined)
+        failed('zip', e, 0, paths.length)
+      }
+      d.log.info('fs.zipped', { count: paths.length, files, bytes })
+      return (await hitOf(target))!
     },
   })
 }

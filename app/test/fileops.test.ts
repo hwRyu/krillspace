@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { CommandRegistry } from '../src/main/core/commands'
 import { JsonFile } from '../src/main/core/store'
 import { checkName, freeName, registerFileOps, typedPath, type ExplorerFile } from '../src/main/files/manage'
+import { OsClipboard, pathsOfPlist, pathsOfUriList, plistOf, type ClipLike } from '../src/main/files/osclip'
+import { unzipSync, strFromU8 } from 'fflate'
+import { pathToFileURL } from 'node:url'
 import { FileRegistry, type FilesFile } from '../src/main/files/registry'
 import type { ExplorerSession, FileHit, FolderView, Place } from '../src/shared/api'
 import { makeLogger, tmp } from './helpers'
@@ -12,7 +15,7 @@ import { makeLogger, tmp } from './helpers'
 const ui: { opId: string; source: 'ui' | 'ai' } = { opId: 'op-fs', source: 'ui' }
 const code = (c: string) => expect.objectContaining({ code: c })
 
-function setup() {
+function setup(osClip?: { write(paths: string[]): Promise<void>; read(): Promise<string[]> }) {
   const root = tmp()
   const state = tmp()
   mkdirSync(join(root, '가'))
@@ -27,7 +30,7 @@ function setup() {
   const registry = new FileRegistry(new JsonFile<FilesFile>(join(state, 'files.json'), () => ({ v: 1, files: [] }), log), log)
   const trashed: string[] = []
   const session = new JsonFile<ExplorerFile>(join(state, 'explorer.json'), () => ({ v: 1, active: 0, panes: [] }), log)
-  registerFileOps({ registry, home: root, log, session, trash: async (p) => void trashed.push(p), places: () => [{ key: 'root0', path: root }, { key: 'home', path: join(root, '없는 곳') }] }, commands)
+  registerFileOps({ registry, home: root, log, session, trash: async (p) => void trashed.push(p), places: () => [{ key: 'root0', path: root }, { key: 'home', path: join(root, '없는 곳') }], ...(osClip ? { osClip } : {}) }, commands)
   const run = <T>(id: string, args: unknown, ctx = ui) => commands.execute(id, args, ctx) as Promise<T>
   return { root, state, logger, registry, run, trashed, session, log }
 }
@@ -165,5 +168,88 @@ describe('파일 탭의 탐색기', () => {
     const fid = registry.handle(join(root, 'a.txt'))
     await expect(commands.execute('fs.trash', { ids: [fid] }, ui)).rejects.toEqual(code('FS-0006'))
     expect(logger.query({ level: 'warn' }).find((l) => l.event === 'fs.failed')).toMatchObject({ event: 'fs.failed', code: 'FS-0006', op: 'trash' })
+  })
+
+  it('Finder·탐색기와 주고받기: 복사하면 클립보드에 경로를 두고, 붙여 넣을 때 클립보드에 다른 파일이 있으면 그것을, 앱에서 복사한 그대로면 앱의 것(잘라 두기는 옮김)을', async () => {
+    let board: string[] = []
+    const { run, root } = setup({ write: async (ps) => void (board = ps), read: async () => board.filter((x) => existsSync(x)) })
+    const top = await run<FolderView>('fs.list', { id: (await run<Place[]>('fs.places', {}))[0].id })
+    const [ga, na] = top.entries
+    const report = (await run<FolderView>('fs.list', { id: ga.id })).entries.find((e) => e.name === '보고서.txt')!
+    await run('fs.clipCopy', { ids: [report.id] })
+    expect(board).toEqual([join(root, '가', '보고서.txt')])
+    // 앱에서 잘라 둔 것과 클립보드가 같으면 옮긴다
+    const moved = await run<{ done: number; from: string }>('fs.paste', { to: na.id, ids: [report.id], cut: true })
+    expect(moved).toMatchObject({ done: 1, from: 'app' })
+    expect(existsSync(join(root, '나', '보고서.txt'))).toBe(true)
+    expect(existsSync(join(root, '가', '보고서.txt'))).toBe(false)
+    // 밖에서 복사한 파일(클립보드에만 있는 것)은 복사한다. 같은 이름이 있으면 "이름 (2)"
+    const outside = tmp()
+    writeFileSync(join(outside, '보고서.txt'), '밖')
+    board = [join(outside, '보고서.txt'), join(outside, '없는 파일.txt')]
+    const pasted = await run<{ done: number; from: string }>('fs.paste', { to: na.id, ids: [report.id], cut: false })
+    expect(pasted).toMatchObject({ done: 1, from: 'os' })
+    expect(readFileSync(join(root, '나', '보고서 (2).txt'), 'utf8')).toBe('밖')
+    expect(existsSync(join(outside, '보고서.txt'))).toBe(true)
+    // 둘 다 없으면 아무것도 하지 않는다
+    board = []
+    expect(await run('fs.paste', { to: na.id })).toMatchObject({ done: 0, from: 'none' })
+    await expect(run('fs.paste', { to: na.id }, { opId: 'op-ai', source: 'ai' })).rejects.toEqual(code('CORE-0011'))
+  })
+
+  it('클립보드가 없거나 읽기에 실패하면 앱 안의 것만으로 붙여 넣는다', async () => {
+    const { run, root } = setup({ write: async () => Promise.reject(new Error('busy')), read: async () => Promise.reject(new Error('busy')) })
+    const top = await run<FolderView>('fs.list', { id: (await run<Place[]>('fs.places', {}))[0].id })
+    const [ga, na] = top.entries
+    const report = (await run<FolderView>('fs.list', { id: ga.id })).entries.find((e) => e.name === '보고서.txt')!
+    expect(await run('fs.clipCopy', { ids: [report.id] })).toEqual({ ok: false })
+    expect(await run('fs.paste', { to: na.id, ids: [report.id] })).toMatchObject({ done: 1, from: 'app' })
+    expect(existsSync(join(root, '나', '보고서.txt'))).toBe(true)
+  })
+
+  it('압축하기: 하나면 그 이름(파일은 확장자를 떼고), 여럿이면 Archive.zip. 같은 폴더에, 폴더는 안까지 한글 이름 그대로', async () => {
+    const { run, root } = setup()
+    const top = await run<FolderView>('fs.list', { id: (await run<Place[]>('fs.places', {}))[0].id })
+    const [ga, na] = top.entries
+    const inGa = (await run<FolderView>('fs.list', { id: ga.id })).entries
+    const one = await run<FileHit>('fs.zip', { ids: [inGa.find((e) => e.name === '보고서.txt')!.id] })
+    expect(one.name).toBe('보고서.zip')
+    expect(Object.keys(unzipSync(readFileSync(join(root, '가', '보고서.zip'))))).toEqual(['보고서.txt'])
+    const folder = await run<FileHit>('fs.zip', { ids: [ga.id] })
+    expect(folder.name).toBe('가.zip')
+    const got = unzipSync(readFileSync(join(root, '가.zip')))
+    expect(Object.keys(got).sort()).toEqual(['가/', '가/.숨김', '가/보고서.txt', '가/보고서.zip', '가/안/', '가/안/속.txt'])
+    expect(strFromU8(got['가/안/속.txt'])).toBe('속')
+    expect((await run<FileHit>('fs.zip', { ids: [ga.id, na.id] })).name).toBe('Archive.zip')
+    expect((await run<FileHit>('fs.zip', { ids: [ga.id, na.id] })).name).toBe('Archive (2).zip')
+    await expect(run('fs.zip', { ids: [ga.id] }, { opId: 'op-ai', source: 'ai' })).rejects.toEqual(code('CORE-0011'))
+  })
+})
+
+describe('운영 체제 클립보드의 파일 목록', () => {
+  it('맥: 경로 목록(plist)을 쓰고 읽는다. 특수 글자도 그대로, 없는 파일은 뺀다', async () => {
+    const dir = tmp()
+    const a = join(dir, 'a & <b>.txt')
+    writeFileSync(a, 'x')
+    expect(pathsOfPlist(plistOf([a, '/없음']))).toEqual([a, '/없음'])
+    const store = new Map<string, Buffer>()
+    const clip: ClipLike = { writeBuffer: (f, b) => void store.set(f, b), readBuffer: (f) => store.get(f) ?? Buffer.alloc(0), read: (f) => store.get(f)?.toString('utf8') ?? '' }
+    const mac = new OsClipboard(clip, 'darwin')
+    await mac.write([a, join(dir, '없음.txt')])
+    expect(await mac.read()).toEqual([a])
+    // 파일 하나(public.file-url)만 있을 때
+    store.clear()
+    store.set('public.file-url', Buffer.from(pathToFileURL(a).href))
+    expect(await mac.read()).toEqual([a])
+  })
+  it('리눅스: text/uri-list(설명 줄과 다른 주소는 건너뛴다)', async () => {
+    const dir = tmp()
+    const a = join(dir, '한글 파일.txt')
+    writeFileSync(a, 'x')
+    expect(pathsOfUriList(`# 설명\r\n${pathToFileURL(a).href}\r\nhttps://example.com\r\n`)).toEqual([a])
+    const store = new Map<string, Buffer>()
+    const linux = new OsClipboard({ writeBuffer: (f, b) => void store.set(f, b), readBuffer: (f) => store.get(f) ?? Buffer.alloc(0), read: () => '' }, 'linux')
+    await linux.write([a])
+    expect(await linux.read()).toEqual([a])
   })
 })

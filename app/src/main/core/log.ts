@@ -57,6 +57,8 @@ export const LOG_EVENTS = [
   'fs.created',
   'fs.trashed',
   'fs.failed',
+  'fs.zipped',
+  'fs.clipboard',
   'file.relinked',
   'file.missing',
   'file.opened',

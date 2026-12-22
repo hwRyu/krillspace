@@ -69,7 +69,9 @@ button { font: inherit; color: inherit; }
 .m-sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .m-sheet-head button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -10px -12px -10px 0; border: 0; background: transparent; color: var(--muted); }
 .m-sheet p { margin: 8px 0 16px; color: var(--muted); font-size: 14px; }
-.m-banner.err { background: color-mix(in srgb, var(--danger) 15%, var(--panel)); }
+.m-banner.err { background: color-mix(in srgb, var(--danger) 15%, var(--panel)); display: flex; align-items: center; gap: 4px; padding-right: 4px; }
+.m-banner.err .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.m-banner.err .m-icon-btn { min-width: 36px; min-height: 36px; }
 .m-list, .m-conv { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .m-new { display: block; width: calc(100% - 24px); margin: 12px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--panel); text-align: left; font-weight: 600; }
 .m-list ul { list-style: none; margin: 0; padding: 0 12px 24px; }
@@ -146,6 +148,7 @@ button { font: inherit; color: inherit; }
 .m-clip { flex: none; width: 40px; height: 40px; border: 0; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .m-clip:disabled { opacity: 0.4; }
 .m-clip.on { color: var(--accent); }
+.m-clip.m-sigil { font-size: 20px; font-weight: 600; }
 .m-modes { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .m-modes button { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; text-align: left; }
 .m-modes button { flex: none; }

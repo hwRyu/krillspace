@@ -10,16 +10,16 @@
       <aside id="side" class="side">
         <div class="side-head">
           <span class="side-title">Data sources</span>
+          <button id="find" class="icon" title="Find text in names, bodies and column names (Cmd/Ctrl+Shift+F)" data-testid="db-find-open"></button>
           <button id="new-folder" class="icon" title="New folder" data-testid="db-new-folder"></button>
           <button id="add" class="icon" title="Add a data source" data-testid="db-add"></button>
         </div>
         <div class="search">
-          <input id="search" type="search" placeholder="Find by name, body or column" spellcheck="false" data-testid="db-search" />
+          <input id="filter" type="search" placeholder="Filter by name" title="Shows only data sources, folders and objects whose name has this text. To find text in bodies and columns, use Find (Cmd/Ctrl+Shift+F)." spellcheck="false" data-testid="db-filter" />
         </div>
         <div id="explorer" class="explorer" data-testid="db-explorer"></div>
         <div id="objects" class="objects">
           <div id="tree" class="tree" data-testid="db-tree"></div>
-          <div id="hits" class="tree" hidden data-testid="db-hits"></div>
         </div>
         <div id="side-status" class="side-status faint"></div>
       </aside>

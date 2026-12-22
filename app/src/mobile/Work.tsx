@@ -11,7 +11,10 @@ import { MODES, ModeSheet } from './Mode'
 import { ModelSheet } from './Model'
 import { PushBell } from './Push'
 import { SchedulesPage } from './Schedules'
-import { ago, Composer, Head, Icon, useApp, useAttach } from './ui'
+import { ago, Composer, Head, Icon, useApp, useAttach, type ComposerAction } from './ui'
+import { RefPicker, useAiPlaces } from './RefPicker'
+import type { RefLine } from '../shared/askRefs'
+import type { MobileSlash } from '../shared/mobileWire'
 
 type Project = { id: string; name: string }
 
@@ -179,8 +182,22 @@ function Conversation({ project, id, given, onOpen, onLabel, models, onModels }:
   const running = runs.find((r) => r.state === 'running')
   const attach = useAttach(useMemo(() => ({ to: 'agent' as const }), []), given?.file)
   useLayoutEffect(() => bottom.current?.scrollIntoView({ block: 'end' }), [runs.length, running?.answer, running?.progress, running?.waiting, running?.steers?.length])
-  const send = (text: string, files: string[]) =>
-    client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}), ...(id === 'new' && agent ? { agent } : {}), ...(id === 'new' ? { mode } : {}) }).then(
+  // #·@로 붙인 자료와 사람(PC 작업 탭과 같다). 고르기 화면의 채널·사람 목록은 처음 열 때 읽는다
+  const [refs, setRefs] = useState<RefLine[]>([])
+  const [placesOn, setPlacesOn] = useState(false)
+  const places = useAiPlaces(placesOn)
+  // / 로 고르는 것: 이 업무 AI의 슬래시 명령과 업무 프롬프트
+  const [slash, setSlash] = useState<MobileSlash[]>([])
+  useEffect(() => {
+    if (state === 'ready') void client.call<MobileSlash[]>({ m: 'slash', project }).then(setSlash, () => setSlash([]))
+  }, [client, state, project])
+  const slashActions: ComposerAction[] = slash.map((x, i) =>
+    x.kind === 'command'
+      ? { key: `c:${x.name}`, label: `/${x.name}`, keys: x.hint ?? '', hint: x.hint, icon: 'terminal', slashOnly: true, insert: `/${x.name} ` }
+      : { key: `p:${i}`, label: `🤖 ${x.name}`, keys: x.text?.slice(0, 200) ?? '', icon: 'list', slashOnly: true, insert: x.text ?? '' },
+  )
+  const send = (text: string, files: string[], picked: RefLine[] = []) =>
+    client.call<AgentRun>({ m: 'send', project, thread: id, text: text || t('Please look at the attached files.'), ...(files.length ? { attach: files } : {}), ...(picked.length ? { refs: picked } : {}), ...(id === 'new' && agent ? { agent } : {}), ...(id === 'new' ? { mode } : {}) }).then(
       (r) => {
         if (id === 'new' && r?.thread) onOpen(r.thread)
         else load()
@@ -220,7 +237,15 @@ function Conversation({ project, id, given, onOpen, onLabel, models, onModels }:
         placeholder={running ? t('Tell the AI while it works') : t('Message the AI')}
         // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다
         attach={running ? null : attach}
-        actions={[{ key: 'mode', label: t('Mode: {name}', { name: MODES[mode].name() }), keys: '', icon: MODES[mode].icon, on: mode !== 'default', run: () => setPicking(true) }]}
+        actions={[{ key: 'mode', label: t('Mode: {name}', { name: MODES[mode].name() }), keys: '', icon: MODES[mode].icon, on: mode !== 'default', run: () => setPicking(true) }, ...slashActions]}
+        refs={{
+          list: refs,
+          set: setRefs,
+          picker: (sigil, onPick, onBack) => {
+            if (!placesOn) setTimeout(() => setPlacesOn(true))
+            return <RefPicker sigil={sigil} places={places} onPick={onPick} onBack={onBack} />
+          },
+        }}
         onSend={send}
       />
       {models && thread && (

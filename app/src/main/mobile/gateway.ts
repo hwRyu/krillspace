@@ -17,12 +17,14 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { AgentThread, AiConfigView, CalendarEventsView, ChannelInfo, ChatGroup, ChatMessage, ChatPage, FileHit, LinkTarget, MemberInfo, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
+import type { AgentThread, AiConfigView, AiInspect, CalendarEventsView, ChannelInfo, ChatGroup, ChatMessage, ChatPage, FileHit, LinkTarget, MemberInfo, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
 import type { ChannelForm } from '../../shared/forms'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
+import { refsText } from '../../shared/askRefs'
+import { refShape } from '../agent/schedules'
 import { AppError } from '../../shared/codes'
-import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MOBILE_FILE_MAX, MOBILE_FILE_PART, MOBILE_SLOW, MobileChannel, pairingUrl, toHex, type MobileAiPlace, type MobileCall, type MobileEvent, type MobileFileInfo, type MobileFileRow, type MobileFiles, type MobilePerson, type MobileProof, type MobilePushSub, type MobileRequest, type MobileTags } from '../../shared/mobileWire'
+import { deriveKeys, deviceKeyOf, formatCode, fromHex, Joiner, MOBILE_MAX_FRAME, MOBILE_PIECE, pieces, pairCode, pairingFromCode, PAIR_CODE_LEN, MOBILE_PROTO, MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, MOBILE_FILE_MAX, MOBILE_FILE_PART, MOBILE_SLOW, MobileChannel, pairingUrl, toHex, type MobileAiPlace, type MobileCall, type MobileEvent, type MobileFileInfo, type MobileFileRow, type MobileFiles, type MobilePerson, type MobileProof, type MobilePushSub, type MobileRequest, type MobileSlash, type MobileTags } from '../../shared/mobileWire'
 import type { EventBus } from '../core/bus'
 import type { CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
@@ -828,6 +830,19 @@ export class MobileGateway {
       }
       case 'threads':
         return exec('agent.threads', { project: call.project })
+      case 'slash': {
+        // PC 작업 탭의 / 고르기와 같은 것: 업무 설정·플러그인의 슬래시 명령, 그 업무와 기본 업무의 프롬프트
+        const [files, cfg] = await Promise.all([(exec('ai.projectFiles', { project: call.project }) as Promise<AiInspect>).catch(() => null), exec('ai.config', {}) as Promise<AiConfigView>])
+        const tip = (c: { description?: string; hint?: string }) => [c.hint, c.description].filter(Boolean).join(' · ').slice(0, 200) || undefined
+        const project = cfg.projects.find((p) => p.id === call.project)
+        const prompts = project ? [...project.prompts, ...(project.id !== 'default' ? (cfg.projects.find((p) => p.id === 'default')?.prompts ?? []) : [])] : []
+        const list: MobileSlash[] = [
+          ...(files?.own?.commands ?? []).map((c): MobileSlash => ({ kind: 'command', name: c.name, hint: tip(c) })),
+          ...(files?.plugins ?? []).flatMap((p) => p.commands.map((c): MobileSlash => ({ kind: 'command', name: `${p.id}:${c.name}`, hint: [p.name, tip(c)].filter(Boolean).join(' · ') }))),
+          ...prompts.map((x): MobileSlash => ({ kind: 'prompt', name: x.name, text: x.text.slice(0, 20_000) })),
+        ]
+        return list.slice(0, 200)
+      }
       case 'thread':
         return exec('agent.readThread', { project: call.project, id: call.id })
       case 'artifacts':
@@ -848,18 +863,22 @@ export class MobileGateway {
         const thread = call.thread === 'new' ? null : ((await exec('agent.readThread', { project: call.project, id: call.thread })) as AgentThread | null)
         const running = thread?.runs.find((r) => r.state === 'running')
         const attach = Array.isArray(call.attach) && call.attach.length ? call.attach : undefined
+        // #·@로 붙인 것: 맞지 않는 것은 버린다. 글 끝에 읽을 링크로 적고, 실행 기록에는 앱에서 열 수 있는 링크만(사람은 빼고) 남긴다(PC와 같다)
+        const refs = Array.isArray(call.refs) ? call.refs.slice(0, 20).flatMap((r) => { const ok = refShape.safeParse(r); return ok.success ? [ok.data] : [] }) : []
+        const body = text + refsText(refs)
+        const runRefs = refs.filter((r) => r.kind !== 'person' && r.kind !== 'group').map((r) => ({ title: r.title, link: r.link.split('?')[0] }))
         // 일하는 중에 끼어드는 말에는 파일을 붙이지 못한다(PC 화면과 같다)
         if (running && attach) throw new AppError('AGENT-0036', { reason: 'attach' })
         if (running) {
           try {
-            return await exec('agent.steer', { id: running.id, text })
+            return await exec('agent.steer', { id: running.id, text: body })
           } catch (e) {
             // 보내는 사이에 답이 끝났으면(ended) 새 말로 보낸다(PC 화면과 같다)
             if (!(e instanceof AppError && e.code === 'AGENT-0036' && e.context?.reason === 'ended')) throw e
           }
         }
         const first = text.split('\n')[0].slice(0, 30)
-        return exec('agent.run', { kind: 'task', prompt: taskPrompt(text), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread, ...(attach ? { attach } : {}), ...(call.thread === 'new' && call.agent ? { agent: call.agent } : {}), ...(call.thread === 'new' && call.mode ? { mode: call.mode } : {}) })
+        return exec('agent.run', { kind: 'task', prompt: taskPrompt(body), title: `🤖 ${first}`, project: call.project, ask: text, thread: call.thread, ...(attach ? { attach } : {}), ...(runRefs.length ? { refs: runRefs } : {}), ...(call.thread === 'new' && call.agent ? { agent: call.agent } : {}), ...(call.thread === 'new' && call.mode ? { mode: call.mode } : {}) })
       }
       case 'stop':
         return exec('agent.stop', { id: call.id })

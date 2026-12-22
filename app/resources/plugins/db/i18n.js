@@ -73,7 +73,28 @@ const I18N = (() => {
     'Data source settings': '데이터 소스 설정', // i18n-ok
     'Procedures that may run': '실행해도 되는 프로시저', // i18n-ok
     'Refresh the object list': '객체 목록 새로 고침', // i18n-ok
-    'Find by name, body or column': '이름·본문·열 이름으로 찾기', // i18n-ok
+    'Find text in names, bodies and column names (Cmd/Ctrl+Shift+F)': '이름·본문·열 이름에서 글자 찾기(Cmd/Ctrl+Shift+F)', // i18n-ok
+    'Shows only data sources, folders and objects whose name has this text. To find text in bodies and columns, use Find (Cmd/Ctrl+Shift+F).': '이름에 이 글자가 든 데이터 소스·폴더·객체만 보입니다. 본문과 열에서 글자를 찾으려면 찾기(Cmd/Ctrl+Shift+F)를 쓰세요.', // i18n-ok
+    'No names match.': '이름이 맞는 것이 없습니다.', // i18n-ok
+    'Find text in this data source…': '이 데이터 소스에서 글자 찾기…', // i18n-ok
+    'Find': '찾기', // i18n-ok
+    'Text to find in names, bodies (definitions) and column names': '이름·본문(정의)·열 이름에서 찾을 글자', // i18n-ok
+    Schemas: '스키마', // i18n-ok
+    '(Removed data source)': '(지운 데이터 소스)', // i18n-ok
+    'Close tabs of this data source': '이 데이터 소스의 탭 닫기', // i18n-ok
+    'Kind': '종류', // i18n-ok
+    'All': '전체', // i18n-ok
+    'Found in': '맞은 곳', // i18n-ok
+    'Names': '이름', // i18n-ok
+    'Bodies': '본문', // i18n-ok
+    'Column names': '열 이름', // i18n-ok
+    'Type at least 2 characters. Finds the text in object names, in the bodies of views, procedures, functions and triggers, and in column names.': '두 글자 이상 넣으세요. 객체 이름, 뷰·프로시저·함수·트리거의 본문, 열 이름에서 그 글자를 찾습니다.', // i18n-ok
+    'Nothing found in the places you picked.': '고른 곳에서는 찾은 것이 없습니다.', // i18n-ok
+    '{n} places in {m} objects': '객체 {m}개에서 {n}곳', // i18n-ok
+    'Column': '열', // i18n-ok
+    'Body': '본문', // i18n-ok
+    'Name': '이름', // i18n-ok
+    'Paste the column name into the query window': '열 이름을 쿼리 창에 넣기', // i18n-ok
     'Drag to resize': '끌어서 크기 바꾸기', // i18n-ok
     'New query': '새 쿼리', // i18n-ok
     'Add a database to browse its tables, procedures and functions and to run queries. Only queries run: statements that change data are blocked, except on temporary tables and for procedures you check.':
@@ -139,9 +160,6 @@ const I18N = (() => {
     'Searching…': '찾는 중…', // i18n-ok
     'Nothing found.': '찾은 것이 없습니다.', // i18n-ok
     'Showing the first {n}. Search for something more specific.': '처음 {n}개만 보입니다. 더 구체적으로 찾아 보세요.', // i18n-ok
-    'Column {name}': '열 {name}', // i18n-ok
-    'In the body, line {n}': '본문 {n}번째 줄', // i18n-ok
-    'In the body': '본문', // i18n-ok
     Close: '닫기', // i18n-ok
     'Query {n}': '쿼리 {n}', // i18n-ok
     'Run (Cmd/Ctrl+Enter, the selection only if any)': '실행(Cmd/Ctrl+Enter, 고른 부분이 있으면 그것만)', // i18n-ok

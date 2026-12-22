@@ -12,6 +12,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import type { AgentKind, AgentMode, ChannelInfo, ChatGroup, DocKind, MemberInfo, PreviewKind } from './api'
 import type { FormValue } from './forms'
 import type { ScheduleInput } from './schedule'
+import type { RefLine } from './askRefs'
 
 export const MOBILE_PROTO = 'krillspace-mobile-1'
 /** 한 메시지의 최대 크기(바이트) */
@@ -142,7 +143,10 @@ export type MobileCall =
   | { m: 'models'; project: string; thread: string }
   | { m: 'setModel'; project: string; thread: string; model: string | null }
   /** agent와 mode는 새 대화에서만(있는 대화의 AI는 바뀌지 않고, 모드는 setMode로 바꾼다) */
-  | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind; mode?: AgentMode }
+  /** refs: #·@로 붙인 자료와 사람(PC 작업 탭과 같다: 글 끝에 읽을 링크로 적는다) */
+  | { m: 'send'; project: string; thread: string; text: string; attach?: string[]; agent?: AgentKind; mode?: AgentMode; refs?: RefLine[] }
+  /** / 로 고르는 것: 이 업무 AI의 슬래시 명령과 업무 프롬프트(→ MobileSlash[]) */
+  | { m: 'slash'; project: string }
   | { m: 'stop'; id: string }
   /** 사용 한도에 닿은 차례: 같은 말을 다시 보내기, 풀리는 시각에 자동으로 이어 하기 켜고 끄기(PC 카드와 같다) */
   | { m: 'retry'; id: string }
@@ -207,6 +211,16 @@ export interface MobileTags {
   groups: ChatGroup[]
   /** 공유 노트의 제목 */
   notes: { title: string }[]
+}
+/** 폰 작업 탭에서 / 로 고르는 것 하나. command는 입력 칸 맨 앞에 /name 을, prompt는 그 글을 넣는다 */
+export interface MobileSlash {
+  kind: 'command' | 'prompt'
+  /** command: 에이전트가 부르는 이름(플러그인 것은 플러그인ID:이름). prompt: 프롬프트 이름 */
+  name: string
+  /** 흐리게 보일 설명(명령의 인자 안내·설명, 플러그인 이름) */
+  hint?: string
+  /** prompt의 글 */
+  text?: string
 }
 /** AI에게 채팅을 열어 둔 워크스페이스 */
 export interface MobileAiPlace {
