@@ -66,7 +66,7 @@ function manifestIssues(context: Record<string, unknown>): string[] {
 }
 
 /** 플러그인의 화면이 나타나는 자리의 이름 */
-const PLACE: Record<PluginPlace, string> = { settings: t('Settings page'), app: t('App tab'), channelTab: t('Channel tab'), projectTab: t('Project tab (Work)'), workPanel: t('Side panel (Work)'), projectSettings: t('Per-project settings (Work)'), threadWidget: t('Widget above a conversation (Work)'), composer: t('Input box extension') }
+const PLACE: Record<PluginPlace, string> = { settings: t('Settings page'), app: t('App tab'), channelTab: t('Channel tab'), projectTab: t('Project tab (Work)'), workPanel: t('Side panel (Work)'), projectSettings: t('Per-project settings (Work)'), threadWidget: t('Widget above a conversation (Work)'), composer: t('Input box extension'), mobile: t('Phone screen') }
 const placeNames = (places: PluginPlace[]): string[] => PLUGIN_PLACES.filter((p) => places.includes(p)).map((p) => PLACE[p])
 
 function size(n: number): string {

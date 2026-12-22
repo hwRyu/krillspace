@@ -1,4 +1,4 @@
-# Krillspace 플러그인 개발 문서 (spec 13)
+# Krillspace 플러그인 개발 문서 (spec 14)
 
 [English](Krillspace%20Plugin%20Guide.md)
 
@@ -9,7 +9,9 @@
 > 앱의 명령과 다른 플러그인의 도구는 맨 끝 **부록: 부를 수 있는 명령 전체**에 인자까지 빠짐없이 있습니다. 명령을 부르는 코드는 그 부록의 이름과 인자를 그대로 쓰세요.
 > 다 만든 뒤에는 15장의 점검표를 하나씩 확인하세요.
 
-- 이 문서의 기준: 설명서 형식 `spec` **13**. 13판에서 더한 것: 앱 브라우저의 페이지를 찍어 그림으로 받거나 업무의 작업 폴더에 저장하는 `krillspace.browser.shot`(7장의 "웹 페이지 찍기"). 스킬·지침에서 시킬 수 있는 앱의 AI 도구(캡처, 그림·문서 보여 주기, 아티팩트)도 10장의 "AI에게 시킬 수 있는 앱 도구"에 적었습니다.
+- 이 문서의 기준: 설명서 형식 `spec` **14**. 14판에서 더한 것: 폰에서도 쓰는 화면 `mobile`(3장, 5장의 "폰 화면"). 폰 연결로 이은 폰의 아래 탭 "플러그인"에 보이고, 플러그인은 PC에서 돕니다.
+  - **14판 항목은 Krillspace 0.2.45부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 13으로 적고 `mobile`을 빼세요.
+- 13판에서 더한 것: 앱 브라우저의 페이지를 찍어 그림으로 받거나 업무의 작업 폴더에 저장하는 `krillspace.browser.shot`(7장의 "웹 페이지 찍기"). 스킬·지침에서 시킬 수 있는 앱의 AI 도구(캡처, 그림·문서 보여 주기, 아티팩트)도 10장의 "AI에게 시킬 수 있는 앱 도구"에 적었습니다.
   - **13판 항목은 Krillspace 0.2.32부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 12로 적고 `krillspace.browser.shot`을 쓰지 마세요.
 - 12판에서 더한 것: 앱 브라우저의 페이지를 보고 누르고 글을 넣는 `browser-control:` 권한과 `krillspace.browser.view`·`krillspace.browser.act`(6장, 7장의 "웹 페이지 조작").
   - **12판 항목은 Krillspace 0.2.27부터 설치됩니다.** 그보다 앞선 앱에 설치해야 하면 `spec`을 11로 적고 `browser-control:` 권한을 빼세요.
@@ -58,6 +60,7 @@ my-plugin/
 | 업무마다 다른 설정을 받는다 | `projectSettings` 자리 | 3, 10 |
 | 업무 대화 위에 작은 현황판 같은 것을 늘 띄운다 | `threadWidget` 자리 | 3, 10 |
 | 작업 탭·채팅·노트의 입력 칸 옆 플러그인 단추로 창을 띄워 입력 칸을 채운다 | `composer` 자리 | 3, 10 |
+| 폰(폰 연결로 이은 폰)의 플러그인 탭에도 화면을 둔다 | `mobile` 자리(spec 14) | 3, 5 |
 | 다른 플러그인(기본 제공 DB 등)의 도구를 쓴다 | `tools:<플러그인 ID>` 권한 | 6 |
 | 앱의 일정 탭·할 일 목록·통합 검색에 자기 데이터를 넣는다 | 데이터 연동(`calendar`, `tasks`, `files`) | 9 |
 | AI(터미널 에이전트)가 쓸 도구를 더한다 | `commands` + `main` | 8 |
@@ -93,6 +96,7 @@ my-plugin/
 | 업무별 설정 | `projectSettings` | 작업 탭 왼쪽 목록에서 업무 > 플러그인의 그 플러그인을 누르면 창으로 | 그 업무에서만 쓰는 값(예: 그 업무가 쓸 데이터 소스, 보드 이름) |
 | 대화 위 위젯 | `threadWidget` | 작업 탭에서 대화 위의 플러그인 단추로 그 대화에 켜면 대화 위에 늘 | 낮은 띠 하나에 들어가는 요약(작업 현황판, 진행률). 높이는 `height`(60~400px) |
 | 입력 칸 확장 | `composer` | 작업 탭의 맡기는 칸, 채팅 입력 칸, 노트 위 줄의 플러그인 단추(첨부 옆) → 고르면 창으로 | 무언가를 골라 입력 칸에 글을 넣는 작은 창(템플릿, 조회 결과 붙이기) |
+| 폰 화면 | `mobile` | 폰 연결로 이은 폰의 아래 탭 "플러그인" → 그 플러그인. 폰 화면 전체에 뜸 | 밖에서 폰으로 볼 것(현황, 목록, 간단한 조회·입력). 플러그인은 PC에서 돕니다 |
 | 데이터 연동 | `calendar`, `tasks`, `files` | 화면이 따로 없음. 앱의 일정 탭, 할 일 목록, 통합 검색에 섞여 보임 | 바깥 서비스의 일정·할 일·파일 |
 
 정하는 법:
@@ -105,6 +109,7 @@ my-plugin/
 - 업무마다 다른 값을 받아야 하면 → `projectSettings`.
 - 대화 위에 늘 보여야 하는 짧은 요약이면 → `threadWidget`.
 - 글을 쓰다가 플러그인에서 무언가를 골라 넣게 하려면 → `composer`. `in`에 놓일 곳(`work`·`chat`·`note`)을 적습니다.
+- 자리를 비운 사이에도 폰으로 보고 싶은 화면이면 → `mobile`. 폰은 PC에 이어져 있을 때만 씁니다.
 - 앱에 이미 있는 화면(일정, 할 일, 검색)에 데이터만 넣으면 되면 → 데이터 연동. 화면을 새로 만들지 않습니다.
 - 한 문서(`index.html`)를 여러 자리에서 같이 써도 됩니다. 문서는 `init` 메시지의 `place`로 자기가 어느 자리에 있는지 압니다(5장).
 
@@ -114,12 +119,13 @@ my-plugin/
 - **앱 탭**: 왼쪽 줄에는 앱 탭이 6개까지 보입니다. `icon`은 아래 이름 가운데 하나만 됩니다(그림 파일은 쓰지 못합니다). 없거나 다른 이름이면 제목의 첫 글자가 보입니다.
   `plugins` `calendar` `chat` `notes` `file` `files` `todo` `table` `code` `link` `search` `globe` `terminal` `agent` `bell` `history` `layers` `list` `share` `smile` `database`
 - **채널 탭**, **업무 탭**, **옆 칸**, **업무별 설정**, **대화 위 위젯**, **입력 칸 확장**: 10장을 봅니다.
+- **폰 화면**: 5장의 "폰 화면"을 봅니다.
 
 ## 4. 설명서 `plugin.json`
 
 ```json
 {
-  "spec": 13,
+  "spec": 14,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -149,6 +155,7 @@ my-plugin/
 | `projectSettings` | 아니오 | `{ "title"?, "entry" }` | 업무별 설정(10장). `title`이 없으면 `name` |
 | `threadWidget` | 아니오 | `{ "title", "entry", "height"? }` | 대화 위 위젯(10장). `height`는 60~400(px), 기본 140 |
 | `composer` | 아니오 | `{ "title", "entry", "icon"?, "in" }` | 입력 칸 확장(10장). `in`은 `"work"`·`"chat"`·`"note"` 가운데 하나 이상 |
+| `mobile` | 아니오 | `{ "title", "entry", "icon"? }` | 폰 화면(spec 14, 5장의 "폰 화면"). `icon`은 `app`과 같은 이름을 씁니다 |
 | `main` | 아니오 | `.js` 파일 경로 | 화면 없이 도는 코드(8장) |
 | `ai` | 아니오 | `{ "dir"?, "instructions"?, "mcp"? }` | 이 플러그인을 쓰는 업무의 AI에게 더하는 것(10장). `dir`·`instructions`는 `ai.extend`, `mcp`는 `ai.mcp` 권한이 있어야 합니다 |
 | `commands` | 아니오 | 배열, 64개까지 | `main`이 처리하는 명령(8장). `main`이 있어야 합니다 |
@@ -160,7 +167,7 @@ my-plugin/
 | `oauth` | 아니오 | `{ "<로그인 이름>": { "title"?, "clientId"?, "clientSecret"?, "needsSecret"? } }`, 8개까지 | OAuth 로그인의 연결 정보(7장). 클라이언트 ID를 담아 배포하면 사용자는 아무것도 넣지 않고 바로 로그인합니다 |
 
 - `title`은 1~40자, `entry`는 폴더 안의 `.html` 파일 경로입니다.
-- `settings`·`app`·`channelTab`·`projectTab`·`workPanel`·`projectSettings`·`threadWidget`·`composer`·`main`·`ai` 가운데 **적어도 하나**는 있어야 합니다.
+- `settings`·`app`·`channelTab`·`projectTab`·`workPanel`·`projectSettings`·`threadWidget`·`composer`·`mobile`·`main`·`ai` 가운데 **적어도 하나**는 있어야 합니다.
 - 줄바꿈 같은 제어 문자는 어느 글에도 넣지 못합니다.
 - 예전 판(spec 1)의 `panel` 항목은 `settings`와 같은 것으로 읽습니다. 새로 만들 때는 쓰지 않습니다.
 
@@ -246,14 +253,14 @@ my-plugin/
 | `{ krillspacePlugin: 1, type: 'call', id, command, args }` | 앱의 명령을 부른다. `id`는 내가 정한 숫자나 문자열(답을 짝짓는 데 씀) |
 | `{ krillspacePlugin: 1, type: 'subscribe', events: [...] }` | 앱의 이벤트를 받겠다(6장의 이벤트 표) |
 | `{ krillspacePlugin: 1, type: 'open', link }` | 앱 안의 자리를 연다. `link`는 앱 링크(`krillspace://…`)이고 노트·공유 노트·채널·메시지의 것만 됩니다(명령의 답에 든 `link` 값을 그대로 씁니다). 사용자가 누른 항목으로 데려갈 때 씁니다 |
-| `{ krillspacePlugin: 1, type: 'draft', text }` | 입력 칸에 글을 채운다(`projectTab`·`workPanel`·`threadWidget`은 작업 탭의 맡기는 칸, `composer`는 그 창을 띄운 입력 칸). **채우기만 하고 보내지 않습니다.** 보내기는 사용자가 누릅니다. `composer`는 채우면 창이 닫힙니다 |
-| `{ krillspacePlugin: 1, type: 'close' }` | 창으로 뜬 화면(`composer`, `projectSettings`)을 닫는다 |
+| `{ krillspacePlugin: 1, type: 'draft', text }` | 입력 칸에 글을 채운다(`projectTab`·`workPanel`·`threadWidget`은 작업 탭의 맡기는 칸, `composer`는 그 창을 띄운 입력 칸, `mobile`은 폰 작업 탭의 맡기는 칸). **채우기만 하고 보내지 않습니다.** 보내기는 사용자가 누릅니다. `composer`는 채우면 창이 닫힙니다 |
+| `{ krillspacePlugin: 1, type: 'close' }` | 창으로 뜬 화면(`composer`, `projectSettings`)을 닫는다. 폰 화면(`mobile`)은 플러그인 목록으로 돌아간다 |
 
 앱 → 화면 (`window.addEventListener('message', …)`):
 
 | 메시지 | 뜻 |
 | --- | --- |
-| `{ type: 'init', plugin, permissions, workspaces, place, context }` | `ready`의 답. `place`는 `'settings'` `'app'` `'channelTab'` `'projectTab'` `'workPanel'` `'projectSettings'` `'threadWidget'` `'composer'` 가운데 하나. `context`는 채널 탭이면 `{ ws, channel }`, 업무 탭·옆 칸·업무별 설정이면 `{ project }`(업무 ID), 대화 위 위젯이면 `{ project, thread? }`(새 대화면 `thread` 없음), 입력 칸 확장이면 `{ where }`(`'work'` `'chat'` `'note'`)와 그 자리의 것(작업 `{ project, thread? }`, 채팅 `{ ws, channel }`, 노트 `{ note }`), 아니면 `{}`. `permissions`는 허락받은 권한, `workspaces`는 열어 준 워크스페이스 ID |
+| `{ type: 'init', plugin, permissions, workspaces, place, context }` | `ready`의 답. `place`는 `'settings'` `'app'` `'channelTab'` `'projectTab'` `'workPanel'` `'projectSettings'` `'threadWidget'` `'composer'` `'mobile'` 가운데 하나. `context`는 채널 탭이면 `{ ws, channel }`, 업무 탭·옆 칸·업무별 설정이면 `{ project }`(업무 ID), 대화 위 위젯이면 `{ project, thread? }`(새 대화면 `thread` 없음), 입력 칸 확장이면 `{ where }`(`'work'` `'chat'` `'note'`)와 그 자리의 것(작업 `{ project, thread? }`, 채팅 `{ ws, channel }`, 노트 `{ note }`), 아니면 `{}`. `permissions`는 허락받은 권한, `workspaces`는 열어 준 워크스페이스 ID |
 | `{ type: 'result', id, ok: true, value }` | `call`의 답(성공) |
 | `{ type: 'result', id, ok: false, error: { code, message } }` | `call`의 답(실패). `message`는 사용자에게 보여 줄 수 있는 글 |
 | `{ type: 'event', event }` | 구독한 이벤트. `event.name`이 이벤트 이름 |
@@ -290,6 +297,22 @@ window.addEventListener('message', (e) => {
 })
 parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 ```
+
+### 폰 화면 (`mobile`, spec 14)
+
+폰 연결(설정 > 모바일)로 이은 폰에서도 쓰게 할 화면입니다. 폰 아래 탭의 "플러그인"에 `title`과 `icon`으로 보이고, 누르면 그 화면이 폰 화면 전체에 뜹니다.
+
+- **도는 곳**: 플러그인은 PC에서 돕니다. 폰 화면도 다른 폰 화면과 똑같이 PC가 주고, 폰은 그 `entry` 문서를 PC와 같은 격리된 프레임에 띄웁니다. 화면이 보내는 `call`은 PC로 가서 PC에서 실행됩니다. 그래서 PC가 켜져 있고 폰이 이어져 있어야 합니다. 위의 규칙(스크립트·스타일은 파일로, 자기 폴더의 파일만, 받은 글은 `textContent`로)은 그대로입니다.
+- **메시지**: PC의 화면과 같습니다. `init`의 `place`는 `'mobile'`, `context`는 `{}`입니다. `open`은 폰에서 그 노트·채널을 열고, `draft`는 폰 작업 탭의 맡기는 칸을 채우며(보내기는 사용자가), `close`는 플러그인 목록으로 돌아갑니다. `subscribe`한 이벤트도 옵니다.
+- **권한**: 설치할 때 허락한 권한 그대로입니다. 다만 폰에서는 아래 일을 하지 않습니다. 부르면 `PLUGIN-0054`("이 일은 PC에서 하세요")로 실패하니, 그 일은 PC의 화면(설정 화면 등)에 두고 폰 화면에서는 안내만 합니다.
+  - `krillspace.browser.*`: PC의 앱 브라우저를 쓰는 일.
+  - `krillspace.oauth.login`: PC에서 브라우저를 열어 하는 로그인. 로그인 상태(`krillspace.oauth.status`)를 읽거나 로그인한 토큰으로 요청하는 것(`krillspace.http.request`의 `auth`)은 됩니다.
+  - 사용자의 승인이 필요한 명령(다른 플러그인의 쓰기 도구, 매번 묻는 명령): 폰 앞의 사람은 PC의 승인 창을 볼 수 없어서, 묻지 않고 `CORE-0013`으로 거절합니다.
+- **바깥 요청**: 화면의 `fetch`는 폰에서 바로 나가므로 사내망 주소에는 닿지 않을 수 있습니다. 바깥 서비스는 `krillspace.http.request`로 부르세요. PC가 대신 보냅니다.
+- **저장**: `krillspace.storage`는 PC에 있는 그 플러그인의 저장소입니다. PC 화면과 같은 값을 봅니다.
+- **폰에 맞게**: 폭 360~430px의 세로 화면과 손가락으로 누르는 것을 전제로 만듭니다. 누르는 것은 40px 이상, 입력 칸의 글자는 16px 이상으로 합니다(작으면 폰이 화면을 확대합니다). 마우스 올리기(hover)에 기대지 않고, 밝은 화면과 어두운 화면을 함께 맞춥니다.
+- **크기**: 폰은 느린 망일 수 있습니다. 폰 화면의 파일(문서·스크립트·스타일·그림)은 합쳐서 수백 KB 안으로 유지합니다.
+- 같은 문서를 PC의 자리와 함께 써도 되고(`place`로 나눠 그립니다), 폰에 맞춘 문서(예: `mobile.html`)를 따로 둬도 됩니다.
 
 ## 6. 권한과 앱 명령
 
@@ -1032,7 +1055,7 @@ shopkit/
 
 ```json
 {
-  "spec": 13,
+  "spec": 14,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -1046,7 +1069,8 @@ shopkit/
   "workPanel": { "title": "Hello", "entry": "index.html", "icon": "smile" },
   "projectSettings": { "title": "Hello for this project", "entry": "index.html" },
   "threadWidget": { "title": "Hello", "entry": "index.html", "height": 100 },
-  "composer": { "title": "Insert a greeting", "entry": "index.html", "icon": "smile", "in": ["work", "chat", "note"] }
+  "composer": { "title": "Insert a greeting", "entry": "index.html", "icon": "smile", "in": ["work", "chat", "note"] },
+  "mobile": { "title": "Hello", "entry": "index.html", "icon": "smile" }
 }
 ```
 
@@ -1090,6 +1114,11 @@ h2 { font-size: 14px; margin: 20px 0 8px; }
 .faint { color: #777; }
 input { padding: 6px 8px; margin: 0 8px; }
 button { padding: 6px 12px; }
+/* 폰 화면: 입력 칸 글자가 16px보다 작으면 폰이 화면을 확대한다. 누르기 쉽게 단추를 키운다 */
+@media (max-width: 480px) {
+  body { margin: 16px; }
+  input, button { font-size: 16px; min-height: 40px; }
+}
 @media (prefers-color-scheme: dark) {
   body { color: #ddd; background: #1e1e1e; }
 }
@@ -1098,7 +1127,7 @@ button { padding: 6px 12px; }
 `hello.js`
 
 ```js
-// Hello 플러그인의 화면. 한 문서를 모든 자리(설정 화면, 앱 탭, 채널 탭, 작업 탭의 업무 탭·옆 칸·업무별 설정·대화 위 위젯, 입력 칸 확장)에서 같이 쓴다.
+// Hello 플러그인의 화면. 한 문서를 모든 자리(설정 화면, 앱 탭, 채널 탭, 작업 탭의 업무 탭·옆 칸·업무별 설정·대화 위 위젯, 입력 칸 확장, 폰 화면)에서 같이 쓴다.
 // 앱과는 postMessage로만 말한다. 받은 글은 textContent로만 그린다(innerHTML을 쓰지 않는다).
 'use strict'
 
@@ -1125,14 +1154,15 @@ function where(place, context) {
   if (place === 'channelTab') return `Channel tab · channel ${String(context.channel).slice(0, 8)}`
   if (place === 'projectTab') return `Project tab · project ${String(context.project).slice(0, 8)}`
   if (place === 'workPanel') return `Side panel · project ${String(context.project || '-').slice(0, 8)}`
+  if (place === 'mobile') return 'Phone'
   return place === 'app' ? 'App tab' : 'Settings page'
 }
 
 async function start(init) {
-  // init.place: 이 화면이 놓인 자리. 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
+  // init.place: 이 화면이 놓인 자리. 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer' | 'mobile'
   $('where').textContent = where(init.place, init.context)
-  // 입력 칸을 채우는 단추(채우기만 한다. 보내기는 사람이 누른다). 작업 탭의 자리와 입력 칸 확장에서만
-  $('ask').hidden = !['projectTab', 'workPanel', 'threadWidget', 'composer'].includes(init.place)
+  // 입력 칸을 채우는 단추(채우기만 한다. 보내기는 사람이 누른다). 작업 탭의 자리, 입력 칸 확장, 폰 화면(폰의 작업 탭 입력 칸)에서만
+  $('ask').hidden = !['projectTab', 'workPanel', 'threadWidget', 'composer', 'mobile'].includes(init.place)
   if (init.place === 'composer') $('ask').textContent = 'Insert the greeting'
   composer = init.place === 'composer'
   // 설정은 설정 화면에서만 바꾼다
@@ -1191,7 +1221,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 ## 15. 다 만든 뒤 점검표
 
 - [ ] `plugin.json`이 폴더 맨 위에 있고 JSON으로 읽힌다. `spec`은 10(10판 항목을 쓰지 않고 예전 앱에도 설치해야 하면 9, 9판 항목도 쓰지 않으면 8, 8판 항목도 쓰지 않으면 7), `id`는 영문 소문자·숫자만이다.
-- [ ] `settings`·`app`·`channelTab`·`projectTab`·`workPanel`·`projectSettings`·`threadWidget`·`composer`·`main`·`ai` 가운데 적어도 하나가 있고, 밝힌 `entry`·`main` 파일이 폴더에 있다.
+- [ ] `settings`·`app`·`channelTab`·`projectTab`·`workPanel`·`projectSettings`·`threadWidget`·`composer`·`mobile`·`main`·`ai` 가운데 적어도 하나가 있고, 밝힌 `entry`·`main` 파일이 폴더에 있다.
 - [ ] 로그인과 연결 설정은 `settings` 화면에만 있다. 주 기능은 `app`·`channelTab`·`projectTab`·`workPanel`에 있다.
 - [ ] API 키로 붙으면 설명서의 `keys`에 밝혔고, 키를 받는 칸을 화면에 두지 않았다.
 - [ ] OAuth 로그인을 쓰면 설명서의 `oauth`에 그 이름을 밝혔다. 화면에 클라이언트 ID·보안 비밀을 넣는 칸이 없고, 담아 배포한 클라이언트는 설치형 앱용이다.
@@ -1209,6 +1239,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 - [ ] `ai`를 쓰면 `ai.extend`·`ai.mcp` 권한을 밝혔고, 스킬 파일 머리에 `name`·`description`이 있다. MCP 서버 파일은 플러그인 폴더 안에 있고 `${PLUGIN_DIR}`로 가리킨다. 훅을 쓰면 `ai.hooks` 권한을 밝혔고, 훅 스크립트를 `${PLUGIN_DIR}`로 가리키며 몇 초 안에 끝난다.
 - [ ] 사용자가 넣어야 하는 값(주소, 팀 코드, 토큰)은 `plugin.json`에 적지 않고 `vars`로 정의해 `${var:<이름>}`으로 썼다. 토큰·비밀번호는 `secret: true`이고, `url`·`args`·지침에는 비밀 변수를 쓰지 않았다. 플러그인 화면에 그 값을 받는 칸을 만들지 않았다.
 - [ ] 다른 플러그인과 함께 써야 하면 `requires`에 ID와 최소 판을 적었다. 그 플러그인의 도구·데이터를 직접 부르면 `tools:<ID>`·`data:<ID>` 권한도 밝혔다.
+- [ ] 폰 화면(`mobile`)이 있으면 폰 폭(360px)에서 가로로 넘치지 않고, 누르는 것은 40px 이상, 입력 칸 글자는 16px 이상이다. 폰에서 하지 않는 일(`PLUGIN-0054`)을 부르면 "PC에서 하세요"라고 알린다.
 - [ ] 밝은 화면과 어두운 화면에서 모두 읽힌다.
 - [ ] Krillspace의 설정 > 플러그인 > 폴더에서 설치로 설치되고, 자리마다 화면이 뜬다.
 

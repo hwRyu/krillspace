@@ -21,7 +21,7 @@ import { z } from 'zod'
 import type { AppEvent } from '../../shared/api'
 import { getLang } from '../../shared/i18n'
 import { AppError, type ErrorCode } from '../../shared/codes'
-import { cmpVersion, EVENT_PERMISSIONS, OAUTH_NAME, type PluginAiInfo, type PluginRequire, type PluginVarInfo, type PluginVarsView, type PluginInfo, type PluginKeyInfo, type PluginOAuthClient, type PluginPlace, type PluginPreview, type PluginState } from '../../shared/plugins'
+import { cmpVersion, EVENT_PERMISSIONS, mobileBlocked, OAUTH_NAME, type PluginAiInfo, type PluginRequire, type PluginVarInfo, type PluginVarsView, type PluginInfo, type PluginKeyInfo, type PluginOAuthClient, type PluginPlace, type PluginPreview, type PluginState } from '../../shared/plugins'
 import type { EventBus } from '../core/bus'
 import type { CommandContext, CommandRegistry } from '../core/commands'
 import { describeCause, newOpId, type ModuleLogger } from '../core/log'
@@ -543,10 +543,15 @@ export class PluginManager {
    * 플러그인이 앱의 명령을 부른다(화면 플러그인은 앱 화면이 대신 넘기고, 코드 플러그인은 host가 넘긴다).
    * 켜져 있는 플러그인만, 허락한 권한 안에서, 허용한 워크스페이스의 것만.
    */
-  async call(id: string, command: string, args: unknown, opId = newOpId(), project?: string): Promise<unknown> {
+  async call(id: string, command: string, args: unknown, opId = newOpId(), project?: string, from?: 'mobile'): Promise<unknown> {
     const p = this.find(id)
     if (!p.enabled) throw new AppError('PLUGIN-0004', { plugin: id, reason: 'off' })
     if (!this.allowed(p)) throw this.blocked(p, 'call')
+    // 폰의 플러그인 화면(spec 14): 폰 화면을 밝힌 플러그인만, PC 화면이 있어야 하는 일은 빼고, 승인을 묻지 않는다(폰 앞의 사람은 PC의 승인 창을 못 본다)
+    if (from === 'mobile') {
+      if (!this.manifests.get(p.id)?.mobile) throw new AppError('PLUGIN-0053', { plugin: id, reason: 'noMobile' })
+      if (mobileBlocked(command)) throw new AppError('PLUGIN-0054', { plugin: id, command })
+    }
     if (command.startsWith('krillspace.schedules.')) return this.schedulesApi(p, command, args, opId)
     if (command.startsWith('krillspace.data.')) return this.dataApi(p, command, args)
     if (command.startsWith('krillspace.')) return this.api(p, command, args)
@@ -556,7 +561,7 @@ export class PluginManager {
       plugin: id,
       ...(project ? { project } : {}),
       ...(p.builtin === true ? { builtin: true } : {}),
-      ...(this.d.confirm ? { confirm: (_args: unknown, def: { id: string; title: string; target?: string }) => this.d.confirm!({ id: p.id, name: this.manifests.get(p.id)?.name ?? p.id }, def) } : {}),
+      ...(this.d.confirm && from !== 'mobile' ? { confirm: (_args: unknown, def: { id: string; title: string; target?: string }) => this.d.confirm!({ id: p.id, name: this.manifests.get(p.id)?.name ?? p.id }, def) } : {}),
       permit: (def) => {
         // 자기 코드 플러그인의 명령(화면 플러그인이 같은 플러그인의 코드를 부름)
         if (def.origin === `plugin:${id}`) return true
@@ -646,6 +651,23 @@ export class PluginManager {
       },
       body,
     }
+  }
+
+  /**
+   * 폰의 플러그인 화면(spec 14): 폰 화면을 밝힌 켜진 플러그인의 파일만, PC가 주는 폰 웹 앱과 같은 출처에서 돌게 CSP를 바꿔 준다.
+   * 폰 웹 앱 안의 격리 프레임에만 뜬다(frame-ancestors)
+   */
+  serveMobile(id: string, rel: string): { status: number; headers: Record<string, string>; body: Buffer | string } {
+    this.load()
+    const p = this.plugins.find((x) => x.id === id)
+    if (!p?.enabled) throw new AppError('PLUGIN-0053', { plugin: id, reason: 'off' })
+    if (!this.manifests.get(p.id)?.mobile) throw new AppError('PLUGIN-0053', { plugin: id, reason: 'noMobile' })
+    if (rel === HOST_PAGE) throw new AppError('PLUGIN-0012', { plugin: id, reason: 'path' })
+    const r = this.serve(`krillspace-plugin://${id}/${rel.split('/').map(encodeURIComponent).join('/')}`)
+    // 격리 프레임(출처 없음, Origin: null)이 모듈 스크립트·자기 파일을 읽게 null에만 연다(다른 사이트에는 열지 않는다)
+    const headers: Record<string, string> = { ...r.headers, 'Access-Control-Allow-Origin': 'null' }
+    if (headers['Content-Security-Policy']) headers['Content-Security-Policy'] = `${pluginCsp(p.id, p.granted, "'self'")}; frame-ancestors 'self'`
+    return { ...r, headers }
   }
 
   // ---- 코드 플러그인 ----

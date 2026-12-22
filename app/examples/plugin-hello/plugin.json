@@ -1,5 +1,5 @@
 {
-  "spec": 13,
+  "spec": 14,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -13,5 +13,6 @@
   "workPanel": { "title": "Hello", "entry": "index.html", "icon": "smile" },
   "projectSettings": { "title": "Hello for this project", "entry": "index.html" },
   "threadWidget": { "title": "Hello", "entry": "index.html", "height": 100 },
-  "composer": { "title": "Insert a greeting", "entry": "index.html", "icon": "smile", "in": ["work", "chat", "note"] }
+  "composer": { "title": "Insert a greeting", "entry": "index.html", "icon": "smile", "in": ["work", "chat", "note"] },
+  "mobile": { "title": "Hello", "entry": "index.html", "icon": "smile" }
 }

@@ -2399,7 +2399,7 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   // 슬래시 명령 하나(commands/ticket.md): 작업 탭 / 고르기 창에 /sidekick:ticket으로 보인다
   mkdirSync(join(sideDir, 'ai', 'commands'), { recursive: true })
   writeFileSync(join(sideDir, 'ai', 'commands', 'ticket.md'), '---\ndescription: Start a ticket\nargument-hint: <ticket number>\n---\nStart ticket $ARGUMENTS.\n')
-  writeFileSync(join(sideDir, 'plugin.json'), JSON.stringify({ spec: 8, id: 'sidekick', name: 'Sidekick', version: '1.0.0', permissions: ['notes.read', 'ai.mcp', 'ai.extend'], vars: { deskUrl: { title: 'Desk address', default: 'http://localhost:8099/mcp' }, deskToken: { title: 'Desk token', secret: true, help: 'Token from the desk admin page' } }, ai: { dir: 'ai', mcp: { opsdesk: { type: 'http', url: '${var:deskUrl}', headers: { Authorization: 'Bearer ${var:deskToken}' } } } }, projectTab: { title: 'Board', entry: 'index.html' }, workPanel: { title: 'Sidekick', entry: 'index.html', icon: 'list' }, projectSettings: { title: 'Sidekick settings', entry: 'index.html' }, threadWidget: { title: 'Sidekick', entry: 'index.html', height: 100 }, composer: { title: 'Greeting', entry: 'index.html', icon: 'smile', in: ['work'] } }))
+  writeFileSync(join(sideDir, 'plugin.json'), JSON.stringify({ spec: 14, id: 'sidekick', name: 'Sidekick', version: '1.0.0', permissions: ['notes.read', 'ai.mcp', 'ai.extend'], vars: { deskUrl: { title: 'Desk address', default: 'http://localhost:8099/mcp' }, deskToken: { title: 'Desk token', secret: true, help: 'Token from the desk admin page' } }, ai: { dir: 'ai', mcp: { opsdesk: { type: 'http', url: '${var:deskUrl}', headers: { Authorization: 'Bearer ${var:deskToken}' } } } }, projectTab: { title: 'Board', entry: 'index.html' }, workPanel: { title: 'Sidekick', entry: 'index.html', icon: 'list' }, projectSettings: { title: 'Sidekick settings', entry: 'index.html' }, threadWidget: { title: 'Sidekick', entry: 'index.html', height: 100 }, composer: { title: 'Greeting', entry: 'index.html', icon: 'smile', in: ['work'] }, mobile: { title: 'Sidekick', entry: 'index.html', icon: 'list' } }))
   await page.click('[data-testid=app-settings]')
   await page.click('[data-testid=settings-tab-plugins]')
   await pickFolder(sideDir)
@@ -5521,6 +5521,50 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
     await value(page, 'db.removeSource', { source: src.id })
     influx.close()
   }
+  // 플러그인 탭 > 폰 화면이 있는 플러그인(spec 14): PC가 주는 화면을 격리 프레임에 띄우고, 명령은 PC에서 돌고, draft는 폰 작업 탭의 입력 칸을 채운다
+  {
+    // 서명 없는 Sidekick은 개발자 모드에서만 돈다(앞에서 껐다). 꺼져 있는 동안은 폰 목록에도 없다
+    await phone.click('[data-testid=m-tab-work]')
+    await phone.click('[data-testid=m-tab-plugins]')
+    await phone.waitForSelector('[data-testid=m-plugin-db]')
+    assert.equal(await phone.locator('[data-testid=m-plugin-sidekick]').count(), 0, '돌 수 없는 플러그인은 폰에 보이지 않는다')
+    await value(page, 'settings.set', { pluginDev: true })
+    await phone.click('[data-testid=m-tab-work]')
+    await phone.click('[data-testid=m-tab-plugins]')
+    await phone.waitForSelector('[data-testid=m-plugin-sidekick]:has-text("Sidekick")')
+    const said: string[] = []
+    phone.on('console', (m) => said.push(`${m.type()}: ${m.text()}`.slice(0, 300)))
+    await phone.click('[data-testid=m-plugin-sidekick]')
+    await phone.waitForSelector('[data-testid=m-plugin-page][data-state=ready]', { timeout: 20_000 }).catch(async (e: unknown) => {
+      const r = await fetch(`${mobileBase}/plugin/sidekick/index.html`).catch(() => undefined)
+      console.error('폰 플러그인 진단:', JSON.stringify({ state: await phone.getAttribute('[data-testid=m-plugin-page]', 'data-state').catch(() => null), src: await phone.getAttribute('[data-testid=m-plugin-frame]', 'src').catch(() => null), frames: phone.frames().map((f) => f.url()), status: r?.status, headers: r && Object.fromEntries(r.headers), said }))
+      throw e
+    })
+    const fr = phone.frameLocator('[data-testid=m-plugin-frame]')
+    await fr.locator('#where:has-text("Phone")').waitFor()
+    const notes = (await value<unknown[]>(page, 'note.list')).length
+    await until('노트 수를 PC의 명령으로 받아 그린다', async () => (await fr.locator('#count').textContent()) === String(notes))
+    assert.equal(await phone.getAttribute('[data-testid=m-plugin-frame]', 'sandbox'), 'allow-scripts', '격리 프레임')
+    // 격리 프레임 안에서는 폰 웹 앱의 저장 공간(연결 키)에 닿지 못한다
+    assert.equal(await phone.frames().find((f) => f.url().includes('/plugin/sidekick/'))!.evaluate(function () {
+      try {
+        return String(localStorage.length)
+      } catch {
+        return 'blocked'
+      }
+    }), 'blocked')
+    await phone.screenshot({ path: join(shots, '17zd-phone-plugin.png') })
+    await fr.locator('#ask').click()
+    await phone.waitForSelector('[data-testid=m-tab-work][aria-current=page]')
+    await until('작업 탭의 새 대화 입력 칸이 채워진다(보내지 않는다)', async () => /Which ones should I tidy up first\?/.test(await phone.inputValue('.m-tab:not([hidden]) .m-input textarea').catch(() => '')))
+    await phone.screenshot({ path: join(shots, '17ze-phone-plugin-draft.png') })
+    await phone.fill('.m-tab:not([hidden]) .m-input textarea', '')
+    await phone.click('[data-testid=m-tab-plugins]')
+    await phone.click('.m-tab:not([hidden]) .m-back')
+    await phone.waitForSelector('[data-testid=m-plugins]')
+    // 뒤의 단계는 개발자 모드가 꺼진 채로 본다
+    await value(page, 'settings.set', { pluginDev: false })
+  }
   // 채팅 탭: PC에서 워크스페이스를 만들면 바로 보이고, 글·태그·양식을 보낸다(끝나면 워크스페이스를 지운다)
   await phone.click('[data-testid=m-tab-chat]')
   await phone.waitForSelector('[data-testid=m-channels]:has-text("워크스페이스가 아직 없습니다")')
@@ -5547,6 +5591,14 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   })
   const phoneTab = phone.locator('.m-app > .m-tab:not([hidden])')
   const phoneBox = phoneTab.locator('.m-input textarea')
+  // 채널 목록은 "채널"과 "다이렉트 메시지"로 나뉜다
+  await phone.waitForSelector('[data-testid=m-channels] li.m-sec:has-text("채널")')
+  // DM은 + 로 사람을 골라 시작한다(이 워크스페이스에는 나뿐이라 고를 사람이 없다고 보인다)
+  await phone.click('[data-testid=m-dm-add]')
+  await phone.waitForSelector('[data-testid=m-dm-sheet] [data-testid=m-dm-people]:has-text("다른 멤버가 아직 없습니다")')
+  assert.equal(await phone.isDisabled('[data-testid=m-dm-open]'), true, '고른 사람이 없으면 열지 못한다')
+  await phone.click('[data-testid=m-dm-sheet] .m-sheet-head button')
+  await phone.waitForSelector('[data-testid=m-dm-sheet]', { state: 'detached' })
   await phone.click('[data-testid=m-channels] li button:has-text("배포")')
   await phone.waitForSelector('[data-testid=m-messages]')
   // @를 치면 사람과 그룹, #을 치면 채널과 공유 노트가 뜨고, 누르면 이름이 들어간다
@@ -5565,6 +5617,30 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await tagMsg.locator('.m-mention:has-text("@개발팀")').waitFor()
   const sent = (await value<{ text: string; mentionNames: string[]; refs: { kind: string }[] }[]>(page, 'chat.search', { query: 'e2e-phone-chat', ws: phoneWs }))[0]
   assert.deepEqual([sent.mentionNames.includes('개발팀'), sent.refs.map((r) => r.kind)], [true, ['note']], '폰에서 쓴 태그가 PC의 채팅에서도 멘션과 링크다')
+  // 이모지 반응: 😊 단추로 골라 달고, 다시 누르면 뗀다. :이름을 치면 이모지 후보가 뜬다
+  await tagMsg.locator('[data-testid=m-react-add]').click()
+  await phone.waitForSelector('[data-testid=m-react-sheet]')
+  await phone.screenshot({ path: join(shots, '17y0-phone-react-sheet.png') })
+  // 맨 아래 묶음(기타)까지 내려 보면 입력 칸·아래 탭에 가리지 않고 눌린다
+  const lastEmoji = phone.locator('[data-testid=m-react-sheet] button:has-text("💤")')
+  await lastEmoji.scrollIntoViewIfNeeded()
+  assert.ok(
+    await lastEmoji.evaluate(function (el) {
+      const r = el.getBoundingClientRect()
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el
+    }),
+    '이모지 창의 맨 아래 것도 가리지 않는다',
+  )
+  await phone.click('[data-testid=m-react-sheet] button:has-text("👍")')
+  await tagMsg.locator('[data-testid=m-react][aria-pressed=true]:has-text("👍 1")').waitFor()
+  const reacted = (await value<{ reactions: { emoji: string; mine: boolean }[] }[]>(page, 'chat.search', { query: 'e2e-phone-chat', ws: phoneWs }))[0]
+  assert.deepEqual(reacted.reactions.map((r) => [r.emoji, r.mine]), [['👍', true]], '폰에서 단 반응이 PC에도 있다')
+  await tagMsg.locator('[data-testid=m-react]:has-text("👍")').click()
+  await tagMsg.locator('[data-testid=m-react]').waitFor({ state: 'detached' })
+  await phoneBox.pressSequentially(':thumbs')
+  await phone.click('[data-testid=m-tags] li:has-text("👍")')
+  assert.equal(await phoneBox.inputValue(), '👍', ':이름으로 고른 이모지가 들어간다')
+  await phoneBox.fill('')
   await tagMsg.locator('.m-ref:has-text("#배포 안내")').click()
   await phone.waitForSelector('[data-testid=m-note]:has-text("안내 글")')
   await phone.click('[data-testid=m-tab-chat]')

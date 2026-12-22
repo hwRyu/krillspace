@@ -113,7 +113,11 @@ export class MobileChannel {
 export type MobileHello = { t: 'hello'; v: 1; challenge: string }
 export type MobileAuth = { t: 'auth'; nonce: string } & ({ ticket: string } | { device: string })
 /** 폰의 플러그인 탭에 보일 것 */
-export type MobilePlugin = { id: 'db'; name: string }
+/**
+ * 폰의 플러그인 탭에 보이는 것. builtin은 앱이 직접 그리는 기본 제공 플러그인(데이터베이스).
+ * 나머지는 설명서에 폰 화면(mobile, spec 14)을 밝힌 켜진 플러그인: 폰이 PC가 주는 plugin/<id>/<entry>를 격리 프레임에 띄운다
+ */
+export type MobilePlugin = { id: string; name: string; builtin?: true; title?: string; icon?: string; entry?: string; permissions?: string[]; workspaces?: string[] }
 /** 데이터베이스의 저장한 쿼리 하나 */
 export type MobileDbQuery = { source: string; sourceName: string; id: string; name: string; description: string; sql: string }
 /** 폰에서 실행한 결과: 결과마다 앞의 MOBILE_DB_ROWS 행까지. error.kind: blocked(조회가 아님), timeout, error(DB가 낸 오류) */
@@ -179,6 +183,10 @@ export type MobileCall =
   | { m: 'chatThread'; ws: string; message: string }
   | { m: 'post'; ws: string; channel: string; text: string; thread?: string; files?: string[] }
   | { m: 'markRead'; ws: string; channel: string }
+  /** 그 사람들(MobilePerson의 user, 8명까지)과의 DM을 연다. 이미 있으면 그것(→ { id }) */
+  | { m: 'openDm'; ws: string; users: string[] }
+  /** 메시지에 이모지 반응을 달거나(on) 뗀다 */
+  | { m: 'react'; ws: string; message: string; emoji: string; on: boolean }
   | { m: 'chatImage'; ws: string; message: string; index: number }
   /** @·#으로 고를 것(→ MobileTags. 채널은 channels에 있다) */
   | { m: 'tags'; ws: string }
@@ -200,6 +208,10 @@ export type MobileCall =
   | { m: 'refMessages'; ws: string; channel: string; since: string; query?: string }
   // 플러그인 탭: 폰에서 쓸 수 있는 플러그인(→ MobilePlugin[]). 지금은 데이터베이스의 저장한 쿼리
   | { m: 'plugins' }
+  /** 폰의 플러그인 화면이 부르는 명령(spec 14). PC의 plugin.call과 같고 폰 화면을 밝힌 플러그인만, 폰에서 하지 않는 일은 빼고 */
+  | { m: 'pluginCall'; plugin: string; command: string; args?: unknown }
+  /** 폰의 플러그인 화면이 받을 이벤트(→ ev 'plugin.event'). 권한과 열어 준 워크스페이스로 거른다. 같은 플러그인은 덮어쓴다 */
+  | { m: 'pluginSubscribe'; plugin: string; events: string[] }
   /** 저장한 쿼리(→ MobileDbQuery[]), 조회로만 실행(→ MobileDbResult) */
   | { m: 'dbQueries' }
   | { m: 'dbRun'; source: string; id: string }
@@ -296,7 +308,7 @@ export interface MobileFileInfo extends MobileFileRow {
 export type MobileRequest = { id: number; call: MobileCall }
 export type MobileReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: { code: string; user: string } }
 export type MobileEvent = {
-  ev: 'agent.changed' | 'agent.threads' | 'agent.schedules' | 'artifact.changed' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed' | 'theme'
+  ev: 'agent.changed' | 'agent.threads' | 'agent.schedules' | 'artifact.changed' | 'ai.approval' | 'ai.approvalClosed' | 'chat.changed' | 'ws.changed' | 'calendar.changed' | 'note.changed' | 'theme' | 'plugin.event'
   data: unknown
 }
 

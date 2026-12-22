@@ -1505,6 +1505,20 @@ export const CODES = {
     user: "The plugin couldn't use the project's work folder.",
     retryable: false,
   },
+  'PLUGIN-0053': {
+    meaning: '폰에서 플러그인 화면을 열거나 부르려는데 그 플러그인에 폰 화면이 없음(spec 14)',
+    when: '폰의 플러그인 탭에서 연 화면의 파일 요청(/plugin/<ID>/…)이나 명령: 설명서에 mobile 자리가 없거나, 꺼져 있거나, 문제(서명·파일 바뀜)로 멈춘 플러그인. reason: noMobile, off',
+    check: '설명서(plugin.json)에 mobile: { title, entry }가 있는지, 설정 > 플러그인에서 켜져 있는지. 폰 앱을 새로 고침해 플러그인 목록을 다시 읽는다',
+    user: "This plugin can't be used on the phone.",
+    retryable: false,
+  },
+  'PLUGIN-0054': {
+    meaning: '폰에서 연 플러그인 화면이 폰에서는 하지 않는 일을 부름(spec 14)',
+    when: '폰의 플러그인 화면이 krillspace.browser.*(PC의 앱 브라우저를 쓰는 일)나 krillspace.oauth.login(PC에서 브라우저를 열어 로그인)을 부름. command는 부른 것',
+    check: '정상 동작: 그 일은 PC의 플러그인 화면(설정 화면 등)에서 한다. 플러그인은 폰 화면에서 이 오류를 받으면 "PC에서 하세요"라고 알린다',
+    user: 'Do this on the PC.',
+    retryable: false,
+  },
   'WEB-0001': {
     meaning: '앱 브라우저에 열린 페이지가 없음',
     when: 'web.act 또는 주소 없는 web.view를 불렀는데 앱 브라우저 창이 없거나 빈 페이지임',

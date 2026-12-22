@@ -4,6 +4,7 @@ import { t } from '../shared/i18n'
 import type { AgentAttachment } from '../shared/api'
 import { MOBILE_UPLOAD_MAX, MOBILE_UPLOAD_PART, MOBILE_UPLOADS, toHex } from '../shared/mobileWire'
 import { filterCands, triggerQuery, type MentionCand } from '../shared/tags'
+import { emojiCands } from '../shared/emoji'
 import { rangeLabel, type RefLine } from '../shared/askRefs'
 import type { ConnState, MobileClient } from './client'
 
@@ -124,6 +125,7 @@ const PATHS: Record<string, ReactNode> = {
   database: <path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />,
   bookmark: <path d="M6 3h12v18l-6-4.5L6 21z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  smile: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" />,
   bellOff: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M3 3l18 18" />,
 }
 
@@ -150,6 +152,9 @@ export async function saveToPhone(file: File): Promise<boolean> {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
   return true
 }
+
+/** 폰 앱에 든 아이콘인가(플러그인이 밝힌 이름이 없으면 기본 아이콘을 쓴다) */
+export const hasIcon = (name: string): boolean => Object.prototype.hasOwnProperty.call(PATHS, name)
 
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS | string; size?: number }) {
   return (
@@ -326,10 +331,13 @@ export function Composer({
   tags,
   actions = [],
   refs,
+  fill,
   onSend,
 }: {
   placeholder: string
   disabled?: boolean
+  /** 바깥(플러그인 화면 등)이 채워 달라는 글. n이 바뀔 때마다 쓰던 글 아래에 붙인다(보내기는 사람이) */
+  fill?: { text: string; n: number }
   attach?: ReturnType<typeof useAttach> | null
   tags?: { people: MentionCand[]; refs: MentionCand[] }
   /** 단추로도 보인다 */
@@ -341,6 +349,14 @@ export function Composer({
   const [busy, setBusy] = useState(false)
   const [caret, setCaret] = useState(0)
   const area = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (!fill) return
+    setText((x) => {
+      const next = x.trim() ? `${x.replace(/\s+$/, '')}\n${fill.text}` : fill.text
+      setCaret(next.length)
+      return next
+    })
+  }, [fill?.n])
   /** 다음에 그린 뒤 커서를 둘 자리 */
   const moveTo = useRef<number | null>(null)
   useLayoutEffect(() => {
@@ -351,9 +367,10 @@ export function Composer({
     area.current?.setSelectionRange(pos, pos)
   })
   const q = disabled || !tags ? null : triggerQuery(text, caret)
-  const hits = !q || q.sigil === ':' ? [] : filterCands(q.sigil === '@' ? tags!.people : tags!.refs, q.query)
+  const hits = !q ? [] : q.sigil === ':' ? emojiCands(q.query) : filterCands(q.sigil === '@' ? tags!.people : tags!.refs, q.query)
   const choose = (c: MentionCand) => {
-    const s = `${q!.sigil}${c.name} `
+    // :이름은 이모지로 바뀐다
+    const s = c.insert ?? `${q!.sigil}${c.name} `
     setText(text.slice(0, q!.from) + s + text.slice(caret))
     moveTo.current = q!.from + s.length
     setCaret(moveTo.current)
@@ -405,9 +422,8 @@ export function Composer({
         // 누를 때 입력 칸이 초점을 잃지 않게(자판이 내려갔다 올라오지 않는다)
         <ul className="m-tags" role="listbox" data-testid="m-tags" onMouseDown={(e) => e.preventDefault()}>
           {hits.map((c) => (
-            <li key={c.name} role="option" aria-selected={false} onClick={() => choose(c)}>
-              {q!.sigil}
-              {c.name} <small>{c.hint}</small>
+            <li key={`${c.name}${c.insert ?? ''}`} role="option" aria-selected={false} onClick={() => choose(c)}>
+              {c.insert ? `${c.insert} :${c.name}` : `${q!.sigil}${c.name}`} {!c.insert && <small>{c.hint}</small>}
             </li>
           ))}
           {todo.map((a) => (

@@ -19,6 +19,7 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AgentThread, AiConfigView, AiInspect, CalendarEventsView, ChannelInfo, ChatGroup, ChatMessage, ChatPage, FileHit, LinkTarget, MemberInfo, MobileDevice, MobileStatus, MobileVia, NoteDoc, NoteMeta, WorkspaceInfo, WsNoteDoc, WsNoteInfo } from '../../shared/api'
 import type { ChannelForm } from '../../shared/forms'
+import { EVENT_PERMISSIONS, type PluginInfo } from '../../shared/plugins'
 import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/notelink'
 import { taskPrompt } from '../../shared/agentPrompt'
 import type { RunResult } from '../db/session'
@@ -120,6 +121,8 @@ export interface MobileDeps {
   post?: PushPost
   /** 시험용 푸시 서버의 출처 */
   pushOrigin?: string
+  /** 플러그인의 폰 화면 파일(spec 14, plugins/manager.ts의 serveMobile). 없으면 폰에서 플러그인 화면을 띄우지 않는다 */
+  pluginFile?(id: string, rel: string): { status: number; headers: Record<string, string>; body: Buffer | string }
   /** 폰에 보일 이 PC의 이름 */
   pcName(): string
   /** 지금 언어 */
@@ -208,6 +211,8 @@ interface Conn {
   dead?: boolean
   /** 올리는 중인 파일(조각). 연결이 끊기면 버린다 */
   uploads: Map<string, { parts: Buffer[]; bytes: number }>
+  /** 폰의 플러그인 화면이 받겠다고 한 이벤트(플러그인 ID → 이벤트 이름, 열어 준 워크스페이스) */
+  plugins?: Map<string, { events: Set<string>; workspaces: string[] }>
 }
 
 /** 폰에 보이는 노트 목록의 길이, 노트 본문의 상한(글자) */
@@ -254,6 +259,12 @@ export class MobileGateway {
       else if (e.name === 'note.changed' || e.name === 'note.created' || e.name === 'note.renamed') this.broadcast({ ev: 'note.changed', data: { id: e.meta.id } })
       else if (e.name === 'note.deleted') this.broadcast({ ev: 'note.changed', data: { id: e.id } })
       else if (e.name === 'theme.changed') this.broadcast({ ev: 'theme', data: { theme: e.theme } })
+      // 폰의 플러그인 화면이 받겠다고 한 것(PC의 플러그인 화면과 같이, 열어 준 워크스페이스의 것만)
+      for (const c of this.conns)
+        for (const [plugin, sub] of c.plugins ?? []) {
+          const ws = (e as { ws?: unknown }).ws
+          if (sub.events.has(e.name) && (typeof ws !== 'string' || sub.workspaces.includes(ws))) this.send(c, { ev: 'plugin.event', data: { plugin, event: e } } satisfies MobileEvent)
+        }
     })
   }
 
@@ -605,6 +616,19 @@ export class MobileGateway {
   asset(path: string, gzip: boolean): AssetReply {
     const viewer = this.d.viewerDir ? VIEWER_FILE.exec(path)?.[1] : undefined
     if (viewer) return this.file(this.d.viewerDir!, viewer, VIEWER_TYPES, gzip, { 'Content-Security-Policy': viewer === ARTIFACT_PAGE ? `${artifactCsp("'self'")}; frame-ancestors 'self'` : VIEWER_CSP, 'Access-Control-Allow-Origin': '*' })
+    // 플러그인의 폰 화면(spec 14): 웹 앱 안의 격리 프레임이 읽는다. 폰 화면을 밝힌 켜진 플러그인의 파일만(manager가 다시 본다)
+    const plug = this.d.pluginFile ? /^\/plugin\/([a-z][a-z0-9]{1,30})\/([A-Za-z0-9._\/-]{1,200})$/.exec(path) : null
+    if (plug) {
+      if (plug[2].split('/').some((x) => !x || x === '.' || x === '..')) return NOT_FOUND()
+      try {
+        const r = this.d.pluginFile!(plug[1], plug[2])
+        return { status: r.status, headers: { ...r.headers, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }, body: typeof r.body === 'string' ? Buffer.from(r.body) : r.body }
+      } catch (e) {
+        // 폰에는 '없음'으로만 답한다. 왜 못 줬는지는 PC 기록에
+        this.d.log.warn('mobile.plugin.refused', { plugin: plug[1], code: e instanceof AppError ? e.code : 'CORE-0003', reason: e instanceof AppError ? String(e.context['reason'] ?? '') : '' })
+        return NOT_FOUND()
+      }
+    }
     const name = path === '/' ? 'index.html' : /^\/(assets\/[\w.-]+|manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.exec(path)?.[1]
     return name ? this.file(this.d.staticDir, name, TYPES, gzip, { 'Content-Security-Policy': CSP, 'X-Frame-Options': 'DENY' }) : NOT_FOUND()
   }
@@ -915,6 +939,17 @@ export class MobileGateway {
         if (!text && !files) throw new AppError('CORE-0002', { command: 'mobile.post' })
         return exec('chat.post', { ws: call.ws, channel: call.channel, text, ...(call.thread ? { thread: call.thread } : {}), ...(files ? { files } : {}) })
       }
+      case 'openDm': {
+        const users = Array.isArray(call.users) ? call.users.filter((u): u is string => typeof u === 'string' && u.length > 0 && u.length <= 64) : []
+        if (!users.length || users.length !== call.users.length || users.length > 8) throw new AppError('CORE-0002', { command: 'mobile.openDm' })
+        const ch = (await exec('chat.openDm', { ws: call.ws, users })) as ChannelInfo
+        return { id: ch.id }
+      }
+      case 'react': {
+        if (typeof call.emoji !== 'string' || !call.emoji || call.emoji.length > 16) throw new AppError('CORE-0002', { command: 'mobile.react' })
+        await exec('chat.react', { ws: call.ws, message: call.message, emoji: call.emoji, on: call.on !== false })
+        return null
+      }
       case 'markRead': {
         await exec('chat.markRead', { ws: call.ws, channel: call.channel })
         // 읽지 않은 수(아래 탭의 배지)를 폰이 다시 읽게 한다
@@ -972,8 +1007,31 @@ export class MobileGateway {
       }
       // ── 플러그인 탭 ──
       case 'plugins': {
-        const list = (await exec('plugin.list', {})) as { id: string; name: string; enabled: boolean }[]
-        return list.filter((p) => p.id === 'db' && p.enabled).map((p): MobilePlugin => ({ id: 'db', name: p.name }))
+        // 기본 제공 데이터베이스(앱이 그린다)와, 폰 화면을 밝힌 켜진 플러그인(PC가 주는 화면을 띄운다)
+        const list = (await exec('plugin.list', {})) as PluginInfo[]
+        return list
+          .filter((p) => p.active && !p.problem && ((p.id === 'db' && p.signature === 'builtin') || p.places.mobile))
+          .map((p): MobilePlugin =>
+            p.id === 'db' && p.signature === 'builtin'
+              ? { id: 'db', name: p.name, builtin: true }
+              : { id: p.id, name: p.name, title: p.places.mobile!.title, ...(p.places.mobile!.icon ? { icon: p.places.mobile!.icon } : {}), entry: p.places.mobile!.entry, permissions: p.permissions, workspaces: p.workspaces },
+          )
+      }
+      case 'pluginCall': {
+        const plugin = s(call.plugin, 31)
+        const command = s(call.command, 80)
+        if (!plugin || !command) throw new AppError('CORE-0002', { command: 'mobile.pluginCall' })
+        return exec('plugin.call', { plugin, command, args: call.args ?? {} })
+      }
+      case 'pluginSubscribe': {
+        const plugin = s(call.plugin, 31)
+        if (!plugin || !Array.isArray(call.events)) throw new AppError('CORE-0002', { command: 'mobile.pluginSubscribe' })
+        const p = ((await exec('plugin.list', {})) as PluginInfo[]).find((x) => x.id === plugin && x.active && x.places.mobile)
+        if (!p) throw new AppError('PLUGIN-0053', { plugin, reason: 'noMobile' })
+        // PC의 플러그인 화면과 같이: 허락한 권한의 이벤트만
+        const events = new Set(call.events.slice(0, 32).filter((x): x is string => typeof x === 'string' && !!EVENT_PERMISSIONS[x] && p.permissions.includes(EVENT_PERMISSIONS[x])))
+        ;(c.plugins ??= new Map()).set(plugin, { events, workspaces: p.workspaces })
+        return { events: [...events] }
       }
       case 'dbQueries':
         return ((await exec('db.savedQueries', {})) as MobileDbQuery[]).map((q): MobileDbQuery => ({ source: q.source, sourceName: q.sourceName, id: q.id, name: q.name, description: q.description, sql: q.sql }))

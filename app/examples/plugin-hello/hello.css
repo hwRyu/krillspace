@@ -4,6 +4,11 @@ h2 { font-size: 14px; margin: 20px 0 8px; }
 .faint { color: #777; }
 input { padding: 6px 8px; margin: 0 8px; }
 button { padding: 6px 12px; }
+/* 폰 화면: 입력 칸 글자가 16px보다 작으면 폰이 화면을 확대한다. 누르기 쉽게 단추를 키운다 */
+@media (max-width: 480px) {
+  body { margin: 16px; }
+  input, button { font-size: 16px; min-height: 40px; }
+}
 @media (prefers-color-scheme: dark) {
   body { color: #ddd; background: #1e1e1e; }
 }

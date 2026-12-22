@@ -186,6 +186,7 @@ export function registerPlugins(m: PluginManager, commands: CommandRegistry, d: 
     quiet: true,
     // project: 업무 자리에 놓인 화면이면 그 업무(앱의 화면이 넣는다. 플러그인 틀은 고치지 못한다)
     args: z.object({ plugin: id, command: z.string().min(1).max(80), args: z.unknown().optional(), project: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional() }),
-    run: (a, ctx) => m.call(a.plugin, a.command, a.args ?? {}, ctx.opId, a.project),
+    // 폰 통로(source mobile)로 온 것은 폰의 플러그인 화면이 부른 것이다(spec 14)
+    run: (a, ctx) => m.call(a.plugin, a.command, a.args ?? {}, ctx.opId, a.project, ctx.source === 'mobile' ? 'mobile' : undefined),
   })
 }

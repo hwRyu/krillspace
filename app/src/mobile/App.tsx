@@ -162,7 +162,7 @@ function Shell({ tab, setTab, error, clearError, chatTarget, noteTarget, fileTar
         <FilesTab target={fileTarget} onGive={(file) => (setGiven({ file, n: Date.now() }), setTab('work'))} />
       </div>
       <div className="m-tab" hidden={tab !== 'plugins'}>
-        <PluginsTab />
+        <PluginsTab shown={tab === 'plugins'} onDraft={(text) => (setGiven({ text, n: Date.now() }), setTab('work'))} />
       </div>
       <nav className="m-nav">
         {TABS.map((x) => (

@@ -53,6 +53,19 @@ function setup(dir = tmp()) {
   reg('chat.stageFile', (a) => ({ id: 'f'.repeat(64), name: a.name, size: Buffer.from(String(a.data), 'base64').length, type: a.type ?? '', image: false }))
   reg('ws.list', () => [{ id: 'w1', name: '팀', phase: 'active', aiAccess: true }, { id: 'w2', name: '옛 팀', phase: 'locked', aiAccess: true }, { id: 'w3', name: 'AI 꺼짐', phase: 'active' }].slice(0, aiOff ? 3 : 2))
   reg('chat.unread', () => [{ ws: 'w1', unread: 3, mentions: 1 }])
+  reg('chat.openDm', () => ({ id: 'd9', kind: 'dm', name: '홍길동' }))
+  reg('chat.react', () => null)
+  // 플러그인: 기본 제공 db, 폰 화면이 있는 hello(노트 이벤트 권한), 폰 화면이 없는 desk, 꺼진 off
+  const place = (title: string) => ({ title, entry: 'index.html' })
+  reg('plugin.list', () => [
+    { id: 'db', name: 'Databases', enabled: true, active: true, signature: 'builtin', places: {}, permissions: [], workspaces: [] },
+    { id: 'hello', name: 'Hello', enabled: true, active: true, signature: 'none', places: { mobile: { ...place('인사'), icon: 'smile' } }, permissions: ['notes.read'], workspaces: ['w1'] },
+    { id: 'desk', name: 'Desk', enabled: true, active: true, signature: 'none', places: { app: place('d') }, permissions: [], workspaces: [] },
+    { id: 'off', name: 'Off', enabled: false, active: false, signature: 'none', places: { mobile: place('o') }, permissions: [], workspaces: [] },
+    // 켜져 있어도 돌 수 없는 것(개발자 모드를 끈 뒤의 서명 없는 플러그인)은 보이지 않는다
+    { id: 'unsigned', name: 'Unsigned', enabled: true, active: false, signature: 'unsigned', places: { mobile: place('u') }, permissions: [], workspaces: [] },
+  ])
+  reg('plugin.call', (a) => ({ echo: a }))
   reg('chat.channels', () => [
     { id: 'c1', kind: 'public', name: '일반', unread: 2, mentions: 0, lastAt: 1, canPost: true, ready: true, description: '', tabs: [{ id: 'x' }] },
     { id: 'c3', kind: 'private', name: '비밀', unread: 0, mentions: 0, lastAt: 5, canPost: true, description: '', left: !aiOff, aiHidden: true, members: [{ user: 'u1', name: '나' }] },
@@ -118,7 +131,11 @@ function setup(dir = tmp()) {
   writeFileSync(join(staticDir, 'index.html'), '<!doctype html><p>mobile</p>')
   writeFileSync(join(staticDir, 'assets', 'app.js'), 'console.log(1)')
   const file = new JsonFile<MobileFile>(join(dir, 'mobile.json'), () => ({ v: 1 }), logger.module('mobile'))
-  const gw = new MobileGateway({ file, secrets, log: logger.module('mobile'), commands, bus, staticDir, viewerDir, address: () => '127.0.0.1', pcName: () => 'my-pc', lang: () => 'ko' })
+  const pluginFile = (id: string, rel: string) => {
+    if (id !== 'hello' || rel !== 'index.html') throw new AppError('PLUGIN-0012', { plugin: id })
+    return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'" }, body: '<p>hello</p>' }
+  }
+  const gw = new MobileGateway({ file, secrets, log: logger.module('mobile'), commands, bus, staticDir, viewerDir, pluginFile, address: () => '127.0.0.1', pcName: () => 'my-pc', lang: () => 'ko' })
   open.push(gw)
   const logText = () => readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join('')
   return { gw, bus, calls, dir, file, logText, setRunning: (r?: AgentRun) => (running = r), steerFails: (why?: string) => (steerFail = why), addAiOff: () => (aiOff = true) }
@@ -342,8 +359,48 @@ describe('폰의 태그·양식·예약', () => {
     await a.call({ m: 'postForm', ws: 'w1', channel: 'c1', form: 'f', values: { a: '내일', b: true }, thread: 'm1' })
     expect(t.calls.at(-1)).toEqual({ id: 'chat.postForm', source: 'mobile', args: { ws: 'w1', channel: 'c1', form: 'f', values: { a: '내일', b: true }, thread: 'm1' } })
     expect((await a.call({ m: 'pressButton', ws: 'w1', message: 'm5', button: 'ok' })).value).toEqual({ links: ['https://example.com/'], forms: [] })
+    // DM을 열면 채널 ID만 돌려준다. 사람이 없거나 9명이면 받지 않는다
+    expect((await a.call({ m: 'openDm', ws: 'w1', users: ['u2'] })).value).toEqual({ id: 'd9' })
+    expect(t.calls.at(-1)).toEqual({ id: 'chat.openDm', source: 'mobile', args: { ws: 'w1', users: ['u2'] } })
+    expect((await a.call({ m: 'openDm', ws: 'w1', users: [] })).error?.code).toBe('CORE-0002')
+    expect((await a.call({ m: 'openDm', ws: 'w1', users: Array.from({ length: 9 }, (_, i) => `u${i}`) })).error?.code).toBe('CORE-0002')
+    // 이모지 반응은 달고 뗀다
+    await a.call({ m: 'react', ws: 'w1', message: 'm1', emoji: '👍', on: false })
+    expect(t.calls.at(-1)).toEqual({ id: 'chat.react', source: 'mobile', args: { ws: 'w1', message: 'm1', emoji: '👍', on: false } })
+    expect((await a.call({ m: 'react', ws: 'w1', message: 'm1', emoji: '', on: true })).error?.code).toBe('CORE-0002')
     // 양식을 만들고 고치는 것은 폰에서 부를 수 없다
     expect((await a.call({ m: 'saveForm', ws: 'w1', channel: 'c1' } as never)).error?.code).toBe('MOBILE-0007')
+    a.ws.close()
+  })
+
+  it('플러그인 탭: 기본 제공 db와 폰 화면이 있는 켜진 플러그인만, 명령은 PC의 plugin.call로, 이벤트는 권한과 열어 준 워크스페이스 안의 것만', async () => {
+    const t = setup()
+    const st = await t.gw.pair('op')
+    const base = st.pairing!.url.split('/#')[0]
+    const a = await connect(base, parsePairing(new URL(st.pairing!.url).hash)!)
+    await a.welcome()
+    expect((await a.call({ m: 'plugins' })).value).toEqual([
+      { id: 'db', name: 'Databases', builtin: true },
+      { id: 'hello', name: 'Hello', title: '인사', icon: 'smile', entry: 'index.html', permissions: ['notes.read'], workspaces: ['w1'] },
+    ])
+    expect((await a.call({ m: 'pluginCall', plugin: 'hello', command: 'note.list', args: { q: 1 } })).value).toEqual({ echo: { plugin: 'hello', command: 'note.list', args: { q: 1 } } })
+    expect(t.calls.at(-1)).toMatchObject({ id: 'plugin.call', source: 'mobile' })
+    expect((await a.call({ m: 'pluginCall', plugin: '', command: 'x' })).error?.code).toBe('CORE-0002')
+    // 권한이 없는 이벤트는 받지 않는다. 폰 화면이 없거나 꺼진 플러그인은 PLUGIN-0053
+    expect((await a.call({ m: 'pluginSubscribe', plugin: 'hello', events: ['note.created', 'chat.message', 7] as never })).value).toEqual({ events: ['note.created'] })
+    expect((await a.call({ m: 'pluginSubscribe', plugin: 'desk', events: [] })).error?.code).toBe('PLUGIN-0053')
+    expect((await a.call({ m: 'pluginSubscribe', plugin: 'off', events: [] })).error?.code).toBe('PLUGIN-0053')
+    expect((await a.call({ m: 'pluginSubscribe', plugin: 'unsigned', events: [] })).error?.code).toBe('PLUGIN-0053')
+    t.bus.emit({ name: 'note.created', meta: { id: 'n1' } } as never)
+    const ev = await waitFor(() => a.frames.find((f) => (f as { ev?: string }).ev === 'plugin.event') as { data: { plugin: string; event: { name: string } } } | undefined)
+    expect(ev.data).toMatchObject({ plugin: 'hello', event: { name: 'note.created', meta: { id: 'n1' } } })
+    // 화면 파일은 웹 앱과 같은 길로 받는다. 없는 것·폴더 밖은 404
+    const r = await fetch(`${base}/plugin/hello/index.html`)
+    expect(r.status).toBe(200)
+    expect(await r.text()).toBe('<p>hello</p>')
+    expect(r.headers.get('cache-control')).toBe('no-store')
+    expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'self'")
+    for (const p of ['hello/none.html', 'desk/index.html', 'hello/../mobile.json', 'hello/a//b.html', 'Hello/index.html']) expect((await fetch(`${base}/plugin/${p}`)).status).toBe(404)
     a.ws.close()
   })
 

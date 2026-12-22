@@ -363,11 +363,19 @@ export interface PluginPreview {
 }
 
 /** 설명서(plugin.json) 형식의 판. 설명서의 spec이 이보다 크면 설치하지 않는다(더 새 앱이 필요한 플러그인) */
-export const PLUGIN_SPEC = 13
+export const PLUGIN_SPEC = 14
 
-export type PluginPlace = 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
+export type PluginPlace = 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer' | 'mobile'
 /** 자리의 순서(목록과 설치 창에 이 순서로 보인다) */
-export const PLUGIN_PLACES: readonly PluginPlace[] = ['settings', 'app', 'channelTab', 'projectTab', 'workPanel', 'projectSettings', 'threadWidget', 'composer']
+export const PLUGIN_PLACES: readonly PluginPlace[] = ['settings', 'app', 'channelTab', 'projectTab', 'workPanel', 'projectSettings', 'threadWidget', 'composer', 'mobile']
+
+/**
+ * 폰의 플러그인 화면(spec 14)이 부르지 못하는 것: PC의 앱 브라우저를 쓰는 일과 PC에서 브라우저를 열어 하는 로그인.
+ * 폰 앞의 사람은 PC 화면을 볼 수 없다. PC에서 승인이 필요한 명령도 폰에서는 묻지 않고 거절한다(CORE-0013)
+ */
+export function mobileBlocked(command: string): boolean {
+  return command.startsWith('krillspace.browser.') || command === 'krillspace.oauth.login'
+}
 
 /** 입력 칸 확장이 놓일 수 있는 곳: 작업 탭의 맡기는 칸, 채팅의 입력 칸, 노트 편집기 */
 export type ComposerWhere = 'work' | 'chat' | 'note'
@@ -416,6 +424,8 @@ export interface PluginPlaces {
   threadWidget?: { title: string; entry: string; height: number }
   /** 입력 칸 확장. 입력 칸 옆(첨부 옆) 플러그인 단추로 창을 띄우고, 플러그인이 draft로 입력 칸을 채운다(보내기는 사람이) */
   composer?: { title: string; entry: string; icon?: string; in: ComposerWhere[] }
+  /** 폰 화면(spec 14). 폰 아래 탭의 "플러그인"에 보이고, 누르면 전체 화면으로 뜬다. PC가 웹 페이지로 주고, 명령은 PC에서 돈다 */
+  mobile?: { title: string; entry: string; icon?: string }
 }
 /** 앱 탭의 아이콘으로 쓸 수 있는 이름(앱에 든 아이콘만. 플러그인의 그림 파일은 앱 화면에 그리지 않는다) */
 export const PLUGIN_ICONS = ['plugins', 'calendar', 'chat', 'notes', 'file', 'files', 'todo', 'table', 'code', 'link', 'search', 'globe', 'terminal', 'agent', 'bell', 'history', 'layers', 'list', 'share', 'smile', 'database'] as const

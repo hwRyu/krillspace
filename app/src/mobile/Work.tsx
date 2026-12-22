@@ -19,7 +19,8 @@ import type { MobileSlash } from '../shared/mobileWire'
 type Project = { id: string; name: string }
 
 /** 파일 탭에서 AI에게 맡긴 PC의 파일(이미 첨부로 올라 있다) */
-export type Given = { file: AgentAttachment; n: number }
+/** 작업 탭의 새 대화에 넘기는 것: 파일 탭에서 맡긴 파일, 또는 플러그인 화면이 채워 달라는 글 */
+export type Given = { file?: AgentAttachment; text?: string; n: number }
 
 const PROJECT_KEY = 'krillspace-mobile-project'
 
@@ -246,6 +247,7 @@ function Conversation({ project, id, given, onOpen, onLabel, models, onModels }:
             return <RefPicker sigil={sigil} places={places} onPick={onPick} onBack={onBack} />
           },
         }}
+        fill={given?.text ? { text: given.text, n: given.n } : undefined}
         onSend={send}
       />
       {models && thread && (

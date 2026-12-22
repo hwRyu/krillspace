@@ -1759,6 +1759,8 @@ async function main() {
     bus,
     staticDir: join(__dirname, '../mobile'),
     viewerDir: join(__dirname, '../viewer'),
+    // 플러그인의 폰 화면(spec 14)
+    pluginFile: (id, rel) => plugins.serveMobile(id, rel),
     ...(process.env['KRILLSPACE_MOBILE_HOST'] ? { address: () => process.env['KRILLSPACE_MOBILE_HOST'] } : {}),
     cert: () => tailnetCert(),
     // 앱 창을 보고 있고 1분 안에 이 PC를 만졌으면 폰에 알리지 않는다(시험용 푸시 서버를 쓰면 늘 알린다)

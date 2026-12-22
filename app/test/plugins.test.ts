@@ -389,6 +389,54 @@ describe('권한', () => {
   })
 })
 
+describe('폰 화면(spec 14)', () => {
+  const MOBILE = { ...PANEL, spec: PLUGIN_SPEC, permissions: ['notes.read', 'browser:https://wiki.example.com'], mobile: { title: '인사', entry: 'm.html', icon: 'smile' } }
+  const mobile = (s: Awaited<ReturnType<typeof setup>>, command: string, args: unknown = {}) => s.commands.execute('plugin.call', { plugin: 'hello', command, args }, { opId: 'op', source: 'mobile' })
+
+  it('설명서가 mobile을 받고 자리에 넣는다. 폰에서는 폰 화면이 있는 플러그인의 명령만, PC 화면이 있어야 하는 일은 막는다', async () => {
+    expect(placesOf(manifestSchema.parse(MOBILE)).mobile).toMatchObject({ title: '인사', entry: 'm.html', icon: 'smile' })
+    // 자리가 mobile 하나뿐이어도 된다
+    expect(manifestSchema.safeParse({ id: 'phone', name: 'm', version: '1.0.0', spec: PLUGIN_SPEC, mobile: { title: 'm', entry: 'm.html' } }).success).toBe(true)
+    const s = await setup()
+    await s.install(bundle(PANEL, { 'index.html': 'x' }))
+    s.store.create('하나', '내용')
+    // 폰 화면이 없는 플러그인은 폰에서 아무것도 못 부른다(PC에서는 된다)
+    expect(await code(mobile(s, 'note.list'))).toBe('PLUGIN-0053')
+    expect(((await s.ui('plugin.call', { plugin: 'hello', command: 'note.list' })) as unknown[]).length).toBe(1)
+    expect(() => s.m.serveMobile('hello', 'index.html')).toThrow(expect.objectContaining({ code: 'PLUGIN-0053' }))
+    await s.ui('plugin.remove', { id: 'hello' })
+    await s.install(bundle(MOBILE, { 'm.html': '<p>폰</p>', 'index.html': 'x' }))
+    expect(((await mobile(s, 'note.list')) as unknown[]).length).toBe(1)
+    expect(await mobile(s, 'krillspace.locale')).toBeTruthy()
+    // 권한이 있어도 앱 브라우저·로그인은 PC에서
+    expect(await code(mobile(s, 'krillspace.browser.read', { url: 'https://wiki.example.com/' }))).toBe('PLUGIN-0054')
+    expect(await code(mobile(s, 'krillspace.oauth.login', { name: 'x' }))).toBe('PLUGIN-0054')
+    // 권한 검사는 PC와 같다
+    expect(await code(mobile(s, 'note.create', { title: 'x' }))).toBe('PLUGIN-0006')
+    // 꺼지면 폰 화면 파일도 주지 않는다
+    await s.ui('plugin.enable', { id: 'hello', on: false })
+    expect(await code(mobile(s, 'note.list'))).toBe('PLUGIN-0004')
+    expect(() => s.m.serveMobile('hello', 'm.html')).toThrow(expect.objectContaining({ code: 'PLUGIN-0053' }))
+  })
+
+  it('폰 화면 파일은 폰 웹 앱과 같은 출처로: CORS는 격리 프레임(null)에만, CSP는 self와 폰 웹 앱 안의 프레임만', async () => {
+    const s = await setup()
+    await s.install(bundle(MOBILE, { 'm.html': '<p>폰</p>', 'index.html': 'x', 'a/b.js': 'x()' }))
+    const r = s.m.serveMobile('hello', 'm.html')
+    expect(r.status).toBe(200)
+    expect(await text(r.body)).toBe('<p>폰</p>')
+    expect(r.headers['Access-Control-Allow-Origin']).toBe('null')
+    const csp = r.headers['Content-Security-Policy']
+    expect(csp).toContain("frame-ancestors 'self'")
+    expect(csp).toContain("script-src 'self'")
+    expect(csp).not.toContain('krillspace-plugin:')
+    expect(s.m.serveMobile('hello', 'a/b.js').headers['Content-Security-Policy']).toBeUndefined()
+    // 폴더 밖과 없는 파일은 주지 않는다(폰 통로는 둘 다 '없음'으로 답한다)
+    expect(() => s.m.serveMobile('hello', '../x.html')).toThrow(expect.objectContaining({ code: 'PLUGIN-0012' }))
+    expect(() => s.m.serveMobile('hello', 'none.html')).toThrow()
+  })
+})
+
 describe('코드 플러그인', () => {
   const CODE = { id: 'counter', name: '세기', version: '0.1.0', permissions: ['notes.read'], main: 'main.js', commands: [{ name: 'count', title: '노트 세기', readOnly: true, help: '노트 수를 센다' }, { name: 'bad', title: '실패' }] }
 

@@ -152,6 +152,8 @@ export const manifestSchema = z
     composer: z
       .object({ title: text(40), entry: page, icon: z.string().regex(/^[a-zA-Z]{1,20}$/).optional(), in: z.array(z.enum(COMPOSER_WHERE as unknown as [ComposerWhere, ...ComposerWhere[]])).min(1).max(3) })
       .optional(),
+    /** 폰 화면형(spec 14): 폰의 플러그인 탭에 보이는 화면. icon은 app과 같다 */
+    mobile: z.object({ title: text(40), entry: page, icon: z.string().regex(/^[a-zA-Z]{1,20}$/).optional() }).optional(),
     /** 코드 플러그인: 화면 없이 따로 도는 스크립트 */
     main: z.string().regex(REL_PATH).refine((p) => p.endsWith('.js')).optional(),
     /** 코드 플러그인이 앱에 더하는 명령 */
@@ -200,7 +202,7 @@ export const manifestSchema = z
       .refine((o) => Object.keys(o).length <= MAX_PLUGIN_KEYS, { message: 'keysCount' })
       .optional(),
   })
-  .refine((m) => m.panel || m.settings || m.app || m.channelTab || m.projectTab || m.workPanel || m.projectSettings || m.threadWidget || m.composer || m.main || m.ai, { message: 'empty' })
+  .refine((m) => m.panel || m.settings || m.app || m.channelTab || m.projectTab || m.workPanel || m.projectSettings || m.threadWidget || m.composer || m.mobile || m.main || m.ai, { message: 'empty' })
   .refine((m) => !(m.ai?.dir || m.ai?.instructions) || m.permissions.includes('ai.extend'), { message: 'aiExtendPermission' })
   .refine((m) => !m.ai?.mcp || m.permissions.includes('ai.mcp'), { message: 'aiMcpPermission' })
   // 훅(spec 9)은 ai.dir의 hooks/hooks.json에 둔다. 그 파일이 있는지는 설치할 때 본다(manager.inspect)
@@ -259,6 +261,7 @@ export function placesOf(m: Manifest): PluginPlaces {
     ...(m.projectSettings ? { projectSettings: { title: m.projectSettings.title ?? m.name, entry: m.projectSettings.entry } } : {}),
     ...(m.threadWidget ? { threadWidget: { title: m.threadWidget.title, entry: m.threadWidget.entry, height: m.threadWidget.height } } : {}),
     ...(m.composer ? { composer: { title: m.composer.title, entry: m.composer.entry, ...(m.composer.icon ? { icon: m.composer.icon } : {}), in: [...new Set(m.composer.in)] } } : {}),
+    ...(m.mobile ? { mobile: { title: m.mobile.title, entry: m.mobile.entry, ...(m.mobile.icon ? { icon: m.mobile.icon } : {}) } } : {}),
   }
 }
 
@@ -314,8 +317,8 @@ export function netOrigins(granted: readonly string[]): string[] {
 }
 
 /** 플러그인 문서의 CSP. 자기 파일과 허락한 바깥 출처에만 닿는다 */
-export function pluginCsp(id: string, granted: readonly string[]): string {
-  const self = `krillspace-plugin://${id}`
+/** self: 플러그인 파일의 출처. PC는 krillspace-plugin://<ID>, 폰은 PC가 주는 웹 앱과 같은 출처('self') */
+export function pluginCsp(id: string, granted: readonly string[], self = `krillspace-plugin://${id}`): string {
   const net = netOrigins(granted)
   return [
     "default-src 'none'",

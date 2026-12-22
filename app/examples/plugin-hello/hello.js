@@ -1,4 +1,4 @@
-// Hello 플러그인의 화면. 한 문서를 모든 자리(설정 화면, 앱 탭, 채널 탭, 작업 탭의 업무 탭·옆 칸·업무별 설정·대화 위 위젯, 입력 칸 확장)에서 같이 쓴다.
+// Hello 플러그인의 화면. 한 문서를 모든 자리(설정 화면, 앱 탭, 채널 탭, 작업 탭의 업무 탭·옆 칸·업무별 설정·대화 위 위젯, 입력 칸 확장, 폰 화면)에서 같이 쓴다.
 // 앱과는 postMessage로만 말한다. 받은 글은 textContent로만 그린다(innerHTML을 쓰지 않는다).
 'use strict'
 
@@ -25,14 +25,15 @@ function where(place, context) {
   if (place === 'channelTab') return `Channel tab · channel ${String(context.channel).slice(0, 8)}`
   if (place === 'projectTab') return `Project tab · project ${String(context.project).slice(0, 8)}`
   if (place === 'workPanel') return `Side panel · project ${String(context.project || '-').slice(0, 8)}`
+  if (place === 'mobile') return 'Phone'
   return place === 'app' ? 'App tab' : 'Settings page'
 }
 
 async function start(init) {
-  // init.place: 이 화면이 놓인 자리. 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
+  // init.place: 이 화면이 놓인 자리. 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer' | 'mobile'
   $('where').textContent = where(init.place, init.context)
-  // 입력 칸을 채우는 단추(채우기만 한다. 보내기는 사람이 누른다). 작업 탭의 자리와 입력 칸 확장에서만
-  $('ask').hidden = !['projectTab', 'workPanel', 'threadWidget', 'composer'].includes(init.place)
+  // 입력 칸을 채우는 단추(채우기만 한다. 보내기는 사람이 누른다). 작업 탭의 자리, 입력 칸 확장, 폰 화면(폰의 작업 탭 입력 칸)에서만
+  $('ask').hidden = !['projectTab', 'workPanel', 'threadWidget', 'composer', 'mobile'].includes(init.place)
   if (init.place === 'composer') $('ask').textContent = 'Insert the greeting'
   composer = init.place === 'composer'
   // 설정은 설정 화면에서만 바꾼다

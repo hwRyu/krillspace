@@ -1,4 +1,4 @@
-# Krillspace Plugin Development Guide (spec 13)
+# Krillspace Plugin Development Guide (spec 14)
 
 [한국어](Krillspace%20Plugin%20Guide.ko.md)
 
@@ -9,7 +9,9 @@ This document is all you need to build a Krillspace plugin. You can read it your
 > The app's commands and other plugins' tools are listed in full, with all arguments, in **Appendix: all commands you can call** at the very end. Code that calls a command must use the names and arguments from that appendix exactly.
 > When you are done, check the checklist in chapter 15 item by item.
 
-- Basis of this document: manifest format `spec` **13**. Added in version 13: `krillspace.browser.shot`, which takes a picture of a page in the app browser and returns it or saves it in the project's work folder ("Taking pictures of web pages" in chapter 7). The app's AI tools that skills and guidelines can ask for (page pictures, showing pictures and documents, artifacts) are listed in "App tools you can ask the AI to use" in chapter 10.
+- Basis of this document: manifest format `spec` **14**. Added in version 14: the `mobile` screen, which can also be used on the phone (chapter 3, and "Phone screen" in chapter 5). It shows in the "Plugins" tab at the bottom of a phone connected with Phone connection, and the plugin runs on the PC.
+  - **Version 14 items install from Krillspace 0.2.45.** If the plugin must install on an older app, set `spec` to 13 and leave out `mobile`.
+- Added in version 13: `krillspace.browser.shot`, which takes a picture of a page in the app browser and returns it or saves it in the project's work folder ("Taking pictures of web pages" in chapter 7). The app's AI tools that skills and guidelines can ask for (page pictures, showing pictures and documents, artifacts) are listed in "App tools you can ask the AI to use" in chapter 10.
   - **Version 13 items install from Krillspace 0.2.32.** If the plugin must install on an older app, set `spec` to 12 and do not use `krillspace.browser.shot`.
 - Added in version 12: the `browser-control:` permission and `krillspace.browser.view` / `krillspace.browser.act`, which look at pages in the app browser, click and type (chapter 6, and "Controlling web pages" in chapter 7).
   - **Version 12 items install from Krillspace 0.2.27.** If the plugin must install on an older app, set `spec` to 11 and leave out the `browser-control:` permission.
@@ -58,6 +60,7 @@ my-plugin/
 | Receive different settings for each project | `projectSettings` place | 3, 10 |
 | Keep a small status board always visible above a project conversation | `threadWidget` place | 3, 10 |
 | Open a window from the plugin button next to the input box in the Work tab, chat or notes, and fill the input box | `composer` place | 3, 10 |
+| Also have a screen in the Plugins tab of the phone (a phone connected with Phone connection) | `mobile` place (spec 14) | 3, 5 |
 | Use the tools of another plugin (such as the built-in DB plugin) | `tools:<plugin ID>` permission | 6 |
 | Add your own data to the app's Calendar tab, task list and unified search | data integration (`calendar`, `tasks`, `files`) | 9 |
 | Add tools that the AI (terminal agent) can use | `commands` + `main` | 8 |
@@ -93,6 +96,7 @@ A plugin **declares in its manifest where it appears.** It does not appear in a 
 | Per-project settings | `projectSettings` | In the Work tab, click the plugin under Project > Plugins in the left list, and it opens as a window | Values used only in that project (for example the data source that project uses, a board name) |
 | Widget above the conversation | `threadWidget` | In the Work tab, turned on for a conversation with the plugin button above the conversation, then always shown above it | A summary that fits in one low strip (a work status board, progress). Height is `height` (60 to 400 px) |
 | Input box extension | `composer` | The plugin button (next to attach) in the Work tab's hand-over box, the chat input box, and the row above a note, which opens a window when chosen | A small window where you pick something and put text into the input box (templates, pasting lookup results) |
+| Phone screen | `mobile` | The "Plugins" tab at the bottom of a phone connected with Phone connection, then the plugin. It fills the phone screen | Things to check from the phone while away (status, lists, simple lookups and input). The plugin runs on the PC |
 | Data integration | `calendar`, `tasks`, `files` | No screen of its own. It appears mixed into the app's Calendar tab, task list and unified search | Events, tasks and files from an outside service |
 
 How to decide:
@@ -105,6 +109,7 @@ How to decide:
 - If you must receive different values for each project, use `projectSettings`.
 - If it is a short summary that must always show above the conversation, use `threadWidget`.
 - If, while writing, you want the user to pick something from the plugin and put it in, use `composer`. Write the places where it appears (`work`, `chat`, `note`) in `in`.
+- If the user should also see it from the phone while away from the desk, use `mobile`. The phone works only while it is connected to the PC.
 - If you only need to put data into a screen the app already has (Calendar, tasks, search), use data integration. Do not build a new screen.
 - One document (`index.html`) may be shared by several places. The document knows which place it is in from `place` in the `init` message (chapter 5).
 
@@ -114,12 +119,13 @@ What to follow in each place:
 - **App tab**: the left rail shows up to 6 app tabs. `icon` must be one of the names below (image files cannot be used). If it is missing or another name, the first letter of the title shows.
   `plugins` `calendar` `chat` `notes` `file` `files` `todo` `table` `code` `link` `search` `globe` `terminal` `agent` `bell` `history` `layers` `list` `share` `smile` `database`
 - **Channel tab**, **project tab**, **side panel**, **per-project settings**, **widget above the conversation**, **input box extension**: see chapter 10.
+- **Phone screen**: see "Phone screen" in chapter 5.
 
 ## 4. The manifest `plugin.json`
 
 ```json
 {
-  "spec": 13,
+  "spec": 14,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -149,6 +155,7 @@ What to follow in each place:
 | `projectSettings` | No | `{ "title"?, "entry" }` | Per-project settings (chapter 10). If there is no `title`, `name` is used |
 | `threadWidget` | No | `{ "title", "entry", "height"? }` | Widget above the conversation (chapter 10). `height` is 60 to 400 (px), default 140 |
 | `composer` | No | `{ "title", "entry", "icon"?, "in" }` | Input box extension (chapter 10). `in` is at least one of `"work"`, `"chat"`, `"note"` |
+| `mobile` | No | `{ "title", "entry", "icon"? }` | Phone screen (spec 14, "Phone screen" in chapter 5). `icon` uses the same names as `app` |
 | `main` | No | Path to a `.js` file | Code that runs without a screen (chapter 8) |
 | `ai` | No | `{ "dir"?, "instructions"?, "mcp"? }` | What to add to the AI of projects that use this plugin (chapter 10). `dir` and `instructions` need the `ai.extend` permission, and `mcp` needs the `ai.mcp` permission |
 | `commands` | No | Array, up to 64 | Commands that `main` handles (chapter 8). Requires `main` |
@@ -160,7 +167,7 @@ What to follow in each place:
 | `oauth` | No | `{ "<sign-in name>": { "title"?, "clientId"?, "clientSecret"?, "needsSecret"? } }`, up to 8 | Connection info for OAuth sign-in (chapter 7). If you ship the client ID in the plugin, users sign in right away without entering anything |
 
 - `title` is 1 to 40 characters, and `entry` is the path of an `.html` file inside the folder.
-- **At least one** of `settings`, `app`, `channelTab`, `projectTab`, `workPanel`, `projectSettings`, `threadWidget`, `composer`, `main` and `ai` must be present.
+- **At least one** of `settings`, `app`, `channelTab`, `projectTab`, `workPanel`, `projectSettings`, `threadWidget`, `composer`, `mobile`, `main` and `ai` must be present.
 - No text may contain control characters such as line breaks.
 - The `panel` item from the old version (spec 1) is read as the same thing as `settings`. Do not use it in new plugins.
 
@@ -246,14 +253,14 @@ Screen to app (`parent.postMessage(message, '*')`):
 | `{ krillspacePlugin: 1, type: 'call', id, command, args }` | Call an app command. `id` is a number or string you choose (used to match the reply) |
 | `{ krillspacePlugin: 1, type: 'subscribe', events: [...] }` | I want to receive the app's events (see the event table in chapter 6) |
 | `{ krillspacePlugin: 1, type: 'open', link }` | Open a place inside the app. `link` is an app link (`krillspace://…`), and only links to notes, shared notes, channels and messages work (use the `link` value from a command's reply as it is). Use it to take the user to an item they clicked |
-| `{ krillspacePlugin: 1, type: 'draft', text }` | Fill the input box (for `projectTab`, `workPanel` and `threadWidget`, the Work tab's hand-over box; for `composer`, the input box that opened that window). **It only fills the box and does not send.** The user presses send. For `composer`, filling the box closes the window |
-| `{ krillspacePlugin: 1, type: 'close' }` | Close a screen that opened as a window (`composer`, `projectSettings`) |
+| `{ krillspacePlugin: 1, type: 'draft', text }` | Fill the input box (for `projectTab`, `workPanel` and `threadWidget`, the Work tab's hand-over box; for `composer`, the input box that opened that window; for `mobile`, the hand-over box in the phone's Work tab). **It only fills the box and does not send.** The user presses send. For `composer`, filling the box closes the window |
+| `{ krillspacePlugin: 1, type: 'close' }` | Close a screen that opened as a window (`composer`, `projectSettings`). A phone screen (`mobile`) goes back to the plugin list |
 
 App to screen (`window.addEventListener('message', …)`):
 
 | Message | Meaning |
 | --- | --- |
-| `{ type: 'init', plugin, permissions, workspaces, place, context }` | The reply to `ready`. `place` is one of `'settings'` `'app'` `'channelTab'` `'projectTab'` `'workPanel'` `'projectSettings'` `'threadWidget'` `'composer'`. `context` is `{ ws, channel }` for a channel tab; `{ project }` (project ID) for a project tab, side panel or per-project settings; `{ project, thread? }` for a widget above the conversation (a new conversation has no `thread`); for an input box extension, `{ where }` (`'work'` `'chat'` `'note'`) plus that place's own data (Work `{ project, thread? }`, chat `{ ws, channel }`, notes `{ note }`); otherwise `{}`. `permissions` are the permissions granted, and `workspaces` are the IDs of the workspaces opened to the plugin |
+| `{ type: 'init', plugin, permissions, workspaces, place, context }` | The reply to `ready`. `place` is one of `'settings'` `'app'` `'channelTab'` `'projectTab'` `'workPanel'` `'projectSettings'` `'threadWidget'` `'composer'` `'mobile'`. `context` is `{ ws, channel }` for a channel tab; `{ project }` (project ID) for a project tab, side panel or per-project settings; `{ project, thread? }` for a widget above the conversation (a new conversation has no `thread`); for an input box extension, `{ where }` (`'work'` `'chat'` `'note'`) plus that place's own data (Work `{ project, thread? }`, chat `{ ws, channel }`, notes `{ note }`); otherwise `{}`. `permissions` are the permissions granted, and `workspaces` are the IDs of the workspaces opened to the plugin |
 | `{ type: 'result', id, ok: true, value }` | Reply to a `call` (success) |
 | `{ type: 'result', id, ok: false, error: { code, message } }` | Reply to a `call` (failure). `message` is text you can show to the user |
 | `{ type: 'event', event }` | An event you subscribed to. `event.name` is the event name |
@@ -290,6 +297,22 @@ window.addEventListener('message', (e) => {
 })
 parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 ```
+
+### Phone screen (`mobile`, spec 14)
+
+A screen that can also be used on a phone connected with Phone connection (Settings > Mobile). It shows in the "Plugins" tab at the bottom of the phone with its `title` and `icon`, and opening it fills the phone screen.
+
+- **Where it runs**: the plugin runs on the PC. The PC serves the phone screen just like the phone app's other screens, and the phone shows the `entry` document in the same isolated frame as on the PC. Each `call` the screen sends goes to the PC and runs there. So the PC must be on and the phone connected. The rules above (scripts and styles as files, only files from your own folder, text you receive drawn with `textContent`) still apply.
+- **Messages**: the same as on the PC. `init` has `place` `'mobile'` and `context` `{}`. `open` opens that note or channel on the phone, `draft` fills the hand-over box in the phone's Work tab (the user presses send), and `close` goes back to the plugin list. Events you `subscribe` to also arrive.
+- **Permissions**: the same ones granted at install. But the phone does not do the following. Calling them fails with `PLUGIN-0054` ("Do this on the PC"), so keep that work on a PC screen (the settings page, for example) and only explain it on the phone screen.
+  - `krillspace.browser.*`: anything that uses the PC's app browser.
+  - `krillspace.oauth.login`: signing in by opening a browser on the PC. Reading the sign-in state (`krillspace.oauth.status`) and making requests with the signed-in token (`auth` in `krillspace.http.request`) work.
+  - Commands that need the user's approval (another plugin's write tools, commands that always ask): the person at the phone cannot see the approval window on the PC, so they are refused with `CORE-0013` without asking.
+- **Outside requests**: `fetch` in the screen goes out from the phone directly, so it may not reach addresses on the company network. Call outside services with `krillspace.http.request`. The PC sends them for you.
+- **Storage**: `krillspace.storage` is that plugin's storage on the PC. It sees the same values as the PC screens.
+- **Fit the phone**: assume a portrait screen 360-430px wide and fingers, not a mouse. Make things you press at least 40px and text in input boxes at least 16px (smaller text makes the phone zoom in). Do not rely on hover, and support both light and dark screens.
+- **Size**: the phone may be on a slow network. Keep the phone screen's files (document, scripts, styles, pictures) to a few hundred KB in total.
+- You can use the same document as the PC places (draw by `place`) or keep a separate document made for the phone (for example `mobile.html`).
 
 ## 6. Permissions and app commands
 
@@ -1032,7 +1055,7 @@ The smallest plugin that serves every place with one document. Create the 4 file
 
 ```json
 {
-  "spec": 13,
+  "spec": 14,
   "id": "hello",
   "name": "Hello",
   "version": "1.0.0",
@@ -1046,7 +1069,8 @@ The smallest plugin that serves every place with one document. Create the 4 file
   "workPanel": { "title": "Hello", "entry": "index.html", "icon": "smile" },
   "projectSettings": { "title": "Hello for this project", "entry": "index.html" },
   "threadWidget": { "title": "Hello", "entry": "index.html", "height": 100 },
-  "composer": { "title": "Insert a greeting", "entry": "index.html", "icon": "smile", "in": ["work", "chat", "note"] }
+  "composer": { "title": "Insert a greeting", "entry": "index.html", "icon": "smile", "in": ["work", "chat", "note"] },
+  "mobile": { "title": "Hello", "entry": "index.html", "icon": "smile" }
 }
 ```
 
@@ -1090,6 +1114,11 @@ h2 { font-size: 14px; margin: 20px 0 8px; }
 .faint { color: #777; }
 input { padding: 6px 8px; margin: 0 8px; }
 button { padding: 6px 12px; }
+/* 폰 화면: 입력 칸 글자가 16px보다 작으면 폰이 화면을 확대한다. 누르기 쉽게 단추를 키운다 */
+@media (max-width: 480px) {
+  body { margin: 16px; }
+  input, button { font-size: 16px; min-height: 40px; }
+}
 @media (prefers-color-scheme: dark) {
   body { color: #ddd; background: #1e1e1e; }
 }
@@ -1098,7 +1127,7 @@ button { padding: 6px 12px; }
 `hello.js`
 
 ```js
-// Hello 플러그인의 화면. 한 문서를 모든 자리(설정 화면, 앱 탭, 채널 탭, 작업 탭의 업무 탭·옆 칸·업무별 설정·대화 위 위젯, 입력 칸 확장)에서 같이 쓴다.
+// Hello 플러그인의 화면. 한 문서를 모든 자리(설정 화면, 앱 탭, 채널 탭, 작업 탭의 업무 탭·옆 칸·업무별 설정·대화 위 위젯, 입력 칸 확장, 폰 화면)에서 같이 쓴다.
 // 앱과는 postMessage로만 말한다. 받은 글은 textContent로만 그린다(innerHTML을 쓰지 않는다).
 'use strict'
 
@@ -1125,14 +1154,15 @@ function where(place, context) {
   if (place === 'channelTab') return `Channel tab · channel ${String(context.channel).slice(0, 8)}`
   if (place === 'projectTab') return `Project tab · project ${String(context.project).slice(0, 8)}`
   if (place === 'workPanel') return `Side panel · project ${String(context.project || '-').slice(0, 8)}`
+  if (place === 'mobile') return 'Phone'
   return place === 'app' ? 'App tab' : 'Settings page'
 }
 
 async function start(init) {
-  // init.place: 이 화면이 놓인 자리. 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer'
+  // init.place: 이 화면이 놓인 자리. 'settings' | 'app' | 'channelTab' | 'projectTab' | 'workPanel' | 'projectSettings' | 'threadWidget' | 'composer' | 'mobile'
   $('where').textContent = where(init.place, init.context)
-  // 입력 칸을 채우는 단추(채우기만 한다. 보내기는 사람이 누른다). 작업 탭의 자리와 입력 칸 확장에서만
-  $('ask').hidden = !['projectTab', 'workPanel', 'threadWidget', 'composer'].includes(init.place)
+  // 입력 칸을 채우는 단추(채우기만 한다. 보내기는 사람이 누른다). 작업 탭의 자리, 입력 칸 확장, 폰 화면(폰의 작업 탭 입력 칸)에서만
+  $('ask').hidden = !['projectTab', 'workPanel', 'threadWidget', 'composer', 'mobile'].includes(init.place)
   if (init.place === 'composer') $('ask').textContent = 'Insert the greeting'
   composer = init.place === 'composer'
   // 설정은 설정 화면에서만 바꾼다
@@ -1191,7 +1221,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 ## 15. Checklist when you are done
 
 - [ ] `plugin.json` is at the top of the folder and reads as JSON. `spec` is 10 (9 if you use no version 10 items and must also install on older apps, 8 if you use no version 9 items either, 7 if you use no version 8 items either), and `id` is only lowercase English letters and digits.
-- [ ] At least one of `settings`, `app`, `channelTab`, `projectTab`, `workPanel`, `projectSettings`, `threadWidget`, `composer`, `main` and `ai` is present, and the `entry` and `main` files you declared are in the folder.
+- [ ] At least one of `settings`, `app`, `channelTab`, `projectTab`, `workPanel`, `projectSettings`, `threadWidget`, `composer`, `mobile`, `main` and `ai` is present, and the `entry` and `main` files you declared are in the folder.
 - [ ] Sign-in and connection settings are only on the `settings` screen. The main features are in `app`, `channelTab`, `projectTab` and `workPanel`.
 - [ ] If it connects with an API key, the key is declared in the manifest's `keys`, and no screen has a field that takes the key.
 - [ ] If it uses OAuth sign-in, the name is declared in the manifest's `oauth`. No screen has a field for a client ID or client secret, and a client bundled in the distribution is for installed apps.
@@ -1209,6 +1239,7 @@ parent.postMessage({ krillspacePlugin: 1, type: 'ready' }, '*')
 - [ ] If it uses `ai`, it declares the `ai.extend` and `ai.mcp` permissions, and the skill file headers have `name` and `description`. The MCP server files are inside the plugin folder and are pointed to with `${PLUGIN_DIR}`. If it uses hooks, it declares the `ai.hooks` permission, and the hook scripts are pointed to with `${PLUGIN_DIR}` and finish within a few seconds.
 - [ ] Values the user must enter (address, team code, token) are not written in `plugin.json`. They are defined in `vars` and used as `${var:<name>}`. Tokens and passwords are `secret: true`, and no secret variable is used in `url`, `args` or the guidelines. No plugin screen has a field that takes those values.
 - [ ] If it must be used together with other plugins, `requires` lists their IDs and minimum versions. If it calls their tools or data directly, it also declares the `tools:<ID>` and `data:<ID>` permissions.
+- [ ] If there is a phone screen (`mobile`), it does not overflow sideways at phone width (360px), things you press are at least 40px, and input text is at least 16px. When it calls something the phone does not do (`PLUGIN-0054`), it says "Do this on the PC."
 - [ ] It is readable on both a light and a dark screen.
 - [ ] It installs with Krillspace's Settings > Plugins > Install from folder, and a screen appears in every place.
 
