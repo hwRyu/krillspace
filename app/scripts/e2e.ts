@@ -3762,6 +3762,19 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
     await pick.selectOption(before.current)
     await until('업무를 되돌림', async () => (await value<{ current: string }>(page, 'ai.config')).current === before.current)
   }
+  // 바로 가기 통로(goto.tsx): 다른 화면의 단추가 탭을 옮기고, 작업 탭의 업무 설정 창을 연다
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('krillspace:go-tab', { detail: 'calendar' })))
+  await page.waitForSelector('[data-testid=tab-calendar][aria-selected=true]')
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('krillspace:go-tab', { detail: 'work' })))
+  await page.waitForSelector('[data-testid=project-page]')
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('krillspace:open-project-settings')))
+  await page.waitForSelector('[data-testid=project-dialog]')
+  await page.click('[data-testid=project-dialog] [data-testid=project-dialog-close]')
+  await page.waitForSelector('[data-testid=project-dialog]', { state: 'detached' })
+  await goTab(page, 'notes')
+  await page.locator(`[data-testid=note-tree-item]:has-text("${dragNote.title}")`).first().click()
+  await page.click('[data-testid=note-agent]')
   await page.click('[data-testid=note-agent-summary]')
   await page.waitForSelector(`[data-testid=agent-run][data-state=done] [data-testid=agent-answer]:has-text("note=${dragNote.id}")`, { timeout: 20_000 })
   // 링크 바로 뒤에 조사가 붙어도 이름으로 보인다

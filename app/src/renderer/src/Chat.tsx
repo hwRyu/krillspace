@@ -3,7 +3,7 @@
 import { TagRulesButton } from './TagPicker'
 import { askAgent, missedPrompt, openBoard, openChannelAi } from './agentAsk'
 import { TeamPromptItems } from './AiSettings'
-import { AiMenu } from './AiMenu'
+import { AiMenu, aiOffOf } from './AiMenu'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { getDragLink, hasDragLink } from './dragLink'
 import type { ChannelInfo, ChannelTabInfo, ChatActivity, ChatGroup, ChatMessage, ChatNotifyMode, ChatPage, ChatPin, ChatRef, ChatSection, MemberInfo, StagedFile, WorkspaceInfo, WorkspacePhase, WsNoteFolder, WsNoteInfo } from '../../shared/api'
@@ -27,6 +27,7 @@ import { isEventPost, NotePicker, RSVP, RsvpDialog } from './MessageActions'
 import type { NoteMeta } from '../../shared/api'
 import { NoteBrowser } from './NoteBrowser'
 import { keepSeen } from './keynav'
+import { GoLink, GO_PLUGINS, openSettings } from './goto'
 
 const PAGE = 60
 /** 한 채널에서 한 번에 펼쳐 보이는 메시지의 한도 */
@@ -2233,7 +2234,7 @@ export function ChatMain({ chat, onOpenLink, onSettings, onThreadToNote, flash, 
   }, [tabId, tab])
   const tabPlugins = useMemo(() => plugins.filter((p) => p.places.channelTab), [plugins])
   // 채널 머리의 AI 단추를 막는 까닭(워크스페이스의 AI 접근이 꺼짐, 또는 이 채널을 AI에게 숨김)
-  const aiOff = !ws?.aiAccess ? t('Turn on AI access for this workspace in Settings > AI first') : channel?.aiHidden ? t('This channel is hidden from AI (channel menu)') : undefined
+  const aiOff = aiOffOf(ws, channel)
   // 스레드 칸과 노트 칸의 너비. 왼쪽 가장자리를 끌어 바꾸고, 이 기기의 화면에만 둔다
   const [threadW, setThreadW] = useState(() => Number(localStorage.getItem('krillspace.threadWidth')) || 0)
   const [noteW, setNoteW] = useState(() => Number(localStorage.getItem('krillspace.sideNoteWidth')) || 0)
@@ -2495,7 +2496,7 @@ export function ChatMain({ chat, onOpenLink, onSettings, onThreadToNote, flash, 
                   { key: 'board', testid: 'channel-board', label: t('Ask in the Work tab'), run: openBoard },
                   ...(channel.kind !== 'dm' ? [{ key: 'terminal', testid: 'channel-ai', label: t('Open AI in the terminal'), run: () => openChannelAi({ ws: ws.id, channel: channel.id, name: channelTitle(channel) }) }] : []),
                 ]}
-                extra={(close) => (channel.kind !== 'dm' ? <TeamPromptItems ws={ws.id} channel={channel.id} name={channelTitle(channel)} onDone={close} onError={onError} /> : null)}
+                extra={(close) => (channel.kind !== 'dm' ? <TeamPromptItems ws={ws.id} channel={channel.id} name={channelTitle(channel)} onDone={close} onError={onError} onSetup={() => setDialog('ai')} /> : null)}
               />
               <span className="pins-anchor">
                 <IconButton icon="pin" label={t('Pinned messages ({count})', { count: channel.pins })} aria-pressed={pinsOpen} data-testid="pins-open" onClick={() => setPinsOpen((v) => !v)} />
@@ -2667,6 +2668,7 @@ export function ChatMain({ chat, onOpenLink, onSettings, onThreadToNote, flash, 
                     <div className="blank" data-testid="chtab-missing">
                       <span className="blank-icon"><Icon name="plugins" /></span>
                       <p>{t('This tab needs the plugin "{name}". Install it and turn it on in Settings > Plugins.', { name: tab.plugin?.name ?? '' })}</p>
+                      <GoLink label={GO_PLUGINS()} testid="chtab-go-plugins" onClick={() => openSettings('plugins')} />
                     </div>
                   )
                 ) : tabNote && chat.notes.some((n) => n.id === tabNote) ? (

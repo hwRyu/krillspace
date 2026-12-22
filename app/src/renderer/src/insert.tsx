@@ -418,7 +418,7 @@ function EventsPicker(p: { view: EditorView; at: number; x: number; y: number; o
       onBlur={() => setTimeout(() => !document.activeElement?.closest('.insert-pop') && p.onClose(), 0)}
     >
       {state === 'loading' && <div className="faint insert-empty">{t('Loading…')}</div>}
-      {state === 'empty' && <div className="faint insert-empty">{t('No events today. Connect a calendar in the Calendar tab.')}</div>}
+      {state === 'empty' && <div className="faint insert-empty">{t('No events today.')}</div>}
       {state === 'ready' && (
         <>
           <pre className="insert-preview">{lines.join('\n')}</pre>

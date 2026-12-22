@@ -2642,3 +2642,16 @@ button.with-icon svg { width: 15px; height: 15px; flex: none; }
 .show-panel-files { padding: 10px 14px; }
 /* 이름은 이 칸의 머리에 이미 있다 */
 .show-panel .artifact-title { display: none; }
+
+/* 안내 글 옆의 바로 가기(goto.tsx): 글처럼 작게, 강조색, 끝에 › */
+.go-link { display: inline-flex; align-items: center; gap: 1px; margin: 0 0 0 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 0.95em; white-space: nowrap; cursor: pointer; vertical-align: baseline; }
+.go-link svg { width: 12px; height: 12px; }
+.go-link:hover { text-decoration: underline; }
+.go-link:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
+/* AI를 쓸 수 없는 자리의 메뉴(AiMenu·NoteAgent): 까닭과 바로 켜는 단추 */
+.ai-off { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 10px 8px; max-width: 260px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.ai-off .go-link { margin: 0; font-size: 12.5px; }
+.ai-off-fail { color: #d0453a; }
+.note-agent .go-link { align-self: flex-start; margin: 0 9px 4px; padding: 0; border-radius: 0; color: var(--accent); font-size: 12.5px; }
+.note-agent .go-link:hover { background: none; }
+.note-agent .ai-off .go-link { margin: 0; }

@@ -19,6 +19,7 @@ import { useAllowedActions } from './allowed'
 import { ProjectPluginList, projectPluginsOf } from './WorkPlugins'
 import { ProjectMcpList } from './WorkMcp'
 import type { PluginInfo } from '../../shared/plugins'
+import { GoLink, GO_MCP, openSettings } from './goto'
 
 const nameOf = (p: AiProject) => (p.id === 'default' ? t('Default project') : p.name)
 const folderOf = (c: AiConfigView, p: AiProject) => (p.folder ? (c.folders.find((f) => f.id === p.folder)?.name ?? t('(Removed folder)')) : t('Notes folder'))
@@ -323,6 +324,14 @@ export function ProjectPage({ config, onError }: { config: AiConfigView; onError
   const p = config.projects.find((x) => x.id === config.current) ?? config.projects[0]
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(false)
+  // 다른 화면의 바로 가기(goto.tsx): 업무 칸을 펼치거나 업무 설정 창을 연다
+  useEffect(() => {
+    const panel = () => setOpen(true)
+    const dialog = () => setSettings(true)
+    window.addEventListener('krillspace:open-project-panel', panel)
+    window.addEventListener('krillspace:open-project-settings', dialog)
+    return () => (window.removeEventListener('krillspace:open-project-panel', panel), window.removeEventListener('krillspace:open-project-settings', dialog))
+  }, [])
   return (
     <div className="project-page" data-testid="project-page">
       <div className="project-head">
@@ -618,7 +627,12 @@ function ProjectFiles({ project, config, onError }: { project: AiProject; config
             <span className="spacer" />
             {project.connectors && <IconButton icon="reset" label={isDef ? t('Use all of them again') : t('Follow the default project again')} data-testid="project-mcp-app-reset" onClick={() => setConnectorsOf(null)} />}
           </h5>
-          {connectors.length === 0 && <p className="faint project-none">{t('None yet. Add them in Settings > MCP servers.')}</p>}
+          {connectors.length === 0 && (
+            <p className="faint project-none">
+              {t('None yet. Add them in Settings > MCP servers.')}
+              <GoLink label={GO_MCP()} onClick={() => openSettings('connectors')} />
+            </p>
+          )}
           <ul className="project-files">
             {connectors.map((x) => (
               <li key={x.id}>
@@ -634,7 +648,7 @@ function ProjectFiles({ project, config, onError }: { project: AiProject; config
                   />
                   <span className="project-file-name">{x.name}</span>
                 </label>
-                <span className="faint project-file-desc">{x.enabled ? '' : t('Turned off in Settings')}</span>
+                <span className="faint project-file-desc">{x.enabled ? '' : <GoLink label={t('Turned off in Settings')} onClick={() => openSettings('connectors')} />}</span>
               </li>
             ))}
           </ul>

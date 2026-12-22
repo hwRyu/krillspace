@@ -11,6 +11,7 @@ import { bridge, cmd } from './api'
 import { undoChange, useAiChanges } from './AiChanges'
 import { Help, IconButton } from './Icon'
 import { commandTitle } from './Palette'
+import { GoLink } from './goto'
 
 export interface PromptLike {
   id?: string
@@ -727,7 +728,7 @@ export function AiHistoryList({ onOpenLink, onError }: { onOpenLink(link: string
 
 /** 채널 머리의 ✨ 메뉴 안: 이 채널과 워크스페이스의 팀 프롬프트를 이 채널의 일로 돌린다(채널에 이은 업무, 채널 지침).
  * 메뉴를 열 때마다 읽는다. name은 화면에 보이는 채널 이름(# 일반, 🔒 비밀) */
-export function TeamPromptItems({ ws, channel, name, onDone, onError }: { ws: string; channel: string; name: string; onDone(): void; onError(e: unknown): void }) {
+export function TeamPromptItems({ ws, channel, name, onDone, onError, onSetup }: { ws: string; channel: string; name: string; onDone(): void; onError(e: unknown): void; /** 채널 설정의 AI 칸을 연다(팀 프롬프트를 더하는 곳) */ onSetup?(): void }) {
   const [list, setList] = useState<PromptLike[] | null>(null)
   useEffect(() => {
     let live = true
@@ -740,7 +741,10 @@ export function TeamPromptItems({ ws, channel, name, onDone, onError }: { ws: st
     <div className="ai-menu-team" data-testid="channel-prompts">
       <span className="ai-menu-head">{t('Team prompts')}</span>
       {list === null ? null : list.length === 0 ? (
-        <span className="faint ai-menu-empty">{t('No team prompts yet. Channel admins add them in the channel settings (AI tab).')}</span>
+        <>
+          <span className="faint ai-menu-empty">{t('No team prompts yet. Channel admins add them in the channel settings (AI tab).')}</span>
+          {onSetup && <GoLink label={t('Open channel settings')} testid="channel-prompts-setup" onClick={() => (onDone(), onSetup())} />}
+        </>
       ) : (
         list.map((x) => (
           <button

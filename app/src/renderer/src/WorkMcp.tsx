@@ -12,13 +12,14 @@ import { BUILTIN_MCP } from '../../shared/aifiles'
 import { t } from '../../shared/i18n'
 import type { PluginInfo } from '../../shared/plugins'
 import { bridge, cmd } from './api'
+import { GoLink, openProjectPanel, openSettings } from './goto'
 import { Help, Icon, IconButton } from './Icon'
 import { GroupLabel } from './ProjectPanel'
 import { WdSection, WorkDialog, useMissingVars } from './WorkDialog'
 
 /** 설정 창을 MCP 서버 칸으로 연다(App이 받는다) */
-export const openMcpSettings = () => window.dispatchEvent(new CustomEvent('krillspace:open-settings', { detail: 'connectors' }))
-export const openPluginSettings = () => window.dispatchEvent(new CustomEvent('krillspace:open-settings', { detail: 'plugins' }))
+export const openMcpSettings = () => openSettings('connectors')
+export const openPluginSettings = () => openSettings('plugins')
 
 /** 앱에 더한 서버 목록(바뀌면 다시 읽는다) */
 function useConnectors(): [ConnectorInfo[], () => void] {
@@ -126,9 +127,9 @@ export function ProjectMcpList({ config, project, plugins = [], onError, folded 
                       ? x.app.state === 'auth'
                         ? t('Sign-in needed. Open the MCP servers settings and press Sign in.')
                         : x.name
-                      : t('A server of this project only. Change it in the project AI settings.')
+                      : t('A server of this project only. Click to change it in the project AI settings.')
                 }
-                onClick={() => (x.plugin ? openProjectPlugin(x.plugin.id) : x.app?.state === 'auth' && openMcpSettings())}
+                onClick={() => (x.plugin ? openProjectPlugin(x.plugin.id) : x.app ? x.app.state === 'auth' && openMcpSettings() : openProjectPanel())}
               >
                 <span className={`mcp-dot ${x.needsValue ? 'bad' : dotOf(x.app)}`} aria-hidden />
                 <span className="thread-title">{x.name}</span>
@@ -249,7 +250,7 @@ function McpPickDialog({ config, project, byPlugin, onClose, onError }: { config
                   </span>
                   <span className="pick-main">
                     <span className="pick-name">{c.name}</span>
-                    <span className="pick-sub faint">{c.enabled ? (c.kind === 'stdio' ? t('Local') : t('Remote')) : t('Turned off in Settings')}</span>
+                    <span className="pick-sub faint">{c.enabled ? (c.kind === 'stdio' ? t('Local') : t('Remote')) : <GoLink label={t('Turned off in Settings')} testid="mcp-pick-go-settings" onClick={() => openMcpSettings()} />}</span>
                   </span>
                 </label>
               </li>

@@ -13,6 +13,7 @@ import { ASK_RANGES, rangeLabel, rangeSince, type AskRange } from './agentAsk'
 import type { AskRef } from './AskAttach'
 import { cmd } from './api'
 import { channelTitle } from './ChatExtras'
+import { GoLink } from './goto'
 import { IconButton } from './Icon'
 import { keepSeen } from './keynav'
 
@@ -41,6 +42,8 @@ interface Item {
   /** 고를 수 없는 까닭 */
   off?: string
   offTip?: string
+  /** 고를 수 없는 까닭을 그 자리에서 푸는 단추(AI 접근 켜기 등). 풀면 줄을 다시 그린다 */
+  fix?: { label: string; run(): Promise<unknown> }
   /** → 로 들어갈 단계 */
   enter?: Level
   /** Enter로 붙일 것. 없으면 Enter도 들어간다 */
@@ -56,10 +59,9 @@ async function workspaces(): Promise<WorkspaceInfo[]> {
 // channelTitle이 기호를 붙여 준다(# 이름, 🔒 이름). DM만 @를 붙인다
 const projectName = (p: AiProject) => (p.id === 'default' ? t('Default project') : p.name)
 const chanLabel = (c: ChannelInfo) => (c.kind === 'dm' ? `@${channelTitle(c)}` : channelTitle(c))
-/** 에이전트가 읽을 수 없는 채널(AI 접근이 꺼진 워크스페이스, AI에게 숨긴 채널)은 고를 수 없다 */
+/** 에이전트가 읽을 수 없는 채널(AI 접근이 꺼진 워크스페이스, AI에게 숨긴 채널)은 고를 수 없다. 줄의 단추로 그 자리에서 켠다(이 기기의 설정) */
 const chanOff = (r: ChannelRow) => (!r.ws.aiAccess ? t('AI access off') : r.c.aiHidden ? t('Hidden from AI') : '')
-const chanOffTip = (r: ChannelRow) =>
-  !r.ws.aiAccess ? t('AI access is off for this workspace. Turn it on in the workspace settings to let the AI read it.') : r.c.aiHidden ? t('This channel is hidden from the AI. Change it in the channel settings.') : undefined
+const chanOffTip = (r: ChannelRow) => (!r.ws.aiAccess ? t("AI access is off for this workspace, so the AI can't read it.") : r.c.aiHidden ? t('This channel is hidden from AI.') : undefined)
 const chanRef = (r: ChannelRow, range: AskRange): AskRef => ({ kind: 'channel', title: `${chanLabel(r.c)} · ${r.ws.name}`, link: r.c.link, range, ws: r.ws.id, channel: r.c.id })
 
 /** 고르기 창의 뼈대: 위의 길(빵 부스러기), 찾는 칸, 목록, 아래의 키 안내. 세 기호의 창이 같은 모양과 키를 쓴다 */
@@ -73,7 +75,7 @@ function Shell(p: {
   placeholder: string
   items: Item[]
   loading: boolean
-  empty: string
+  empty: ReactNode
   extra?: ReactNode
   hints: string
   onPick(it: Item): void
@@ -115,6 +117,8 @@ function Shell(p: {
           else if (e.key === 'Enter') {
             e.preventDefault()
             if (cur && !cur.off) p.onPick(cur)
+            // 고를 수 없지만 그 자리에서 풀 수 있는 줄: Enter로 푼다(단추와 같다)
+            else if (cur?.off && cur.fix) void cur.fix.run().catch(() => undefined)
           } else if (e.key === 'ArrowRight' && el.selectionStart === el.value.length && cur?.enter && !cur.off) (e.preventDefault(), p.onEnter(cur))
           else if (e.key === 'ArrowLeft' && el.selectionStart === 0 && el.selectionEnd === 0) {
             if (p.onUp()) e.preventDefault()
@@ -134,7 +138,8 @@ function Shell(p: {
             key={it.key}
             role="option"
             aria-selected={k === at}
-            aria-disabled={!!it.off}
+            aria-disabled={!!it.off && !it.fix}
+            data-off={it.off ? 'yes' : undefined}
             ref={keepSeen(k === at)}
             className={`insert-item hit${k === at ? ' on' : ''}${it.off ? ' off' : ''}${it.on ? ' picked' : ''}`}
             data-testid="tag-hit"
@@ -151,12 +156,38 @@ function Shell(p: {
                 </button>
               )}
             </span>
-            {(it.sub || it.off) && <span className="insert-sub faint">{it.off ? `${it.sub ? `${it.sub} · ` : ''}${it.off}` : it.sub}</span>}
+            {(it.sub || it.off) && (
+              <span className="insert-sub faint">
+                {it.off ? `${it.sub ? `${it.sub} · ` : ''}${it.off}` : it.sub}
+                {it.off && it.fix && <FixButton fix={it.fix} />}
+              </span>
+            )}
           </div>
         ))}
       </div>
       <div className="tag-keys faint">{p.hints}</div>
     </div>
+  )
+}
+
+/** 고를 수 없는 줄을 그 자리에서 푸는 작은 단추 */
+function FixButton({ fix }: { fix: NonNullable<Item['fix']> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      type="button"
+      className="go-link"
+      data-testid="tag-fix"
+      tabIndex={-1}
+      disabled={busy}
+      onClick={(e) => {
+        e.stopPropagation()
+        setBusy(true)
+        fix.run().finally(() => setBusy(false))
+      }}
+    >
+      {fix.label}
+    </button>
   )
 }
 
@@ -270,6 +301,11 @@ export function TagPicker({ onPick, onClose, what = { channels: true, search: tr
   }, [level.kind, threads])
 
   const go = (l: Level) => (setPath((p) => [...p, l]), setQ(''))
+  // AI 접근 켜기·숨김 풀기: 켠 뒤 줄을 고를 수 있게 바꾼다
+  const chanFix = (r: ChannelRow): NonNullable<Item['fix']> =>
+    !r.ws.aiAccess
+      ? { label: t('Turn on AI access'), run: () => cmd('ws.setAi', { ws: r.ws.id, on: true }).then((w) => setRows((all) => all && all.map((x) => (x.ws.id === w.id ? { ...x, ws: w } : x)))) }
+      : { label: t('Let AI read this channel'), run: () => cmd('chat.setAiHidden', { ws: r.ws.id, channel: r.c.id, hidden: false }).then(() => setRows((all) => all && all.map((x) => (x.ws.id === r.ws.id && x.c.id === r.c.id ? { ...x, c: { ...x.c, aiHidden: false } } : x)))) }
   const up = () => {
     if (path.length <= 1) return false
     setPath((p) => p.slice(0, -1))
@@ -286,6 +322,7 @@ export function TagPicker({ onPick, onClose, what = { channels: true, search: tr
       sub: `${r.ws.name} · ${rangeLabel(range)}`,
       off: chanOff(r),
       offTip: chanOffTip(r),
+      ...(!r.ws.aiAccess || r.c.aiHidden ? { fix: chanFix(r) } : {}),
       enter: { kind: 'channel', row: r },
       pick: () => chanRef(r, range),
     })
@@ -427,6 +464,7 @@ export function PeoplePicker({ onPick, onClose }: { onPick(r: AskRef): void; onC
     .filter((r) => !low || (r.m?.name ?? r.g!.name).toLowerCase().includes(low) || r.ws.name.toLowerCase().includes(low) || !!r.g?.members.some((x) => x.name.toLowerCase().includes(low)))
     .map((r) => {
       const off = r.ws.aiAccess ? undefined : t('AI access off')
+      const fix = off ? { label: t('Turn on AI access'), run: () => cmd('ws.setAi', { ws: r.ws.id, on: true }).then((w) => setRows((all) => all && all.map((x) => (x.ws.id === w.id ? { ...x, ws: w } : x)))) } : undefined
       if (r.g) {
         const g = r.g
         return {
@@ -435,6 +473,7 @@ export function PeoplePicker({ onPick, onClose }: { onPick(r: AskRef): void; onC
           title: `@${g.name}`,
           sub: `${r.ws.name} · ${t('Group · {count} people', { count: g.members.length })}`,
           off,
+          fix,
           pick: () => ({ kind: 'group', title: `@${g.name} · ${r.ws.name}`, link: `krillspace://group/${r.ws.id}~${g.id}`, ws: r.ws.id, people: g.members.map((x) => x.name).slice(0, 50) }) as AskRef,
         }
       }
@@ -445,6 +484,7 @@ export function PeoplePicker({ onPick, onClose }: { onPick(r: AskRef): void; onC
         title: `@${m.name}`,
         sub: r.ws.name,
         off,
+        fix,
         pick: () => ({ kind: 'person', title: `@${m.name} · ${r.ws.name}`, link: `krillspace://person/${r.ws.id}~${m.user}`, ws: r.ws.id, user: m.user }) as AskRef,
       }
     })
@@ -478,7 +518,7 @@ export interface ActionItem {
 }
 
 /** / 고르기 창: 할 일(제안, 프롬프트 등)을 골라 바로 한다 */
-export function ActionPicker({ actions, onClose }: { actions: ActionItem[]; onClose(literal?: boolean): void }) {
+export function ActionPicker({ actions, onClose, onSetup }: { actions: ActionItem[]; onClose(literal?: boolean): void; /** 업무 설정 창을 연다(프롬프트를 더하는 곳) */ onSetup?(): void }) {
   const [q, setQ] = useState('')
   const low = q.trim().toLowerCase()
   const items: Item[] = actions.filter((a) => !low || a.label.toLowerCase().includes(low)).map((a) => ({ key: a.key, kind: a.kind, title: a.label, sub: a.title }))
@@ -493,7 +533,16 @@ export function ActionPicker({ actions, onClose }: { actions: ActionItem[]; onCl
       placeholder={t('Find something to do')}
       items={items}
       loading={false}
-      empty={actions.length === 0 ? t('Nothing to do here yet. Add prompts in the work settings.') : t('No matches')}
+      empty={
+        actions.length === 0 ? (
+          <>
+            {t('Nothing to do here yet. Add prompts in the project settings.')}
+            {onSetup && <GoLink label={t('Open project settings')} testid="action-go-setup" onClick={() => (onClose(), onSetup())} />}
+          </>
+        ) : (
+          t('No matches')
+        )
+      }
       hints={t('↑↓ move · Enter run · Esc close')}
       onPick={(it) => {
         const a = actions.find((x) => x.key === it.key)

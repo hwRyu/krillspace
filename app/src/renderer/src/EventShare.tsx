@@ -6,6 +6,7 @@ import type { CalendarEvent, CalendarSource } from '../../shared/api'
 import { cmd } from './api'
 import { getLang, t } from '../../shared/i18n'
 import { shareText, timeText } from './Calendar'
+import { GoLink, goTab } from './goto'
 
 /** 참석 여부 묻기(마지막에 고른 것을 이 기기에 기억한다. 처음에는 묻지 않음) */
 const ASK_KEY = 'krillspace.eventAsk'
@@ -105,7 +106,12 @@ export function EventSharePicker({ onPick, onClose, onError }: Props) {
               ? q.trim()
                 ? t('No events match.')
                 : t('No events in the next two weeks.')
-              : t('Turn on a calendar in the Calendar tab first.')}
+              : (
+                <>
+                  {t('Turn on a calendar in the Calendar tab first.')}
+                  <GoLink label={t('Go to Calendar')} onClick={() => goTab('calendar')} />
+                </>
+              )}
           </li>
         )}
         {shown.map((e, i) => {
@@ -137,7 +143,12 @@ export function EventSharePicker({ onPick, onClose, onError }: Props) {
         />
         <span>{t('Ask who is coming (Going · Maybe · Not going)')}</span>
       </label>
-      {failed > 0 && <div className="faint event-share-note">{t('Some calendars could not be read. See the Calendar tab.')}</div>}
+      {failed > 0 && (
+        <div className="faint event-share-note">
+          {t('Some calendars could not be read. See the Calendar tab.')}
+          <GoLink label={t('Go to Calendar')} onClick={() => goTab('calendar')} />
+        </div>
+      )}
     </div>
   )
 }

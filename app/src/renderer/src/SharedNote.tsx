@@ -4,6 +4,7 @@
 // 노트의 문서는 창이 떠 있는 동안 둔다: 같은 clientID로 문서를 새로 만들어 자기 글을 밖에서 받으면 Yjs가 clientID를 바꾼다.
 // 메인이 노트를 되돌리면(wsnote.reset) 문서를 버리고 새 clientID로 다시 연다.
 import { PreviewToggle } from './PreviewToggle'
+import { aiOffOf } from './AiMenu'
 import { NoteAgent } from './NoteAgent'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import * as Y from 'yjs'
@@ -260,7 +261,7 @@ export function SharedNoteView({ ws, note, channels, preview, onOpenLink, onErro
           note={{ kind: 'shared', ws, id: note, title: info.title, link: info.link, channel: info.channel }}
           lines={() => editor.current?.selectedLines()}
           readOnly={!writable}
-          off={!aiAccess ? t('Turn on AI access for this workspace in Settings > AI first') : channels.find((c) => c.id === info.channel)?.aiHidden ? t('This channel is hidden from AI (channel menu)') : undefined}
+          off={aiOffOf({ id: ws, aiAccess }, channels.find((c) => c.id === info.channel))}
         />
         <IconButton icon="chat" label={comments ? t('Hide comments') : t('Comments')} aria-pressed={comments} className={comments ? 'on' : ''} data-testid="wsnote-comments" onClick={() => setComments(!comments)} />
         <IconButton icon="search" label={t('Find in this note')} data-testid="shared-note-find" onClick={() => editor.current?.toggleFind()} />

@@ -369,12 +369,16 @@ async function main() {
   await a.page.waitForSelector('[data-testid=channel-item].muted', { state: 'detached' })
 
   step('채널 머리의 "이 채널로 AI 열기"는 AI 접근을 켠 워크스페이스에서만 되고, ✨ 메뉴에서 터미널 탭을 열어 에이전트를 띄운다. 채널에서 넘어간 작업 탭도 그 채널을 기준으로 돈다')
-  assert.equal(await a.page.isDisabled('[data-testid=channel-ai-menu]'), true, 'AI 접근이 꺼져 있으면 ✨ 메뉴를 열 수 없다')
   await value(a.page, 'settings.set', { agentCommand: 'echo' }) // 시험에서는 진짜 에이전트를 띄우지 않는다
-  await value(a.page, 'ws.setAi', { ws, on: true })
-  await a.page.waitForSelector('[data-testid=channel-ai-menu]:not([disabled])')
+  // AI 접근이 꺼져 있어도 ✨ 메뉴는 열리고, 까닭과 그 자리에서 켜는 단추만 보인다. 누르면 켜지고 메뉴가 바뀐다
+  assert.equal(await a.page.isDisabled('[data-testid=channel-ai-menu]'), false, '꺼져 있어도 막지 않는다')
+  await a.page.click('[data-testid=channel-ai-menu][data-off=yes]')
+  await a.page.waitForSelector('[data-testid=channel-ai-menu-pop] [data-testid=ai-off]:has-text("AI 접근이 꺼져")')
+  assert.equal(await a.page.locator('[data-testid=channel-ai-menu-pop] [data-testid=channel-missed]').count(), 0, '꺼져 있으면 맡길 일은 보이지 않는다')
+  await a.page.locator('[data-testid=channel-ai-menu-pop]').screenshot({ path: join(shots, 'chat-ai-off.png') })
+  await a.page.click('[data-testid=channel-ai-menu-pop] [data-testid=ai-off-fix]:has-text("AI 접근 켜기")')
+  await until('AI 접근이 켜짐', async () => (await value<{ id: string; aiAccess?: boolean }[]>(a.page, 'ws.list')).find((x) => x.id === ws)?.aiAccess === true)
   // 채널 머리의 ✨ 하나: 놓친 대화 요약, 작업판, 터미널, 팀 프롬프트가 한 메뉴에
-  await a.page.click('[data-testid=channel-ai-menu]')
   await a.page.waitForSelector('[data-testid=channel-ai-menu-pop] [data-testid=channel-missed]')
   await a.page.waitForSelector('[data-testid=channel-ai-menu-pop] [data-testid=channel-prompts]')
   // 메뉴 맨 위에 이 메뉴의 일이 어느 업무로 도는지 보인다
@@ -465,10 +469,13 @@ async function main() {
   // AI에게 숨긴 채널은 흐리게 보이고 눌러도 붙지 않는다
   await value(a.page, 'chat.setAiHidden', { ws, channel: channelId, hidden: true })
   await a.page.click('[data-testid=agent-ask-channel]')
-  await a.page.waitForSelector('[data-testid=tag-hit][aria-disabled=true]:has-text("# 일반")')
-  await a.page.locator('[data-testid=tag-hit]:has-text("# 일반")').first().click({ force: true }) // 막힌 항목이라 그냥 누르기는 기다리기만 한다
-  await a.page.keyboard.press('Enter')
+  await a.page.waitForSelector('[data-testid=tag-hit][data-off=yes]:has-text("# 일반")')
+  await a.page.locator('[data-testid=tag-hit]:has-text("# 일반") .insert-title').first().click() // 줄을 눌러도 붙지 않는다
   assert.equal(await a.page.locator('[data-testid=ask-ref]').count(), 0)
+  // 그 줄의 "AI가 읽게 하기"로 그 자리에서 풀면 고를 수 있게 된다
+  await a.page.click('[data-testid=tag-hit][data-off=yes]:has-text("# 일반") [data-testid=tag-fix]')
+  await a.page.waitForSelector('[data-testid=tag-hit]:not([data-off]):has-text("# 일반")')
+  await until('숨김이 풀림', async () => !(await value<{ id: string; aiHidden?: boolean }[]>(a.page, 'chat.channels', { ws })).find((x) => x.id === channelId)?.aiHidden)
   await a.page.keyboard.press('Escape')
   await a.page.waitForSelector('[data-testid=tag-picker]', { state: 'detached' })
   await value(a.page, 'chat.setAiHidden', { ws, channel: channelId, hidden: false })
@@ -476,9 +483,15 @@ async function main() {
   await a.page.waitForSelector('[data-testid=work-view]', { state: 'detached' })
   // AI에게 숨긴 채널에서는 채널 머리의 AI 단추가 막힌다
   await value(a.page, 'chat.setAiHidden', { ws, channel: channelId, hidden: true })
-  await a.page.waitForSelector('[data-testid=channel-ai-menu][disabled]')
-  await value(a.page, 'chat.setAiHidden', { ws, channel: channelId, hidden: false })
-  await a.page.waitForSelector('[data-testid=channel-ai-menu]:not([disabled])')
+  await a.page.click('[data-testid=channel-ai-menu][data-off=yes]')
+  await a.page.waitForSelector('[data-testid=channel-ai-menu-pop] [data-testid=ai-off]:has-text("숨겨")')
+  await a.page.click('[data-testid=channel-ai-menu-pop] [data-testid=ai-off-fix]')
+  await a.page.waitForSelector('[data-testid=channel-ai-menu]:not([data-off])')
+  // 팀 프롬프트가 없으면 채널 설정의 AI 칸으로 바로 간다
+  await a.page.waitForSelector('[data-testid=channel-ai-menu-pop] [data-testid=channel-prompts-setup]')
+  await a.page.click('[data-testid=channel-ai-menu-pop] [data-testid=channel-prompts-setup]')
+  await a.page.waitForSelector('[data-testid=channel-dialog] [data-testid=channel-tab-ai][aria-selected=true]')
+  await a.page.click('[data-testid=channel-dialog-close]')
   await value(a.page, 'ws.setAi', { ws, on: false })
   await value(a.page, 'settings.set', { agentCommand: 'claude' })
 

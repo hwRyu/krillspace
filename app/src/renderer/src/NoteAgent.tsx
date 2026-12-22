@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { t } from '../../shared/i18n'
 import { AGENT_GUARD, askAgent } from './agentAsk'
+import { AiOffNote, type AiOff } from './AiMenu'
 import { IconButton } from './Icon'
 import { CurrentProjectLine } from './ProjectPanel'
 
@@ -31,8 +32,8 @@ export function notePrompt(note: NoteRef, task: string, lines?: { from: number; 
     .join('\n\n')
 }
 
-/** off: AI를 쓸 수 없는 까닭(있으면 단추를 막는다). 공유 노트는 그 워크스페이스·채널을 기준으로 돈다(채널에 이은 업무·팀 지침) */
-export function NoteAgent({ note, lines, readOnly, off }: { note: NoteRef; lines(): { from: number; to: number } | undefined; readOnly?: boolean; off?: string }) {
+/** off: AI를 쓸 수 없는 까닭(있으면 메뉴에 까닭과 켜는 단추만 보인다). 공유 노트는 그 워크스페이스·채널을 기준으로 돈다(채널에 이은 업무·팀 지침) */
+export function NoteAgent({ note, lines, readOnly, off }: { note: NoteRef; lines(): { from: number; to: number } | undefined; readOnly?: boolean; off?: AiOff }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const go = (task: string) => {
@@ -46,8 +47,13 @@ export function NoteAgent({ note, lines, readOnly, off }: { note: NoteRef; lines
   }
   return (
     <span className="note-agent-anchor">
-      <IconButton icon="agent" label={t('Ask the agent about this note (or the selected lines)') + (off ? ` · ${off}` : '')} disabled={!!off} aria-pressed={open} className={open ? 'on' : ''} data-testid="note-agent" onClick={() => setOpen((o) => !o)} />
-      {open && (
+      <IconButton icon="agent" label={t('Ask the agent about this note (or the selected lines)') + (off ? ` · ${off.text}` : '')} data-off={off ? 'yes' : undefined} aria-pressed={open} className={open ? 'on' : ''} data-testid="note-agent" onClick={() => setOpen((o) => !o)} />
+      {open && off && (
+        <div className="note-agent" data-testid="note-agent-menu" role="dialog" aria-label={t('Ask the agent')}>
+          <AiOffNote off={off} />
+        </div>
+      )}
+      {open && !off && (
         <div className="note-agent" data-testid="note-agent-menu" role="dialog" aria-label={t('Ask the agent')}>
           <CurrentProjectLine />
           {PRESETS.filter((p) => !readOnly || p.key === 'summary' || p.key === 'actions').map((p) => (

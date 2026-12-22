@@ -49,6 +49,7 @@ import { Tour, useTour, type TourStep } from './Tour'
 import { ThreadMcpButton, pluginServers, useProjectMcp } from './WorkMcp'
 import { useMissingVars } from './WorkDialog'
 import { ComposerPluginButton, ThreadPluginsButton, ThreadWidgets, projectPluginsOf, threadPluginsOf, usePendingThreadPlugins } from './WorkPlugins'
+import { openProjectSettings } from './goto'
 
 const STATE: Record<TermInfo['state'], () => string> = {
   idle: () => t('Idle'),
@@ -1295,7 +1296,7 @@ export function WorkMain({
             <div className={`agent-ask${over ? ' over' : ''}${tall ? ' tall' : ''}`} data-tall={tall ? 'yes' : 'no'}>
               {picker?.sigil === '#' && <TagPicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
               {picker?.sigil === '@' && <PeoplePicker onPick={(r) => (attach.addRef(r), closePicker())} onClose={closePicker} />}
-              {picker?.sigil === '/' && <ActionPicker actions={actions} onClose={closePicker} />}
+              {picker?.sigil === '/' && <ActionPicker actions={actions} onClose={closePicker} onSetup={openProjectSettings} />}
               {project && <IconButton icon="plus" label={t('New conversation (this one keeps going in the list on the left)')} data-testid="agent-conv-new" disabled={!turns} onClick={() => (setView('chat'), newThread())} />}
               <textarea
                 ref={input}
@@ -1404,7 +1405,8 @@ function useReach(): ReachRow[] {
         const out: ReachRow[] = []
         if (notes) out.push({ key: 'notes', icon: 'notes', name: t('Notes'), detail: t('{count} notes', { count: notes.length }), go: 'notes' })
         for (const w of wss.filter((x) => x.phase === 'active' || x.phase === 'readonly'))
-          out.push({ key: `ws:${w.id}`, icon: 'chat', name: w.name, detail: w.aiAccess ? t('Chat · AI can read') : t('Chat · AI access off'), off: !w.aiAccess, go: 'chat' })
+          // AI 접근이 꺼졌으면 누르면 켜는 곳(설정 > AI)으로
+          out.push({ key: `ws:${w.id}`, icon: 'chat', name: w.name, detail: w.aiAccess ? t('Chat · AI can read') : t('Chat · AI access off'), off: !w.aiAccess, go: w.aiAccess ? 'chat' : 'settings' })
         const calOn = cals.filter((x) => x.active || x.local)
         if (calOn.length) out.push({ key: 'cal', icon: 'calendar', name: t('Calendar'), detail: calOn.map((x) => x.name).join(', '), go: 'calendar' })
         const taskOn = tasks.filter((x) => x.active || x.local)

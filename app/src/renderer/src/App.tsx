@@ -184,7 +184,13 @@ export function App() {
       if (s === 'connectors' || s === 'general' || s === 'ai' || s === 'plugins') (setSettingsSection(s), setSettingsOpen(true))
     }
     window.addEventListener('krillspace:open-settings', open)
-    return () => window.removeEventListener('krillspace:open-settings', open)
+    // 다른 화면의 바로 가기 단추가 왼쪽 메뉴의 탭으로 옮겨 달라 한다(goto.tsx)
+    const go = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail
+      if (tab === 'work' || tab === 'notes' || tab === 'files' || tab === 'chat' || tab === 'calendar') (setSettingsOpen(false), setMode(tab))
+    }
+    window.addEventListener('krillspace:go-tab', go)
+    return () => (window.removeEventListener('krillspace:open-settings', open), window.removeEventListener('krillspace:go-tab', go))
   }, [])
   /** 터미널의 글자 크기(앱 설정) */
   const [termFont, setTermFont] = useState(13)

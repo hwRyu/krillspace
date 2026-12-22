@@ -16,6 +16,7 @@ import { askAgent, meetingFollowPrompt, meetingPrepPrompt, type MeetingInfo } fr
 import { channelTitle } from './ChatExtras'
 import { EVENT_ASK, EVENT_PLAIN, withEventAsk } from './MessageActions'
 import { DEFAULT_REMIND, DEFAULT_REMIND_ALL_DAY, REMIND_ALL_DAY, REMIND_TIMED, eventLink, remindLabel } from '../../shared/remind'
+import { GoLink, GO_PLUGINS, goTab, openSettings } from './goto'
 
 type View = 'month' | 'week'
 const DAY = 86400000
@@ -349,7 +350,12 @@ export function CalendarSources({ sources: all, results, onChange }: { sources: 
   // 설정 > 플러그인에서 켠 일정 플러그인만 보인다(꺼 둔 플러그인은 출처가 아님)
   const sources = all.filter((s) => s.local || s.active)
   if (sources.length === 0) {
-    return <p className="faint cal-empty">{t('No calendar plugins. Turn on Google Calendar or Outlook in Settings → Plugins to collect events here.')}</p>
+    return (
+      <p className="faint cal-empty">
+        {t('No calendar plugins. Turn on Google Calendar or Outlook in Settings → Plugins to collect events here.')}
+        <GoLink label={GO_PLUGINS()} testid="cal-go-plugins" onClick={() => openSettings('plugins')} />
+      </p>
+    )
   }
   return (
     <ul className="cal-sources" data-testid="cal-sources">
@@ -383,7 +389,12 @@ export function CalendarSources({ sources: all, results, onChange }: { sources: 
           </li>
         )
       })}
-      {sources.every((s) => s.local) && <li className="faint cal-hint">{t('To see Google Calendar or Outlook events here too, turn on the plugin in Settings → Plugins.')}</li>}
+      {sources.every((s) => s.local) && (
+        <li className="faint cal-hint">
+          {t('To see Google Calendar or Outlook events here too, turn on the plugin in Settings → Plugins.')}
+          <GoLink label={GO_PLUGINS()} testid="cal-go-plugins" onClick={() => openSettings('plugins')} />
+        </li>
+      )}
     </ul>
   )
 }
@@ -1066,7 +1077,13 @@ function ShareToChat({ text, onError, onDone }: { text: string; onError(e: unkno
       setChannel(ok[0]?.id ?? '')
     }, onError)
   }, [ws, onError])
-  if (wss && wss.length === 0) return <p className="faint cal-share">{t('Join or create a workspace in the Chat tab first.')}</p>
+  if (wss && wss.length === 0)
+    return (
+      <p className="faint cal-share">
+        {t('Join or create a workspace in the Chat tab first.')}
+        <GoLink label={t('Go to Chat')} onClick={() => goTab('chat')} />
+      </p>
+    )
   return (
     <div className="cal-share" data-testid="cal-share-form">
       <label>

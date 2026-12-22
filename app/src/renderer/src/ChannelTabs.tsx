@@ -10,6 +10,7 @@ import type { PluginInfo } from '../../shared/plugins'
 import { cmd } from './api'
 import { t } from '../../shared/i18n'
 import { Help, Icon, IconButton } from './Icon'
+import { GoLink, GO_PLUGINS, openSettings } from './goto'
 
 const MAX_ITEMS = 20
 const MAX_TABS = 10
@@ -305,7 +306,10 @@ export function ChannelTabDialog({ ws, channel, tab, notes, plugins, canShare, s
           <fieldset className="chtab-group" data-testid="chtab-plugins">
             <legend>{t('Plugin to show')}</legend>
             {plugins.length === 0 ? (
-              <p className="faint">{t('No installed plugin can be shown as a channel tab. Install one in Settings > Plugins.')}</p>
+              <p className="faint">
+                {t('No installed plugin can be shown as a channel tab. Install one in Settings > Plugins.')}
+                <GoLink label={GO_PLUGINS()} onClick={() => (onClose(), openSettings('plugins'))} />
+              </p>
             ) : (
               <ul className="chtab-picks">
                 {plugins.map((p) => (

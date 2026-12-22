@@ -14,6 +14,7 @@ import { Help, Icon, IconButton } from './Icon'
 import { GroupLabel } from './ProjectPanel'
 import { PluginVarsForm, WdSection, WorkDialog, useMissingVars, usePluginVars } from './WorkDialog'
 import { openPluginSettings } from './WorkMcp'
+import { GoLink, GO_PLUGINS, openSettings } from './goto'
 
 /** 업무가 고른 플러그인 가운데 지금 쓸 수 없는 것: 없음(설치 안 됨), 꺼짐, 쉬는 중(필요한 플러그인이 없음 등) */
 export type AbsentPlugin = { id: string; name: string; state: 'missing' | 'off' | 'waiting' }
@@ -172,7 +173,8 @@ export function PluginPickDialog({
     <WorkDialog title={title} intro={intro} testid="plugin-choose" onClose={onClose} footer={footer}>
       {candidates.length === 0 ? (
         <p className="faint" data-testid="plugin-choose-none">
-          {t('No plugin to choose here yet. Install or turn one on in the Plugins tab.')}
+          {t('No plugin to choose here yet. Install or turn one on in Settings > Plugins.')}
+          <GoLink label={GO_PLUGINS()} onClick={() => (onClose(), openSettings('plugins'))} />
         </p>
       ) : (
         <ul className="pick-list">
@@ -266,6 +268,7 @@ function ProjectPluginDialog({ plugin: p, project, plugins, onClose }: { plugin:
       {wait.length > 0 && (
         <p className="wd-warn" data-testid="project-plugin-waiting">
           {t('Waiting: {list}. Check it in Settings > Plugins.', { list: wait.map(requireText).join(' · ') })}
+          <GoLink label={GO_PLUGINS()} onClick={() => (onClose(), openSettings('plugins'))} />
         </p>
       )}
       {p.vars?.length && view ? (
@@ -321,7 +324,12 @@ function ProjectPluginDialog({ plugin: p, project, plugins, onClose }: { plugin:
           </div>
         </WdSection>
       )}
-      {empty && <p className="faint">{t('{name} has no settings per project. Set it up in the Plugins tab.', { name: p.name })}</p>}
+      {empty && (
+        <p className="faint">
+          {t('{name} has no settings per project. Set it up in Settings > Plugins.', { name: p.name })}
+          <GoLink label={GO_PLUGINS()} onClick={() => (onClose(), openSettings('plugins'))} />
+        </p>
+      )}
     </WorkDialog>
   )
 }
@@ -476,7 +484,12 @@ export function ThreadPluginsButton({ project, thread, own, used, plugins, widge
             <Help testid="thread-plugins-use-help" text={t('Plugins this conversation uses, and whose tools the AI gets here. Add or leave out ones for this conversation only.')} />
           </h4>
           <div data-testid="thread-plugins-use">
-            {candidates.length === 0 && <p className="faint">{t('No plugin to choose here yet. Install or turn one on in the Plugins tab.')}</p>}
+            {candidates.length === 0 && (
+              <p className="faint">
+                {t('No plugin to choose here yet. Install or turn one on in Settings > Plugins.')}
+                <GoLink label={GO_PLUGINS()} onClick={() => openSettings('plugins')} />
+              </p>
+            )}
             {candidates.map((p) => {
               const on = mine.includes(p.id)
               const fromProject = usedIds.includes(p.id)
