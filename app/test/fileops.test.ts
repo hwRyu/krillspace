@@ -229,9 +229,10 @@ describe('파일 탭의 탐색기', () => {
 describe('운영 체제 클립보드의 파일 목록', () => {
   it('맥: 경로 목록(plist)을 쓰고 읽는다. 특수 글자도 그대로, 없는 파일은 뺀다', async () => {
     const dir = tmp()
-    const a = join(dir, 'a & <b>.txt')
+    // < > 는 윈도우 파일 이름에 쓸 수 없어 plist 글로만 본다
+    expect(pathsOfPlist(plistOf(['/a & <b>.txt', '/없음']))).toEqual(['/a & <b>.txt', '/없음'])
+    const a = join(dir, 'a & b.txt')
     writeFileSync(a, 'x')
-    expect(pathsOfPlist(plistOf([a, '/없음']))).toEqual([a, '/없음'])
     const store = new Map<string, Buffer>()
     const clip: ClipLike = { writeBuffer: (f, b) => void store.set(f, b), readBuffer: (f) => store.get(f) ?? Buffer.alloc(0), read: (f) => store.get(f)?.toString('utf8') ?? '' }
     const mac = new OsClipboard(clip, 'darwin')
