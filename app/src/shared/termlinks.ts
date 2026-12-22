@@ -72,3 +72,26 @@ export function joinLines(lines: string[], wrapped: boolean[] = []): JoinedLine 
   })
   return { text, at }
 }
+
+/** 글 전체가 파일 경로 하나면 그 경로(뒤의 :줄 번호는 뗀다). 띄어쓰기는 /, ~/, ./, C:\ 로 시작하는 경로에서만 받는다(`cat a.md` 같은 명령은 아님) */
+export function wholePath(v: string): string | null {
+  const s = v.trim().replace(/:\d+(?:[:-]\d+)?$/, '')
+  if (!s || s.length > 1024 || /\n/.test(s)) return null
+  const spaced = /\s/.test(s)
+  if (spaced && !/^(?:[\\/]|~[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/.test(s)) return null
+  const hits = findTermLinks(spaced ? `"${s}"` : s).filter((h) => h.kind === 'path')
+  const h = hits[0]
+  return hits.length === 1 && h && h.text.length === s.length ? h.text : null
+}
+
+/** [이름](주소)의 주소를 경로로: 웹·메일·# 주소는 아니고, file:// 은 떼고, %20 같은 것은 푼다 */
+export function hrefPath(href: string): string | null {
+  if (/^(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|#)/i.test(href) && !/^file:\/\//i.test(href)) return null
+  let s = href.replace(/^file:\/\//i, '').replace(/#.*$/, '')
+  try {
+    s = decodeURIComponent(s)
+  } catch {
+    /* 그대로 */
+  }
+  return wholePath(s)
+}

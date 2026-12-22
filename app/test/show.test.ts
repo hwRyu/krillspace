@@ -7,7 +7,7 @@ import { findBySuffix, registerShow, type ShowRequest } from '../src/main/core/s
 import type { AgentShow } from '../src/shared/api'
 import { AppError } from '../src/shared/codes'
 import { smallScale } from '../src/shared/shows'
-import { findTermLinks, joinLines, pathContinues } from '../src/shared/termlinks'
+import { findTermLinks, hrefPath, joinLines, pathContinues, wholePath } from '../src/shared/termlinks'
 import { lastOsc7, winFolder } from '../src/main/term/manager'
 import { linkShell, writeLink } from '../src/main/mcp/link'
 import { makeLogger } from './helpers'
@@ -33,6 +33,21 @@ describe('터미널 글 속 링크 찾기', () => {
   it('위치는 글 안의 위치다', () => {
     const [h] = findTermLinks('ab ./c.md')
     expect(h).toMatchObject({ start: 3, end: 9 })
+  })
+
+  it('코드 글씨 전체가 경로 하나일 때만 경로로 본다(줄 번호는 뗀다)', () => {
+    expect(wholePath('tasks/DOCS-20261222/docs-build/spec-pda-maui.md')).toBe('tasks/DOCS-20261222/docs-build/spec-pda-maui.md')
+    expect(wholePath('docs/a.md:42')).toBe('docs/a.md')
+    expect(wholePath('src/x.ts:10-20')).toBe('src/x.ts')
+    expect(wholePath('/Users/x/My Docs/회의 메모.md')).toBe('/Users/x/My Docs/회의 메모.md')
+    for (const s of ['cat a.md', 'npm run build', 'a.md b.md', 'v0.1.2', '']) expect(wholePath(s)).toBeNull()
+  })
+
+  it('[이름](주소)의 주소: 웹·메일·# 은 아니고, file:// 과 %인코딩은 푼다', () => {
+    expect(hrefPath('docs/spec.md')).toBe('docs/spec.md')
+    expect(hrefPath('docs/spec.md#L3')).toBe('docs/spec.md')
+    expect(hrefPath('file:///Users/x/a%20b.md')).toBe('/Users/x/a b.md')
+    for (const s of ['https://x.com/a.md', 'mailto:a@b.md', '#top', 'krillspace://note/abc']) expect(hrefPath(s)).toBeNull()
   })
 })
 

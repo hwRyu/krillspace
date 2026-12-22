@@ -2920,6 +2920,10 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       // 뒤에서 도는 작업(서브에이전트)을 시킨 Claude Code: 첫 답 뒤에도 꺼지지 않고, 서브에이전트의 글과 다음 차례의 답, "답할 것 없음"이 이어 온다
       String.raw`if printf "%s" "$q" | grep -q "e2e-bgwait"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-start"},{"type":"tool_use","id":"tu1","name":"Agent","input":{"description":"e2e-sub-job","prompt":"x","subagent_type":"Explore","run_in_background":true}},{"type":"tool_use","id":"tu2","name":"Bash","input":{"description":"e2e-shell-job","command":"sleep 1","run_in_background":true}}]}}' '{"type":"system","subtype":"task_started","task_id":"a1","tool_use_id":"tu1","description":"e2e-sub-job","task_type":"local_agent"}' '{"type":"system","subtype":"task_started","task_id":"b1","tool_use_id":"tu2","description":"e2e-shell-job","task_type":"local_bash"}' '{"type":"system","subtype":"task_progress","task_id":"a1","tool_use_id":"tu1","usage":{"tool_uses":3,"duration_ms":2000},"last_tool_name":"Grep"}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-first"}'; sleep 3; printf '%s\n' '{"type":"assistant","parent_tool_use_id":"tu1","message":{"content":[{"type":"text","text":"Now e2e-sub"}]}}' '{"type":"system","subtype":"task_notification","task_id":"b1","tool_use_id":"tu2","status":"completed","usage":{"duration_ms":2500}}'; sleep 3; printf '%s\n' '{"type":"system","subtype":"task_notification","task_id":"a1","tool_use_id":"tu1","status":"completed","usage":{"tool_uses":7,"duration_ms":65000}}' '{"type":"assistant","message":{"content":[{"type":"text","text":"e2e-bg-more"}]}}' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-bg-second"}' '{"type":"result","subtype":"success","is_error":false,"result":"No response requested."}'; sleep 1; exit 0; fi`,
       // 답을 보낸 뒤 몇 초 동안 꺼지지 않는 Claude Code(MCP 서버를 닫는 등): 그 사이에도 화면은 끝남으로 보여야 한다
+      // 파일을 쓰고 그 경로를 코드 글씨와 마크다운 링크로 답하는 Claude Code
+      String.raw`if printf "%s" "$q" | grep -q "e2e-pathlink"; then mkdir -p e2e-docs; printf '# e2e-path-body
+' > e2e-docs/spec-e2e.md; printf '%s
+' '{"type":"result","subtype":"success","is_error":false,"result":"` + '`e2e-docs/spec-e2e.md`' + String.raw`(1줄)에 썼습니다. [명세](e2e-docs/spec-e2e.md) · ` + '`npm run e2e-cmd.md`' + String.raw`"}'; exit 0; fi`,
       String.raw`if printf "%s" "$q" | grep -q "e2e-slowexit"; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-slowexit-answer"}'; sleep 6; exit 0; fi`,
       // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
       String.raw`if printf "%s" "$q" | grep -q "e2e-steer"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'; sleep 2; IFS= read -r more; printf '%s\n' "$more"; sleep 2; m=$(printf '%s' "$more" | grep -o 'e2e-more-[a-z]*' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-steered got=%s"}\n' "$m"; exit 0; fi`,
@@ -3181,6 +3185,22 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await page.locator('[data-testid=agent-run]:has-text("e2e-steer")').scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(shots, '40e-agent-steer.png') })
   assert.ok(!readFileSync(join(data, 'agent-threads.json'), 'utf8').includes('e2e-more'), '끼어든 말도 잠가 둔다')
+  // 답 속의 경로: AI가 코드 글씨(`경로`)나 [이름](경로)로 쓴 것도 누르면 옆 칸에 미리 보기로 열린다. 경로가 아닌 코드 글씨는 그대로
+  await page.fill('[data-testid=agent-ask-input]', 'e2e-pathlink')
+  await page.click('[data-testid=agent-ask-send]')
+  const pathAns = '[data-testid=agent-run][data-state=done]:has-text("e2e-pathlink") [data-testid=agent-answer]'
+  await page.waitForSelector(`${pathAns} [data-testid=agent-path] code:has-text("e2e-docs/spec-e2e.md")`, { timeout: 10_000 })
+  assert.equal(await page.locator(`${pathAns} [data-testid=agent-path]`).count(), 2, '코드 글씨와 마크다운 링크 둘')
+  assert.equal(await page.locator(`${pathAns} code:has-text("npm run")`).count(), 1, '명령은 코드 글씨로 남는다')
+  assert.equal(await page.locator(`${pathAns} [data-testid=agent-path]:has-text("npm run")`).count(), 0, '명령은 링크가 아니다')
+  assert.notEqual(await page.$eval(`${pathAns} [data-testid=agent-path] code`, (el) => getComputedStyle(el).color), await page.$eval(`${pathAns} code:has-text("npm run")`, (el) => getComputedStyle(el).color), '경로 코드 글씨는 링크 색')
+  await page.locator(`${pathAns}`).scrollIntoViewIfNeeded()
+  await page.locator(`${pathAns}`).screenshot({ path: join(shots, '40j-agent-path-code.png') })
+  await page.click(`${pathAns} [data-testid=agent-path] code`)
+  await page.waitForSelector('[data-testid=work-show-tab]:has-text("spec-e2e.md")')
+  await page.waitForSelector('[data-testid=file-preview]:has-text("e2e-path-body")')
+  await page.click(`${pathAns} [data-testid=agent-path]:has-text("명세")`)
+  await page.waitForSelector('[data-testid=file-preview]:has-text("e2e-path-body")')
   // 답을 보내고도 프로그램이 몇 초 늦게 꺼질 때: 답이 오면 바로 끝남으로 보이고, 그 사이 보낸 말은 이어 말하기가 아니라 새 말로 간다(AGENT-0036이 뜨지 않는다)
   // 작업 탭에 둔 채 창을 보지 않는 사이(최소화·다른 앱)에 답이 오면 종에도 남는다
   await page.evaluate(() => (document.hasFocus = () => false))
@@ -3198,7 +3218,7 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await page.waitForSelector('[data-testid=alerts-pop]', { state: 'detached' })
   await page.fill('[data-testid=agent-ask-input]', 'e2e-afterdone 이어서')
   await page.click('[data-testid=agent-ask-send]')
-  await until('끝난 뒤 보낸 말은 새 차례', async () => (await page.locator('[data-testid=agent-conv] [data-testid=agent-run]').count()) === 5)
+  await until('끝난 뒤 보낸 말은 새 차례', async () => (await page.locator('[data-testid=agent-conv] [data-testid=agent-run]').count()) === 6)
   await page.waitForSelector('[data-testid=agent-run]:has-text("e2e-afterdone")')
   assert.equal(await page.locator('[data-testid=agent-run]:has-text("e2e-slowexit") [data-testid=agent-turn-steer]').count(), 0, '앞 차례에 끼어든 말로 붙지 않는다')
   assert.equal(await page.locator('.toast.error:has-text("AGENT-0036")').count(), 0, '전하지 못했다는 오류가 뜨지 않는다')

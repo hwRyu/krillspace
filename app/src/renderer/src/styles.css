@@ -1462,6 +1462,8 @@ button.brief-main:hover { background: var(--hover); }
 .agent-steps { margin: 2px 0 6px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-answer { white-space: pre-wrap; word-break: break-word; line-height: 1.55; max-height: 340px; overflow: auto; user-select: text; }
 .agent-link { color: var(--accent); text-decoration: underline; cursor: pointer; word-break: break-all; }
+/* 코드 글씨로 쓴 경로: 회색 바탕은 그대로, 글자만 링크 색 */
+.agent-answer.md .agent-path code { color: var(--accent); }
 /* AI의 답을 마크다운으로 그린 것(Markdown.tsx). 표와 코드는 그 안에서만 옆으로 민다 */
 .agent-answer.md { white-space: normal; }
 .agent-answer.md > :first-child { margin-top: 0; }

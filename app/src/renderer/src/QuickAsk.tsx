@@ -17,7 +17,7 @@ import { Icon, IconButton } from './Icon'
 import { RunProgress, toolCount } from './RunProgress'
 import { Markdown } from './Markdown'
 import { TurnShows } from './TurnShows'
-import { PathLinks } from './PathLinks'
+import { PathLinks, pathRenderers } from './PathLinks'
 import { useLinkTitles } from './pins'
 import { PeoplePicker, sigilAt, TagPicker, TagRulesButton } from './TagPicker'
 import { TodoList } from './TodoList'
@@ -58,7 +58,7 @@ function Answer({ text, from, onError }: { text: string; from: string; onError(e
   // 이 창에서는 앱의 링크만 연다(웹 주소는 글로 보인다)
   return (
     <div className="agent-answer md" data-testid="asker-answer">
-      <Markdown text={text} renderText={renderText} onLink={(href) => (href.startsWith('krillspace://') ? open(href) : undefined)} />
+      <Markdown text={text} renderText={renderText} onLink={(href) => (href.startsWith('krillspace://') ? open(href) : undefined)} {...pathRenderers({ from, onOpen: open, onError })} />
     </div>
   )
 }

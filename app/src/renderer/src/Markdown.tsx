@@ -12,7 +12,14 @@ interface Ctx {
   text(v: string): ReactNode
   /** [글](주소)를 누름. 없거나 열 수 없는 주소면 글로만 보인다 */
   onLink?(href: string): void
+  /** `코드` 글씨를 부른 쪽이 다르게 그릴 때(예: 파일 경로면 링크로). null이면 그냥 코드 글씨 */
+  code?(v: string, key: number): ReactNode | null
+  /** [글](주소)의 주소가 웹·앱 링크가 아닐 때 부른 쪽이 그린다(예: 파일 경로). null이면 글로만 보인다 */
+  path?(href: string, label: ReactNode, key: number): ReactNode | null
 }
+
+/** 링크 이름 속 글은 꾸미지 않는다(링크 안에 링크가 생기지 않게) */
+const PLAIN: Ctx = { text: (v) => v }
 
 /** 누를 수 있는 주소(앱의 링크와 웹 주소만) */
 const OPENABLE = /^(krillspace:\/\/|https?:\/\/)/i
@@ -22,7 +29,7 @@ function Inline({ nodes, ctx }: { nodes: MdInline[]; ctx: Ctx }) {
     <>
       {nodes.map((n, i) => {
         if (n.t === 'text') return <span key={i}>{ctx.text(n.v)}</span>
-        if (n.t === 'code') return <code key={i}>{n.v}</code>
+        if (n.t === 'code') return ctx.code?.(n.v, i) ?? <code key={i}>{n.v}</code>
         if (n.t !== 'link') {
           const Tag = n.t
           return (
@@ -30,6 +37,10 @@ function Inline({ nodes, ctx }: { nodes: MdInline[]; ctx: Ctx }) {
               <Inline nodes={n.c} ctx={ctx} />
             </Tag>
           )
+        }
+        if (!OPENABLE.test(n.href)) {
+          const asPath = ctx.path?.(n.href, n.c.length ? <Inline nodes={n.c} ctx={PLAIN} /> : n.href, i)
+          if (asPath) return asPath
         }
         if (!ctx.onLink || !OPENABLE.test(n.href))
           return (
@@ -163,7 +174,7 @@ function Blocks({ blocks, ctx }: { blocks: MdBlock[]; ctx: Ctx }) {
   )
 }
 
-export const Markdown = memo(function Markdown({ text, renderText, onLink }: { text: string; renderText(v: string): ReactNode; onLink?(href: string): void }) {
+export const Markdown = memo(function Markdown({ text, renderText, onLink, renderCode, renderPath }: { text: string; renderText(v: string): ReactNode; onLink?(href: string): void; renderCode?: Ctx['code']; renderPath?: Ctx['path'] }) {
   const blocks = useMemo(() => parseMd(text), [text])
-  return <Blocks blocks={blocks} ctx={{ text: renderText, onLink }} />
+  return <Blocks blocks={blocks} ctx={{ text: renderText, onLink, code: renderCode, path: renderPath }} />
 })

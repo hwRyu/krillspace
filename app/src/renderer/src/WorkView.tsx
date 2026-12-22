@@ -40,7 +40,7 @@ import { Icon, IconButton } from './Icon'
 import { RunProgress, toolCount } from './RunProgress'
 import { Markdown } from './Markdown'
 import { commandTitle } from './Palette'
-import { PathLinks } from './PathLinks'
+import { PathLinks, pathRenderers } from './PathLinks'
 import { PluginPanel } from './PluginPanel'
 import { PLUGIN_ICONS, type PluginInfo } from '../../shared/plugins'
 import { useLinkTitles } from './pins'
@@ -111,7 +111,7 @@ export function Answer({ text, from, onOpenLink, onError }: { text: string; from
     )
   return (
     <div className="agent-answer md" data-testid="agent-answer">
-      <Markdown text={text} renderText={renderText} onLink={onOpenLink} />
+      <Markdown text={text} renderText={renderText} onLink={onOpenLink} {...pathRenderers({ from, onOpen: onOpenLink, onError })} />
     </div>
   )
 }
