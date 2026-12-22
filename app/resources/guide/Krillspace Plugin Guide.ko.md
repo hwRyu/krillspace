@@ -190,6 +190,7 @@ my-plugin/
 - **업무마다 값**: 값은 업무마다 따로 둡니다. **기본 업무에 넣은 값은 모든 업무에 쓰이고**, 다른 업무는 칸마다 "기본 업무 값 쓰기"를 풀고 자기 값을 넣을 수 있습니다(플러그인 고르기와 같은 규칙). 그래서 토큰처럼 사람마다 하나인 값은 기본 업무에 한 번 넣으면 됩니다.
 - **값이 없으면**: 꼭 넣어야 하는 변수가 비어 있으면, 그 변수를 쓰는 MCP 서버를 빼고 AI를 띄웁니다. 작업 탭에 "회사 업무 플러그인의 '사내 시스템 토큰'을 넣어야 company 서버가 연결됩니다"와 설정 창을 여는 단추가 보입니다. 다른 서버와 도구는 그대로 쓰입니다. 업무 > 플러그인 목록에서도 그 플러그인 옆에 빈 값이 있다고 보입니다.
 - **플러그인이 값 읽기**: 화면과 `main`은 `krillspace.vars.get` `{ project }`로 그 업무에 쓰이는 값을 읽습니다(7장). 비밀 변수는 값 대신 넣었는지만(`{ set: true }`) 옵니다. 권한은 필요 없습니다(자기 변수만 읽습니다).
+- **플러그인은 값을 바꾸지 못합니다**: 변수는 사용자가 넣는 짧은 설정값입니다(한 줄 칸, 2,000자까지). 변수는 MCP 서버 주소와 실행 인자에도 들어가므로 플러그인 화면, 명령, AI 모두 값을 바꾸지 못합니다. 개발 스펙처럼 긴 글이나 AI가 쓰고 고치는 값은 변수로 정의하지 말고, 자기 저장소에 업무별로 둡니다(7장의 "누가, 어느 업무에서 불렀나").
 - **`keys`와 다른 점**: `keys`는 플러그인 화면이 `krillspace.http.request`로 바깥 서비스에 직접 요청할 때 앱이 붙이는 키이고, 업무와 상관없이 사람마다 하나입니다. AI·MCP 서버에 넣을 값, 업무마다 달라질 수 있는 값은 `vars`로 정의합니다.
 - 업무를 파일로 내보내면 비밀이 아닌 변수 값만 같이 갑니다. 비밀 변수는 가지 않습니다.
 
@@ -646,13 +647,22 @@ krillspace.ready()
 | `project` | 부른 업무의 ID. AI가 불렀으면 그 AI의 업무(작업 탭 실행은 그 실행의 업무, 터미널은 그 폴더·채널의 업무, 정해지지 않으면 `default`). 업무 자리(업무 탭·옆 칸·업무별 설정·대화 위 위젯·입력 칸 확장)의 화면이 불렀으면 그 업무. 앱 안에서 부른 것처럼 업무가 없으면 빠집니다 |
 
 - `project`는 앱이 넣습니다. 인자(`args`)로 업무를 받지 않아도 되고, 받더라도 AI가 다른 업무를 적어 넣을 수 있으니 `meta.project`를 믿으세요.
-- 업무별로 값을 저장할 때는 자기 저장소(`krillspace.storage.*`, 7장)의 키에 업무 ID를 넣으면 됩니다. 예: `spec:<업무 ID>`. 기본 업무의 ID는 `default`입니다. 짧은 값이면 변수(`vars`)를 두고 `krillspace.vars.get`에 `{ project: meta.project }`를 넘겨도 됩니다.
+- 업무별로 값을 저장할 때는 자기 저장소(`krillspace.storage.*`, 7장)의 키에 업무 ID를 넣으면 됩니다. 예: `spec:<업무 ID>`. 기본 업무의 ID는 `default`입니다. 저장소는 모두 합쳐 1MiB까지입니다. 사용자가 넣는 짧은 설정값이면 변수(`vars`)를 두고 `krillspace.vars.get`에 `{ project: meta.project }`를 넘겨도 됩니다. 다만 변수는 사용자만 넣을 수 있어서 AI가 쓴 글을 저장할 수는 없습니다.
+- AI가 업무의 값(예: 개발 스펙 초안)을 저장하게 하려면 저장하는 명령을 하나 더 두고 `readOnly: false`로 밝힙니다. 그러면 AI가 부를 때마다 앱이 승인을 받습니다. 사용자가 그 값을 직접 보고 고치게 하려면 업무별 설정(`projectSettings`, 10장) 화면이 같은 키를 읽고 쓰게 합니다.
 
 ```js
 krillspace.handle('spec', async (_args, meta) => {
   const project = meta?.project ?? 'default'
   const mine = await krillspace.call('krillspace.storage.get', { key: `spec:${project}` })
   return mine ?? (await krillspace.call('krillspace.storage.get', { key: 'spec:default' }))
+})
+
+// 설명서 commands에 readOnly: false로. AI가 부르면 앱이 승인을 받는다
+krillspace.handle('saveSpec', async (args, meta) => {
+  const project = meta?.project ?? 'default'
+  const text = String(args?.text ?? '')
+  await krillspace.call('krillspace.storage.set', { key: `spec:${project}`, value: text || null })
+  return { project, chars: text.length }
 })
 ```
 

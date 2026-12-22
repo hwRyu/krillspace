@@ -190,6 +190,7 @@ You **define as variables** the values the user must enter for the plugin to run
 - **Values per project**: values are kept separately for each project. **A value entered on the Default project is used by all projects**, and another project can clear "Use the Default project's value" for a box and enter its own value (the same rule as choosing plugins). So a value that is one per person, such as a token, needs to be entered only once on the Default project.
 - **If a value is missing**: if a required variable is empty, the AI starts without the MCP servers that use that variable. The Work tab shows a message such as "Enter 'Internal system token' in the Company work plugin to connect the company server" and a button that opens the settings window. Other servers and tools work as before. In the Project > Plugins list, too, the plugin shows that it has an empty value.
 - **The plugin reading values**: screens and `main` read the values used by that project with `krillspace.vars.get` `{ project }` (chapter 7). For secret variables, only whether it was entered (`{ set: true }`) comes back instead of the value. No permission is needed (it reads only its own variables).
+- **The plugin cannot change values**: variables are short settings that the user enters (a one-line box, up to 2,000 characters). Because variables also go into MCP server addresses and arguments, neither plugin screens, commands nor the AI can change them. Long text such as a development spec, and values that the AI writes or edits, are not defined as variables: keep them per project in your own storage ("Who called, and from which project" in chapter 7).
 - **Difference from `keys`**: `keys` are keys the app attaches when a plugin screen sends requests to an outside service directly with `krillspace.http.request`, and they are one per person regardless of project. Values for the AI or MCP servers, and values that can differ per project, are defined with `vars`.
 - When you export a project to a file, only the variable values that are not secret go with it. Secret variables do not.
 
@@ -646,13 +647,22 @@ krillspace.ready()
 | `project` | The ID of the project that called. If the AI called, it is that AI's project (for a run from the Work tab, the project of that run; for the terminal, the project of that folder or channel; `default` if none is set). If a screen in a project place (project tab, side panel, per-project settings, widget above the conversation, input box extension) called, it is that project. If the app called it with no project, the field is omitted |
 
 - The app fills in `project`. Your command does not have to take a project in `args`, and even if it does, the AI can write in a different project, so trust `meta.project`.
-- To store values per project, put the project ID in the key in your own storage (`krillspace.storage.*`, chapter 7). Example: `spec:<project ID>`. The default project's ID is `default`. For short values you can define a variable (`vars`) and pass `{ project: meta.project }` to `krillspace.vars.get`.
+- To store values per project, put the project ID in the key in your own storage (`krillspace.storage.*`, chapter 7). Example: `spec:<project ID>`. The default project's ID is `default`. Storage holds up to 1 MiB in all. For short settings that the user enters, you can define a variable (`vars`) and pass `{ project: meta.project }` to `krillspace.vars.get`. Only the user can enter variables, though, so they cannot hold text that the AI wrote.
+- To let the AI save a value for a project (for example a draft development spec), add a command that saves it and declare it `readOnly: false`. The app then asks for approval every time the AI calls it. To let the user see and edit that value, have the per-project settings screen (`projectSettings`, chapter 10) read and write the same key.
 
 ```js
 krillspace.handle('spec', async (_args, meta) => {
   const project = meta?.project ?? 'default'
   const mine = await krillspace.call('krillspace.storage.get', { key: `spec:${project}` })
   return mine ?? (await krillspace.call('krillspace.storage.get', { key: 'spec:default' }))
+})
+
+// readOnly: false in the manifest's commands. The app asks for approval when the AI calls it
+krillspace.handle('saveSpec', async (args, meta) => {
+  const project = meta?.project ?? 'default'
+  const text = String(args?.text ?? '')
+  await krillspace.call('krillspace.storage.set', { key: `spec:${project}`, value: text || null })
+  return { project, chars: text.length }
 })
 ```
 
