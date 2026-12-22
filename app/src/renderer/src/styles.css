@@ -1781,7 +1781,10 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .project-file-name { font-weight: 500; }
 .project-file-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .project-none { margin: 0 0 4px; font-size: 12px; }
-.ai-menu-project { padding: 4px 10px 6px; font-size: 11.5px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.ai-menu-project { display: flex; align-items: center; gap: 6px; padding: 4px 10px 6px; font-size: 11.5px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.ai-menu-project select { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 2px 20px 2px 6px; border: 1px solid transparent; border-radius: 6px; background-color: transparent; background-position: right 6px center; color: var(--text); font: inherit; font-weight: 600; text-overflow: ellipsis; cursor: pointer; }
+.ai-menu-project select:hover, .ai-menu-project select:focus-visible { border-color: var(--border); background-color: var(--hover); box-shadow: none; }
+.ai-menu-project-fail { flex: none; color: #d0453a; }
 
 
 /* 업무 설정 창: 다른 업무에서 설정 복사 */

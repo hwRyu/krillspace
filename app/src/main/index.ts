@@ -3,8 +3,9 @@
 
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Notification, Tray } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { rename as fsRename } from 'node:fs/promises'
-import { basename, delimiter, dirname, join } from 'node:path'
+import { rename as fsRename, realpath as fsRealpath } from 'node:fs/promises'
+import { filesFromArgv, OsOpenQueue } from './core/osOpen'
+import { basename, delimiter, dirname, extname, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { z } from 'zod'
@@ -223,6 +224,13 @@ const TRAY_ON = process.platform === 'win32' && process.env['KRILLSPACE_TRAY'] !
 /** 트레이에 남는다고 처음 알릴 때만 참(설정에 기억한다. main에서 채운다) */
 let firstTrayHint: () => boolean = () => false
 
+/** 연결 프로그램으로 연 파일(맥 open-file, 윈도우 실행 인자): 창과 파일 등록부가 준비되면 파일 탭에 연다 */
+const osOpened = new OsOpenQueue()
+/** 창의 화면이 이벤트를 받을 준비가 됐는가(ui.takeOpened를 부른 뒤). 창을 새로 만들면 다시 거짓 */
+let rendererReady = false
+/** 화면이 준비되기 전에 열려던 링크: 화면이 ui.takeOpened로 가져간다 */
+const pendingLinks: string[] = []
+
 /** 숨긴 창을 다시 보인다(트레이, 두 번째 실행) */
 function showWindow() {
   if (!win) return createWindow()
@@ -301,6 +309,12 @@ async function main() {
     app.quit()
     return
   }
+  // 맥: 연결 프로그램으로 연 파일은 실행 전에도 이 이벤트로 온다(ready 전에 들어야 한다)
+  app.on('open-file', (e, path) => {
+    e.preventDefault()
+    osOpened.push([path])
+  })
+  if (process.platform !== 'darwin') osOpened.push(filesFromArgv(process.argv, app.isPackaged, process.execPath))
   // Windows는 앱 ID(설치한 바로가기의 AppUserModelID = electron-builder.yml의 appId)가 맞아야 시스템 알림을 띄운다. 개발 중에는 실행 파일 경로
   if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.krillspace.app' : process.execPath)
   await app.whenReady()
@@ -2560,8 +2574,40 @@ async function main() {
   })
   if (vaultError) win!.webContents.once('did-finish-load', () => bus.emit({ name: 'error.reported', error: vaultError!.serialize() }))
 
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv) => {
     if (win || TRAY_ON) showWindow()
+    // 윈도우: 켜져 있는데 연결 프로그램으로 파일을 또 열면 두 번째 실행의 인자로 온다
+    osOpened.push(filesFromArgv(argv, app.isPackaged, process.execPath))
+  })
+  /** 링크를 앱 창에서 연다: 창이 없으면 만들고, 화면이 아직 준비 전이면 준비된 뒤에(ui.takeOpened) */
+  const openInWindow = (link: string) => {
+    if (!win) createWindow()
+    if (rendererReady) bus.emit({ name: 'link.open', link })
+    else if (pendingLinks.length < 20) pendingLinks.push(link)
+    showWindow()
+  }
+  commands.register({
+    id: 'ui.takeOpened',
+    title: 'Take links opened before the window was ready',
+    module: 'ui',
+    readOnly: true,
+    uiOnly: true,
+    help: '앱 화면이 뜬 뒤 한 번 부른다. 그 전에 열려던 링크(연결 프로그램으로 연 파일 등)를 돌려주고, 이후 링크는 link.open 이벤트로 보낸다.',
+    args: z.object({}),
+    run: () => {
+      rendererReady = true
+      return { links: pendingLinks.splice(0) }
+    },
+  })
+  osOpened.ready((path) => {
+    void fsRealpath(path).then(
+      (real) => {
+        const id = files.handle(real)
+        log.info('ui.file.osOpened', { file: id, ext: extname(real).slice(1, 9).toLowerCase() })
+        openInWindow(makeLink('file', id))
+      },
+      (e: unknown) => log.warn('ui.file.osOpened', { ok: false, errno: (e as NodeJS.ErrnoException)?.code }),
+    )
   })
   setupTray()
   // KRILLSPACE_DUMP_COMMANDS=<파일>: 시험·문서용. 플러그인이 부를 수 있는 명령의 목록을 그 파일에 쓴다(scripts/plugin-ref.ts, e2e)
@@ -2593,6 +2639,7 @@ async function main() {
 
 function createWindow() {
   const log = logger.module('core')
+  rendererReady = false
   win = new BrowserWindow({
     width: 1180,
     height: 780,

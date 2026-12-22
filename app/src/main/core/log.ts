@@ -80,6 +80,7 @@ export const LOG_EVENTS = [
   'artifact.created', 'artifact.updated', 'artifact.restored', 'artifact.removed', 'artifact.invalid',
   'web.used', 'web.stopped',
   'ui.path.opened',
+  'ui.file.osOpened',
   'net.firewall.set',
   'update.checked',
   'update.downloaded',

@@ -283,23 +283,38 @@ export function ProjectList({ config, plugins, onError }: { config: AiConfigView
 }
 
 /** ✨ 메뉴 맨 위: 이 메뉴에서 맡기는 일이 어느 업무로 도는지 */
+/** 맡기기 메뉴 맨 위: 어느 업무로 일할지. 고르면 작업 탭에서 고른 것과 같이 지금 업무가 바뀐다 */
 export function CurrentProjectLine() {
-  const [name, setName] = useState('')
+  const [config, setConfig] = useState<AiConfigView>()
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     let live = true
     cmd('ai.config', {}).then(
-      (c) => live && setName(nameOf(c.projects.find((x) => x.id === c.current) ?? c.projects[0])),
+      (c) => live && setConfig(c),
       () => {},
     )
     return () => {
       live = false
     }
   }, [])
-  if (!name) return null
+  if (!config?.projects.length) return null
+  const current = config.projects.find((x) => x.id === config.current) ?? config.projects[0]
+  const pick = (id: string) => {
+    setFailed(false)
+    void cmd('ai.setCurrent', { project: id }).then(setConfig, () => setFailed(true))
+  }
   return (
-    <div className="ai-menu-project faint" data-testid="ai-menu-project" title={t('Change it in the AI tab.')}>
-      {t('Works as: {project}', { project: name })}
-    </div>
+    <label className="ai-menu-project faint" data-testid="ai-menu-project" data-tip={t('Changes the current project, the same as picking it in the Work tab')}>
+      <span>{t('Project')}</span>
+      <select data-testid="ai-menu-project-pick" value={current.id} onChange={(e) => pick(e.target.value)}>
+        {config.projects.map((p) => (
+          <option key={p.id} value={p.id}>
+            {nameOf(p)}
+          </option>
+        ))}
+      </select>
+      {failed && <span className="ai-menu-project-fail">{t("Couldn't change it")}</span>}
+    </label>
   )
 }
 

@@ -32,6 +32,15 @@ npmRebuild: false
 # 손으로 만든 설치 파일(npm run dist)에는 배포 정보가 없어서 업데이트를 확인하지 않는다.
 publish: null
 artifactName: Krillspace-${version}-${os}-${arch}.${ext}
+# 연결 프로그램: 마크다운 파일을 Krillspace로도 열 수 있게 OS에 알린다(맥은 앱의 Info.plist, 윈도우는 설치 프로그램이 레지스트리에).
+# 기본 앱이 되지는 않는다: 사용자가 "다음으로 열기"에서 고르거나 늘 이 앱으로 열게 정한다. 연 파일은 파일 탭에 열린다(src/main/core/osOpen.ts).
+# 윈도우의 압축 파일(zip)은 설치하지 않으므로 등록되지 않는다.
+fileAssociations:
+  - ext: [md, markdown]
+    name: Markdown
+    description: Markdown document
+    role: Editor
+    rank: Alternate
 # 설치 파일(dmg, exe)과 압축 파일(zip: 풀어서 바로 쓰는 것)을 함께 만든다.
 # 서명: 인증서가 없으면 하지 않는다. Actions가 비밀 값(MAC_CSC_LINK 등)이 있을 때만 서명하고, 없으면 -c.mac.identity=null로 끈다(release.yml).
 mac:

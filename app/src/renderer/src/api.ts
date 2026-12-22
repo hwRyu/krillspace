@@ -299,6 +299,7 @@ interface Commands {
   'ws.list': [Record<string, never>, WorkspaceInfo[]]
   'ui.setCurrent': [{ view: string; note?: string; file?: string; ws?: string; channel?: string; thread?: string; wsnote?: string; plugin?: string }, Record<string, never>]
   'ui.openPath': [{ term: string; path: string }, { link: string }]
+  'ui.takeOpened': [Record<string, never>, { links: string[] }]
   'update.status': [Record<string, never>, UpdateStatus]
   'update.check': [Record<string, never>, UpdateStatus]
   'update.download': [Record<string, never>, UpdateStatus]

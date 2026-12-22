@@ -1242,6 +1242,13 @@ export function App() {
       }),
     [flash],
   )
+  // 화면이 뜨기 전에 열려던 링크(연결 프로그램으로 연 파일 등)를 받아 연다. 이 뒤로는 link.open 이벤트로 온다
+  useEffect(() => {
+    void cmd('ui.takeOpened', {}).then(
+      (r) => r.links.forEach((l) => alertLive.current.openLink(l)),
+      () => undefined,
+    )
+  }, [])
 
   // 채널을 열어 보면 종에 쌓인 그 채널의 알림은 지운다
   const dropAlerts = alerts.drop

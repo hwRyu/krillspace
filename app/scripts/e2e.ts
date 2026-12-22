@@ -1550,6 +1550,13 @@ async function main() {
     throw new Error(`${e.message} (알림: ${notice.join(' | ').slice(0, 300)})`)
   })
   await page.screenshot({ path: join(shots, '05b-term-path-open.png') })
+  // 연결 프로그램으로 연 마크다운(맥의 open-file): 노트 폴더 밖이어도 파일 탭에 열린다
+  await goTab(page, 'notes')
+  const osMd = join(root, 'e2e-os-open.md')
+  writeFileSync(osMd, '# e2e 연결 프로그램\n\n본문 e2e-os-open')
+  await app.evaluate(({ app: a }, p) => void a.emit('open-file', { preventDefault: Function.prototype }, p), osMd)
+  await until('연결 프로그램으로 연 파일', async () => ((await page.locator('[data-testid=file-preview]').textContent().catch(() => '')) ?? '').includes('본문 e2e-os-open'), 10_000)
+  await page.screenshot({ path: join(shots, '05c-os-open-file.png') })
   await goTab(page, 'notes')
   // AI가 파일을 보여 달라 한다: 터미널 폴더 기준의 상대 경로, 승인 창 없이
   const shownFile = await agent.callTool({ name: 'ui_show', arguments: { file: 'e2e-show.txt', title: 'e2e 보고서' } })
@@ -3742,6 +3749,19 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   // 노트 안의 AI: 노트 머리의 단추로 이 노트를 맡기면 노트 ID가 넘어가고(글은 넘기지 않음), 작업 탭으로 가서 답의 링크가 노트 이름으로 보인다
   await page.locator(`[data-testid=note-tree-item]:has-text("${dragNote.title}")`).first().click()
   await page.click('[data-testid=note-agent]')
+  // 메뉴 맨 위에서 업무를 고르면 지금 업무가 바뀐다(작업 탭에서 고른 것과 같다). 다른 업무로 바꿨다가 되돌린다
+  {
+    const before = await value<{ current: string; projects: { id: string }[] }>(page, 'ai.config')
+    const other = before.projects.find((x) => x.id !== before.current)!
+    const pick = page.locator('[data-testid=note-agent-menu] [data-testid=ai-menu-project-pick]')
+    assert.equal(await pick.inputValue(), before.current, '지금 업무가 골라져 있다')
+    await pick.selectOption(other.id)
+    await until('업무가 바뀜', async () => (await value<{ current: string }>(page, 'ai.config')).current === other.id)
+    assert.ok(((await page.locator('[data-testid=note-agent-menu] [data-testid=ai-menu-project]').boundingBox())?.height ?? 99) < 40, '업무 줄은 한 줄')
+    await page.locator('[data-testid=note-agent-menu]').screenshot({ path: join(shots, '40i-note-agent-project.png') })
+    await pick.selectOption(before.current)
+    await until('업무를 되돌림', async () => (await value<{ current: string }>(page, 'ai.config')).current === before.current)
+  }
   await page.click('[data-testid=note-agent-summary]')
   await page.waitForSelector(`[data-testid=agent-run][data-state=done] [data-testid=agent-answer]:has-text("note=${dragNote.id}")`, { timeout: 20_000 })
   // 링크 바로 뒤에 조사가 붙어도 이름으로 보인다
