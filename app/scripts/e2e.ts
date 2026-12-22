@@ -31,6 +31,8 @@ assert.ok = ((v: unknown, m?: string | Error) => okRaw(v, m ?? '조건이 거짓
 /** 편집기의 문서 처음·끝으로 가는 키(맥은 ⌘↑↓, 윈도우·리눅스는 Ctrl+Home/End) */
 const DOC_START = process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home'
 const DOC_END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
+/** 노트 편집기. 파일 탭의 글 파일 보기(읽기만 하는 CodeMirror)가 숨은 채 남아 있을 수 있어 보이고 쓸 수 있는 것만 */
+const EDITOR = '.cm-content:visible:not([aria-readonly=true])'
 const E2E_SHELL = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : '/bin/sh'
 
 const root = mkdtempSync(join(tmpdir(), 'krillspace-e2e-'))
@@ -413,7 +415,7 @@ async function main() {
   step('새 노트를 만들고 입력하면 .md 파일로 저장된다')
   await page.click('[data-testid=note-add]')
   await page.waitForSelector('.cm-content')
-  await page.click('.cm-content')
+  await page.click(EDITOR)
   // 목록에서 Enter를 치면 편집기가 다음 줄의 목록 기호를 이어 붙인다
   await page.keyboard.type('# 회의록\n\n- 안건 1\n안건 2')
   await until('새 노트.md 저장', () => file('새 노트.md') === '# 회의록\n\n- 안건 1\n- 안건 2')
@@ -449,7 +451,7 @@ async function main() {
   assert.ok((await editorText(page)).includes('안건 1'), '찾기만으로는 글이 바뀌지 않는다')
 
   step('편집 중에 다른 곳이 밖에서 바뀌면 양쪽이 모두 남는다')
-  await page.click('.cm-content')
+  await page.click(EDITOR)
   await page.keyboard.press(DOC_START)
   await page.keyboard.type('맨 위에 사용자가 추가\n')
   appendFileSync(join(vault, name), '맨 아래에 에이전트가 추가\n')
@@ -576,7 +578,7 @@ async function main() {
   const weekly = notes.value.find((n) => n.title.startsWith('주간 회의'))!
   await page.click('.notes li:visible:has-text("기존 노트")')
   await page.waitForSelector('.cm-content:has-text("앱을 켜기 전에 있던 파일")')
-  await page.click('.cm-content')
+  await page.click(EDITOR)
   await page.keyboard.press(DOC_END)
   await page.keyboard.type(`\n관련: [주간 회의](krillspace://note/${weekly.id})\n`)
   await page.waitForSelector('.state-saved')
@@ -1286,7 +1288,7 @@ async function main() {
   await page.keyboard.press('Enter')
   await page.waitForSelector('[data-testid=note-tabs] .doc-tab.on:not(.temp):has-text("주간 회의")')
   // ⌘/Ctrl+F(이 탭에서 찾기): 노트 탭이면 노트 찾기 칸, 파일 탭이면 파일 찾기 칸으로
-  await page.click('.cm-content')
+  await page.click(EDITOR)
   await sendMenu('search.here')
   await until('노트 탭에서 찾기 칸', () => focused('input.search:not(.file-search)'))
   await sendMenu('files.focus')
@@ -1309,7 +1311,7 @@ async function main() {
   await page.waitForSelector('[data-testid=quick-guide]', { state: 'detached' })
   await sendMenu('view.notes')
   await page.waitForSelector('[data-testid=note-tabs] .doc-tab.on:has-text("주간 회의")')
-  await page.click('.cm-content')
+  await page.click(EDITOR)
   // 본문 탭 번호(9는 맨 끝)
   const tabMod = process.platform === 'darwin' ? 'Control' : 'Alt'
   const onIndex = () => page.evaluate(() => [...document.querySelectorAll('[data-testid=note-tabs] .doc-tab')].findIndex((x) => x.classList.contains('on')))
@@ -1667,7 +1669,7 @@ async function main() {
   await page.waitForSelector('[data-testid=editor-tools]')
   await page.fill('input.title', '빠른 넣기')
   await page.keyboard.press('Enter')
-  await page.click('.cm-content')
+  await page.click(EDITOR)
   // / 로 연 목록을 방향키로 끝까지 내리면 고른 항목이 보이게 따라 내려간다
   await page.keyboard.type('/')
   await page.waitForSelector('[data-testid=insert-menu]')
@@ -2370,7 +2372,10 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   // 예제(Hello)의 문서를 다른 ID로 설치한다: 같은 문서를 업무 탭과 옆 칸에서 쓴다
   const sideDir = mkdtempSync(join(tmpdir(), 'krillspace-e2e-sidekick-'))
   for (const f of ['index.html', 'hello.css', 'hello.js']) cpSync(join(process.cwd(), 'examples', 'plugin-hello', f), join(sideDir, f))
-  writeFileSync(join(sideDir, 'plugin.json'), JSON.stringify({ spec: 8, id: 'sidekick', name: 'Sidekick', version: '1.0.0', permissions: ['notes.read', 'ai.mcp'], vars: { deskUrl: { title: 'Desk address', default: 'http://localhost:8099/mcp' }, deskToken: { title: 'Desk token', secret: true, help: 'Token from the desk admin page' } }, ai: { mcp: { opsdesk: { type: 'http', url: '${var:deskUrl}', headers: { Authorization: 'Bearer ${var:deskToken}' } } } }, projectTab: { title: 'Board', entry: 'index.html' }, workPanel: { title: 'Sidekick', entry: 'index.html', icon: 'list' }, projectSettings: { title: 'Sidekick settings', entry: 'index.html' }, threadWidget: { title: 'Sidekick', entry: 'index.html', height: 100 }, composer: { title: 'Greeting', entry: 'index.html', icon: 'smile', in: ['work'] } }))
+  // 슬래시 명령 하나(commands/ticket.md): 작업 탭 / 고르기 창에 /sidekick:ticket으로 보인다
+  mkdirSync(join(sideDir, 'ai', 'commands'), { recursive: true })
+  writeFileSync(join(sideDir, 'ai', 'commands', 'ticket.md'), '---\ndescription: Start a ticket\nargument-hint: <ticket number>\n---\nStart ticket $ARGUMENTS.\n')
+  writeFileSync(join(sideDir, 'plugin.json'), JSON.stringify({ spec: 8, id: 'sidekick', name: 'Sidekick', version: '1.0.0', permissions: ['notes.read', 'ai.mcp', 'ai.extend'], vars: { deskUrl: { title: 'Desk address', default: 'http://localhost:8099/mcp' }, deskToken: { title: 'Desk token', secret: true, help: 'Token from the desk admin page' } }, ai: { dir: 'ai', mcp: { opsdesk: { type: 'http', url: '${var:deskUrl}', headers: { Authorization: 'Bearer ${var:deskToken}' } } } }, projectTab: { title: 'Board', entry: 'index.html' }, workPanel: { title: 'Sidekick', entry: 'index.html', icon: 'list' }, projectSettings: { title: 'Sidekick settings', entry: 'index.html' }, threadWidget: { title: 'Sidekick', entry: 'index.html', height: 100 }, composer: { title: 'Greeting', entry: 'index.html', icon: 'smile', in: ['work'] } }))
   await page.click('[data-testid=app-settings]')
   await page.click('[data-testid=settings-tab-plugins]')
   await pickFolder(sideDir)
@@ -2508,6 +2513,18 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await page.waitForSelector('[data-testid=plugin-dialog-composer]', { state: 'detached' })
   assert.equal(await page.inputValue('[data-testid=agent-ask-input]'), 'Hello')
   assert.equal((await value<unknown[]>(page, 'agent.runs')).length, runsBefore, '채우기만 하고 보내지 않는다')
+  await page.fill('[data-testid=agent-ask-input]', '')
+  // / 고르기 창에 이 업무가 쓰는 플러그인의 명령이 플러그인 이름과 함께 보이고, 고르면 입력 칸 맨 앞에 들어간다(보내지 않는다)
+  await page.click('[data-testid=agent-ask-action]')
+  await page.fill('[data-testid=action-picker] input', 'tick')
+  const cmdItem = page.locator('[data-testid=action-picker] [data-testid=tag-hit]:has-text("/sidekick:ticket")')
+  await cmdItem.waitFor()
+  assert.ok((await cmdItem.textContent())!.includes('Sidekick') && (await cmdItem.textContent())!.includes('<ticket number> · Start a ticket'), '플러그인 이름과 뒤에 쓸 것·설명이 보인다')
+  await page.screenshot({ path: join(shots, '28h-slash-plugin-command.png') })
+  await cmdItem.click()
+  await page.waitForSelector('[data-testid=action-picker]', { state: 'detached' })
+  assert.equal(await page.inputValue('[data-testid=agent-ask-input]'), '/sidekick:ticket ')
+  assert.equal((await value<unknown[]>(page, 'agent.runs')).length, runsBefore, '명령을 골라도 보내지 않는다')
   await page.fill('[data-testid=agent-ask-input]', '')
   await goTab(page, 'plugins')
 
@@ -4622,7 +4639,7 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   step('노트의 코드 블록에서 Cmd/Ctrl+Enter를 누르면 터미널에서 실행된다')
   await page.click('.notes li:visible:has-text("기존 노트")')
   await page.waitForSelector('.cm-content')
-  await page.click('.cm-content')
+  await page.click(EDITOR)
   await page.keyboard.press(DOC_END)
   await page.keyboard.type('\n```sh\necho block-$((40+2))\n```')
   await page.keyboard.press('ArrowUp')
@@ -5750,7 +5767,8 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   await page.waitForSelector('.cm-content')
 
   step('입력 직후 창을 닫아도 내용이 저장된다')
-  await page.click('.cm-content')
+  // 파일 탭의 글 파일 보기(읽기만 하는 편집기)가 숨은 채 남아 있을 수 있어, 보이는 노트 편집기를 누른다
+  await page.click(EDITOR)
   await page.keyboard.press(DOC_END)
   await page.keyboard.type('닫기 직전에 친 줄')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => /\/renderer\/index\.html$/.test(w.webContents.getURL()))!.close())

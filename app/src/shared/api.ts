@@ -675,6 +675,8 @@ export type AiFileScope = 'own' | 'project' | 'user' | 'plugin'
 export interface AiInspectItem {
   name: string
   description?: string
+  /** 명령의 argument-hint(뒤에 무엇을 쓰는지). / 고르기 창에 흐리게 보인다 */
+  hint?: string
   /** own: 이 업무의 것(노트 폴더 안 저장소, 앱에서 고친다), project: 작업 폴더의 .claude(읽기만), user: 이 컴퓨터 사용자의 ~/.claude */
   scope: AiFileScope
   /** 앱에서 열 수 있는 것(이름 규칙에 맞는 것)의 파일 이름. ai.readFile의 name */

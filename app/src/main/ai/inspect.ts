@@ -43,16 +43,16 @@ const list = (dir: string): string[] => {
   }
 }
 
-/** 머리말(--- ... ---)의 name·description. 한 줄 값만 읽는다 */
-export function frontmatter(text: string): { name?: string; description?: string } {
+/** 머리말(--- ... ---)의 name·description·argument-hint. 한 줄 값만 읽는다 */
+export function frontmatter(text: string): { name?: string; description?: string; hint?: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
   if (!m) return {}
   const out: Record<string, string> = {}
   for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^(name|description):\s*(.*)$/.exec(line)
+    const kv = /^(name|description|argument-hint):\s*(.*)$/.exec(line)
     if (kv) out[kv[1]] = kv[2].trim().replace(/^["']|["']$/g, '')
   }
-  return { name: out['name'] || undefined, description: out['description'] ? out['description'].slice(0, MAX_DESC) : undefined }
+  return { name: out['name'] || undefined, description: out['description'] ? out['description'].slice(0, MAX_DESC) : undefined, ...(out['argument-hint'] ? { hint: out['argument-hint'].slice(0, 80) } : {}) }
 }
 
 function claudeMd(path: string): AiInspect['claudeMd'] {
@@ -84,7 +84,7 @@ function mdItems(dir: string, scope: AiInspectItem['scope'], nested: boolean): A
         if (t === undefined) continue
         const fm = frontmatter(t)
         const base = basename(name, '.md')
-        out.push({ name: fm.name ?? `${prefix}${base}`, description: fm.description, scope, ...(scope !== 'user' && !prefix && FOLDER_FILE_NAME.test(base) ? { key: base } : {}) })
+        out.push({ name: fm.name ?? `${prefix}${base}`, description: fm.description, ...(fm.hint ? { hint: fm.hint } : {}), scope, ...(scope !== 'user' && !prefix && FOLDER_FILE_NAME.test(base) ? { key: base } : {}) })
       } else if (nested && depth === 0) {
         try {
           if (statSync(p).isDirectory()) walk(p, `${name}:`, 1)

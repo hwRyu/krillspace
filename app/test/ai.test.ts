@@ -361,6 +361,8 @@ describe('폴더의 에이전트 설정 보기', () => {
     for (const secret of ['secret-token-123', 'ghp_secret', 'https://x', home]) expect(all).not.toContain(secret)
     expect(r.folder).toBe(proj.split(/[\\/]/).pop())
     expect(frontmatter('---\nname: a\n---')).toEqual({ name: 'a', description: undefined })
+    // 명령의 argument-hint는 / 고르기 창에 보이도록 hint로
+    expect(frontmatter('---\ndescription: SR 시작\nargument-hint: "<SR 번호>"\n---\n본문')).toEqual({ name: undefined, description: 'SR 시작', hint: '<SR 번호>' })
   })
 })
 

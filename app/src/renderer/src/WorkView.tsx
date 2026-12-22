@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { WorkShows, type WorkShow } from './WorkShows'
-import type { AgentShow, AgentRun, AgentSteer, AgentThread, ArtifactInfo, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
+import type { AgentShow, AgentRun, AgentSteer, AgentThread, ArtifactInfo, AiChange, AiInspect, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
 
 import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
@@ -79,6 +79,8 @@ export const RUN_STATE: Record<AgentRun['state'], () => string> = {
 }
 
 /** 브리핑의 한 칸에 보일 줄 수(넘치면 "외 n개") */
+/** / 고르기 창의 명령 설명: 뒤에 쓸 것(argument-hint)과 설명 */
+const commandTip = (c: { description?: string; hint?: string }): string | undefined => [c.hint, c.description].filter(Boolean).join(' · ') || undefined
 const BRIEF_ROWS = 6
 
 /** 답의 글. krillspace:// 링크는 이름으로 보이고 누르면 연다. 파일 경로도 누르면 그 실행의 폴더 기준으로 찾아 연다(from: agent-<실행 ID>) */
@@ -945,6 +947,22 @@ export function WorkMain({
     input.current?.focus()
   }
   const togglePicker = (sigil: '#' | '@' | '/') => setPicker((v) => (v?.sigil === sigil ? null : { sigil, key: false }))
+  /** 이 업무의 AI에 들어가는 슬래시 명령(쓰는 플러그인의 것과 업무 설정의 것). / 고르기 창을 열 때 읽는다 */
+  const [slash, setSlash] = useState<{ project: string; files: AiInspect } | null>(null)
+  const slashOpen = picker?.sigil === '/'
+  useEffect(() => {
+    if (!slashOpen || !project) return
+    let live = true
+    void cmd('ai.projectFiles', { project }).then((files) => live && setSlash({ project, files }), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [slashOpen, project])
+  /** 명령을 고르면 입력 칸 맨 앞에 넣는다(뒤에 SR 번호 같은 것을 이어 쓰게 보내지는 않는다) */
+  const putCommand = (name: string) => {
+    setText((v) => `/${name} ${v.replace(/^\/\S*\s*/, '')}`)
+    setTimeout(() => input.current?.focus())
+  }
   /** 답하는 중이면 보낸 말은 그 차례에 끼어든다(에이전트가 다음 단계에서 읽음). 파일은 함께 보내지 못한다 */
   const steer = (body: string) => {
     if (!runningRun || attach.files.length > 0) return
@@ -1004,6 +1022,13 @@ export function WorkMain({
     ...suggestions.map((x) => ({ key: `s:${x.key}`, kind: t('Suggestion'), label: x.label, title: x.title, run: x.run })),
     ...(ctx ? team.map((x, i) => ({ key: `t:${x.id ?? i}`, kind: t('Team'), label: `👥 ${x.name}`, title: x.text, run: () => (toChat(), askAgent(promptRequest(x, { channel: ctx.name }, { ...converse, ...(project ? { ask: `👥 ${x.name}` } : {}) }))) })) : []),
     ...prompts.map((x) => ({ key: `p:${x.id}`, kind: t('Prompt'), label: `🤖 ${x.name}`, title: x.text, run: () => (toChat(), askAgent(promptRequest(x, ctx ? { channel: ctx.name } : {}, { ...converse, ...(project ? { ask: `🤖 ${x.name}` } : {}) }))) })),
+    // 명령: 업무 설정의 것은 /이름, 플러그인의 것은 /플러그인ID:이름(에이전트가 그 이름으로 부른다). 고르면 입력 칸에 넣는다
+    ...(slash && slash.project === project
+      ? [
+          ...(slash.files.own?.commands ?? []).map((c) => ({ key: `c::${c.name}`, kind: t('Command'), label: `/${c.name}`, title: commandTip(c), run: () => putCommand(c.name) })),
+          ...(slash.files.plugins ?? []).flatMap((p) => p.commands.map((c) => ({ key: `c:${p.id}:${c.name}`, kind: p.name, label: `/${p.id}:${c.name}`, title: commandTip(c), run: () => putCommand(`${p.id}:${c.name}`) }))),
+        ]
+      : []),
   ]
   const results = runs.filter((r) => !r.thread)
   // 새 결과(브리핑, 회의 준비, 다른 화면에서 맡긴 일)가 돌기 시작하면(또는 그 직후에 이 탭에 오면) 결과 보기로 간다
