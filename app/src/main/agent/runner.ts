@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentKindOf, isClaude, isCodex } from '../../shared/agentKind'
-import type { AgentKind, AgentMode, AgentRun, AgentShow, AiAccess } from '../../shared/api'
+import type { AgentKind, AgentMode, AgentRun, AgentShow, AgentSteer, AiAccess } from '../../shared/api'
 import { AppError } from '../../shared/codes'
 import type { ModuleLogger } from '../core/log'
 import { PERMISSION_TOOL } from '../mcp/server'
@@ -329,7 +329,8 @@ export function claudeArgs(config: string, o: { access?: AiAccess; model?: strin
   // 다른 MCP 서버는 서버 이름으로 허락한다(그 서버의 모든 도구). 이름은 명령줄로 가므로 모양을 다시 본다. 앱 자신의 이름은 받지 않는다.
   // 업무가 앱에 보관하는 서버(ownMcp)는 연결 설정 파일에 함께 들어 있으므로 작업 폴더의 서버를 껐어도(strictMcp) 허락한다
   const others = [...new Set([...(o.strictMcp ? [] : (o.mcpServers ?? [])), ...(o.ownMcp ?? [])])].filter((n) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(n) && !n.includes('__') && n.toLowerCase() !== 'krillspace')
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--mcp-config', config, '--allowedTools', [...ACCESS_TOOLS[o.access ?? 'app'], ...others.map((n) => `mcp__${n}`)].join(',')]
+  // 받은 사용자의 말을 되돌려 보내게 한다: 끼어든 말이 에이전트에 닿았는지 화면에 보인다
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--replay-user-messages', '--mcp-config', config, '--allowedTools', [...ACCESS_TOOLS[o.access ?? 'app'], ...others.map((n) => `mcp__${n}`)].join(',')]
   // 껐으면 폴더와 사용자 설정의 서버를 아예 띄우지 않는다
   if (o.strictMcp) args.push('--strict-mcp-config')
   // 허락 범위 밖의 도구(파일 쓰기, 명령 실행 등)는 거절하지 않고 앱의 승인 창으로 묻는다(앱의 MCP 서버가 연결됐을 때)
@@ -350,6 +351,24 @@ export function claudeArgs(config: string, o: { access?: AiAccess; model?: strin
 
 /** Claude Code의 stream-json 입력 한 줄(사용자의 말) */
 export const claudeInput = (text: string): string => `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`
+
+/**
+ * Claude Code가 되돌려 보낸 사용자의 말(--replay-user-messages)의 글. 끼어든 말이 에이전트에 닿았는지 본다.
+ * 도구 결과(tool_result)를 담은 user 줄은 아니다
+ */
+export function claudeReplayText(line: string): string | undefined {
+  let e: { type?: unknown; isReplay?: unknown; message?: { content?: unknown } }
+  try {
+    e = JSON.parse(line) as typeof e
+  } catch {
+    return undefined
+  }
+  if (e?.type !== 'user') return undefined
+  const c = e.message?.content
+  if (typeof c === 'string') return c
+  if (!Array.isArray(c) || c.some((x: { type?: unknown }) => x?.type !== 'text')) return undefined
+  return c.map((x: { text?: unknown }) => (typeof x.text === 'string' ? x.text : '')).join('')
+}
 
 /** 에이전트가 알린 모델의 ID를 적는다(화면에 이름으로 보인다) */
 function setModel(run: AgentRun, v: unknown): boolean {
@@ -469,8 +488,8 @@ interface Live {
   cwd?: string
   /** 마지막으로 출력이 온 때(진행이 멈췄는지 볼 때) */
   lastAt?: number
-  /** 도는 중에 사용자의 말을 에이전트에 넣는다(끼어들기). 없으면 이 에이전트는 받지 못한다. 넣지 못했으면 failed를 부른다 */
-  steer?: (text: string, failed: () => void) => void
+  /** 도는 중에 사용자의 말을 에이전트에 넣는다(끼어들기). 없으면 이 에이전트는 받지 못한다. 넣지 못했으면 failed, 에이전트가 받았다고 알리면 read를 부른다 */
+  steer?: (text: string, failed: () => void, read: () => void) => void
   /** 정리를 마침(close와 차례 끝이 겹쳐도 한 번만) */
   ended?: boolean
 }
@@ -605,6 +624,12 @@ export class AgentRunner {
       live.steer = undefined
       let buf = ''
       let plain = ''
+      // Claude가 되돌려 보낸 말: 아직 받았다는 알림이 없는 끼어든 말 가운데 글이 같은 첫 것을 받음으로
+      const markRead = (text: string | undefined) => {
+        const s = text === undefined ? undefined : run.steers?.find((x) => x.ack === 'waiting' && x.text === text)
+        if (s) s.ack = 'read'
+        return !!s
+      }
       live.lastAt = this.now()
       // 표준 입력: 이미 끝난 프로세스에 쓰면 나는 오류는 close에서 처리한다
       ;(proc.stdin as NodeJS.WritableStream & { on?(ev: 'error', fn: () => void): void }).on?.('error', () => undefined)
@@ -629,20 +654,22 @@ export class AgentRunner {
       let threadId: string | undefined
       let turnId: string | undefined
       let ready = false
-      const queued: { text: string; failed: () => void }[] = []
+      const queued: { text: string; failed: () => void; read: () => void }[] = []
       const request = (method: string, params: unknown, done: (r: { result?: Record<string, unknown>; error?: { message?: string; code?: number } }) => void) => {
         const rid = ++rpcId
         pending.set(rid, done)
         write(`${JSON.stringify({ method, id: rid, params })}\n`)
       }
-      const sendSteer = (text: string, failed: () => void) => {
-        if (!threadId || !turnId) return void queued.push({ text, failed })
+      const sendSteer = (text: string, failed: () => void, read: () => void) => {
+        if (!threadId || !turnId) return void queued.push({ text, failed, read })
+        // 답이 오면 Codex가 이 차례에 넣은 것이다
         request('turn/steer', { threadId, input: [{ type: 'text', text }], expectedTurnId: turnId }, (r) => {
           if (r.error) failed()
+          else read()
         })
       }
       const flushQueued = () => {
-        for (const q of queued.splice(0)) sendSteer(q.text, q.failed)
+        for (const q of queued.splice(0)) sendSteer(q.text, q.failed, q.read)
       }
       // 차례가 끝남: Codex는 입력을 닫고 잠깐 뒤에도 남아 있으면 앱이 정리한다
       const settle = () => {
@@ -783,6 +810,8 @@ export class AgentRunner {
           if (!line) continue
           if (how === 'server') {
             if (onServerLine(line)) changed = true
+          } else if (how === 'claude' && run.steers?.length && markRead(claudeReplayText(line))) {
+            changed = true
           } else if (how === 'exec' ? applyCodexLine(run, line) : applyLine(run, line)) {
             changed = true
             if (how === 'claude' && run.state !== 'running') resulted = true
@@ -819,6 +848,7 @@ export class AgentRunner {
       if (how === 'claude') {
         // 맡길 글을 첫 줄로 주고 입력은 열어 둔다. 끼어들기는 다음 줄로
         write(input ?? '')
+        // 받았다는 알림은 Claude가 그 말을 되돌려 보낼 때(markRead)
         live.steer = (text, failed) => {
           if (!write(claudeInput(text))) failed()
         }
@@ -872,14 +902,24 @@ export class AgentRunner {
     if (run.state !== 'running') throw new AppError('AGENT-0036', { run: id, reason: 'ended' })
     if (!live.steer) throw new AppError('AGENT-0036', { run: id, reason: 'unsupported' })
     if ((run.steers?.length ?? 0) >= MAX_STEERS) throw new AppError('AGENT-0036', { run: id, reason: 'many', max: MAX_STEERS })
-    const item: { text: string; at: number; failed?: boolean } = { text: text.slice(0, MAX_STEER), at: this.now() }
+    const item: AgentSteer = { text: text.slice(0, MAX_STEER), at: this.now(), ack: 'waiting' }
     run.steers = [...(run.steers ?? []), item]
     this.d.log.info('agent.steered', { opId, run: id, chars: item.text.length, n: run.steers.length })
     live.lastAt = this.now()
-    live.steer(item.text, () => {
-      item.failed = true
-      this.d.changed({ ...run, steps: [...run.steps], steers: [...(run.steers ?? [])] })
-    })
+    const tell = () => this.d.changed({ ...run, steps: [...run.steps], steers: [...(run.steers ?? [])] })
+    live.steer(
+      item.text,
+      () => {
+        item.failed = true
+        delete item.ack
+        tell()
+      },
+      () => {
+        if (item.ack !== 'waiting') return
+        item.ack = 'read'
+        tell()
+      },
+    )
     const copy = { ...run, steps: [...run.steps], steers: [...run.steers] }
     this.d.changed(copy)
     return copy
@@ -935,6 +975,8 @@ export class AgentRunner {
     live.ended = true
     live.steer = undefined
     const { run } = live
+    // 받았다는 알림 없이 차례가 끝난 끼어든 말
+    for (const s of run.steers ?? []) if (s.ack === 'waiting') s.ack = 'unknown'
     run.endedAt ??= this.now()
     clearTimeout(live.timer)
     try {

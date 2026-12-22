@@ -81,6 +81,9 @@ button { font: inherit; color: inherit; }
 .m-steer { display: flex; flex-direction: column; font-size: 14px; padding: 6px 10px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
 .m-steer.failed { box-shadow: 0 0 0 1px var(--danger); }
 .m-steer-tag { font-size: 11px; color: var(--muted); }
+.m-steer-ack.read { color: var(--ok); }
+.m-steer-ack.waiting { color: var(--accent); }
+.m-steer-ack.unknown { color: #d97706; }
 .m-steer.failed .m-steer-tag { color: var(--danger); }
 .m-reply { min-width: 0; }
 .m-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 4px; }

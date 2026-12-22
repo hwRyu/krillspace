@@ -2876,7 +2876,7 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       // 답을 보낸 뒤 몇 초 동안 꺼지지 않는 Claude Code(MCP 서버를 닫는 등): 그 사이에도 화면은 끝남으로 보여야 한다
       String.raw`if printf "%s" "$q" | grep -q "e2e-slowexit"; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"e2e-slowexit-answer"}'; sleep 6; exit 0; fi`,
       // 일하는 도중에 끼어든 말: 도구를 쓰는 척한 뒤 입력의 다음 줄(앱이 보낸 말)을 기다렸다가 그 말을 답에 담는다
-      String.raw`if printf "%s" "$q" | grep -q "e2e-steer"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'; IFS= read -r more; m=$(printf '%s' "$more" | grep -o 'e2e-more-[a-z]*' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-steered got=%s"}\n' "$m"; exit 0; fi`,
+      String.raw`if printf "%s" "$q" | grep -q "e2e-steer"; then printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}'; sleep 2; IFS= read -r more; printf '%s\n' "$more"; sleep 2; m=$(printf '%s' "$more" | grep -o 'e2e-more-[a-z]*' | head -n 1); printf '{"type":"result","subtype":"success","is_error":false,"result":"e2e-steered got=%s"}\n' "$m"; exit 0; fi`,
       // 답을 마크다운으로: 표, 할 일 목록, 코드 블록
       String.raw`if printf "%s" "$q" | grep -q "e2e-table"; then printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"## e2e-summary\n\n| item | count |\n|---|---:|\n| alpha | 1 |\n| beta | 22 |\n\n- [x] done thing\n- [ ] open thing\n\n` + '```' + String.raw`js\nconst a = 1\n` + '```' + String.raw`\n\n<b>not html</b>"}'; exit 0; fi`,
       // 붙인 파일: 맡긴 글 끝에 적힌 경로의 파일을 실제로 읽고, 폴더를 받았는지(--add-dir) 알린다
@@ -3126,7 +3126,10 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
   assert.equal(await page.isEnabled('[data-testid=agent-ask-send]'), true, '답하는 중에도 보낼 수 있다')
   await page.click('[data-testid=agent-ask-send]')
   assert.equal(await page.inputValue('[data-testid=agent-ask-input]'), '', '보낸 말은 칸에서 비운다')
-  await page.waitForSelector('[data-testid=agent-run]:has-text("e2e-steer") [data-testid=agent-turn-steer][data-failed=no]:has-text("e2e-more-banana")')
+  // 보낸 말은 먼저 대기 중, 에이전트가 받으면(받은 말을 되돌려 보냄) 전달됨
+  await page.waitForSelector('[data-testid=agent-run]:has-text("e2e-steer") [data-testid=agent-turn-steer][data-failed=no][data-ack=waiting]:has-text("e2e-more-banana") [data-testid=agent-steer-ack]:has-text("대기 중")')
+  await page.screenshot({ path: join(shots, '40d-agent-steer-waiting.png') })
+  await page.waitForSelector('[data-testid=agent-run][data-state=running]:has-text("e2e-steer") [data-testid=agent-turn-steer][data-ack=read] [data-testid=agent-steer-ack]:has-text("전달됨")', { timeout: 10_000 })
   await page.waitForSelector('[data-testid=agent-run][data-state=done]:has-text("e2e-steer") [data-testid=agent-answer]:has-text("e2e-steered got=e2e-more-banana")', { timeout: 20_000 })
   assert.equal(await page.locator('[data-testid=agent-conv] [data-testid=agent-run]').count(), 3, '끼어든 말은 새 차례를 만들지 않는다')
   await page.locator('[data-testid=agent-run]:has-text("e2e-steer")').scrollIntoViewIfNeeded()

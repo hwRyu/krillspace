@@ -303,7 +303,19 @@ export interface AgentRun {
   /** AI가 이 차례에 사용자에게 보여 준 것(ui.show). 그림은 답 아래에 펼치고, 나머지는 카드로 보인다 */
   shows?: AgentShow[]
   /** 에이전트가 일하는 도중에 사용자가 보낸 말(끼어들기, agent.steer). failed: 에이전트에 전하지 못함(차례가 막 끝남 등) */
-  steers?: { text: string; at: number; failed?: boolean }[]
+  steers?: AgentSteer[]
+}
+
+/**
+ * 끼어든 말 하나. ack: 에이전트가 받았는지.
+ * waiting: 보냈고 에이전트가 아직 받았다고 알리지 않음, read: 에이전트가 받음(Claude는 받은 말을 되돌려 보내고, Codex는 turn/steer에 답한다),
+ * unknown: 받았다는 알림 없이 차례가 끝남. 없으면 이 표시를 만들기 전의 기록
+ */
+export interface AgentSteer {
+  text: string
+  at: number
+  failed?: boolean
+  ack?: 'waiting' | 'read' | 'unknown'
 }
 
 /** AI가 보여 준 것 하나. 파일과 노트는 링크만 남는다(원본이 없어지면 열리지 않는다) */

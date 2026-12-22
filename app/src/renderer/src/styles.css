@@ -1618,6 +1618,12 @@ button.ai-change-target { cursor: pointer; text-decoration: underline; }
 .agent-turn-ask.agent-turn-steer { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; font-size: 13px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
 .agent-turn-steer .agent-steer-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .agent-turn-steer .agent-steer-tag svg { width: 12px; height: 12px; }
+.agent-steer-ack { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: var(--hover); }
+.agent-steer-ack.waiting { color: var(--muted); }
+.agent-steer-ack.waiting::before { content: ''; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: var(--accent); animation: steer-wait 1.2s ease-in-out infinite; }
+@keyframes steer-wait { 50% { opacity: 0.3; } }
+.agent-steer-ack.read { color: var(--tok-string); }
+.agent-steer-ack.unknown { color: var(--tok-number); }
 .agent-turn-steer.failed { opacity: 0.75; box-shadow: 0 0 0 1px var(--danger) !important; }
 .agent-turn-steer.failed .agent-steer-tag { color: var(--danger); }
 .agent-conv-note { margin: 8px 4px 0; font-size: 12px; }

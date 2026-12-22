@@ -117,12 +117,24 @@ describe('뒤에서 도는 에이전트', () => {
     p.stdin.on('finish', () => (ended = true))
     p.line({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: {} }] } })
     const r = t.runner.steer(run.id, '남은 것은 건너뛰어')
-    expect(r.steers).toEqual([{ text: '남은 것은 건너뛰어', at: expect.any(Number) }])
+    // 보냈지만 Claude가 아직 받았다고 알리지 않음
+    expect(r.steers).toEqual([{ text: '남은 것은 건너뛰어', at: expect.any(Number), ack: 'waiting' }])
+    const second = t.runner.steer(run.id, '하나 더')
     await wait()
+    // 처음 맡긴 글이 되돌아와도(--replay-user-messages) 끼어든 말은 그대로 대기
+    p.line({ type: 'user', message: { role: 'user', content: '세 번 기다려' }, isReplay: true })
+    await wait()
+    expect(t.changed.at(-1)!.steers!.map((s) => s.ack)).toEqual(['waiting', 'waiting'])
+    // 끼어든 말이 되돌아오면 받음(글이 같은 것만). 글 조각 배열로 와도 같다
+    p.line({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '남은 것은 건너뛰어' }] }, isReplay: true })
+    await wait()
+    expect(t.changed.at(-1)!.steers!.map((s) => s.ack)).toEqual(['read', 'waiting'])
+    expect(second.steers![1].text).toBe('하나 더')
     const lines = p.input.split('\n').filter(Boolean).map((l) => JSON.parse(l))
     expect(lines).toEqual([
       { type: 'user', message: { role: 'user', content: '세 번 기다려' } },
       { type: 'user', message: { role: 'user', content: '남은 것은 건너뛰어' } },
+      { type: 'user', message: { role: 'user', content: '하나 더' } },
     ])
     expect(ended).toBe(false)
     p.line({ type: 'result', subtype: 'success', is_error: false, result: '건너뛰고 끝냄' })
@@ -133,7 +145,8 @@ describe('뒤에서 도는 에이전트', () => {
     const early = t.changed.at(-1)!.endedAt
     expect(() => t.runner.steer(run.id, '늦음')).toThrow(expect.objectContaining({ code: 'AGENT-0036', context: expect.objectContaining({ reason: 'ended' }) }))
     await p.end(0)
-    expect(t.runner.list()[0]).toMatchObject({ state: 'done', answer: '건너뛰고 끝냄', steers: [{ text: '남은 것은 건너뛰어' }], endedAt: early })
+    // 받았다는 알림 없이 끝난 말은 확인 못 함
+    expect(t.runner.list()[0]).toMatchObject({ state: 'done', answer: '건너뛰고 끝냄', steers: [{ text: '남은 것은 건너뛰어', ack: 'read' }, { text: '하나 더', ack: 'unknown' }], endedAt: early })
     // 그 밖의 프로그램: 끼어들기를 받지 못한다
     const o = setup('my-agent')
     const other = o.runner.start('task', '할 일', 't')
@@ -483,11 +496,14 @@ describe('Codex CLI', () => {
     expect(rpc(p).find((m) => m.id === 99 && m.method === undefined)).toEqual({ id: 99, result: { decision: 'decline' } })
     // 끼어들기: 지금 차례에 turn/steer로
     const steered = a.runner.steer(run.id, '표로 정리해 줘')
-    expect(steered.steers).toEqual([{ text: '표로 정리해 줘', at: expect.any(Number) }])
+    expect(steered.steers).toEqual([{ text: '표로 정리해 줘', at: expect.any(Number), ack: 'waiting' }])
     await wait()
     const st = req(p, 'turn/steer')
     expect(st.params).toEqual({ threadId: 'thr-1', input: [{ type: 'text', text: '표로 정리해 줘' }], expectedTurnId: 'turn-1' })
+    // Codex가 turn/steer에 답하면 받음
     p.line({ id: st.id, result: { turnId: 'turn-1' } })
+    await wait()
+    expect(a.changed.at(-1)!.steers![0].ack).toBe('read')
     p.line({ method: 'turn/completed', params: { threadId: 'thr-1', turn: { id: 'turn-1', status: 'completed' } } })
     await p.end(0)
     expect(a.runner.list()[0]).toMatchObject({ state: 'done', answer: '끝났습니다', steps: ['notes_search', 'Bash'], session: 'thr-1', steers: [{ text: '표로 정리해 줘' }] })

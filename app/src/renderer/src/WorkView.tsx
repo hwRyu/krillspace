@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { WorkShows, type WorkShow } from './WorkShows'
-import type { AgentShow, AgentRun, AgentThread, ArtifactInfo, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
+import type { AgentShow, AgentRun, AgentSteer, AgentThread, ArtifactInfo, AiChange, AiSharedLayer, ApprovalInfo, CalendarEvent, ChannelInfo, TaskItem, TermInfo, WorkspaceInfo } from '../../shared/api'
 
 import { findAppLinks, splitAppLinks } from '../../shared/applink'
 import { t } from '../../shared/i18n'
@@ -55,6 +55,21 @@ const STATE: Record<TermInfo['state'], () => string> = {
   waiting: () => t('Waiting for you'),
   done: () => t('Finished'),
 }
+
+/** 끼어든 말이 에이전트에 닿았는지(AgentSteer.ack) */
+const STEER_ACK: Record<NonNullable<AgentSteer['ack']>, () => string> = {
+  waiting: () => t('Waiting'),
+  read: () => t('Passed on'),
+  unknown: () => t('Not confirmed'),
+}
+const steerTip = (ack: AgentSteer['ack']) =>
+  ack === 'read'
+    ? t('The AI got this and works it into this answer.')
+    : ack === 'unknown'
+      ? t('The answer finished before the AI said it got this. If the answer does not reflect it, send it again.')
+      : ack === 'waiting'
+        ? t('Sent while the AI was working. The AI has not picked it up yet; it reads it at its next step.')
+        : t('Sent while the AI was working. It reads this at its next step.')
 
 export const RUN_STATE: Record<AgentRun['state'], () => string> = {
   running: () => t('Working…'),
@@ -224,9 +239,15 @@ function Turn({ run, changes, artifacts, last, onOpenShow, onOpenLink, onError, 
         )}
       </div>
       {run.steers?.map((s, i) => (
-        <div key={i} className={`agent-turn-ask agent-turn-steer${s.failed ? ' failed' : ''}`} data-testid="agent-turn-steer" data-failed={s.failed ? 'yes' : 'no'}>
-          <span className="agent-steer-tag" data-tip={s.failed ? t('The answer had already finished, so this did not reach the AI. Send it again.') : t('Sent while the AI was working. It reads this at its next step.')}>
+        <div key={i} className={`agent-turn-ask agent-turn-steer${s.failed ? ' failed' : ''}`} data-testid="agent-turn-steer" data-failed={s.failed ? 'yes' : 'no'} data-ack={s.ack ?? ''}>
+          <span className="agent-steer-tag" data-tip={s.failed ? t('The answer had already finished, so this did not reach the AI. Send it again.') : steerTip(s.ack)}>
             <Icon name="reply" /> {s.failed ? t('Not passed on') : t('Sent while working')}
+            {!s.failed && s.ack && (
+              <span className={`agent-steer-ack ${s.ack}`} data-testid="agent-steer-ack">
+                {s.ack === 'read' && <Icon name="check" />}
+                {STEER_ACK[s.ack]()}
+              </span>
+            )}
           </span>
           {s.text}
         </div>

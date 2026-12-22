@@ -330,7 +330,15 @@ function Turn({ run, artifacts, last, onProceed }: { run: AgentRun; artifacts: A
       </div>
       {run.steers?.map((s, i) => (
         <div key={i} className={`m-ask m-steer${s.failed ? ' failed' : ''}`}>
-          <span className="m-steer-tag">{s.failed ? t('Not passed on') : t('Sent while working')}</span>
+          <span className="m-steer-tag">
+            {s.failed ? t('Not passed on') : t('Sent while working')}
+            {!s.failed && s.ack && (
+              <span className={`m-steer-ack ${s.ack}`} data-testid="m-steer-ack" data-ack={s.ack}>
+                {' · '}
+                {s.ack === 'read' ? t('Passed on') : s.ack === 'waiting' ? t('Waiting') : t('Not confirmed')}
+              </span>
+            )}
+          </span>
           {s.text}
         </div>
       ))}

@@ -115,7 +115,7 @@ const runShape = z
       )
       .max(MAX_SHOWS)
       .optional(),
-    steers: z.array(z.object({ text: z.string().max(MAX_ASK), at: z.number().int().min(0), failed: z.boolean().optional() }).strict()).max(20).optional(),
+    steers: z.array(z.object({ text: z.string().max(MAX_ASK), at: z.number().int().min(0), failed: z.boolean().optional(), ack: z.enum(['waiting', 'read', 'unknown']).optional() }).strict()).max(20).optional(),
   })
   .strict()
 const dataShape = z.object({
