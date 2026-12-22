@@ -98,6 +98,10 @@ tipBox.setAttribute('role', 'tooltip')
 tipBox.dataset.testid = 'db-tip'
 let tipFor = null
 let tipTimer = 0
+let tipLife = 0
+// 프레임 밖으로 나간 자리. 화면이 바뀌면 브라우저가 마지막 자리로 가짜 움직임을 보내 툴팁이 다시 뜨는 것을 막는다
+let tipLeft = null
+let tipAt = null
 function tipOf(node) {
   const t = node.getAttribute('title')
   if (t) {
@@ -109,6 +113,7 @@ function tipOf(node) {
 }
 function hideTip() {
   clearTimeout(tipTimer)
+  clearTimeout(tipLife)
   tipFor = null
   tipBox.hidden = true
 }
@@ -123,8 +128,17 @@ function showTip(node) {
   const below = r.bottom + 6 + b.height <= window.innerHeight
   tipBox.style.left = `${Math.max(4, Math.min(r.left + r.width / 2 - b.width / 2, window.innerWidth - b.width - 4))}px`
   tipBox.style.top = `${below ? r.bottom + 6 : Math.max(4, r.top - 6 - b.height)}px`
+  // 나간 것을 알리지 못하는 때가 있어도 남아 있지 않게
+  tipLife = setTimeout(hideTip, 6000)
 }
+document.addEventListener('mousemove', (e) => {
+  if (tipLeft && tipLeft.x === e.clientX && tipLeft.y === e.clientY) return
+  tipLeft = null
+  tipAt = { x: e.clientX, y: e.clientY }
+})
 document.addEventListener('mouseover', (e) => {
+  if (tipLeft && tipLeft.x === e.clientX && tipLeft.y === e.clientY) return
+  tipLeft = null
   const node = e.target instanceof Element ? e.target.closest('[title], [data-tip]') : null
   if (node === tipFor) return
   hideTip()
@@ -134,7 +148,10 @@ document.addEventListener('mouseover', (e) => {
 })
 // 프레임 밖으로 나가면(빠르게 나가면 mouseleave가 오지 않을 때가 있다) relatedTarget이 없는 mouseout이 온다
 document.addEventListener('mouseout', (e) => {
-  if (!e.relatedTarget) hideTip()
+  if (e.relatedTarget) return
+  // 나가기 바로 전 안쪽 자리(가짜 움직임은 그 자리로 온다)
+  tipLeft = tipAt
+  hideTip()
 })
 document.documentElement.addEventListener('mouseleave', hideTip)
 document.addEventListener('visibilitychange', hideTip)
