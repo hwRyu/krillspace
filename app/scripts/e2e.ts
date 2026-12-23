@@ -4984,6 +4984,12 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       // 사이의 줄을 끌어 크기를 바꾼다
       const gutter = db.locator('[data-testid=db-split][data-dir=row] > [data-testid=db-split-gutter]')
       const before = (await groups.nth(0).boundingBox())!.width
+      const hit = await gutter.evaluate(function (el) {
+        const r = el.getBoundingClientRect()
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return at === el ? 'ok' : `${at ? at.tagName + '.' + at.className : 'none'} ${JSON.stringify(r)}`
+      })
+      assert.equal(hit, 'ok', '칸 사이 줄의 가운데를 누르면 그 줄이 잡힌다')
       const g = (await gutter.boundingBox())!
       await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
       await page.mouse.down()
