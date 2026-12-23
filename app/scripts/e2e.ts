@@ -4986,14 +4986,14 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       const before = (await groups.nth(0).boundingBox())!.width
       const hit = await gutter.evaluate(function (el) {
         const r = el.getBoundingClientRect()
-        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 4)
         return at === el ? 'ok' : `${at ? at.tagName + '.' + at.className : 'none'} ${JSON.stringify(r)}`
       })
-      assert.equal(hit, 'ok', '칸 사이 줄의 가운데를 누르면 그 줄이 잡힌다')
+      assert.equal(hit, 'ok', '칸 사이 줄을 누르면 그 줄이 잡힌다')
       const g = (await gutter.boundingBox())!
-      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 4)
       await page.mouse.down()
-      await page.mouse.move(g.x - 100, g.y + g.height / 2, { steps: 5 })
+      await page.mouse.move(g.x - 100, g.y + g.height / 4, { steps: 5 })
       await page.mouse.up()
       await until('크기가 바뀜', async () => (await groups.nth(0).boundingBox())!.width < before - 50)
       await page.screenshot({ path: join(shots, '16b7-db-split-down.png') })

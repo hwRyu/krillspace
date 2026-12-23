@@ -1539,7 +1539,7 @@ function renderLayout() {
   const root = lay()
   const live = new Set(DBLayout.groups(root).map((g) => g.id))
   for (const id of [...groupDom.keys()]) if (!live.has(id)) groupDom.delete(id)
-  const build = (n) => {
+  const build = (n, depth = 0) => {
     if (n.kind === 'group') {
       const d = groupEl(n.id)
       for (const id of n.tabs) {
@@ -1556,9 +1556,11 @@ function renderLayout() {
     const box = el('div', `split split-${n.dir}`)
     box.dataset.testid = 'db-split'
     box.dataset.dir = n.dir
-    const a = build(n.a)
-    const b = build(n.b)
+    const a = build(n.a, depth + 1)
+    const b = build(n.b, depth + 1)
     const gutter = el('div', 'gutter')
+    // 줄이 만나는 자리(T자)에서는 바깥 줄을 잡는다
+    gutter.style.zIndex = String(20 - depth)
     gutter.dataset.testid = 'db-split-gutter'
     gutter.title = tr('Drag to resize')
     dragGutter(gutter, box, n)
