@@ -19,7 +19,19 @@ import { AppError } from '../src/shared/codes'
 import { CommandRegistry } from '../src/main/core/commands'
 import { GlobalKeys } from '../src/main/core/globalkeys'
 import { eventKeyOf, globalPlan, QUICK_DEFAULT, quickKeyOf, registerSettings, type SettingsData } from '../src/main/core/settings'
+import { quickBounds } from '../src/main/core/quick'
 import { makeLogger, tmp } from './helpers'
+
+describe('빠른 창 자리', () => {
+  it('그 화면의 위쪽 가운데, 화면보다 크면 화면에 맞추고, 밖으로 나가지 않는다', () => {
+    expect(quickBounds({ x: 0, y: 0, width: 1920, height: 1040 }, { width: 720, height: 500 })).toEqual({ x: 600, y: 187, width: 720, height: 500 })
+    // 둘째 모니터(왼쪽, 음수 좌표)
+    expect(quickBounds({ x: -1280, y: 0, width: 1280, height: 680 }, { width: 720, height: 500 })).toEqual({ x: -1000, y: 122, width: 720, height: 500 })
+    // 작은 화면: 크기를 줄이고 아래로 넘치지 않게
+    expect(quickBounds({ x: 0, y: 0, width: 600, height: 450 }, { width: 720, height: 500 })).toEqual({ x: 0, y: 0, width: 600, height: 450 })
+    expect(quickBounds({ x: 0, y: 0, width: 1000, height: 560 }, { width: 720, height: 500 })).toEqual({ x: 140, y: 60, width: 720, height: 500 })
+  })
+})
 
 beforeEach(() => {
   shortcuts.taken.clear()

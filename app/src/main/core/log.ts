@@ -191,7 +191,7 @@ export const LOG_EVENTS = [
   'plugin.signature.bad',
   'plugin.config.invalid', 'plugin.store.failed', 'plugin.auth.started', 'plugin.auth.done', 'plugin.auth.refreshed', 'plugin.auth.failed', 'plugin.auth.client', 'plugin.key.saved', 'plugin.vars.saved', 'plugin.ai.varsMissing', 'plugin.hooks.bad', 'plugin.http.done', 'plugin.http.failed', 'plugin.browser.read', 'plugin.browser.failed', 'plugin.browser.login', 'plugin.browser.logout',
   'calendar.source.failed', 'calendar.changed', 'calendar.created', 'calendar.updated', 'calendar.deleted', 'calendar.reminded', 'calendar.remind.failed',
-  'quick.shown', 'quick.shortcut.failed', 'find.shown', 'ask.shown', 'event.shown', 'agent.threads.pruned',
+  'quick.shown', 'quick.shortcut.failed', 'quick.gone', 'quick.blank', 'find.shown', 'ask.shown', 'event.shown', 'agent.threads.pruned',
   'calendar.busy', 'meeting.held', 'calendar.tagged',
   'tasks.source.failed', 'tasks.created', 'tasks.updated', 'tasks.deleted',
   'sync.started',

@@ -318,6 +318,8 @@ async function main() {
   if (process.platform !== 'darwin') osOpened.push(filesFromArgv(process.argv, app.isPackaged, process.execPath))
   // Windows는 앱 ID(설치한 바로가기의 AppUserModelID = electron-builder.yml의 appId)가 맞아야 시스템 알림을 띄운다. 개발 중에는 실행 파일 경로
   if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.krillspace.app' : process.execPath)
+  // Windows: 다른 창에 가려졌다고 판단한 창의 화면 그리기를 멈추는 기능을 끈다. 숨겼다 다시 띄운 빠른 창이 빈 회색으로 남는 원인으로 알려져 있다
+  if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
   await app.whenReady()
   if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(APP_ICON)
 
