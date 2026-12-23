@@ -370,7 +370,9 @@ export function editTable(text: string, op: TableEdit): string | undefined {
       align = align.map((a, i) => (i === op.col ? op.align : a))
       break
   }
-  const line = (cells: string[]) => `| ${cells.join(' | ')} |`
+  // 표가 들여 쓰여 있었으면(붙여 넣은 글 등) 그 들여쓰기를 그대로 둔다
+  const indent = /^[ \t]*/.exec(text)![0]
+  const line = (cells: string[]) => `${indent}| ${cells.join(' | ')} |`
   return [line(rows[0]), line(align.map(delimOf)), ...rows.slice(1).map(line)].join('\n')
 }
 
@@ -529,8 +531,8 @@ function buildTables(state: EditorState): DecorationSet {
       let to = n.to
       if (state.sliceDoc(to - 1, to) === '\n') to--
       to = state.doc.lineAt(to).to
-      // 커서가 표에 닿아 있으면 원문을 보인다. 줄 앞에 다른 것(목록, 인용)이 있는 표는 그리지 않는다
-      if (ranges.some((r) => r.from <= to && r.to >= from) || from !== n.from) return false
+      // 커서가 표에 닿아 있으면 원문을 보인다. 줄 앞에 다른 것(목록, 인용)이 있는 표는 그리지 않는다(앞의 공백 들여쓰기는 괜찮다)
+      if (ranges.some((r) => r.from <= to && r.to >= from) || !/^[ \t]*$/.test(state.sliceDoc(from, n.from))) return false
       const text = state.sliceDoc(from, to)
       if (parseTable(text)) out.push(Decoration.replace({ widget: new TableView(text, !state.readOnly), block: true }).range(from, to))
       return false

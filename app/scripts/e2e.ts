@@ -553,6 +553,13 @@ async function main() {
   await page.click('[data-testid=note-table] th:has-text("이름")')
   await until('표의 원문 표시', async () => (await editorText(page)).includes('| --- |'))
   await page.waitForSelector('.state-saved')
+  // 붙여 넣어 줄 앞에 공백이 있는 표도, 칸 안의 `코드`도 표로 그린다
+  const indented = ['들여쓴 표', '', '  | 속성 | 기본값 | 값 |', '  |---|---|---|', '  | `ParameterNameCase` | `None` | `None` 이름 그대로 / `Lower` 소문자 |', '  | `StoredProcedureCompatMode` | `Y` | 함수 호출 `SELECT * FROM 함수(...)` |', '', '끝 줄'].join('\n')
+  assert.ok(((await page.evaluate((content) => window.krillspace.invoke('note.create', { title: '들여쓴 표', content }, 'e2e'), indented)) as { ok: boolean }).ok)
+  await page.click('.notes li:visible:has-text("들여쓴 표")')
+  await page.waitForSelector('[data-testid=note-table] th:has-text("기본값")')
+  assert.deepEqual(await page.locator('[data-testid=note-table] tbody tr:first-child td').allInnerTexts(), ['ParameterNameCase', 'None', 'None 이름 그대로 / Lower 소문자'])
+  await page.screenshot({ path: join(shots, '4-table-indented.png') })
 
   step('mermaid: ```mermaid 블록을 그림으로 그리고, 틀린 글은 까닭을 보이며, 누르면 원문을 연다')
   const mermaidSample = ['mermaid 확인', '', '```mermaid', 'graph TD', '  가[시작] --> 나[끝]', '```', '', '```mermaid', 'graph TD', '  A[닫지 않음', '```', '', '끝 줄'].join('\n')

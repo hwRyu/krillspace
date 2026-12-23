@@ -11,7 +11,8 @@ const dirs: string[] = []
 const closers: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const c of closers.splice(0)) await c()
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+  // 윈도우는 방금 닫은 파일을 잠깐 잡고 있어 EPERM이 날 수 있다: 몇 번 다시 해 본다
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
 export function tmp(): string {

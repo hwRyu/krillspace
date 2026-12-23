@@ -18,6 +18,13 @@ describe('노트의 표', () => {
     expect(parseTable('| a |\n| 아님 |')).toBeUndefined()
   })
 
+  it('앞에 공백으로 들여 쓴 표(붙여 넣은 글)도 읽고, 고쳐도 들여쓰기를 둔다. 칸 안의 코드는 글로', () => {
+    const md = "  | 속성 | 기본값 | 값 |\n  |---|---|---|\n  | `ParameterNameCase` | `None` | `None` 이름 그대로 / `Lower` 소문자 |\n  | `Mode` | `Y` | 함수 호출 `SELECT * FROM 함수(...)` |"
+    const p = parseTable(md)!
+    expect(p.rows.map((r) => r.cells.map((c) => cellText(c.text)))).toEqual([['속성', '기본값', '값'], ['ParameterNameCase', 'None', 'None 이름 그대로 / Lower 소문자'], ['Mode', 'Y', '함수 호출 SELECT * FROM 함수(...)']])
+    expect(editTable(md, { kind: 'addRow', at: 2 })!.split('\n').every((l) => l.startsWith('  | '))).toBe(true)
+  })
+
   it('칸의 글은 마크다운 기호를 뺀 글자다', () => {
     expect(cellText('**굵게** _기울임_ `코드` ~~취소~~')).toBe('굵게 기울임 코드 취소')
     expect(cellText('[링크](https://example.com) a \\| b')).toBe('링크 a | b')
