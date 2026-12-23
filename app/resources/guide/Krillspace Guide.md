@@ -598,6 +598,11 @@ Krillspace does not call AI models directly. **An AI agent that you run in the a
   - **Query tabs**: Add a tab with +. ⌘/Ctrl+Enter runs the statement at the cursor (a block separated by blank lines), and ⌘/Ctrl+Shift+Enter runs the whole tab. If you have a selection, only that runs. Results show up to 1000 rows. Click a cell and press ⌘/Ctrl+C to copy it, or copy everything with the button below.
     - Right-click a tab to see **New query tab, Duplicate, Rename, Pin, Close, Close other tabs, Close tabs to the right, Close tabs of this data source, Close all tabs**. Double-clicking the tab name also renames it. A middle click closes it.
     - **Pinned tabs** show first with a pin, and stay when you use Close other tabs or Close all tabs. A query tab's text, name and pin are kept when you reopen the app, and if you had tabs open for several data sources, those come back too.
+    - **Viewing tabs side by side**: Drag a tab and drop it on the left or right edge of the content area under the tabs to split left and right, or on the top or bottom edge to split top and bottom, so you see two tabs at once. A blue preview shows where it will go.
+      - You can split a split area again (up to 6 areas). Drag the line between them to resize.
+      - Drop a tab on another area's tab strip or the middle of its content to move it there. Drag within a tab strip to change the order. An area with no tabs left goes away.
+      - You can also right-click a tab for **Split right**, **Split down** and **Put all tabs in one group**. New tabs and things you open from the tree open in the area you clicked last.
+      - The split layout is kept when you reopen the app.
   - **Saved queries**: Save the queries you use often on each data source, with a name and description, and bring them back later.
     - In a query tab, press ⌘/Ctrl+S (or the bookmark button on the toolbar) to open the save window. Enter a name and a description (what it shows and when to use it) and save. It is saved on that tab's data source, and the tab takes the name.
     - When you expand a data source, saved queries show in the **Saved queries** group at the top of its object tree (hover to see the description). Click one to open it in a query tab (or go to the tab where it is already open). The ▶ button opens it and runs it right away.

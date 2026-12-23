@@ -4961,6 +4961,52 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
     await until('고정 탭만 남음', async () => (await sqlTabs.count()) === 1 && (await sqlTabs.first().textContent())!.includes('고정 탭'))
     await sqlTabs.first().click({ button: 'right' })
     await db.locator('[data-testid=db-ctx-tab-pin]').click()
+    // 탭을 끌어 나누기: 내용 칸의 오른쪽 가장자리에 놓으면 좌우로, 다른 묶음의 아래 가장자리에 놓으면 그 묶음이 상하로 나뉜다
+    {
+      const groups = db.locator('[data-testid=db-group]')
+      await db.locator('[data-testid=db-new-tab]').first().click()
+      await db.locator('[data-testid=db-new-tab]').first().click()
+      await until('쿼리 탭 셋', async () => (await sqlTabs.count()) === 3)
+      const dropAt = async (tab: ReturnType<typeof db.locator>, group: number, where: 'right' | 'bottom' | 'center') => {
+        const panes = groups.nth(group).locator('.panes')
+        const box = (await panes.boundingBox())!
+        const pos = where === 'right' ? { x: box.width - 12, y: box.height / 2 } : where === 'bottom' ? { x: box.width / 2, y: box.height - 12 } : { x: box.width / 2, y: box.height / 2 }
+        await tab.dragTo(panes, { targetPosition: pos })
+      }
+      await dropAt(sqlTabs.nth(2), 0, 'right')
+      await until('좌우로 나뉨', async () => (await groups.count()) === 2 && (await db.locator('[data-testid=db-split][data-dir=row]').count()) === 1)
+      assert.equal(await db.locator('[data-testid=db-pane]:visible').count(), 2, '두 묶음의 탭이 나란히 보인다')
+      await page.screenshot({ path: join(shots, '16b6-db-split-right.png') })
+      // 왼쪽 묶음의 탭을 오른쪽 묶음의 아래 가장자리로: 오른쪽이 위아래로 나뉜다
+      await dropAt(groups.nth(0).locator('[data-testid=db-tab-sql]').last(), 1, 'bottom')
+      await until('상하로 나뉨', async () => (await groups.count()) === 3 && (await db.locator('[data-testid=db-split][data-dir=column]').count()) === 1)
+      assert.equal(await db.locator('[data-testid=db-pane]:visible').count(), 3)
+      // 사이의 줄을 끌어 크기를 바꾼다
+      const gutter = db.locator('[data-testid=db-split][data-dir=row] > [data-testid=db-split-gutter]')
+      const before = (await groups.nth(0).boundingBox())!.width
+      const g = (await gutter.boundingBox())!
+      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(g.x - 100, g.y + g.height / 2, { steps: 5 })
+      await page.mouse.up()
+      await until('크기가 바뀜', async () => (await groups.nth(0).boundingBox())!.width < before - 50)
+      await page.screenshot({ path: join(shots, '16b7-db-split-down.png') })
+      // 아래 묶음의 탭을 위 묶음 가운데에 놓으면 그 묶음으로 옮겨지고, 빈 묶음은 없어진다
+      await dropAt(groups.nth(2).locator('[data-testid=db-tab-sql]').first(), 1, 'center')
+      await until('빈 묶음이 없어짐', async () => (await groups.count()) === 2 && (await db.locator('[data-testid=db-split][data-dir=column]').count()) === 0)
+      // 오른쪽 클릭 메뉴로 한 묶음으로 모은다
+      await sqlTabs.first().click({ button: 'right' })
+      await db.locator('[data-testid=db-ctx-tab-join]').click()
+      await until('한 묶음', async () => (await groups.count()) === 1)
+      await sqlTabs.first().click({ button: 'right' })
+      await db.locator('[data-testid=db-ctx-tab-split-down]').click()
+      await until('메뉴로 아래로 나눔', async () => (await db.locator('[data-testid=db-split][data-dir=column]').count()) === 1)
+      await db.locator('[data-testid=db-tab-sql]:has-text("고정 탭")').click({ button: 'right' })
+      await db.locator('[data-testid=db-ctx-tab-join]').click()
+      await db.locator('[data-testid=db-tab-sql]:has-text("고정 탭")').click({ button: 'right' })
+      await db.locator('[data-testid=db-ctx-tab-close-others]').click()
+      await until('고정 탭 하나로', async () => (await sqlTabs.count()) === 1 && (await groups.count()) === 1)
+    }
     // AI 칸의 #: 업무를 먼저 고르고 그 업무의 대화를 고른다
     await page.click('[data-testid=db-chat-import]')
     await page.locator('[data-testid=db-chat] [data-testid=tag-hit]', { hasText: '업무 대화' }).click()

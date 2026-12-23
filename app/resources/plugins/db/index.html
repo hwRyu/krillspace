@@ -26,11 +26,8 @@
       </aside>
       <div id="divider" class="divider" title="Drag to resize"></div>
       <main id="main" class="main">
-        <div class="tabbar">
-          <div id="tabs" class="tabs" data-testid="db-tabs"></div>
-          <button id="new-tab" class="icon" title="New query" data-testid="db-new-tab"></button>
-        </div>
-        <div id="panes" class="panes"></div>
+        <!-- 탭 묶음들: 탭을 끌어 좌우·상하로 나눈다(layout.js, app.js의 renderLayout) -->
+        <div id="layout" class="layout"></div>
       </main>
     </div>
 
@@ -161,6 +158,7 @@
 
     <script src="i18n.js"></script>
     <script src="editor.js"></script>
+    <script src="layout.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

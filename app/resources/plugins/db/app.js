@@ -40,6 +40,9 @@ const PATHS = {
   procs: ['M5 12l4 4 10-10', 'M5 19h14'],
   refresh: ['M20 11a8 8 0 1 0-2.3 5.7', 'M20 5v6h-6'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
+  splitRight: ['M3 4h18v16H3z', 'M12 4v16'],
+  splitDown: ['M3 4h18v16H3z', 'M3 12h18'],
+  join: ['M3 4h18v16H3z', 'M8 12h8'],
   play: ['M7 5l12 7-12 7z'],
   stop: ['M6 6h12v12H6z'],
   reset: ['M3 12a9 9 0 1 0 3-6.7', 'M3 4v5h5'],
@@ -219,6 +222,10 @@ const state = {
   queriesOpen: true,
   active: '',
   tabSeq: 0,
+  /** 탭 묶음의 배치(layout.js), 지금 쓰는 묶음, 끌고 있는 탭 */
+  layout: null,
+  focus: '',
+  dragTab: '',
 }
 const cur = () => state.sources.find((s) => s.id === state.source)
 /** InfluxDB(1.x InfluxQL, 2.x Flux): 테이블 = measurement, 스키마 = 데이터베이스(버킷). 만들기·바꾸기·프로시저 메뉴는 없다 */
@@ -252,6 +259,10 @@ async function remember() {
       const drafts = sql.filter((t) => t.source === id).map((t) => ({ title: t.title, sql: t.editor.text().slice(0, 50000), ...(t.pinned ? { pinned: true } : {}), ...(t.saved ? { saved: t.saved } : {}) }))
       await call('krillspace.storage.set', { key: `drafts:${id}`, value: drafts.slice(0, 30) })
     }
+    // 탭 묶음의 배치: 탭은 "데이터 소스#그 소스의 쿼리 탭 차례"로 가리킨다(되살릴 때 같은 차례로 다시 열린다)
+    const keys = layoutKeys()
+    const byId = new Map([...keys].map(([k, id]) => [id, k]))
+    await call('krillspace.storage.set', { key: 'layout', value: DBLayout.save(lay(), (id) => byId.get(id)) })
   } catch {
     // 기억하지 못해도 화면은 돈다
   }
@@ -1471,18 +1482,292 @@ function findGroup(hs, needle, sourceId) {
 
 // ---------------- 탭 ----------------
 function activate(id) {
+  const cur0 = tabById(id)
+  if (!cur0) return
   state.active = id
-  const cur0 = state.tabs.find((t) => t.id === id)
-  if (cur0) cur0.used = ++state.useSeq
-  for (const t of state.tabs) {
-    const on = t.id === id
+  cur0.used = ++state.useSeq
+  // 그 탭이 든 묶음에서만 보이는 탭을 바꾼다(다른 묶음은 보던 탭 그대로)
+  const g = DBLayout.groupOf(lay(), id)
+  if (g) {
+    g.active = id
+    markFocus(g.id)
+    showGroup(g)
+  }
+  // 탭 이름을 고치는 중이면(두 번 누름) 편집기로 옮기지 않는다: 늦게 온 포커스가 이름 칸을 닫는다
+  setTimeout(() => !document.querySelector('input.tab-rename') && cur0.editor.focus(), 0)
+  // 탭의 데이터 소스를 왼쪽에서도 고른다(찾기 탭은 여러 데이터 소스를 오가므로 그대로)
+  if (cur0.kind !== 'find' && cur0.source !== state.source) void selectSource(cur0.source, { fromTab: true })
+}
+
+// ---------------- 탭 묶음: 탭을 끌어 좌우·상하로 나누기 ----------------
+// 배치 규칙은 layout.js(DBLayout). 여기서는 그 나무를 화면으로 그리고, 탭을 끌어 놓는 것을 받는다.
+// 탭 막대에 놓으면 그 묶음의 그 자리로, 탭 내용 칸의 가장자리(1/4)에 놓으면 그 쪽으로 나누고, 가운데에 놓으면 그 묶음 끝으로 옮긴다
+const DRAG_TAB = 'application/x-krillspace-db-tab'
+const lay = () => (state.layout = state.layout || DBLayout.make())
+const tabById = (id) => state.tabs.find((t) => t.id === id)
+/** 묶음 ID → 그 묶음의 화면 조각 */
+const groupDom = new Map()
+
+function groupEl(gid) {
+  let d = groupDom.get(gid)
+  if (d) return d
+  const root = el('div', 'group')
+  root.dataset.testid = 'db-group'
+  const bar = el('div', 'tabbar')
+  const tabs = el('div', 'tabs')
+  tabs.dataset.testid = 'db-tabs'
+  bar.appendChild(tabs)
+  bar.appendChild(iconButton('plus', 'New query', () => (focusGroup(gid), newSqlTab('')), 'db-new-tab'))
+  root.appendChild(bar)
+  const panes = el('div', 'panes')
+  const hint = el('div', 'drop-hint')
+  hint.dataset.testid = 'db-drop-hint'
+  hint.hidden = true
+  panes.appendChild(hint)
+  root.appendChild(panes)
+  d = { gid, root, tabs, panes, hint }
+  groupDom.set(gid, d)
+  // 묶음 안을 누르면 그 묶음을 쓴다(새 탭·트리에서 연 것이 그 묶음으로 간다)
+  root.addEventListener('mousedown', () => focusGroup(gid), true)
+  dropOnTabs(d)
+  dropOnPanes(d)
+  return d
+}
+
+/** 배치 나무를 화면으로 다시 그린다. 탭 머리와 내용 칸은 새로 만들지 않고 옮겨 붙인다(편집기·결과가 그대로) */
+function renderLayout() {
+  const root = lay()
+  const live = new Set(DBLayout.groups(root).map((g) => g.id))
+  for (const id of [...groupDom.keys()]) if (!live.has(id)) groupDom.delete(id)
+  const build = (n) => {
+    if (n.kind === 'group') {
+      const d = groupEl(n.id)
+      for (const id of n.tabs) {
+        const t = tabById(id)
+        if (!t) continue
+        d.tabs.appendChild(t.tabEl)
+        d.panes.appendChild(t.pane)
+      }
+      showGroup(n)
+      d.root.style.flex = '1 1 0'
+      return d.root
+    }
+    // .row는 공용 스타일(가운데 정렬)이라 쓰지 않는다
+    const box = el('div', `split split-${n.dir}`)
+    box.dataset.testid = 'db-split'
+    box.dataset.dir = n.dir
+    const a = build(n.a)
+    const b = build(n.b)
+    const gutter = el('div', 'gutter')
+    gutter.dataset.testid = 'db-split-gutter'
+    gutter.title = tr('Drag to resize')
+    dragGutter(gutter, box, n)
+    box.append(a, gutter, b)
+    a.style.flex = `${n.ratio} 1 0`
+    b.style.flex = `${1 - n.ratio} 1 0`
+    return box
+  }
+  const top = build(root)
+  top.style.flex = '1 1 0'
+  $('layout').replaceChildren(top)
+  markFocus(DBLayout.findGroup(root, state.focus) ? state.focus : DBLayout.groups(root)[0].id)
+  // 탭 차례를 배치 차례로(기억하는 쿼리 탭의 차례가 화면과 같게)
+  const order = DBLayout.groups(root).flatMap((g) => g.tabs)
+  state.tabs.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id))
+}
+
+/** 묶음 g에서 보던 탭만 보인다 */
+function showGroup(g) {
+  for (const id of g.tabs) {
+    const t = tabById(id)
+    if (!t) continue
+    const on = id === g.active
     t.tabEl.classList.toggle('on', on)
     t.pane.hidden = !on
-    // 탭 이름을 고치는 중이면(두 번 누름) 편집기로 옮기지 않는다: 늦게 온 포커스가 이름 칸을 닫는다
-    if (on) setTimeout(() => !document.querySelector('input.tab-rename') && t.editor.focus(), 0)
   }
-  // 탭의 데이터 소스를 왼쪽에서도 고른다(찾기 탭은 여러 데이터 소스를 오가므로 그대로)
-  if (cur0 && cur0.kind !== 'find' && cur0.source !== state.source) void selectSource(cur0.source, { fromTab: true })
+}
+
+function markFocus(gid) {
+  state.focus = gid
+  for (const [id, d] of groupDom) d.root.classList.toggle('focused', id === gid)
+}
+
+/** 묶음을 쓰기 시작한다: 그 묶음에서 보던 탭이 지금 탭이 된다(편집기로 옮기지는 않는다) */
+function focusGroup(gid) {
+  const g = DBLayout.findGroup(lay(), gid)
+  if (!g) return
+  if (state.focus !== gid) markFocus(gid)
+  const t = g.active && g.active !== state.active ? tabById(g.active) : undefined
+  if (!t) return
+  state.active = t.id
+  t.used = ++state.useSeq
+  if (t.kind !== 'find' && t.source !== state.source) void selectSource(t.source, { fromTab: true })
+}
+
+function dragGutter(gutter, box, n) {
+  gutter.addEventListener('mousedown', (e) => {
+    e.preventDefault()
+    const r = box.getBoundingClientRect()
+    const row = n.dir === 'row'
+    document.body.classList.add(row ? 'resizing-x' : 'resizing-y')
+    const move = (ev) => {
+      DBLayout.setRatio(lay(), n.id, row ? (ev.clientX - r.left) / r.width : (ev.clientY - r.top) / r.height)
+      box.firstChild.style.flex = `${n.ratio} 1 0`
+      box.lastChild.style.flex = `${1 - n.ratio} 1 0`
+    }
+    const up = () => {
+      document.body.classList.remove('resizing-x', 'resizing-y')
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      rememberSoon()
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  })
+}
+
+const dragging = (e) => !!state.dragTab && e.dataTransfer.types.includes(DRAG_TAB)
+
+function endTabDrag() {
+  state.dragTab = ''
+  document.body.classList.remove('tab-dragging')
+  for (const d of groupDom.values()) d.hint.hidden = true
+  for (const x of document.querySelectorAll('.tab.drop-before, .tab.drop-after')) x.classList.remove('drop-before', 'drop-after')
+}
+
+/** 탭 막대의 x 자리에 놓으면 들어갈 차례 */
+function tabIndexAt(d, x) {
+  const list = [...d.tabs.children]
+  const i = list.findIndex((tab) => {
+    const r = tab.getBoundingClientRect()
+    return x < r.left + r.width / 2
+  })
+  return i < 0 ? list.length : i
+}
+
+function dropOnTabs(d) {
+  d.tabs.addEventListener('dragover', (e) => {
+    if (!dragging(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    const at = tabIndexAt(d, e.clientX)
+    for (const x of document.querySelectorAll('.tab.drop-before, .tab.drop-after')) x.classList.remove('drop-before', 'drop-after')
+    const list = d.tabs.children
+    if (at < list.length) list[at].classList.add('drop-before')
+    else if (list.length) list[list.length - 1].classList.add('drop-after')
+  })
+  d.tabs.addEventListener('dragleave', (e) => {
+    if (d.tabs.contains(e.relatedTarget)) return
+    for (const x of d.tabs.querySelectorAll('.tab.drop-before, .tab.drop-after')) x.classList.remove('drop-before', 'drop-after')
+  })
+  d.tabs.addEventListener('drop', (e) => {
+    if (!dragging(e)) return
+    e.preventDefault()
+    const id = state.dragTab
+    const at = tabIndexAt(d, e.clientX)
+    endTabDrag()
+    moveTabTo(id, d.gid, at)
+  })
+}
+
+/** 내용 칸의 어디에 놓나: 가장 가까운 가장자리가 1/4 안이면 그 쪽(나눌 수 없으면 가운데), 아니면 가운데 */
+function zoneAt(d, e) {
+  const r = d.panes.getBoundingClientRect()
+  const fx = (e.clientX - r.left) / r.width
+  const fy = (e.clientY - r.top) / r.height
+  const near = [
+    ['left', fx],
+    ['right', 1 - fx],
+    ['top', fy],
+    ['bottom', 1 - fy],
+  ].sort((a, b) => a[1] - b[1])[0]
+  if (near[1] > 0.25 || !DBLayout.canSplit(lay(), state.dragTab, d.gid)) return 'center'
+  return near[0]
+}
+
+function dropOnPanes(d) {
+  // 편집기도 끌어 놓은 글을 받으므로 먼저(잡는 단계에서) 받는다. 탭을 끌 때만
+  d.panes.addEventListener(
+    'dragover',
+    (e) => {
+      if (!dragging(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'move'
+      d.hint.dataset.zone = zoneAt(d, e)
+      d.hint.hidden = false
+    },
+    true,
+  )
+  d.panes.addEventListener(
+    'dragleave',
+    (e) => {
+      if (!d.panes.contains(e.relatedTarget)) d.hint.hidden = true
+    },
+    true,
+  )
+  d.panes.addEventListener(
+    'drop',
+    (e) => {
+      if (!dragging(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      const id = state.dragTab
+      const zone = zoneAt(d, e)
+      endTabDrag()
+      if (zone === 'center') moveTabTo(id, d.gid)
+      else splitTo(id, d.gid, zone)
+    },
+    true,
+  )
+}
+
+function moveTabTo(id, gid, index) {
+  state.layout = DBLayout.moveTab(lay(), id, gid, index)
+  renderLayout()
+  activate(id)
+  rememberSoon()
+}
+
+function splitTo(id, gid, side) {
+  const r = DBLayout.split(lay(), id, gid, side)
+  if (!r) return
+  state.layout = r.root
+  renderLayout()
+  activate(id)
+  rememberSoon()
+}
+
+/** 모든 탭을 한 묶음으로 */
+function joinGroups() {
+  state.layout = DBLayout.load(null, () => undefined, state.tabs.map((t) => t.id))
+  renderLayout()
+  if (state.active) activate(state.active)
+  rememberSoon()
+}
+
+/** 기억하는 쿼리 탭의 이름표: "데이터 소스#그 소스의 쿼리 탭 차례" → 탭 ID */
+function layoutKeys() {
+  const keys = new Map()
+  const per = new Map()
+  for (const t of state.tabs) {
+    if (t.kind !== 'sql') continue
+    const n = per.get(t.source) || 0
+    per.set(t.source, n + 1)
+    keys.set(`${t.source}#${n}`, t.id)
+  }
+  return keys
+}
+
+/** 다시 켰을 때: 지난번 배치로 탭을 나눠 놓는다(없어진 탭은 빼고, 배치에 없던 탭은 첫 묶음으로) */
+function applyLayout(saved) {
+  const keys = layoutKeys()
+  const active = state.active
+  state.layout = DBLayout.load(saved, (k) => keys.get(k), state.tabs.map((t) => t.id))
+  const g = DBLayout.groupOf(lay(), active)
+  state.focus = g ? g.id : DBLayout.groups(lay())[0].id
+  renderLayout()
+  if (active) activate(active)
 }
 
 // ---------------- 탭의 데이터 소스 표시 ----------------
@@ -1533,16 +1818,30 @@ function addTab(t, quiet) {
   tab.addEventListener('auxclick', (e) => e.button === 1 && !t.pinned && closeTab(t.id))
   tab.addEventListener('dblclick', () => renameTab(t))
   tab.addEventListener('contextmenu', (e) => tabMenu(e, t))
-  $('tabs').appendChild(tab)
+  // 끌어서 차례를 바꾸거나 다른 묶음으로, 또는 내용 칸의 가장자리로 끌어 나눈다
+  tab.draggable = true
+  tab.addEventListener('dragstart', (e) => {
+    if (tab.querySelector('input')) return void e.preventDefault()
+    state.dragTab = t.id
+    e.dataTransfer.setData(DRAG_TAB, t.id)
+    e.dataTransfer.effectAllowed = 'move'
+    document.body.classList.add('tab-dragging')
+  })
+  tab.addEventListener('dragend', endTabDrag)
+  // 지금 쓰는 묶음에 넣는다
+  const g = DBLayout.addTab(lay(), state.focus, t.id)
+  const d = groupEl(g.id)
+  d.tabs.appendChild(tab)
   t.tabEl = tab
   t.label = label
   t.dotEl = dot
   t.srcEl = srcName
   if (t.source) state.touched.add(t.source)
   paintSource(t)
-  $('panes').appendChild(t.pane)
+  d.panes.appendChild(t.pane)
+  if (!d.root.isConnected) renderLayout()
   if (quiet) {
-    t.pane.hidden = true
+    showGroup(g)
     return
   }
   activate(t.id)
@@ -1556,13 +1855,17 @@ const sourceTabs = () => state.tabs
 function setPinned(t, on) {
   t.pinned = !!on
   t.tabEl.classList.toggle('pinned', t.pinned)
-  // 차례: 고정한 것들 다음, 아니면 고정한 것들 바로 뒤
-  const i = state.tabs.indexOf(t)
-  state.tabs.splice(i, 1)
-  const lastPinned = state.tabs.reduce((n, x, k) => (x.pinned ? k : n), -1)
-  state.tabs.splice(lastPinned + 1, 0, t)
-  const next = state.tabs[lastPinned + 2]
-  $('tabs').insertBefore(t.tabEl, next ? next.tabEl : null)
+  // 차례(그 묶음 안에서): 고정한 것들 다음, 아니면 고정한 것들 바로 뒤
+  const g = DBLayout.groupOf(lay(), t.id)
+  if (g) {
+    g.tabs.splice(g.tabs.indexOf(t.id), 1)
+    const lastPinned = g.tabs.reduce((n, x, k) => (tabById(x) && tabById(x).pinned ? k : n), -1)
+    g.tabs.splice(lastPinned + 1, 0, t.id)
+    const next = tabById(g.tabs[lastPinned + 2])
+    groupEl(g.id).tabs.insertBefore(t.tabEl, next ? next.tabEl : null)
+    const order = DBLayout.groups(lay()).flatMap((x) => x.tabs)
+    state.tabs.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id))
+  }
   rememberSoon()
 }
 
@@ -1605,14 +1908,22 @@ function closeMany(list) {
 
 function tabMenu(e, t) {
   const tabs = sourceTabs()
-  const i = tabs.indexOf(t)
-  const others = tabs.filter((x) => x !== t && !x.pinned)
-  const right = tabs.slice(i + 1).filter((x) => !x.pinned)
+  // 다른 탭·오른쪽 탭 닫기는 그 탭이 든 묶음 안에서
+  const g = DBLayout.groupOf(lay(), t.id)
+  const mine = g ? g.tabs.map(tabById).filter(Boolean) : tabs
+  const i = mine.indexOf(t)
+  const others = mine.filter((x) => x !== t && !x.pinned)
+  const right = mine.slice(i + 1).filter((x) => !x.pinned)
+  const canSplit = !!g && DBLayout.canSplit(lay(), t.id, g.id)
   openMenu(e, [
     { id: 'tab-new', label: 'New query tab', icon: 'plus', run: () => newSqlTab('') },
     t.kind === 'sql' && { id: 'tab-dup', label: 'Duplicate', icon: 'copy', run: () => newSqlTab(t.editor.text(), `${t.title} (2)`) },
     t.kind !== 'find' && { id: 'tab-rename', label: 'Rename', icon: 'edit', run: () => renameTab(t) },
     { id: 'tab-pin', label: t.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setPinned(t, !t.pinned) },
+    '-',
+    { id: 'tab-split-right', label: 'Split right', icon: 'splitRight', disabled: !canSplit, run: () => splitTo(t.id, g.id, 'right') },
+    { id: 'tab-split-down', label: 'Split down', icon: 'splitDown', disabled: !canSplit, run: () => splitTo(t.id, g.id, 'bottom') },
+    DBLayout.groups(lay()).length > 1 && { id: 'tab-join', label: 'Put all tabs in one group', icon: 'join', run: joinGroups },
     '-',
     { id: 'tab-close', label: 'Close', icon: 'close', run: () => closeTab(t.id) },
     { id: 'tab-close-others', label: 'Close other tabs', icon: 'close', disabled: !others.length, run: () => closeMany(others) },
@@ -1635,9 +1946,18 @@ function closeTab(id) {
   t.tabEl.remove()
   t.pane.remove()
   state.tabs.splice(i, 1)
-  // 남은 탭이 없으면 고른 데이터 소스의 빈 쿼리 탭 하나. 닫은 것이 보던 탭이면 옆 탭으로(데이터 소스와 상관없이)
+  // 묶음에서 빼고, 묶음이 비면 없앤다(그 짝이 자리를 넘겨받는다)
+  const r = DBLayout.removeTab(lay(), id)
+  state.layout = r.root
+  if (r.gone) renderLayout()
+  else if (r.group) showGroup(r.group)
+  // 남은 탭이 없으면 고른 데이터 소스의 빈 쿼리 탭 하나. 닫은 것이 보던 탭이면 그 묶음의 옆 탭으로(묶음이 없어졌으면 남은 묶음의 것)
   if (!state.tabs.length) newSqlTab('')
-  else if (state.active === id) activate(state.tabs[Math.min(i, state.tabs.length - 1)].id)
+  else if (state.active === id) {
+    const g = (!r.gone && r.group && r.group.active ? r.group : undefined) || DBLayout.findGroup(lay(), state.focus) || DBLayout.groups(lay())[0]
+    const next = g.active || (state.tabs[Math.min(i, state.tabs.length - 1)] || {}).id
+    if (next) activate(next)
+  }
   rememberSoon()
 }
 
@@ -2456,7 +2776,6 @@ async function boot() {
   setIcon($('new-folder'), 'newFolder')
   setIcon($('find'), 'search')
   dropTarget($('explorer'), '')
-  setIcon($('new-tab'), 'plus')
   try {
     const last = await recall('last')
     const open = await recall('openFolders')
@@ -2465,6 +2784,8 @@ async function boot() {
     const others = last && Array.isArray(last.open) ? last.open.filter((x) => typeof x === 'string' && x !== last.source) : []
     await loadSources(last && last.source)
     for (const id of others) if (srcOf(id) && !state.tabs.some((t) => t.source === id)) await restoreTabs(id, false, true)
+    const saved = await recall('layout')
+    if (saved) applyLayout(saved)
   } catch (e) {
     $('empty').hidden = false
     $('empty').appendChild(el('div', 'error', errText(e)))
@@ -2474,7 +2795,6 @@ async function boot() {
 $('new-folder').addEventListener('click', () => startNewFolder(''))
 $('add').addEventListener('click', () => ((state.addTo = ''), openSource(null)))
 $('empty-add').addEventListener('click', () => ((state.addTo = ''), openSource(null)))
-$('new-tab').addEventListener('click', () => newSqlTab(''))
 // 위 칸: 이름 거르기(데이터 소스·폴더와 고른 데이터 소스의 객체). 글자 찾기는 찾기 탭에서
 let filterTimer = 0
 $('filter').addEventListener('input', () => {

@@ -104,7 +104,7 @@ export function buildPlugins(root: string, out: string): string[] {
   const dbDir = join(out, 'db')
   rmSync(dbDir, { recursive: true, force: true })
   mkdirSync(dbDir, { recursive: true })
-  for (const name of ['plugin.json', 'index.html', 'app.css', 'app.js', 'i18n.js', 'project.html', 'project.js']) {
+  for (const name of ['plugin.json', 'index.html', 'app.css', 'app.js', 'i18n.js', 'layout.js', 'project.html', 'project.js']) {
     writeFileSync(join(dbDir, name), readFileSync(join(db, name), 'utf8'))
     written.push(`db/${name}`)
   }

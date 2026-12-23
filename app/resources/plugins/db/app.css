@@ -137,6 +137,31 @@ mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: inhe
 .tab button.icon { width: 18px; height: 18px; padding: 1px; opacity: 0.6; }
 .tab.running .t::after { content: ' •'; color: var(--accent); }
 .panes { flex: 1; min-height: 0; position: relative; }
+/* 탭 묶음: 좌우(row)·상하(column)로 나눈 나무. 사이의 줄을 끌어 크기를 바꾼다 */
+.layout { flex: 1; min-height: 0; display: flex; }
+.split { display: flex; min-width: 0; min-height: 0; }
+.split.split-row { flex-direction: row; }
+.split.split-column { flex-direction: column; }
+.group { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gutter { flex: none; background: var(--border); position: relative; z-index: 5; }
+.split.split-row > .gutter { width: 1px; cursor: col-resize; }
+.split.split-column > .gutter { height: 1px; cursor: row-resize; }
+.split.split-row > .gutter::after { content: ''; position: absolute; inset: 0 -4px; }
+.split.split-column > .gutter::after { content: ''; position: absolute; inset: -4px 0; }
+.gutter:hover { background: var(--accent); }
+body.resizing-x, body.resizing-x * { cursor: col-resize !important; user-select: none; }
+body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select: none; }
+/* 여러 묶음이면 쓰지 않는 묶음의 탭 머리는 흐리게 */
+.split .group:not(.focused) .tab.on { box-shadow: none; }
+/* 끌어 놓을 자리: 가장자리면 그 쪽 절반, 가운데면 전체 */
+.drop-hint { position: absolute; inset: 0; z-index: 30; pointer-events: none; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 2px solid var(--accent); border-radius: 6px; }
+.drop-hint[data-zone='left'] { right: 50%; }
+.drop-hint[data-zone='right'] { left: 50%; }
+.drop-hint[data-zone='top'] { bottom: 50%; }
+.drop-hint[data-zone='bottom'] { top: 50%; }
+.tab.drop-before { border-left: 2px solid var(--accent); }
+.tab.drop-after { border-right: 2px solid var(--accent); }
+body.tab-dragging .tab { cursor: grabbing; }
 .pane { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .toolbar .sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; }

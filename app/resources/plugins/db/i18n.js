@@ -61,6 +61,9 @@ const I18N = (() => {
     Pin: '고정', // i18n-ok
     Unpin: '고정 풀기', // i18n-ok
     'Close other tabs': '다른 탭 닫기', // i18n-ok
+    'Split right': '오른쪽으로 나누기', // i18n-ok
+    'Split down': '아래로 나누기', // i18n-ok
+    'Put all tabs in one group': '탭을 한 묶음으로 모으기', // i18n-ok
     'Close tabs to the right': '오른쪽 탭 닫기', // i18n-ok
     'Close all tabs': '모든 탭 닫기', // i18n-ok
     'Run the statement at the cursor (Cmd/Ctrl+Enter). With a selection, runs the selection': '커서가 있는 문장 실행(Cmd/Ctrl+Enter). 고른 글이 있으면 그것만', // i18n-ok
