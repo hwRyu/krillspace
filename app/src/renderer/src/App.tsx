@@ -5,7 +5,7 @@ import { findNoteByPath, isNoteHref, resolveNoteHref } from '../../shared/noteli
 import type { SerializedError } from '../../shared/codes'
 import { bridge, cmd, CommandError, errorCode, newOpId, runPaletteCommand } from './api'
 import { cycleFocus, focusList, listKeys } from './keynav'
-import { keyLabel } from '../../shared/shortcuts'
+import { keyLabel, matchesKey } from '../../shared/shortcuts'
 import { ConflictDialog } from './ConflictDialog'
 import { Editor, type EditorHandle, type EditorViewState } from './Editor'
 import { FileView } from './FileView'
@@ -214,6 +214,7 @@ export function App() {
   // DB 화면(기본 제공 플러그인 db) 옆 AI 칸: 고른 데이터 소스, AI가 쓴 SQL을 DB 화면에 넣는 통로, 칸 보이기
   const [dbSource, setDbSource] = useState<{ id: string; name: string } | null>(null)
   const dbSend = useRef<((sql: string) => void) | null>(null)
+  const dbTab = useRef<((action: 'next' | 'prev' | 'close') => void) | null>(null)
   const [dbChatOn, setDbChatOn] = useState(() => localStorage.getItem('krillspace.dbChat') !== 'off')
   const toggleDbChat = (on: boolean) => {
     setDbChatOn(on)
@@ -978,6 +979,8 @@ export function App() {
       rows[i]?.click()
       return
     }
+    // DB 탭을 보고 있으면 그 안의 쿼리 탭 사이를 옮긴다(n번째 탭으로 가기는 쓰지 않음)
+    if (mode === 'app' && appId === 'db') return a === 'tab.goto' ? undefined : dbTab.current?.(a === 'tab.close' ? 'close' : a === 'tab.next' ? 'next' : 'prev')
     const tabs = mode === 'files' ? fileTabs : mode === 'notes' ? noteTabs : null
     if (!tabs) return
     if (a === 'tab.close') {
@@ -1028,13 +1031,24 @@ export function App() {
       setMode('notes')
       void live.current.reload().then(() => live.current.openNote(g.id))
     })
-  const live = useRef({ openNote, openNoteKey, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide })
-  live.current = { openNote, openNoteKey, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide }
+  const live = useRef({ openNote, openNoteKey, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide, shortcuts })
+  live.current = { openNote, openNoteKey, createNote, reload, reloadFolders, refreshBacklinks, docId, tabAction, noteTabs, goView, mode, openPluginGuide, shortcuts }
   // 본문 탭 번호로 가기(mac ⌃1~9, 그 밖 Alt+1~9. 9는 맨 끝), Ctrl+PageDown/PageUp으로 다음·이전 탭. 터미널 안에서는 셸에 맡긴다
   useEffect(() => {
     const mac = bridge.platform === 'darwin'
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || (e.target instanceof Element && e.target.closest('.term-panel'))) return
+      if (e.isComposing) return
+      // 다음·이전 탭(기본 ⌘/Ctrl+Shift+] [): 메뉴에도 걸려 있지만 맥은 Shift+]를 '}'로 받아 메뉴 단축키가 맞지 않는다.
+      // 그래서 화면이 키 자리(code)로 먼저 받는다. 받으면 기본 동작을 막아 메뉴가 한 번 더 하지 않는다. 터미널 안에서도
+      const keys = live.current.shortcuts
+      const step = matchesKey(keys['tab.next'] ?? '', e, mac) ? 'tab.next' : matchesKey(keys['tab.prev'] ?? '', e, mac) ? 'tab.prev' : null
+      if (step) {
+        e.preventDefault()
+        e.stopPropagation()
+        live.current.tabAction(step)
+        return
+      }
+      if (e.target instanceof Element && e.target.closest('.term-panel')) return
       const d = /^Digit([1-9])$/.exec(e.code)
       const mod = mac ? e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey : e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
       if (d && mod) {
@@ -1778,7 +1792,7 @@ export function App() {
               .map((p) =>
                 p.id === 'db' && p.signature === 'builtin' ? (
                   <div key={p.id} className="db-app" hidden={p.id !== appId}>
-                    <PluginPanel plugin={p} place="app" hidden={p.id !== appId} onOpenLink={openLink} onDbSource={setDbSource} dbSend={dbSend} />
+                    <PluginPanel plugin={p} place="app" hidden={p.id !== appId} onOpenLink={openLink} onDbSource={setDbSource} dbSend={dbSend} dbTab={p.id === 'db' ? dbTab : undefined} />
                     {dbChatOn ? (
                       <DbChat source={dbSource} onInsert={(sql) => dbSend.current?.(sql)} onClose={() => toggleDbChat(false)} onOpenLink={openLink} onError={showError} />
                     ) : (

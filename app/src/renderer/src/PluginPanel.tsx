@@ -46,6 +46,7 @@ export function PluginPanel({
   onClose,
   onDbSource,
   dbSend,
+  dbTab,
 }: {
   plugin: PluginInfo
   place?: PluginPlace
@@ -58,6 +59,8 @@ export function PluginPanel({
   onClose?(): void
   onDbSource?(source: { id: string; name: string }): void
   dbSend?: { current: ((sql: string) => void) | null }
+  /** 앱 메뉴의 탭 단축키(다음·이전·닫기)를 DB 화면에 넘긴다 */
+  dbTab?: { current: ((action: 'next' | 'prev' | 'close') => void) | null }
 }) {
   const at = plugin.places[place]
   const open = useRef(onOpenLink)
@@ -123,6 +126,7 @@ export function PluginPanel({
         post({ type: 'init', plugin: live.current.id, permissions: live.current.permissions, workspaces: live.current.workspaces, place, context: ctx.current ?? {} })
         tell.current = post
         if (isDb && dbSend) dbSend.current = (sql: string) => post({ type: 'dbInsert', sql: sql.slice(0, 200_000) })
+        if (isDb && dbTab) dbTab.current = (action) => post({ type: 'dbTab', action })
       } else if (m.type === 'dbSource' && isDb && typeof m.source === 'string' && /^[0-9a-f]{12}$/.test(m.source)) {
         dbSource.current?.({ id: m.source, name: typeof m.name === 'string' ? m.name.slice(0, 60) : '' })
       } else if (m.type === 'subscribe' && Array.isArray(m.events)) {
@@ -199,6 +203,7 @@ export function PluginPanel({
       stopped = true
       tell.current = null
       if (dbSend) dbSend.current = null
+      if (dbTab) dbTab.current = null
       clearTimeout(timer)
       offEvents()
       el?.removeEventListener('load', onLoad)

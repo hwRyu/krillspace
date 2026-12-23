@@ -43,6 +43,7 @@ const PATHS = {
   splitRight: ['M3 4h18v16H3z', 'M12 4v16'],
   splitDown: ['M3 4h18v16H3z', 'M3 12h18'],
   join: ['M3 4h18v16H3z', 'M8 12h8'],
+  tabList: ['M6 9l6 6 6-6'],
   play: ['M7 5l12 7-12 7z'],
   stop: ['M6 6h12v12H6z'],
   reset: ['M3 12a9 9 0 1 0 3-6.7', 'M3 4v5h5'],
@@ -946,7 +947,7 @@ function openMenu(e, items) {
     b.setAttribute('role', 'menuitem')
     b.dataset.testid = `db-ctx-${it.id}`
     b.appendChild(it.icon ? icon(it.icon) : el('span', 'noicon'))
-    b.appendChild(el('span', '', tr(it.label)))
+    b.appendChild(el('span', '', it.raw ? it.label : tr(it.label)))
     if (it.disabled) b.disabled = true
     b.addEventListener('click', (ev) => {
       ev.stopPropagation()
@@ -1517,8 +1518,27 @@ function groupEl(gid) {
   const tabs = el('div', 'tabs')
   tabs.dataset.testid = 'db-tabs'
   bar.appendChild(tabs)
+  // 탭이 넘치면: 가로 스크롤(얇은 막대, 휠도 가로로), 그리고 모든 탭 목록 단추
+  const list = iconButton('tabList', 'All tabs', (e) => tabListMenu(gid, e.currentTarget), 'db-tab-list')
+  list.hidden = true
+  bar.appendChild(list)
   bar.appendChild(iconButton('plus', 'New query', () => (focusGroup(gid), newSqlTab('')), 'db-new-tab'))
   root.appendChild(bar)
+  tabs.addEventListener(
+    'wheel',
+    (e) => {
+      if (tabs.scrollWidth <= tabs.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+      e.preventDefault()
+      tabs.scrollLeft += e.deltaY
+    },
+    { passive: false },
+  )
+  const fit = () => {
+    list.hidden = tabs.scrollWidth <= tabs.clientWidth + 1
+    stickPins(tabs)
+  }
+  new ResizeObserver(fit).observe(tabs)
+  new MutationObserver(fit).observe(tabs, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] })
   const panes = el('div', 'panes')
   const hint = el('div', 'drop-hint')
   hint.dataset.testid = 'db-drop-hint'
@@ -1586,7 +1606,59 @@ function showGroup(g) {
     const on = id === g.active
     t.tabEl.classList.toggle('on', on)
     t.pane.hidden = !on
+    if (on) revealTab(t.tabEl)
   }
+}
+
+/** 고정한 탭은 탭 줄을 옆으로 스크롤해도 왼쪽에 붙어 있다(앞의 고정 탭 너비만큼 띄워서 겹쳐 붙임) */
+function stickPins(box) {
+  let x = 0
+  for (const tab of box.children) {
+    if (tab.classList.contains('pinned')) {
+      const left = `${x}px`
+      if (tab.style.left !== left) tab.style.left = left
+      x += tab.offsetWidth + 2
+    } else if (tab.style.left) tab.style.left = ''
+  }
+  box.dataset.pinned = String(x)
+}
+
+/** 고른 탭이 탭 줄 밖(고정 탭에 가린 곳 포함)에 있으면 보이게 스크롤한다 */
+function revealTab(tab) {
+  const box = tab.parentElement
+  if (!box || !tab.isConnected || tab.classList.contains('pinned')) return
+  const pinned = Number(box.dataset.pinned) || 0
+  const l = tab.offsetLeft - box.offsetLeft - pinned
+  if (l < box.scrollLeft) box.scrollLeft = l - 8
+  else if (l + pinned + tab.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = l + pinned + tab.offsetWidth - box.clientWidth + 8
+}
+
+const tabName = (t) => (t.label ? t.label.textContent : t.title || '')
+
+/** 묶음의 모든 탭 목록(넘친 탭도 여기서 고른다) */
+function tabListMenu(gid, btn) {
+  const g = DBLayout.findGroup(lay(), gid)
+  if (!g) return
+  const r = btn.getBoundingClientRect()
+  const at = { preventDefault() {}, stopPropagation() {}, clientX: r.right - 220, clientY: r.bottom + 2 }
+  openMenu(
+    at,
+    g.tabs.map(tabById).filter(Boolean).map((t, i) => ({ id: `tab-go-${i}`, label: tabName(t), raw: true, icon: t.id === g.active ? 'check' : undefined, run: () => activate(t.id) })),
+  )
+}
+
+/** 탭 사이 옮기기(앱과 같은 단축키). 지금 쓰는 묶음 안에서 */
+function tabKey(action) {
+  const g = DBLayout.findGroup(lay(), state.focus) || DBLayout.groupOf(lay(), state.active)
+  if (!g || !g.tabs.length) return
+  const i = Math.max(0, g.tabs.indexOf(g.active))
+  if (action === 'close') {
+    const t = tabById(g.active)
+    if (t && !t.pinned) closeTab(t.id)
+    return
+  }
+  const k = (i + (action === 'next' ? 1 : -1) + g.tabs.length) % g.tabs.length
+  if (g.tabs[k]) activate(g.tabs[k])
 }
 
 function markFocus(gid) {
@@ -2827,6 +2899,18 @@ document.addEventListener(
       if (t && !$('save-dlg').open) openSaveDlg(t)
       return
     }
+    // 탭 옮기기: Ctrl+PageDown/PageUp, Cmd/Ctrl+Shift+]/[(앱과 같음, 키 자리로 받음). Cmd/Ctrl+W는 앱 메뉴가 받아 넘겨준다
+    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'PageDown' || e.key === 'PageUp')) {
+      e.preventDefault()
+      e.stopPropagation()
+      return tabKey(e.key === 'PageDown' ? 'next' : 'prev')
+    }
+    const mod = /Mac/.test(navigator.platform) ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+    if (mod && e.shiftKey && !e.altKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+      e.preventDefault()
+      e.stopPropagation()
+      return tabKey(e.code === 'BracketRight' ? 'next' : 'prev')
+    }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F')) {
       e.preventDefault()
       e.stopPropagation()
@@ -2850,6 +2934,9 @@ window.addEventListener('message', (e) => {
     if (booted) return
     booted = true
     void boot()
+  } else if (m.type === 'dbTab' && ['next', 'prev', 'close'].includes(m.action)) {
+    // 앱 메뉴의 단축키(다음·이전 탭, 탭 닫기)를 DB 탭을 볼 때 넘겨받는다
+    tabKey(m.action)
   } else if (m.type === 'dbInsert' && typeof m.sql === 'string') {
     // 앱의 AI 칸에서 보낸 SQL: 새 탭에 넣는다(실행은 사람이 누른다)
     const t = newSqlTab(m.sql.slice(0, 200000), tr('From AI'))

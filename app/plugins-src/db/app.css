@@ -129,8 +129,10 @@ mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: inhe
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tabbar { display: flex; align-items: center; border-bottom: 1px solid var(--border); padding: 0 4px; min-height: 34px; }
 /* 탭이 넘치면 옆으로만 밀린다(세로 스크롤 막대가 생기지 않게, 가로 막대도 숨김) */
-.tabs { display: flex; overflow-x: auto; overflow-y: hidden; flex: 1; gap: 2px; padding-top: 4px; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
+.tabs { display: flex; overflow-x: auto; overflow-y: hidden; flex: 1; min-width: 0; gap: 2px; padding-top: 4px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* 탭이 넘치면 아래에 얇은 가로 막대가 생긴다 */
+.tabs:hover { scrollbar-color: var(--muted) transparent; }
+.tab { flex: none; }
 .tab { display: flex; align-items: center; gap: 4px; padding: 4px 6px 5px 10px; border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; color: var(--muted); max-width: 280px; border: 1px solid transparent; border-bottom: none; }
 .tab .t { overflow: hidden; text-overflow: ellipsis; }
 .tab.on { color: var(--text); background: var(--bg); border-color: var(--border); margin-bottom: -1px; }
@@ -247,6 +249,8 @@ body.project-page { overflow: hidden; height: 100vh; }
 /* 탭: 고정·이름 바꾸기 */
 .tab .pinmark { display: none; width: 12px; height: 12px; color: var(--muted); }
 .tab.pinned .pinmark { display: inline-block; }
+/* 고정한 탭: 탭 줄을 스크롤해도 왼쪽에 남는다(left는 app.js의 stickPins가 정함) */
+.tab.pinned { position: sticky; z-index: 2; background: var(--bg); }
 .tab.pinned button.icon { display: none; }
 .tab-rename { width: 120px; font: inherit; font-size: 12px; padding: 0 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--text); }
 

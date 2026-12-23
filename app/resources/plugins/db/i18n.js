@@ -62,6 +62,7 @@ const I18N = (() => {
     Unpin: '고정 풀기', // i18n-ok
     'Close other tabs': '다른 탭 닫기', // i18n-ok
     'Split right': '오른쪽으로 나누기', // i18n-ok
+    'All tabs': '모든 탭', // i18n-ok
     'Split down': '아래로 나누기', // i18n-ok
     'Put all tabs in one group': '탭을 한 묶음으로 모으기', // i18n-ok
     'Close tabs to the right': '오른쪽 탭 닫기', // i18n-ok

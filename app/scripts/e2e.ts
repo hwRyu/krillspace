@@ -1028,6 +1028,16 @@ async function main() {
   assert.ok(tabBox.min >= 109 && tabBox.overflow, JSON.stringify(tabBox))
   await page.click(`${docTabs}.pinned [data-testid=doc-tab-unpin]`)
   await page.waitForSelector(`${docTabs}.pinned`, { state: 'detached' })
+  // 다음·이전 탭 단축키(⌘/Ctrl+Shift+] [)를 실제 키로 누른다(맥은 메뉴 단축키가 Shift+]를 받지 못해 화면이 받는다)
+  {
+    const onKey = () => page.locator(`${docTabs}.on`).getAttribute('data-key')
+    const keys = await page.locator(docTabs).evaluateAll(function (els) { return els.map(function (x) { return x.getAttribute('data-key') }) })
+    const at = keys.indexOf(await onKey())
+    await page.keyboard.press('ControlOrMeta+Shift+BracketRight')
+    await until('다음 탭 단축키', async () => (await onKey()) === keys[(at + 1) % keys.length])
+    await page.keyboard.press('ControlOrMeta+Shift+BracketLeft')
+    await until('이전 탭 단축키', async () => (await onKey()) === keys[at])
+  }
 
   step('미리보기에서 노트에 링크를 넣는다. 노트에는 경로가 아니라 파일 ID가 들어간다')
   await openPreview('견적 도면.png')
@@ -5012,6 +5022,68 @@ document.getElementById('b').oninput = (e) => { const v = e.target.value; setTim
       await db.locator('[data-testid=db-tab-sql]:has-text("고정 탭")').click({ button: 'right' })
       await db.locator('[data-testid=db-ctx-tab-close-others]').click()
       await until('고정 탭 하나로', async () => (await sqlTabs.count()) === 1 && (await groups.count()) === 1)
+    }
+    // 탭이 넘치면 가로로 스크롤되고 목록 단추가 생긴다. 고른 탭은 보이게 스크롤된다. 단축키로 옮긴다
+    {
+      const tabsBox = db.locator('[data-testid=db-tabs]').first()
+      await sqlTabs.first().click({ button: 'right' })
+      await db.locator('[data-testid=db-ctx-tab-pin]').click()
+      await until('맨 앞 탭 고정', async () => (await sqlTabs.first().getAttribute('class'))!.includes('pinned'))
+      for (let i = 0; i < 11; i++) await db.locator('[data-testid=db-new-tab]').first().click()
+      await until('쿼리 탭 12개', async () => (await sqlTabs.count()) === 12)
+      await db.locator('[data-testid=db-tab-list]').waitFor()
+      assert.ok(await tabsBox.evaluate(function (el) { return el.scrollWidth > el.clientWidth && getComputedStyle(el).scrollbarWidth !== 'none' }), '넘친 탭 줄은 스크롤 막대가 있다')
+      // 보인다: 탭 줄 안에 있고, 고정 탭이 아니면 고정 탭 뒤에 가리지 않는다
+      const seen = async (i: number) => {
+        const b = (await tabsBox.boundingBox())!
+        const t = (await sqlTabs.nth(i).boundingBox())!
+        const pinned = (await sqlTabs.nth(i).getAttribute('class'))!.includes('pinned') ? 0 : Number(await tabsBox.getAttribute('data-pinned'))
+        return t.x >= b.x + pinned - 1 && t.x + t.width <= b.x + b.width + 1
+      }
+      assert.ok(await seen(11), '새로 연 마지막 탭이 보인다')
+      assert.ok(!(await seen(1)), '앞쪽 탭은 밀려 나 있다')
+      assert.ok(await seen(0), '고정한 탭은 스크롤해도 왼쪽에 남는다')
+      await tabsBox.evaluate(function (el) { el.scrollLeft = 0 })
+      await tabsBox.evaluate(function (el) { el.scrollLeft = el.scrollWidth })
+      assert.ok(await seen(0), '끝까지 스크롤해도 고정한 탭이 보인다')
+      await db.locator('[data-testid=db-tab-list]').click()
+      assert.equal(await db.locator('[data-testid=db-ctx] [data-testid^=db-ctx-tab-go-]').count(), 12, '목록에 모든 탭')
+      await page.screenshot({ path: join(shots, '16b8-db-tab-list.png') })
+      await db.locator('[data-testid=db-ctx-tab-go-1]').click()
+      await until('목록에서 고른 탭이 고정 탭에 가리지 않고 보임', async () => (await sqlTabs.nth(1).getAttribute('class'))!.split(' ').includes('on') && (await seen(1)))
+      await page.keyboard.press('Control+PageUp')
+      const onAt = async () => {
+        for (let i = 0; i < (await sqlTabs.count()); i++) if ((await sqlTabs.nth(i).getAttribute('class'))!.split(' ').includes('on')) return i
+        return -1
+      }
+      await page.keyboard.press('Control+PageDown')
+      await until('Ctrl+PageDown 다음 탭', async () => (await onAt()) === 1)
+      await page.keyboard.press('Control+PageUp')
+      await until('Ctrl+PageUp 이전 탭', async () => (await onAt()) === 0)
+      await page.keyboard.press('ControlOrMeta+Shift+BracketRight')
+      await page.keyboard.press('Control+PageDown')
+      await until('3번째 탭', async () => (await onAt()) === 2)
+      await page.keyboard.press('Control+PageUp')
+      await page.keyboard.press('Control+PageUp')
+      await page.keyboard.press('Control+PageUp')
+      await until('맨 앞에서 이전은 맨 끝 탭', async () => (await onAt()) === 11 && (await seen(11)))
+      await page.keyboard.press('Control+PageDown')
+      await page.keyboard.press('Control+PageDown')
+      await page.keyboard.press('Control+PageDown')
+      await until('다시 3번째 탭', async () => (await onAt()) === 2)
+      // 앱 메뉴의 단축키(Cmd/Ctrl+Shift+], Cmd/Ctrl+W)는 DB 탭을 보는 동안 그 안의 탭에 쓰인다
+      const menu = (a: string) => app.evaluate(({ BrowserWindow }, a) => BrowserWindow.getAllWindows().find((w) => /\/renderer\/index\.html$/.test(w.webContents.getURL()))!.webContents.send('menu', a), a)
+      await menu('tab.next')
+      await until('메뉴의 다음 탭', async () => (await onAt()) === 3)
+      await menu('tab.close')
+      await until('메뉴의 탭 닫기', async () => (await sqlTabs.count()) === 11)
+      await db.locator('[data-testid=db-tab-sql]:has-text("고정 탭")').click({ button: 'right' })
+      await db.locator('[data-testid=db-ctx-tab-close-others]').click()
+      await until('다시 고정 탭 하나', async () => (await sqlTabs.count()) === 1)
+      await db.locator('[data-testid=db-tab-list]').waitFor({ state: 'hidden' })
+      await sqlTabs.first().click({ button: 'right' })
+      await db.locator('[data-testid=db-ctx-tab-pin]').click()
+      await until('고정 풂', async () => !(await sqlTabs.first().getAttribute('class'))!.includes('pinned'))
     }
     // AI 칸의 #: 업무를 먼저 고르고 그 업무의 대화를 고른다
     await page.click('[data-testid=db-chat-import]')
